@@ -385,7 +385,7 @@
     "avg_lcom": 0.0
   },
   "packages/punt-biff-cli/src/biff/cli/install.py": {
-    "efferent_coupling": 3.0,
+    "efferent_coupling": 4.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,
@@ -3381,7 +3381,7 @@
     "avg_lcom": 0.0
   },
   "src/biff/__main__.py": {
-    "efferent_coupling": 13.0,
+    "efferent_coupling": 14.0,
     "public_names": 29.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,

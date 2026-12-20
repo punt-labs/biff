@@ -193,6 +193,7 @@ class ChannelRig:
     def start_receiver(self, name: str = "recv", *, declare_pid: bool = False) -> None:
         """Start Claude Code in a detached tmux session and wait for the handshake."""
         if self._daemon is None:
+            self._biff("proxy-profile", "install")
             self._copy_plugin()
             self._start_daemon()
         self._session = name
@@ -337,12 +338,13 @@ class ChannelRig:
         manifest = self._plugin / ".claude-plugin" / "plugin.json"
         data = json.loads(manifest.read_text())
         server = data["mcpServers"]["tty"]
-        assert server["command"] == "mcp-proxy" and server["args"] == [
+        assert server["command"] == "${CLAUDE_PLUGIN_ROOT}/hooks/proxy-launch.sh"
+        assert server["args"] == [
             "--config",
-            "biff",
+            "${BIFF_PROXY_PROFILE:-biff}",
+            "--profile-version",
+            "1",
         ]
-        server["command"] = str(self._bin / "mcp-proxy")
-        manifest.write_text(json.dumps(data, indent=2) + "\n")
 
     def _init_repo(self) -> None:
         env = self._env(SENDER)

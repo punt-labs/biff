@@ -1,7 +1,8 @@
 """Behavioral tests for ``plugin/hooks/session-end.sh``.
 
 The SessionEnd dispatcher sends the payload to biffd through
-``mcp-proxy --config biff --hook session-end``. A slow relay can delay cleanup.
+``mcp-proxy --config biff --profile-version 1 --hook session-end``.
+A slow relay can delay cleanup.
 Claude Code cancels any SessionEnd hook still
 running when it tears the process down and prints "Hook cancelled", so the
 dispatcher must detach that call and return at once rather than block on it.
@@ -67,7 +68,7 @@ def _slow_proxy_on_path(bin_dir: Path, *, sentinel: Path) -> dict[str, str]:
     stub = bin_dir / "mcp-proxy"
     stub.write_text(
         "#!/usr/bin/env bash\n"
-        '[[ "$*" == "--config biff --hook session-end" ]] || exit 1\n'
+        '[[ "$*" == "--config biff --profile-version 1 --hook session-end" ]]||exit 1\n'
         f'sleep {_STUB_SLEEP}\ntouch "{sentinel}"\n'
     )
     stub.chmod(0o755)
@@ -105,7 +106,7 @@ def _payload_recording_proxy_on_path(bin_dir: Path, *, record: Path) -> dict[str
     stub = bin_dir / "mcp-proxy"
     stub.write_text(
         "#!/usr/bin/env bash\n"
-        '[[ "$*" == "--config biff --hook session-end" ]] || exit 1\n'
+        '[[ "$*" == "--config biff --profile-version 1 --hook session-end" ]]||exit 1\n'
         f'cat > "{record}.part"\nmv "{record}.part" "{record}"\n'
     )
     stub.chmod(0o755)

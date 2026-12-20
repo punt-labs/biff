@@ -746,8 +746,8 @@ class TestInstallProvisionsHome:
 
         def plugin_ok(
             cmd: list[str], **_kwargs: object
-        ) -> subprocess.CompletedProcess[bytes]:
-            return subprocess.CompletedProcess(cmd, 0)
+        ) -> subprocess.CompletedProcess[str]:
+            return subprocess.CompletedProcess(cmd, 0, stdout="mcp-proxy 0.7.0")
 
         monkeypatch.setattr(Path, "home", staticmethod(lambda: home))
         monkeypatch.setattr("shutil.which", which)
@@ -859,8 +859,8 @@ class TestInstallWritesNoGuide:
 
         def plugin_ok(
             cmd: list[str], **_kwargs: object
-        ) -> subprocess.CompletedProcess[bytes]:
-            return subprocess.CompletedProcess(cmd, 0)
+        ) -> subprocess.CompletedProcess[str]:
+            return subprocess.CompletedProcess(cmd, 0, stdout="mcp-proxy 0.7.0")
 
         monkeypatch.setattr(Path, "home", staticmethod(lambda: tmp_path))
         monkeypatch.setattr("shutil.which", has_claude)
@@ -932,15 +932,10 @@ class TestInstallLeavesRepoAlone:
 
         def plugin_ok(
             cmd: list[str], **_kwargs: object
-        ) -> subprocess.CompletedProcess[bytes]:
-            # install's only subprocess call is the marketplace plugin install
-            # (`claude plugin install ... --scope user`, passed check=False); it
-            # does not deploy git hooks. The stub ignores the call's kwargs;
-            # nothing is forwarded to a real
-            # command — so any other command is unexpected and fails loudly.
-            if cmd[0] != "/usr/bin/claude":
+        ) -> subprocess.CompletedProcess[str]:
+            if cmd[0] not in {"/usr/bin/claude", "mcp-proxy"}:
                 raise AssertionError(f"unexpected subprocess call: {cmd!r}")
-            return subprocess.CompletedProcess(cmd, 0)
+            return subprocess.CompletedProcess(cmd, 0, stdout="mcp-proxy 0.7.0")
 
         def repo_root(_start: Path | None = None) -> Path:
             return repo

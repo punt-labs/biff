@@ -244,6 +244,8 @@ class UpgradeRig:
                 str(Path(self._proxy_dir) / "mcp-proxy"),
                 "--config",
                 "biff",
+                "--profile-version",
+                "1",
                 "--hook",
                 "session-start",
             ],

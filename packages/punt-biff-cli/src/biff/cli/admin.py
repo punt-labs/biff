@@ -120,6 +120,7 @@ class AdminCommands:
             )
             raise typer.Exit(code=int(service_failed))
 
+        MachineScope.profile("install")
         code = Supervisor.run_visible(
             claude, "plugin", "install", _PLUGIN_ID, "--scope", "user"
         )
@@ -152,6 +153,7 @@ class AdminCommands:
         # removes those as well as this clone's hooks.
         AdminCommands._remove_repo_git_hooks()
         plugin_failed |= MachineScope.deprovision()
+        MachineScope.profile("remove")
 
         if plugin_failed:
             # Surface the plugin failure — but only after the cleanup above ran.

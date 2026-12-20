@@ -196,6 +196,7 @@ fi
 # --- Steps 4-6: Claude Code plugin (skipped in CLI-only mode) ---
 
 if [ "$SKIP_PLUGIN" = "0" ]; then
+  biff proxy-profile install < /dev/null || fail "Install mcp-proxy >= 0.7.0 and run biff proxy-profile install before registering the plugin."
   # --- Step 4: Register marketplace ---
 
   info "Registering Punt Labs marketplace..."

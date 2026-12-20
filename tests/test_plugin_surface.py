@@ -154,7 +154,13 @@ class TestChannelModeIsPluginDefinition:
     def test_tty_uses_the_biff_proxy_profile(self) -> None:
         tty = self._servers()["tty"]
 
-        assert (tty["command"], tty["args"]) == ("mcp-proxy", ["--config", "biff"])
+        assert tty["command"] == "${CLAUDE_PLUGIN_ROOT}/hooks/proxy-launch.sh"
+        assert tty["args"] == [
+            "--config",
+            "${BIFF_PROXY_PROFILE:-biff}",
+            "--profile-version",
+            "1",
+        ]
 
     def test_the_name_matches_the_build(self) -> None:
         """``biff-dev`` with its ``-dev`` commands on main; ``biff`` without them.

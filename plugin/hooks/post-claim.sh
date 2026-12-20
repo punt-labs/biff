@@ -4,4 +4,4 @@
 # shellcheck source=plugin/hooks/repo-enabled.sh disable=SC1091
 source "$(dirname "${BASH_SOURCE[0]}")/repo-enabled.sh"
 biff_checkout_enabled || exit 0
-mcp-proxy --config biff --hook post-claim || true
+mcp-proxy --config "${BIFF_PROXY_PROFILE:-biff}" --profile-version 1 --hook post-claim || true

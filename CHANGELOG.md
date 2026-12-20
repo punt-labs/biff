@@ -4,6 +4,10 @@
 
 ### Added
 
+- `biff install` registers the packaged MCP Proxy profile before Claude Code.
+  Use `biff proxy-profile install` to repair it with MCP Proxy 0.7.0 or newer.
+  `check`, `rollback` and `remove` manage that profile independently.
+
 - Biffd serves authenticated commands, hook operations, MCP over HTTP and
   WebSocket, and a numbered notification stream on its local port. Retrying
   a recent write with the same request key returns its original receipt.
