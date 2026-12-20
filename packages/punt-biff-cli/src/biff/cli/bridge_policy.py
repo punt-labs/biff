@@ -89,7 +89,7 @@ class _Reply(BaseModel):
         """Use the live worker's PID as the simulated harness run."""
         pid = str(os.getpid())
         env = {**os.environ, "CLAUDE_CODE_SESSION_ID": session, "CLAUDE_PID": pid}
-        payload = {
+        payload: dict[str, object] = {
             "session_id": session,
             "cwd": str(Path.cwd()),
             "hook_event_name": "PreToolUse",
@@ -148,11 +148,19 @@ class BridgePlan:
             ProxyInstaller.preflight()
 
     @staticmethod
-    def _check_version(floor: tuple[int, ...]) -> None:
+    def _installed_version() -> tuple[int, ...]:
         run = ProcessRun(("mcp-proxy", "--version"), timeout=5, stdin="")
-        result = run.capture_text()
-        match = re.fullmatch(r"mcp-proxy v?(\d+)\.(\d+)\.(\d+)", result.stdout.strip())
-        if result.returncode or not match or tuple(map(int, match.groups())) < floor:
+        try:
+            output = run.require_text().strip()
+        except (OSError, subprocess.SubprocessError, UnicodeError) as exc:
+            msg = "no-bridge: check mcp-proxy --version and PATH"
+            raise ValueError(msg) from exc
+        match = re.fullmatch(r"mcp-proxy v?([0-9]+)\.([0-9]+)\.([0-9]+)", output)
+        return tuple(map(int, match.groups())) if match else ()
+
+    @staticmethod
+    def _check_version(floor: tuple[int, ...]) -> None:
+        if BridgePlan._installed_version() < floor:
             minimum = ".".join(map(str, floor))
             msg = (
                 f"proxy-too-old: install mcp-proxy >= {minimum} with profile version 1"

@@ -81,6 +81,25 @@ def test_numeric_minimum(private: Path) -> None:
     assert before == (private / "mcp-proxy").read_bytes()
 
 
+def test_missing_online_is_checked_again_after_provision(private: Path) -> None:
+    (private / "brew").touch(mode=0o700)
+    plan = BridgePlan.resolve(("claude",))
+    plan.preflight()
+    with pytest.raises(ValueError, match="no-bridge"):
+        plan.verify()
+    proxy(private, "0.6.9")
+    with pytest.raises(ValueError, match="proxy-too-old"):
+        plan.verify()
+
+
+@pytest.mark.parametrize("value", ["challenge-response", "run-directory"])
+def test_profile_requires_auth_and_discovery(private: Path, value: str) -> None:
+    profile = private / "biff.toml"
+    profile.write_text(profile.read_text().replace(value, "none"))
+    with pytest.raises(ValueError, match=f"missing-capability.*{value}"):
+        BridgePlan.resolve(("claude",)).preflight()
+
+
 @pytest.mark.parametrize(
     ("change", "reason"),
     [
