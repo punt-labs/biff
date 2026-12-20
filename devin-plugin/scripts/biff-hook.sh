@@ -21,6 +21,14 @@ case "$body" in
     *) inner='' ;;
 esac
 cwd=$(pwd -P | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g')
+# The session-start relay can race the bootstrap that installs the proxy
+# profile; give it a bounded wait inside the 30s hook timeout.
+profile=$HOME/.punt-labs/mcp-proxy/devin.toml
+i=0
+while [ ! -f "$profile" ] && [ "$i" -lt 20 ]; do
+    i=$((i + 1))
+    sleep 1
+done
 printf '{%s"cwd":"%s"}' "$inner" "$cwd" |
     mcp-proxy --config devin --hook "$event" "$@" ||
     echo "biff-hook: mcp-proxy relay failed for $event" >&2

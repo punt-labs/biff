@@ -6,6 +6,8 @@ import json
 import os
 import re
 import subprocess
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
@@ -52,7 +54,11 @@ _OTHER_TRACE = "00-4bf92f3577b34da6a3ce929d0e0e4736-1111111111111111-01"
 
 
 def _run_hook(
-    home: Path, project: Path | None = None
+    home: Path,
+    project: Path | None = None,
+    *,
+    traceparent: str = TRACEPARENT,
+    session_id: str = "test-session-id",
 ) -> subprocess.CompletedProcess[str]:
     return subprocess.run(  # noqa: S603
         ["/bin/sh", "-c", _hook()],
@@ -61,7 +67,7 @@ def _run_hook(
             **os.environ,
             "HOME": str(home),
             "DEVIN_PROJECT_DIR": str(project) if project else "",
-            "DEVIN_TRACEPARENT": TRACEPARENT,
+            "DEVIN_TRACEPARENT": traceparent,
             "CLAUDE_PLUGIN_ROOT": "",
             "BIFF_RELAY_TOKEN": "test-sensitive-relay-value",
             "MCP_BIFF_DAEMON_TOKEN": "test-sensitive-daemon-value",
@@ -72,7 +78,7 @@ def _run_hook(
             {
                 "hook_event_name": "SessionStart",
                 "source": "startup",
-                "session_id": "test-session-id",
+                "session_id": session_id,
             }
         ),
         capture_output=True,
@@ -155,10 +161,16 @@ def _run_hook_relay(
     proxy.parent.mkdir(parents=True, exist_ok=True)
     proxy.write_text("#!/bin/sh\ncat\n")
     proxy.chmod(0o755)
+    profile = cwd / "home/.punt-labs/mcp-proxy/devin.toml"
+    profile.parent.mkdir(parents=True, exist_ok=True)
+    profile.touch()
     return subprocess.run(  # noqa: S603
         ["/bin/sh", str(_SURFACE / "scripts" / "biff-hook.sh"), event],
         cwd=cwd,
-        env={"PATH": f"{proxy.parent}:{os.environ['PATH']}"},
+        env={
+            "PATH": f"{proxy.parent}:{os.environ['PATH']}",
+            "HOME": str(cwd / "home"),
+        },
         input=payload,
         capture_output=True,
         text=True,
@@ -443,19 +455,26 @@ def test_symlinked_parents_are_skipped(tmp_path: Path, parent: str) -> None:
     assert list(outside.iterdir()) == []
 
 
-def _run_wrapper(repo: Path, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
+def _run_wrapper(
+    repo: Path, env: dict[str, str], home: Path | None = None
+) -> subprocess.CompletedProcess[str]:
     """Run the stdio command Devin would launch, with a fake mcp-proxy on PATH."""
     proxy = repo / "bin" / "mcp-proxy"
-    proxy.parent.mkdir(parents=True)
+    proxy.parent.mkdir(parents=True, exist_ok=True)
     proxy.write_text("#!/bin/sh\necho PROXY_EXECUTED\nenv | grep -E 'CLAUDE|BIFF'\n")
     proxy.chmod(0o755)
+    if home is None:
+        home = repo / "home"
+        profile = home / ".punt-labs/mcp-proxy/devin.toml"
+        profile.parent.mkdir(parents=True)
+        profile.touch()
     command = cast("list[str]", _server()["args"])
     return subprocess.run(  # noqa: S603
         ["/bin/sh", *command],
         cwd=repo,
         env={
             "PATH": f"{proxy.parent}:{os.environ['PATH']}",
-            "HOME": os.environ["HOME"],
+            "HOME": str(home),
             "GIT_CONFIG_GLOBAL": os.devnull,
             "GIT_CONFIG_NOSYSTEM": "1",
             **env,
@@ -463,7 +482,7 @@ def _run_wrapper(repo: Path, env: dict[str, str]) -> subprocess.CompletedProcess
         capture_output=True,
         text=True,
         check=False,
-        timeout=10,
+        timeout=15,
     )
 
 
@@ -541,26 +560,54 @@ def test_concurrent_sessions_get_separate_records(tmp_path: Path) -> None:
     """Two sessions in one checkout never share a session file."""
     repo = _repo(tmp_path / "project")
     assert _run_hook(tmp_path, repo).returncode == 0
-    other = subprocess.run(  # noqa: S603
-        ["/bin/sh", "-c", _hook()],
-        cwd=tmp_path,
-        env={
-            **os.environ,
-            "HOME": str(tmp_path),
-            "DEVIN_PROJECT_DIR": str(repo),
-            "DEVIN_TRACEPARENT": _OTHER_TRACE,
-            "GIT_CONFIG_GLOBAL": os.devnull,
-            "GIT_CONFIG_NOSYSTEM": "1",
-        },
-        input=json.dumps({"hook_event_name": "SessionStart", "session_id": "other"}),
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    other = _run_hook(tmp_path, repo, traceparent=_OTHER_TRACE, session_id="other")
     assert other.returncode == 0
     sessions = repo / ".punt-labs/biff/sessions"
     assert (sessions / _SEGMENT).read_text().strip() == "test-session-id"
     assert (sessions / "1111111111111111").read_text().strip() == "other"
+
+
+def test_simultaneous_starts_both_record(tmp_path: Path) -> None:
+    """Two SessionStart hooks racing in a fresh checkout both write their
+    record; a lost directory-creation race must not skip the record."""
+    repo = _repo(tmp_path / "project")
+    home = tmp_path / "home"
+    home.mkdir()
+
+    def run(pair: tuple[str, str]) -> subprocess.CompletedProcess[str]:
+        return _run_hook(home, repo, traceparent=pair[0], session_id=pair[1])
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first, second = pool.map(run, [(TRACEPARENT, "s-one"), (_OTHER_TRACE, "s-two")])
+    assert first.returncode == second.returncode == 0
+    sessions = repo / ".punt-labs/biff/sessions"
+    assert (sessions / _SEGMENT).read_text().strip() == "s-one"
+    assert (sessions / "1111111111111111").read_text().strip() == "s-two"
+
+
+def test_wrapper_waits_for_late_bootstrap(tmp_path: Path) -> None:
+    """A record and profile arriving during the bounded wait still
+    connect: the MCP server can launch while SessionStart is running."""
+    repo = _repo(tmp_path / "project")
+    home = tmp_path / "home"
+    profile = home / ".punt-labs/mcp-proxy/devin.toml"
+    profile.parent.mkdir(parents=True)
+    sessions = repo / ".punt-labs/biff/sessions"
+    sessions.mkdir(parents=True)
+    (sessions / _SEGMENT).write_text("")  # created but still empty
+
+    def populate() -> None:
+        (sessions / _SEGMENT).write_text("test-session-id\n")
+        profile.write_text("[devin]\n")
+
+    timer = threading.Timer(1.5, populate)
+    timer.start()
+    try:
+        out = _run_wrapper(repo, {"DEVIN_TRACEPARENT": TRACEPARENT}, home)
+    finally:
+        timer.join()
+    assert out.returncode == 0
+    assert "CLAUDE_CODE_SESSION_ID=test-session-id" in out.stdout
 
 
 _PLACEHOLDER = re.compile(r"\$\{[A-Za-z_][A-Za-z0-9_]*\}")
