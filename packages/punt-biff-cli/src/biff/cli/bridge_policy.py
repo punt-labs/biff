@@ -32,7 +32,7 @@ _PROFILE = {
 
 
 class _Policy(BaseModel):
-    model_config = ConfigDict(strict=True, extra="forbid")
+    model_config = ConfigDict(strict=True, extra="forbid", frozen=True)
 
     direct: list[str]
     minimum: str | dict[str, str]
@@ -74,21 +74,23 @@ class _Policy(BaseModel):
         return tuple(map(int, version.split(".")))
 
 
-class _Caller(BaseModel):
+class _Caller(BaseModel, frozen=True):
     session_id: str
     agent_id: str
 
 
-class _Reply(BaseModel):
+class _Reply(BaseModel, frozen=True):
     caller: _Caller = Field(
         validation_alias=AliasPath("hookSpecificOutput", "updatedInput", "_caller")
     )
 
     @classmethod
-    def probe(cls, session: str) -> str:
+    def probe(cls, host: str, session: str) -> str:
         """Use the live worker's PID as the simulated harness run."""
         pid = str(os.getpid())
-        env = {**os.environ, "CLAUDE_CODE_SESSION_ID": session, "CLAUDE_PID": pid}
+        prefix = host.upper()
+        key = "CLAUDE_CODE_SESSION_ID" if host == "claude" else f"{prefix}_SESSION_ID"
+        env = {**os.environ, key: session, f"{prefix}_PID": pid}
         payload: dict[str, object] = {
             "session_id": session,
             "cwd": str(Path.cwd()),
@@ -103,7 +105,7 @@ class _Reply(BaseModel):
             "--profile-version",
             "1",
             "--hook",
-            "pre-tool-stamp",
+            "pre-tool-stamp" if host == "claude" else f"{host}-pre-tool-stamp",
         )
         run = ProcessRun(command, timeout=10, stdin=json.dumps(payload), env=env)
         try:
@@ -112,7 +114,7 @@ class _Reply(BaseModel):
             msg = "no-bridge: attribution failed; check biff daemon status and profile"
             raise ValueError(msg) from exc
         if observed != _Caller(session_id=session, agent_id=pid):
-            msg = f"attribution mismatch: expected {session}/{pid}, got {observed}"
+            msg = f"{host} attribution mismatch: unexpected session or agent"
             raise ValueError(msg)
         return observed.model_dump_json()
 
@@ -181,5 +183,5 @@ class BridgePlan:
         for host in self.bridges:
             sessions = (str(uuid4()), str(uuid4()))
             with ProcessPoolExecutor(max_workers=2, max_tasks_per_child=1) as pool:
-                replies = tuple(pool.map(_Reply.probe, sessions))
+                replies = tuple(pool.map(_Reply.probe, (host, host), sessions))
             typer.echo(f"{host} attribution: {' '.join(replies)}")

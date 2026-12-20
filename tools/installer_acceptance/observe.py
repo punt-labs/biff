@@ -1,5 +1,7 @@
 """Convert diagnostics, hook records and independent host state into observations."""
 
+from __future__ import annotations
+
 import json
 import re
 from pathlib import Path
@@ -83,7 +85,7 @@ def transport(box: Sandbox, output: str, selected: list[str]) -> Report:
     verified = root / "validated"
     rows = deliveries(root)
     claimed = names(output, "Verified bridges")
-    session_ok = len(rows) == 2 * len(claimed) and attributed(rows)
+    session_ok = attributed(rows) and routed(root, claimed, rows)
     valid = (
         profile.exists()
         and verified.exists()
@@ -105,6 +107,21 @@ def transport(box: Sandbox, output: str, selected: list[str]) -> Report:
     return result
 
 
+def routed(root: Path, claimed: list[str], rows: list[Delivery]) -> bool:
+    routes = root / "routes"
+    if not routes.exists() or len(rows) != 2 * len(claimed):
+        return False
+    calls = {
+        (s, a): host for host, s, a in map(json.loads, routes.read_text().splitlines())
+    }
+    hosts = [calls.get((s, a), "") for _, _, s, a, _, _ in sorted(rows)]
+    return (
+        len({row[2] for row in rows}) == len(rows)
+        and hosts[::2] == hosts[1::2]
+        and sorted(hosts[::2]) == sorted(claimed)
+    )
+
+
 def preview(box: Sandbox, output: str) -> Report:
     if box.case.hosts.get("devin") == "installed-disabled":
         result: Report = {"inventory": box.catalog.inventory()}
@@ -112,15 +129,22 @@ def preview(box: Sandbox, output: str) -> Report:
             value = re.search(rf"(?m)^devin: .*?\b{key}=(true|false)\b", output)
             result[key] = value[1] == "true" if value else None
         return result
-    return {"plan": names(output, "Selected plugins") or names(output, "plugins")}
+    return {"plan": names(output, "Selected plugins")}
 
 
 def snapshot(home: Path) -> dict[str, tuple[int, bytes]]:
     return {
-        str(p.relative_to(home)): (p.stat().st_mode, p.read_bytes())
-        for p in home.rglob("*")
-        if p.is_file() and "logs" not in p.parts
+        str(p.relative_to(home.parent)): (p.lstat().st_mode, content(p))
+        for base in (home, home.parent / "repo", home.parent / "runtime")
+        for p in base.rglob("*")
+        if not p.is_relative_to(home / ".punt-labs/biff/logs")
     }
+
+
+def content(path: Path) -> bytes:
+    if path.is_symlink():
+        return bytes(path.readlink())
+    return path.read_bytes() if path.is_file() else b""
 
 
 def injected(root: Path, output: str, trace: str) -> str | None:

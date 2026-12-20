@@ -501,10 +501,10 @@
   },
   "packages/punt-biff-cli/src/biff/cli/bridge_policy.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.6,
+    "avg_params": 0.7,
     "max_complexity": 6.0,
-    "avg_complexity": 3.2,
-    "module_size": 153.0,
+    "avg_complexity": 3.4,
+    "module_size": 155.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -574,7 +574,7 @@
     "avg_params": 1.05,
     "max_complexity": 8.0,
     "avg_complexity": 3.89,
-    "module_size": 369.0,
+    "module_size": 370.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -583,8 +583,8 @@
     "encapsulation_ratio": 1.0,
     "avg_params": 0.71,
     "max_complexity": 8.0,
-    "avg_complexity": 3.71,
-    "module_size": 88.0,
+    "avg_complexity": 3.86,
+    "module_size": 97.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

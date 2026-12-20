@@ -1,5 +1,7 @@
 """Strict package managers and their persistent native registration stores."""
 
+from __future__ import annotations
+
 import json
 import shutil
 from dataclasses import dataclass
@@ -114,8 +116,11 @@ class Catalog:
             self.store(host).unlink()
             if host == "claude":
                 (self.home / REGISTRY).unlink()
+                (self.home / REGISTRY).parent.rmdir()
             if host in ("pi", "opencode"):
                 shutil.rmtree(self.package(host))
+                for folder in self.package(host).parents[: 3 if host == "pi" else 2]:
+                    folder.rmdir()
         else:
             raise ValueError("unsupported native operation, scope or source")
 

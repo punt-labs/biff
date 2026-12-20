@@ -1,5 +1,7 @@
 """Validate the actual published profile and record concurrent hook deliveries."""
 
+from __future__ import annotations
+
 import json
 import os
 import signal
@@ -78,10 +80,19 @@ def interrupt(root: Path) -> None:
     (root / "killed").write_text(str(pid))
 
 
-def hook(root: Path, *, misroute: bool) -> None:
+def hook(root: Path, host: str, *, misroute: bool) -> None:
     start = time.monotonic_ns()
-    session = os.environ["CLAUDE_CODE_SESSION_ID"]
-    agent = os.environ["CLAUDE_PID"]
+    key = {"claude": "CLAUDE_CODE", "devin": "DEVIN", "opencode": "OPENCODE"}[host]
+    data = json.load(sys.stdin)
+    session = data["session_id"]
+    if (
+        session != os.environ[key + "_SESSION_ID"]
+        or data["hook_event_name"] != "PreToolUse"
+        or data["tool_name"] != "mcp__tty__who"
+        or data["tool_input"] != {}
+    ):
+        raise ValueError("invalid caller probe")
+    agent = os.environ[host.upper() + "_PID"]
     pending = root / "pending"
     pending.mkdir(exist_ok=True)
     ticket = pending / f"{start}-{os.getpid()}"
@@ -105,6 +116,8 @@ def hook(root: Path, *, misroute: bool) -> None:
     sys.stdout.write(json.dumps(result) + "\n")
     sys.stdout.flush()
     row = (start, time.monotonic_ns(), session, agent, actual, delivered)
+    with (root / "routes").open("a") as routes:
+        routes.write(json.dumps([host, session, agent]) + "\n")
     with (root / "deliveries").open("a") as log:
         log.write(json.dumps(row) + "\n")
 
@@ -130,8 +143,13 @@ def proxy(root: Path, args: list[str], version: str) -> str:
         (root / "validated").write_bytes(profile.read_bytes())
         if fault == "interrupt-after-profile" and not (root / "killed").exists():
             interrupt(root)
-    elif args[4:] == ["--hook", "pre-tool-stamp"]:
-        hook(root, misroute=fault == "second-session-misattributed")
+    elif args[4:5] == ["--hook"] and len(args) == 6:
+        host = {
+            "pre-tool-stamp": "claude",
+            "devin-pre-tool-stamp": "devin",
+            "opencode-pre-tool-stamp": "opencode",
+        }[args[5]]
+        hook(root, host, misroute=fault == "second-session-misattributed")
     else:
         raise ValueError("unknown proxy request")
     return ""

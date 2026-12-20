@@ -134,5 +134,13 @@ def test_concurrent_calls(private: Path, capsys: pytest.CaptureFixture[str]) -> 
 )
 def test_reject_misrouting(private: Path, reply: str) -> None:
     proxy(private, "0.7.0", reply)
-    with pytest.raises(ValueError, match="attribution"):
+    with pytest.raises(ValueError, match="attribution") as error:
         BridgePlan.resolve(("claude",)).verify()
+    assert "other" not in str(error.value)
+
+
+def test_claude_only_proxy_cannot_verify_devin(private: Path) -> None:
+    configure(private, direct=[])
+    proxy(private, "0.7.0")
+    with pytest.raises(ValueError, match="attribution"):
+        BridgePlan.resolve(("devin",)).verify()

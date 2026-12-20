@@ -1,5 +1,7 @@
 """Consume a single Punt Kit input on stdin; emit only observations on stdout."""
 
+from __future__ import annotations
+
 import json
 import shutil
 import sys
@@ -37,7 +39,7 @@ from tools.installer_acceptance.sandbox import Case, Sandbox
 
 
 def reset_logs(root: Path) -> None:
-    for name in ("trace", "operations", "deliveries", "version", "validated"):
+    for name in ("trace", "operations", "deliveries", "routes", "version", "validated"):
         (root / name).unlink(missing_ok=True)
     if (root / "pending").exists():
         shutil.rmtree(root / "pending")

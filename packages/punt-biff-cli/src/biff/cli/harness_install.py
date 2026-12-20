@@ -329,6 +329,7 @@ class _Native:
         self.add(self._target)
         if self._name == "claude" and not before:
             installed = _Native(self._name, self.current(), self._executable)
+            installed._receipt = self._receipt
             undo[-1] = partial(installed.restore, before, owned)
         self.verify()
         self._receipt.record(self._target)

@@ -1,5 +1,7 @@
 """Check the offline installer observer independently of the fixture checker."""
 
+from __future__ import annotations
+
 import json
 import shutil
 import sys
@@ -14,7 +16,13 @@ from tools.installer_acceptance.adapter import reset_logs
 from tools.installer_acceptance.audit import Audit, mutations, tracer
 from tools.installer_acceptance.manager import query, uv
 from tools.installer_acceptance.native import ROOT, Catalog
-from tools.installer_acceptance.observe import deliveries, injected, preview, transport
+from tools.installer_acceptance.observe import (
+    deliveries,
+    injected,
+    preview,
+    snapshot,
+    transport,
+)
 from tools.installer_acceptance.proxy import PROFILE, attributed, validate
 from tools.installer_acceptance.sandbox import Case, Sandbox
 
@@ -88,6 +96,9 @@ def test_concurrent_edit_rewritten_then_restored(tmp_path: Path) -> None:
 
 def test_unrelated_extension_and_token_are_protected(tmp_path: Path) -> None:
     names = [
+        "runtime/credentials",
+        "repo/.punt-labs/local/biff/.gitignore",
+        "home/.punt-labs/mcp-proxy/biff.foreign",
         "home/.pi/agent/npm/node_modules/other/package.json",
         "home/.punt-labs/biff/run/serve.token",
     ]
@@ -95,6 +106,19 @@ def test_unrelated_extension_and_token_are_protected(tmp_path: Path) -> None:
     audit = Audit()
     audit.measure(tmp_path, trace, {"pi"})
     assert audit.protected == names
+
+
+def test_empty_selection(tmp_path: Path) -> None:
+    box = Sandbox(tmp_path, Case([]))
+    assert preview(box, "plugins: pi\nSelected plugins: none") == {"plan": []}
+
+
+def test_leftover_directory(tmp_path: Path) -> None:
+    home = tmp_path / "home"
+    home.mkdir()
+    baseline = snapshot(home)
+    (home / "leftover").mkdir()
+    assert snapshot(home) != baseline
 
 
 def test_policy_and_preview(tmp_path: Path) -> None:
@@ -152,7 +176,18 @@ def test_real_proxy_calls(tmp_path: Path, *, misroute: bool) -> None:
     def deliver(i: int) -> str:
         env = box.env | {"CLAUDE_CODE_SESSION_ID": f"session{i}", "CLAUDE_PID": str(i)}
         result = ProcessRun(
-            [*prefix, "--hook", "pre-tool-stamp"], env=env, timeout=5
+            [*prefix, "--hook", "pre-tool-stamp"],
+            env=env,
+            timeout=5,
+            stdin=json.dumps(
+                {
+                    "session_id": f"session{i}",
+                    "bridge": "claude",
+                    "tool_name": "mcp__tty__who",
+                    "hook_event_name": "PreToolUse",
+                    "tool_input": {},
+                }
+            ),
         ).require_text()
         return str(
             json.loads(result)["hookSpecificOutput"]["updatedInput"]["_caller"][
@@ -172,7 +207,7 @@ def test_real_proxy_calls(tmp_path: Path, *, misroute: bool) -> None:
         with ThreadPoolExecutor(2) as pool:
             assert list(pool.map(deliver, [3, 4])) == ["session3", "session4"]
         assert attributed(deliveries(tmp_path))
-        assert transport(box, combined, ["claude", "opencode"])["proxy"]
+        assert not transport(box, combined, ["claude", "opencode"])["proxy"]
     if misroute:
         assert (
             injected(tmp_path, "attribution failed", "")

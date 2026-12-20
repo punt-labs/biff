@@ -1,5 +1,7 @@
 """Prepare one disposable Git checkout, policy and wheel-backed PATH."""
 
+from __future__ import annotations
+
 import json
 import shutil
 import sys

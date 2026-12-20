@@ -98,7 +98,8 @@ def native(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         "    print('mcp-proxy 0.7.0'); sys.exit()\n"
         "caller = dict(session_id=json.load(sys.stdin)['session_id'],\n"
         "              agent_id=os.environ['CLAUDE_PID'])\n"
-        "print(json.dumps({'hookSpecificOutput':{'updatedInput':{'_caller':caller}}}))\n"
+        "update = {'updatedInput':{'_caller':caller}}\n"
+        "print(json.dumps({'hookSpecificOutput':update}))\n"
     )
     proxy.chmod(0o700)
     return tmp_path
@@ -154,7 +155,8 @@ def test_misrouted_second_session_prevents_commit(native: Path) -> None:
         "if '--hook' not in sys.argv:\n"
         "    print('mcp-proxy 0.7.0'); sys.exit()\n"
         "caller = dict(session_id='wrong',agent_id=os.environ['CLAUDE_PID'])\n"
-        "print(json.dumps({'hookSpecificOutput':{'updatedInput':{'_caller':caller}}}))\n"
+        "update = {'updatedInput':{'_caller':caller}}\n"
+        "print(json.dumps({'hookSpecificOutput':update}))\n"
     )
     assert "attribution" in cli("install", "--plugins", "claude", code=1)
     assert not (native / "claude").exists()

@@ -1,5 +1,7 @@
 """Trace successful filesystem mutations across exec, rollback and recovery."""
 
+from __future__ import annotations
+
 import os
 import re
 import shutil
@@ -66,21 +68,12 @@ def mutations(root: Path, trace: str) -> Iterator[str]:
             if path.is_relative_to(root):
                 relative = path.relative_to(root).as_posix()
                 if relative.startswith(
-                    ("home/", "repo/", "bin/", "private/", "override/")
+                    ("home/", "repo/", "bin/", "private/", "override/", "runtime/")
                 ):
                     yield relative
 
 
 def owner(name: str) -> str:
-    relay = "repo/.punt-labs/local/biff"
-    if name in {
-        "repo/.punt-labs",
-        "repo/.punt-labs/local",
-        relay,
-        relay + "/.gitignore",
-        relay + "/relay",
-    } or name.startswith(relay + "/relay/.probe-"):
-        return "core"
     if name.startswith("home/.native/"):
         return "claude" if name.endswith("/market") else Path(name).stem
     if name == "home/" + REGISTRY or name == "home/.claude/plugins":
@@ -96,7 +89,13 @@ def owner(name: str) -> str:
         ):
             return host
     if name.startswith("home/.punt-labs/mcp-proxy/"):
-        return "proxy" if Path(name).name.startswith(("biff.", "tmp")) else "protected"
+        leaf = Path(name).name
+        return (
+            "proxy"
+            if leaf in {"biff.toml", "biff.previous"}
+            or re.fullmatch(r"tmp[a-z0-9_]{8}", leaf)
+            else "protected"
+        )
     return core_owner(name)
 
 

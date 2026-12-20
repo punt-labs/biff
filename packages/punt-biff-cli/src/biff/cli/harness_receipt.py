@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -21,7 +22,9 @@ __all__ = ["HarnessReceipt"]
 class HarnessReceipt:
     """Evidence of ownership for one user configuration."""
 
-    __slots__ = ("_name", "_path", "_scope")
+    __slots__ = ("_created", "_name", "_path", "_scope")
+
+    _created: bool
 
     _name: str
     _path: Path
@@ -31,6 +34,7 @@ class HarnessReceipt:
         """Capture the configuration paths in effect for this host."""
         self = super().__new__(cls)
         self._name = name
+        self._created = False
         self._path = Path.home() / ".punt-labs/biff/plugins" / f"{name}.json"
         self._scope = self._configuration()
         return self
@@ -107,6 +111,12 @@ class HarnessReceipt:
     def record(self, target: str) -> None:
         """Persist ownership separately for each selected host."""
         if target:
+            with contextlib.suppress(FileExistsError):
+                self._path.parent.mkdir(mode=0o700, parents=True)
+                self._created = True
             AtomicFile(self._path).write_if_changed(json.dumps(self._entry(target)))
         else:
             self._path.unlink(missing_ok=True)
+            if self._created:
+                with contextlib.suppress(OSError):
+                    self._path.parent.rmdir()

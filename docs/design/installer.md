@@ -727,3 +727,17 @@ uninstall leaves the service, credentials and shared executable intact.
 Rollback reverses recorded native operations and checks for intervening
 changes. A process crash can require manual recovery. Repository activation
 and permission grants remain explicit `biff enable` operations.
+
+## INS-015: Recover machine files across process termination
+
+An in-memory rollback cannot run after SIGKILL. Before replacing a profile,
+its backup or saved exclusions, Biff records prior and intended file states
+in a private journal. Install, uninstall and `biff install --recover` take
+the same lock. Recovery preserves conflicting user edits for inspection.
+Native package and service changes still require inspection after a crash.
+
+The packaged policy permits local Devin installs and blocks cloud scope.
+For Claude, checking only the proxy version cannot detect swapped callers.
+Biff checks profile compatibility and probes two simultaneous sessions before
+native registration. Devin and OpenCode use direct connections in production.
+The acceptance suite uses controlled proxy commands for their fallback cases.

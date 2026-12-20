@@ -439,36 +439,38 @@ def _proxy_profile(
         raise typer.Exit(code=1) from exc
 
 
+_NonInteractive = Annotated[
+    bool,
+    typer.Option(
+        "--non-interactive", help="Native installers always run without prompts."
+    ),
+]
+_Recover = Annotated[
+    bool, typer.Option("--recover", help="Restore interrupted install files and exit.")
+]
+_DevinScope = Annotated[
+    str, typer.Option(help="Devin scope: local or explicitly permitted cloud.")
+]
+_Plugins = Annotated[
+    list[str] | None,
+    typer.Option(help="Comma-separated claude,devin,pi,opencode or none."),
+]
+_Preview = Annotated[bool, typer.Option("--dry-run", help="Only show the plan.")]
+_NoPlugin = Annotated[bool, typer.Option("--no-plugin", help="Legacy: --plugins none.")]
+
+
 @app.command("install")
 def install_cmd(
     *,
-    devin_scope: Annotated[
-        str, typer.Option(help="Devin scope: local or explicitly permitted cloud.")
-    ] = "local",
-    plugins: Annotated[
-        list[str] | None,
-        typer.Option(help="Comma-separated claude,devin,pi,opencode or none."),
-    ] = None,
-    dry_run: Annotated[
-        bool, typer.Option("--dry-run", help="Only show the plan.")
-    ] = False,
-    recover: Annotated[
-        bool,
-        typer.Option("--recover", help="Restore interrupted install files and exit."),
-    ] = False,
-    _non_interactive: Annotated[
-        bool,
-        typer.Option(
-            "--non-interactive", help="Native installers always run without prompts."
-        ),
-    ] = False,
-    no_plugin: Annotated[
-        bool, typer.Option("--no-plugin", help="Legacy: --plugins none.")
-    ] = False,
+    devin_scope: _DevinScope = "local",
+    plugins: _Plugins = None,
+    dry_run: _Preview = False,
+    recover: _Recover = False,
+    _non_interactive: _NonInteractive = False,
+    no_plugin: _NoPlugin = False,
 ) -> None:
     """Install core and detected plugins. Explicit lists replace saved exclusions."""
-    choices = ["none"] if no_plugin else []
-    choices.extend(plugins or [])
+    choices = (["none"] if no_plugin else []) + (plugins or [])
     if recover:
         _check_recovery(choices, dry_run=dry_run)
         AdminCommands.recover_install()

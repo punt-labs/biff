@@ -1,5 +1,7 @@
 """Entry point for private executables, including identity probes with a new HOME."""
 
+from __future__ import annotations
+
 import json
 import os
 import sys
