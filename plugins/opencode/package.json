@@ -1,0 +1,11 @@
+{
+  "name": "@punt-labs/biff-opencode",
+  "version": "1.28.1",
+  "license": "MIT",
+  "type": "module",
+  "exports": { ".": "./src/index.ts", "./tui": "./src/tui.ts", "./rpc": "./src/rpc.ts" },
+  "files": ["src"],
+  "scripts": { "test": "node --experimental-strip-types --test test/*.test.ts", "check": "tsc --noEmit" },
+  "dependencies": { "@opencode/plugin": "2.6.4", "zod": "^4.3.6" },
+  "devDependencies": { "@types/node": "^22", "typescript": "^5.9.3" }
+}
