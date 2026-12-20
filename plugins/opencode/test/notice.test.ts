@@ -26,7 +26,7 @@ async function fixture(t: TestContext) {
   const calls: unknown[] = []
   const storage = new Map<string, unknown>()
   const state = { eligible: undefined as string | undefined, outcome: 'succeeded', busy: 1, idle: 2,
-    approval: false, uncertain: false, released: 0 }
+    approval: false, uncertain: false, released: 0, revokeOnReserve: false }
   server.on('connection', (socket, req) => {
     assert.equal(req.url, '/events')
     assert.equal(req.headers.authorization, 'Session ticket')
@@ -43,7 +43,14 @@ async function fixture(t: TestContext) {
   })
   const ctx = {
     location: { directory: '/fixture' },
-    storage: { get: async (key: string) => storage.get(key), set: async (key: string, value: unknown) => storage.set(key, value) },
+    storage: {
+      get: async (key: string) => storage.get(key),
+      remove: async (key: string) => storage.delete(key),
+      set: async (key: string, value: unknown) => {
+        storage.set(key, value)
+        if (state.revokeOnReserve) state.eligible = undefined
+      },
+    },
     permission: { list: async () => state.approval ? [{}] : [] },
     session: {
       get: async ({ sessionID }: { sessionID: string }) => ({ id: sessionID, location: { directory: '/fixture' },
@@ -118,6 +125,17 @@ test('a second ID cannot start another wake before the first execution finishes'
   assert.equal(calls.length, 1)
 })
 
+test('revocation during durable storage prevents admission', async t => {
+  const { state, calls, send, storage } = await fixture(t)
+  state.eligible = 'first'
+  state.revokeOnReserve = true
+  send(1)
+  await until(() => state.eligible === undefined)
+  await delay(100)
+  assert.equal(storage.size, 0)
+  assert.equal(calls.length, 0)
+})
+
 test('a deferred wake survives a brief push outage and rechecks consent after recovery', async t => {
   const { state, calls, send, acks, sockets, notices } = await fixture(t)
   state.eligible = 'first'
@@ -137,6 +155,26 @@ test('an extra sender-controlled field tears down the connection without wake or
   await until(() => notices.status('one').mode === 'stale')
   assert.deepEqual(acks, [])
   assert.deepEqual(calls, [])
+})
+
+test('offline fallback is explicit, bounded, visible and stops on detach', async t => {
+  const stop = new AbortController()
+  t.after(() => stop.abort())
+  const polls: string[] = []
+  const notices = setupNotices({ location: { directory: '/fixture' } } as Plugin.Context, {
+    connect: async () => { throw Error('events not supported') },
+    changed: async () => {},
+    poll: async (id, generation) => { polls.push(`${id}:${generation}`) },
+  }, stop.signal)
+  notices.watch('one', 'g')
+  await until(() => polls.length === 1)
+  assert.equal(notices.status('one').mode, 'stale')
+  assert.ok(notices.status('one').lastSuccess)
+  assert.ok(notices.status('one').nextPoll! >= Date.now() + 29000)
+  await delay(600)
+  assert.deepEqual(polls, ['one:g'])
+  notices.unwatch('one')
+  assert.equal(notices.status('one').nextPoll, undefined)
 })
 
 for (const reason of ['busy', 'approval', 'interrupted', 'denied', 'revoked', 'wall']) {

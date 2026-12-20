@@ -4,14 +4,22 @@ import type { Plugin } from '@opencode/plugin'
 import WebSocket from 'ws'
 import { z } from 'zod'
 
-type Connection = { port: number, binding: string, close?: () => Promise<void> }
+type Connection = { port: number, binding: string, close?: () => void | Promise<void> }
 export type NoticeHost = {
   connect(sessionID: string, generation: string, signal: AbortSignal): Promise<Connection>
   changed(sessionID: string, generation: string): Promise<void>
+  // Optional operator-enabled read-only refresh. Failure leaves the last known state stale.
+  poll?(sessionID: string, generation: string, signal: AbortSignal): Promise<void>
   // Only a fresh, explicitly consented daemon decision for eligible unread mail may return an ID.
   eligible?(sessionID: string, generation: string, signal: AbortSignal): Promise<string | undefined>
 }
-type Status = { mode: 'push' | 'stale' | 'offline', seq: number, lastSuccess?: number, nextAttempt?: number }
+type Status = {
+  mode: 'push' | 'stale' | 'offline'
+  seq: number
+  lastSuccess?: number
+  nextAttempt?: number
+  nextPoll?: number
+}
 const frame = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('snapshot'), count: z.int().nonnegative() }),
   z.strictObject({ type: z.literal('notice'), seq: z.int().positive(), kind: z.enum([
@@ -52,12 +60,20 @@ function wakeQueue(ctx: Plugin.Context, host: NoticeHost, sessionID: string, gen
     const idle = await boundary(ctx, sessionID, signal)
     if (idle === 'stop') return
     if (idle === 'wait' || await ctx.storage.get(last) === idle) return 'wait'
-    if (await host.eligible(sessionID, generation, signal) !== id) return
     signal.throwIfAborted()
     // Reserve before admission. A crash or a lost response must never replay the turn.
     await ctx.storage.set(key, true)
     await ctx.storage.set(last, idle)
-    if (await boundary(ctx, sessionID, signal) !== idle || signal.aborted || status.mode !== 'push') return
+    signal.throwIfAborted()
+    const authorized = await host.eligible(sessionID, generation, signal) === id
+    const current = authorized ? await boundary(ctx, sessionID, signal) : 'stop'
+    if (signal.aborted) return
+    if (current !== idle || status.mode !== 'push') {
+      // Admission definitely did not start. Only a fresh decision can re-use this boundary.
+      await ctx.storage.remove(last)
+      await ctx.storage.remove(key)
+      return current === 'stop' ? undefined : 'wait'
+    }
     await ctx.session.synthetic({ sessionID, delivery: 'queue', resume: true, text }, { signal })
   }
   async function drain() {
@@ -111,7 +127,7 @@ function subscribe(connection: Connection, client: string, signal: AbortSignal, 
           clearTimeout(timeout)
           snapshot = true
           // Snapshots have no watermark. A new connection can resume at any sequence.
-          Object.assign(status, { mode: 'push', seq: 0, lastSuccess: Date.now(), nextAttempt: undefined })
+          Object.assign(status, { mode: 'push', seq: 0, lastSuccess: Date.now(), nextAttempt: undefined, nextPoll: undefined })
           await changed()
           return
         }
@@ -148,6 +164,7 @@ export function setupNotices(ctx: Plugin.Context, host: NoticeHost, stop: AbortS
     const wake = wakeQueue(ctx, host, sessionID, generation, signal, status)
     void (async () => {
       let backoff = 500
+      let pollAfter = 0
       while (!signal.aborted) {
         let connection: Connection | undefined
         const start = Date.now()
@@ -157,11 +174,22 @@ export function setupNotices(ctx: Plugin.Context, host: NoticeHost, stop: AbortS
         } catch { /* Never log headers, daemon errors or event payloads. */ }
         finally {
           status.mode = 'stale'
-          await connection?.close?.().catch(() => {})
+          try { await connection?.close?.() } catch { /* Attachment already gone. */ }
         }
         if (signal.aborted) return
         if (Date.now() - start > 30000) backoff = 500
         const wait = Math.floor(backoff * (0.5 + Math.random() / 2))
+        if (host.poll) {
+          if (Date.now() >= pollAfter) {
+            try {
+              await host.poll(sessionID, generation, signal)
+              status.lastSuccess = Date.now()
+            } catch { /* Stale remains visible. Never wake from a polling result. */ }
+            pollAfter = Date.now() + 30000
+          }
+          status.nextPoll = pollAfter
+        }
+        if (signal.aborted) return
         status.nextAttempt = Date.now() + wait
         await changed().catch(() => {})
         await delay(wait, undefined, { signal }).catch(() => {})
