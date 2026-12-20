@@ -71,6 +71,20 @@ export function sessions(host: Host) {
     return clean(result.text)
   }
   return {
+    async call(id: string, name: string, args: { [key: string]: unknown }, signal: AbortSignal) {
+      return serialized(id, async () => {
+        await host.authorize(id, name === 'read_messages' ? 'read' : name,
+          typeof args.to === 'string' ? args.to : undefined)
+        signal.throwIfAborted()
+        let saved = await lookup(id)
+        if (!saved) {
+          saved = { id: randomUUID(), run: randomUUID(), user: host.user }
+          await host.set(id, saved)
+        }
+        const { client } = await open(id, saved)
+        return client.call(name, args, signal)
+      })
+    },
     async run(action: Action, signal: AbortSignal, token: string) {
       try { return { text: await serialized(action.sessionID, () => terminal(action, signal, token)) } }
       catch { return { text: ['write', 'talk'].includes(action.verb) ? 'Delivery unknown. Check before retrying.'

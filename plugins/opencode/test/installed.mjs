@@ -4,6 +4,8 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
+import { createServer } from 'node:http'
+import { once } from 'node:events'
 import { setTimeout as delay } from 'node:timers/promises'
 import { OpenCode } from '@opencode/client'
 import { Biff } from '../src/rpc.ts'
@@ -15,6 +17,25 @@ const location = { directory }
 const env = { HOME: join(root, 'home'), PATH: process.env.PATH, BIFF_USER: 'kai', PUNT_TELEMETRY: 'off',
   OPENCODE_DISABLE_MODELS_FETCH: '1' }
 const services = []
+const tasks = new Map()
+const model = createServer(async (req, res) => {
+  let raw = ''
+  for await (const chunk of req) raw += chunk
+  const { messages, tools } = JSON.parse(raw)
+  const key = messages.find(m => m.role === 'user')?.content
+  const task = tools?.length && tasks.get(key)
+  const results = messages.filter(m => m.role === 'tool')
+  const code = task?.commands[results.length]
+  if (task && !code) task.results = results.map(r => r.content)
+  const delta = code ? { role: 'assistant', tool_calls: [{ index: 0, type: 'function', id: `call_${results.length}`,
+    function: { name: 'execute', arguments: JSON.stringify({ code }) } }] } : { role: 'assistant', content: 'done' }
+  res.writeHead(200, { 'Content-Type': 'text/event-stream' })
+  for (const choice of [{ delta, finish_reason: null }, { delta: {}, finish_reason: code ? 'tool_calls' : 'stop' }]) {
+    res.write(`data: ${JSON.stringify({ id: 'local', object: 'chat.completion.chunk', created: 1,
+      model: 'test', choices: [{ index: 0, ...choice }] })}\n\n`)
+  }
+  res.end('data: [DONE]\n\n')
+})
 function start(command, args) {
   const child = spawn(command, args, { cwd: directory, env, stdio: ['ignore', 'pipe', 'pipe'] })
   services.push(child)
@@ -76,7 +97,12 @@ try {
   for (const part of ['.', './tui', './rpc']) readFileSync(join(plugin, manifest.exports[part]))
   readFileSync(join(plugin, 'LICENSE'))
   mkdirSync(join(env.HOME, '.config/opencode'), { recursive: true })
-  writeFileSync(join(env.HOME, '.config/opencode/opencode.json'), JSON.stringify({ plugins: [plugin] }))
+  model.listen(0, '127.0.0.1')
+  await once(model, 'listening')
+  env.TEST_KEY = 'fixture'
+  writeFileSync(join(env.HOME, '.config/opencode/opencode.json'), JSON.stringify({ plugins: [plugin],
+    model: 'fixture/test', providers: { fixture: { name: 'Local', package: '@opencode/ai/providers/openai-compatible',
+      env: ['TEST_KEY'], settings: { baseURL: `http://127.0.0.1:${model.address().port}/v1` }, models: { test: { name: 'Test' } } } } }))
   mkdirSync(directory, { recursive: true })
   execFileSync('git', ['init', '-q'], { cwd: repo, env })
   execFileSync('git', ['config', 'user.name', 'manager'], { cwd: repo, env })
@@ -111,6 +137,7 @@ try {
   mkdirSync(join(repo, '.punt-labs/local/biff'), { recursive: true })
   writeFileSync(join(repo, '.punt-labs/local/biff/enabled'), '')
   const [first, second] = await Promise.all([run(a, 'connect'), run(b, 'connect')])
+  await until(async () => (await client.mcp.list({ location })).data.some(s => s.name === 'biff' && s.status.status === 'connected'))
   const tty = text => {
     assert.match(text, /user: opencode\b/)
     assert.match(text, /session: tty\d+/)
@@ -131,6 +158,8 @@ try {
     }
   }
   await run(a, 'write', { to: `opencode:${tty(second)}`, message: 'isolated greeting' })
+  assert.match(await run(b, 'inbox'), /isolated greeting/)
+  assert.equal(JSON.parse(await run(b, 'snapshot')).unread, 1)
   assert.match(await run(b, 'read', {}, tokens.get(a)), /denied/)
   assert.doesNotMatch(await run(a, 'read'), /isolated greeting/)
   assert.match(await run(b, 'read'), /isolated greeting/)
@@ -143,6 +172,27 @@ try {
     assert.equal(session.time.busy, undefined)
     assert.deepEqual((await client.message.list({ sessionID })).data, [])
   }
+  async function exercise(key, commands) {
+    const { id } = await client.session.create({ title: key, location, permissions: [{ action: '*', resource: '*', effect: 'allow' }] })
+    const task = { commands }
+    tasks.set(key, task)
+    const signal = AbortSignal.timeout(45000)
+    await client.session.prompt({ sessionID: id, text: key }, { signal })
+    await client.experimental.session.wait({ sessionID: id }, { signal })
+    assert.ok(task.results, `No model output for ${key}`)
+    return { id, results: task.results }
+  }
+  const peers = await Promise.all(['alpha', 'beta'].map(key => exercise(key, [
+    `return await tools.biff.tty({name: '${key}'})`, 'return await tools.biff.who({})',
+  ])))
+  for (const [i, peer] of peers.entries()) {
+    const name = ['alpha', 'beta'][i]
+    assert.match(peer.results[1], new RegExp(`opencode:${name}\\s+\\[A\\]\\s+manager`))
+    tokens.set(peer.id, randomUUID())
+    assert.match(await run(peer.id, 'connect'), new RegExp(`session: ${name} `))
+    assert.match(await run(peer.id, 'detach'), /ended/)
+  }
+  console.log('Two agent turns used MCP with the same addresses as their terminal clients')
   if (process.env.BIFF_TEST_TUI) {
     const server = services[1]
     await new Promise(resolve => { server.once('exit', resolve); server.kill() })
@@ -150,6 +200,8 @@ try {
   }
   console.log('Installed package: disabled checkout, two addresses, reject/allow once, private mail, detach, no execution passed')
 } finally {
+  model.close()
+  model.closeAllConnections()
   await Promise.all(services.map(child => new Promise(resolve => {
     if (child.exitCode !== null || child.signalCode) return resolve()
     child.once('exit', resolve)

@@ -141,7 +141,25 @@ export async function attach(identity: Identity, stop: AbortSignal) {
       return { address: `${data.user}:${data.tty_name}`, unread: data.unread, enabled: data.mesg,
         talk: data.talk_pending > 0 || data.phase !== 'idle', wall: data.wall != null, manager }
     }
-    return { command, snapshot, close, signal, host, binding }
+    async function call(name: string, args: object, cancel: AbortSignal) {
+      // The HTTP endpoint admits a ticket once. Never retry a tool call.
+      const timeout = AbortSignal.any([signal, cancel, AbortSignal.timeout(45000)])
+      const start = challenge()
+      const frame = await request(host, '/auth/challenge', timeout, start)
+      const verified = authenticate(token, start.client_nonce, frame.data, `${host}:`)
+      const bound = await request(host, '/auth/bind', timeout, verified)
+      const ticket = z.object({ binding: capability }).parse(bound.data).binding
+      const id = ++serial
+      const response = await request(host, '/mcp', timeout,
+        { jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: args } }, {
+          Authorization: `Bearer ${ticket}`, Accept: 'application/json, text/event-stream',
+          'X-Biff-Session': identity.id, 'X-Biff-Run': identity.run, 'X-Biff-Cwd': identity.cwd,
+        })
+      return z.object({ id: z.literal(id), result: z.object({
+        content: z.array(z.object({ type: z.literal('text'), text: z.string() })), isError: z.boolean().optional(),
+      }) }).parse(response.data).result
+    }
+    return { command, snapshot, call, close, signal, host, binding }
   } catch (error) { close(); throw error } finally { clearTimeout(timer) }
 }
 

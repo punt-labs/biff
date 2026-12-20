@@ -1,8 +1,10 @@
 import { createHash } from 'node:crypto'
 import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { Plugin } from '@opencode/plugin'
 import { sessions } from './sessions.ts'
+import { serve } from './mcp.ts'
 import { Biff } from './rpc.ts'
 
 async function enabled(root: string): Promise<boolean> {
@@ -35,6 +37,7 @@ export default Plugin.define({
         const verify = async (): Promise<void> => {
           const session = await ctx.session.get({ sessionID })
           if (session.parentID || session.time.archived || session.location.directory !== directory ||
+              session.projectID !== ctx.location.project.id || workspaceID != null ||
               !await enabled(ctx.location.project.directory)) {
             throw Error('Inactive session')
           }
@@ -43,6 +46,13 @@ export default Plugin.define({
         await ctx.permission.assert({ sessionID, action: 'biff', resources: [to ? `${verb} ${to}` : verb] })
         await verify()
       },
+    })
+    const socket = await serve(agent.call, stop.signal)
+    await ctx.mcp.transform(editor => {
+      if (!editor.get('biff')) editor.set('biff', {
+        type: 'local', command: ['node', fileURLToPath(new URL('./stdio.mjs', import.meta.url)), socket],
+        protocol: 'legacy', pool: false,
+      })
     })
     await ctx.rpc.register(Biff, {
       run: ({ action, token }, context) => agent.run(action, AbortSignal.any([context.signal, stop.signal]), token),
