@@ -53,7 +53,8 @@ SECRET = re.compile(
     r"(?i)-----BEGIN .*?(?:PRIVATE KEY|NKEY SEED|NATS USER JWT)|"
     r"\bBearer\s+[a-z0-9._~-]+|://[^/\s]+@|\b(?:ghp_|github_pat_|sk-)[\w-]{12,}|"
     r"(?:token|password|secret|api[_-]?key|credentials?|seed|authorization)"
-    r"[\"']?\s*[:=]\s*[\"']?(?!Bearer '\+ticket)[^\s\"'$(]"
+    r"[\"']?\s*[:=]\s*(?!string\b|tokens\[sessionID\]|z\.uuidv4\(\))"
+    r"[\"']?(?!Bearer '\+ticket)[^\s\"'$(]"
 )
 
 
@@ -103,7 +104,9 @@ def test_catalog(host: str) -> None:
     assert catalog["harnesses"].keys() == ROOTS.keys()
     entry = catalog["harnesses"][host]
     assert entry["source"] == entry["published_root"] == ROOTS[host]
+    native = host in {"pi", "opencode"}
     assert set(entry) == {
+        *(["host_target", "node_minimum"] if native else []),
         "source",
         "published_root",
         "install",
@@ -120,7 +123,9 @@ def test_catalog(host: str) -> None:
     }
     for key in ("host_minimum", "dependencies", "features", "tested_capabilities"):
         assert isinstance(entry[key], list)
-        assert all(re.fullmatch("[A-Za-z0-9-]+", item) for item in entry[key])
+        assert all(
+            re.fullmatch(r"(?:@opencode/)?[A-Za-z0-9-]+", item) for item in entry[key]
+        )
     assert entry["host_minimum"] and "punt-biff" in entry["dependencies"]
     assert entry["target_tier"] == (2 if host == "devin" else 3)
     assert entry["verified_tier"] is None
@@ -142,9 +147,16 @@ def test_catalog(host: str) -> None:
     else:
         assert entry["install"] == ("pi-package" if host == "pi" else "npm")
         assert entry["version_source"] == "package.json#version"
-        if not entry["artifact_check"]:
-            assert entry["profile"] is None and entry["transport"] is None
-            assert entry["tested_capabilities"] == entry["features"] == []
+        assert entry["artifact_check"]
+        assert entry["profile"] is None and entry["transport"] == "native-cli"
+        assert entry["tested_capabilities"] == ["npm-pack", "entry-points"]
+        assert entry["node_minimum"] == ("22.19.0" if host == "pi" else "22.23.0")
+        assert set(catalog["required_capabilities"]["native-cli"]) == {
+            "biff-on-path",
+            "session-new",
+            "explicit-session",
+            "cwd",
+        }
     if entry["artifact_check"]:
         assert _inside(ROOT, ROOTS[host]).is_dir()
 
@@ -411,12 +423,11 @@ def test_isolated_release(release: Path, tmp_path: Path, host: str) -> None:
 
 
 @pytest.mark.parametrize("host", ["pi", "opencode"])
-def test_optional_package(release: Path, tmp_path: Path, host: str) -> None:
+def test_native_package(release: Path, tmp_path: Path, host: str) -> None:
     entry = json.loads(_text(ROOT / "plugins/catalog.json"))["harnesses"][host]
-    if not entry["artifact_check"]:
-        assert entry["tested_capabilities"] == []
-        return
-    package = _inside(release, ROOTS[host])
+    package = tmp_path / "source"
+    _extract(_run(release, "git", "archive", f"HEAD:{ROOTS[host]}"), package)
+    assert not (package / "node_modules").exists()
     _run(
         package,
         "npm",
@@ -430,20 +441,80 @@ def test_optional_package(release: Path, tmp_path: Path, host: str) -> None:
     (archive,) = tmp_path.glob("*.tgz")
     _extract(archive.read_bytes(), tmp_path / "installed")
     root = tmp_path / "installed/package"
-    manifest = json.loads(_text(root / "package.json"))
+    manifest = json.loads(_text(root / "package.json"), object_pairs_hook=_unique)
+    lock = json.loads(_text(package / "package-lock.json"), object_pairs_hook=_unique)
+    assert manifest == json.loads(_text(package / "package.json"))
     _version(manifest["version"])
-    assert (root / "LICENSE").read_bytes() == (ROOT / "LICENSE").read_bytes()
-    for path in root.rglob("*"):
-        if path.is_file():
-            _text(path)
-    paths = (
-        manifest["pi"]["extensions"]
-        if host == "pi"
-        else [manifest["exports"][key] for key in ("./server", "./tui", "./rpc")]
+    version = tomllib.loads((release / "pyproject.toml").read_text())["project"][
+        "version"
+    ]
+    for record in (manifest, lock, lock["packages"][""]):
+        assert record["name"] == f"@punt-labs/biff-{host}"
+        assert record["version"] == version
+    assert manifest["license"] == "MIT" and lock["lockfileVersion"] == 3
+    for key in ("dependencies", "peerDependencies", "devDependencies", "engines"):
+        assert lock["packages"][""].get(key) == manifest.get(key)
+    if host == "pi":
+        assert manifest["pi"]["extensions"] == ["./index.ts"]
+        assert manifest["engines"]["node"] == ">=" + entry["node_minimum"]
+        assert (
+            manifest["devDependencies"]["@earendil-works/pi-coding-agent"]
+            == entry["host_target"]
+        )
+        sources = {"index.ts"}
+    else:
+        assert manifest["exports"] == {
+            ".": "./src/index.ts",
+            "./tui": "./src/tui.ts",
+            "./rpc": "./src/rpc.ts",
+        }
+        assert manifest["dependencies"]["@opencode/plugin"] == entry["host_target"]
+        sources = {"src/index.ts", "src/mail.ts", "src/rpc.ts", "src/tui.ts"}
+    _inventory(root, {"package.json", "README.md", *sources})
+    imports = set(manifest.get("dependencies", {})) | set(
+        manifest.get("peerDependencies", {})
     )
-    assert paths
-    for path in paths:
-        assert _inside(root, path.removeprefix("./")).is_file()
+    for name in sources:
+        source = _inside(root, name)
+        for spec in re.findall(r"""\bfrom\s+['"]([^'"]+)['"]""", _text(source)):
+            if spec.startswith("./"):
+                assert _inside(source.parent, spec[2:]).is_file()
+            elif not spec.startswith("node:"):
+                assert any(spec == dep or spec.startswith(dep + "/") for dep in imports)
+
+
+def test_release_updates_native_versions(release: Path, tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    _run(tmp_path, "git", "clone", "--quiet", str(release), str(repo))
+    _run(repo, "git", "config", "user.name", "Packaging Test")
+    _run(repo, "git", "config", "user.email", "test@example.org")
+    claude = repo / "plugin/.claude-plugin/plugin.json"
+    claude.write_text(
+        claude.read_text().replace('"name": "biff"', '"name": "biff-dev"')
+    )
+    project = repo / "pyproject.toml"
+    current = tomllib.loads(project.read_text())["project"]["version"]
+    future = f"{int(current.split('.')[0]) + 1}.0.0"
+    project.write_text(project.read_text().replace(current, future, 1))
+    _run(repo, "git", "commit", "-qam", "simulate version bump")
+    _run(repo, "scripts/release-plugin.sh")
+    for host in ("pi", "opencode"):
+        directory = ROOTS[host]
+        manifest = json.loads(
+            _run(repo, "git", "show", f"HEAD:{directory}/package.json")
+        )
+        lock = json.loads(
+            _run(repo, "git", "show", f"HEAD:{directory}/package-lock.json")
+        )
+        assert (
+            manifest["version"]
+            == lock["version"]
+            == lock["packages"][""]["version"]
+            == future
+        )
+        previous = json.loads((release / directory / "package-lock.json").read_text())
+        previous["version"] = previous["packages"][""]["version"] = future
+        assert lock == previous
 
 
 @pytest.mark.parametrize("value", ["dev", "1.0", "1.2.03", "1.2.3\n", "v1.2.3", 1])

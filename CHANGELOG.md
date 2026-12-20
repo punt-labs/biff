@@ -4,6 +4,10 @@
 
 ### Added
 
+- [Pi](plugins/pi/README.md) and [OpenCode](plugins/opencode/README.md) offer
+  manual `/biff` mail and presence through separate CLI sessions. Pi also
+  supports plans. OpenCode requires a trusted single-user server.
+
 - The [harness catalog](plugins/README.md) lists package roots, authentication
   requirements and support targets. Claude and Devin include standalone MIT
   notices and undergo isolated packaging checks in CI.

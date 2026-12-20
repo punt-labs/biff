@@ -12195,3 +12195,22 @@ corresponding content. Streamable HTTP defers settlement of a completed
 read until the next tool call from that run. See [the protocol](docs/design/biffd.md),
 [REST reservations](docs/specs/biffd-rest.tex) and
 [event delivery](docs/specs/notification-events.tex).
+
+## DES-139: Pi and OpenCode use explicit Biff CLI sessions
+
+**Decision.** Each native package creates a Biff session on explicit connect
+and supplies its daemon-issued ID to subsequent CLI commands. Pi maps that ID
+to a Pi session. OpenCode routes terminal actions through its server RPC,
+checks permissions and binds the mailbox to a terminal credential. Use a
+trusted single-user OpenCode server. Delivery is manual in both hosts.
+
+**Alternatives.** A fixed MCP identity on a shared server or a bare CLI call
+using the checkout default could direct two sessions to the same mailbox.
+Direct daemon clients would duplicate authentication and session handling.
+
+**Outcome.** Each host owns a standalone npm package and dependency lock.
+The CLI owns daemon authentication. Connecting changes the checkout's CLI
+default, so other callers should select their session explicitly. The release
+script synchronizes both packages with the product version before tagging.
+The [catalog](plugins/README.md) separates packaging checks from evidence of
+installed release support.
