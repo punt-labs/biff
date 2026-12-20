@@ -495,22 +495,31 @@ Run `biff status` or `biff doctor` to see which marker decided activation.
 ### Devin
 
 The [Devin plugin](https://github.com/punt-labs/biff/tree/main/devin-plugin)
-uses Streamable HTTP at `http://127.0.0.1:8424/mcp`. Run biffd on the
-session machine. A cloud worker's loopback address belongs to that worker.
-Use **Customize > MCPs > From plugins > biff > Connect**. The header script
-must run for each HTTP request under the same account as biffd. It verifies
-the daemon locally and sends a one-use binding. Keep `serve.token` local.
-Provide `MCP_BIFF_SESSION` (unique session ID), `MCP_BIFF_CWD` (absolute
-checkout path) and, when available, `MCP_BIFF_RUN` to the session's
-header script. Each session needs its own values.
+connects to biffd through `mcp-proxy` over WebSocket, the same transport
+Claude Code uses; the Devin CLI does not run HTTP header scripts, so the
+plugin declares a stdio server instead. Run biffd on the session machine.
+A cloud worker's loopback address belongs to that worker. Install MCP
+Proxy 0.7.0 or newer. The plugin ships its own `devin` profile, which the
+SessionStart hook installs to `~/.punt-labs/mcp-proxy/devin.toml` with
+mode `0600`, separate from the `biff` profile other harnesses manage.
 
-The plugin provides a long-lived MCP server, who/read/write/wall skills,
-and an always-on five-minute mail polling rule. Its self-contained SessionStart
-command is inline in `hooks.json`, requiring no plugin-root variable. It
-creates missing local team configuration and Devin identity records in
-`DEVIN_PROJECT_DIR` and repositories under `~/repos/`, excluding newly
-created files from Git without overwriting existing configuration. It
-does not run `biff enable` or change repository enablement policy.
+Session attribution is automatic and needs no operator-supplied values.
+The SessionStart hook records Devin's session ID in a file under
+`.punt-labs/biff/sessions/` keyed by the per-session segment of
+`DEVIN_TRACEPARENT`; the plugin's stdio wrapper reads back the file for
+its own session and launches `mcp-proxy --config devin` with that ID.
+Sessions currently register under the proxy profile's Claude identity and
+share its mailbox until the daemon accepts a declared user header.
+
+The plugin provides who/read/write/wall skills and an always-on
+five-minute mail polling rule; Devin surfaces no push channel events, so
+incoming mail arrives through `read_messages` polling. Its self-contained
+SessionStart command is inline in `hooks.json`, requiring no plugin-root
+variable. It creates missing local team configuration and Devin identity
+records in `DEVIN_PROJECT_DIR` and repositories under `~/repos/`,
+excluding newly created files from Git without overwriting existing
+configuration. It does not run `biff enable` or change repository
+enablement policy.
 
 ### OpenCode
 

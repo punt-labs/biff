@@ -30,11 +30,19 @@
   (`started`) and any Jira `transitionJiraIssue`; each reminder names the
   tracker's own tool for the title.
 
+- The Devin plugin reaches biffd through `mcp-proxy` over WebSocket with
+  automatic session attribution. Its SessionStart hook records the session
+  ID under `.punt-labs/biff/sessions/` keyed by the per-session segment of
+  `DEVIN_TRACEPARENT`, and a stdio wrapper reads it back to launch
+  `mcp-proxy --config devin` — no operator-supplied environment values.
+  The hook also installs the plugin's own `devin` proxy profile.
+
 ### Changed
 
 - Claude Code now needs `mcp-proxy` with the Biff profile. Upgrade the proxy
-  and restart biffd before switching plugins. Devin uses the daemon HTTP
-  endpoint and requires session-specific headers. Remove old `biff mcp`
+  and restart biffd before switching plugins. Devin no longer uses the
+  daemon HTTP endpoint; the CLI never executes header scripts, so the
+  plugin reaches the daemon WebSocket through `mcp-proxy`. Remove old `biff mcp`
   and `biff-hook` invocations. `biff watch` exposes the initial unread count
   and notice kinds. Use `biff wall` to fetch wall text.
 
