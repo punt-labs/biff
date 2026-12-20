@@ -29,6 +29,22 @@ test('inspection is distinct from read; changes and talk invitations require con
   assert.equal(await prepare('write', dialogs(['bad', 'hello'], true)), undefined)
 })
 
+test('empty plan clears after confirmation; cancellation preserves the plan', async () => {
+  assert.deepEqual(await prepare('plan', dialogs([''], true)), { verb: 'plan', message: '' })
+  assert.equal(await prepare('plan', dialogs([''], false)), undefined)
+  assert.equal(await prepare('plan', dialogs([], true)), undefined)
+})
+
+test('finger and talk accept bare users, but write requires a tty', async () => {
+  assert.deepEqual(await prepare('finger', dialogs(['kai'])), { verb: 'finger', to: 'kai' })
+  assert.deepEqual(await prepare('talk', dialogs(['kai', 'hi'], true)), { verb: 'talk', to: 'kai', message: 'hi' })
+  assert.equal(await prepare('write', dialogs(['kai', 'hi'], true)), undefined)
+  for (const to of ['kai:', 'kai user', 'kai:tty1:tty2', '-kai']) {
+    assert.equal(await prepare('finger', dialogs([to])), undefined)
+    assert.equal(await prepare('talk', dialogs([to, 'hi'], true)), undefined)
+  }
+})
+
 test('connect explains which mailbox is joined and leaves CLI default alone', async () => {
   const ui = dialogs([])
   let warning = ''

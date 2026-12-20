@@ -6,12 +6,10 @@ type Changes = {
   on(name: 'changed', handler: (event: { data: { sessionID: string } }) => void): () => void
 }
 
-export function listen(events: Changes | undefined, current: () => string | undefined, refresh: () => Promise<void>) {
-  if (!events) {
-    const timer = setInterval(refresh, 5000)
-    return () => clearInterval(timer)
-  }
-  return events.on('changed', ({ data }) => {
+export function listen(events: Changes | undefined, current: () => string | undefined,
+  refresh: () => Promise<void>): () => void {
+  if (!events) return (): void => {}
+  return events.on('changed', ({ data }): void => {
     if (data.sessionID === current()) void refresh()
   })
 }
@@ -33,21 +31,23 @@ export function footer(text: string): string {
   }
 }
 
-export function observe(identity: () => string | undefined, fetch: () => Promise<string>) {
+export type Footer = { text(): string, refresh(explicit?: boolean): Promise<void> }
+
+export function observe(identity: () => string | undefined, fetch: () => Promise<string>): Footer {
   const [last, setLast] = createSignal<{ key: string, text: string }>()
-  const paused = new Set<string>()
+  const denied = new Set<string>()
   let active: { key: string, dirty: boolean } | undefined
   return {
-    text() {
+    text(): string {
       const key = identity()
       if (!key) return 'Biff · /biff connect'
       const value = last()
-      if (paused.has(key)) return 'Biff unavailable'
+      if (denied.has(key)) return 'Biff unavailable'
       return value?.key === key ? value.text : 'Biff …'
     },
-    async refresh(explicit = false) {
+    async refresh(explicit = false): Promise<void> {
       const key = identity()
-      if (!key || (!explicit && paused.has(key))) return
+      if (!key || (!explicit && denied.has(key))) return
       if (key === active?.key && !explicit) {
         active.dirty = true
         return
@@ -56,18 +56,16 @@ export function observe(identity: () => string | undefined, fetch: () => Promise
       active = pending
       do {
         pending.dirty = false
-        let text: string
-        try {
-          text = footer(await fetch())
-        } catch {
-          text = 'Biff unavailable'
-        }
+        let reply: string
+        try { reply = await fetch() } catch { reply = '' }
         if (active !== pending) return
-        if (text === 'Biff unavailable') paused.add(key)
-        else paused.delete(key)
+        // A transport failure can recover on the next event. Only an explicit denial
+        // should suppress further background requests until the user acts.
+        if (reply.startsWith('Access denied')) denied.add(key)
+        else denied.delete(key)
         if (identity() !== key) break
-        setLast({ key, text })
-      } while (pending.dirty && !paused.has(key))
+        setLast({ key, text: footer(reply) })
+      } while (pending.dirty && !denied.has(key))
       active = undefined
     },
   }

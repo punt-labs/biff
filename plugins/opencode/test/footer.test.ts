@@ -22,6 +22,28 @@ test('change events refresh only the active session and unsubscribe on disposal'
   assert.equal(stopped, true)
 })
 
+test('a change event recovers an unavailable footer after either transport or server failure', async () => {
+  for (const fail of [async () => { throw Error('timeout') }, async () => 'Biff unavailable.']) {
+    let notify!: (event: { data: { sessionID: string } }) => void
+    let count = 0
+    const watch = observe(() => 'bound', async () => ++count === 1 ? fail() : status)
+    const dispose = listen({ on(_, handler) { notify = handler; return () => {} } }, () => 's1', watch.refresh)
+    await watch.refresh()
+    assert.equal(watch.text(), 'Biff unavailable')
+    notify({ data: { sessionID: 's1' } })
+    await new Promise(resolve => setImmediate(resolve))
+    assert.match(watch.text(), /4 unread/)
+    dispose()
+  }
+})
+
+test('no polling when the host has no event stream', t => {
+  const interval = t.mock.method(globalThis, 'setInterval')
+  const dispose = listen(undefined, () => 's1', async () => {})
+  dispose()
+  assert.equal(interval.mock.callCount(), 0)
+})
+
 test('footer shows mailbox metadata only, and clears denied or malformed replies', () => {
   assert.equal(footer(status), 'Biff kai:tty3 · 4 unread · mesg n · talk · wall · manager jane')
   assert.match(footer(status.replace('jane', 'Jane Doe')), /manager Jane Doe/)
