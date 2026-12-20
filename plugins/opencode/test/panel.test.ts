@@ -33,9 +33,12 @@ test('session slots isolate routes, respect keyboard focus and release resources
     const view = panel(props)()!
     assert.match(view.text(), /Inspect inbox without marking read/)
     const key = (bind: string) => layer.commands!.find(item => item.bind === bind)!.run()
-    await key('r')
+    const enabled = () => typeof layer.enabled === 'function' ? layer.enabled() : layer.enabled
+    assert.equal(enabled(), false)
+    for (const bind of ['r', 'up', 'down', 'f', 'escape']) assert.equal(await key(bind), false)
     assert.deepEqual(called, [])
     props.focused = true
+    assert.equal(enabled(), true)
     await key('i')
     assert.match(view.text(), /first private line/)
     await key('down')
@@ -45,7 +48,8 @@ test('session slots isolate routes, respect keyboard focus and release resources
     assert.doesNotMatch(view.text(), /private/)
     for (const bind of ['w', 'f', 'escape', 'escape']) await key(bind)
     active = 's2'
-    await key('r')
+    assert.equal(enabled(), false)
+    assert.equal(await key('r'), false)
     assert.deepEqual(called, ['inbox', 'who', 'fullscreen', 'closed'])
   } finally {
     dispose()

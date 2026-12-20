@@ -1,4 +1,5 @@
 import { Plugin } from '@opencode/plugin/tui'
+import type { KeymapLayer } from '@opencode/plugin/tui/context'
 import { request } from './mail.ts'
 import { actions, prepare } from './actions.ts'
 import { Biff } from './rpc.ts'
@@ -9,7 +10,7 @@ const panelName = 'biff.mail'
 
 export default Plugin.define({
   id: 'biff.tui',
-  setup(ctx) {
+  setup(ctx): Promise<() => void> | void {
     const { dialog, router } = ctx.ui
     const rpc = ctx.client.rpc(Biff)
     const [tokens, update] = ctx.storage.store<Record<string, string>>('mailboxes', { initial: {} })
@@ -17,10 +18,10 @@ export default Plugin.define({
       const route = router.current()
       return route.type === 'session' ? route.sessionID : undefined
     }
-    const status = observe(() => {
+    const status = observe((): string | undefined => {
       const id = current()
       return id && tokens[id] ? `${id}:${tokens[id]}` : undefined
-    }, async () => {
+    }, async (): Promise<string> => {
       const sessionID = current()!
       const action = request.parse({ sessionID, verb: 'snapshot' })
       const { text } = await rpc.run({ action, token: tokens[sessionID] },
@@ -32,7 +33,8 @@ export default Plugin.define({
       if (!sessionID) return dialog.alert({ title: 'Biff', message: 'Open an existing session first.' })
       const verb = input?.trim() || await dialog.select({
         title: 'Biff', options: [{ title: 'panel', value: 'panel', description: 'Open keyboard panel' },
-          ...actions.map(([, value, description]) => ({ title: value, value, description }))],
+          ...actions.map(([, value, description]): { title: string, value: string, description: string } =>
+            ({ title: value, value, description }))],
       })
       if (!verb || current() !== sessionID) return
       if (verb === 'panel') {
@@ -48,7 +50,7 @@ export default Plugin.define({
       if (!parsed.success) return dialog.alert({ title: 'Biff', message: verb === 'plan'
         ? 'Plans must fit in 512 characters.' : 'Check the action and message length (8192 characters maximum).' })
       try {
-        if (!tokens[sessionID]) await update(draft => { draft[sessionID] ??= crypto.randomUUID() })
+        if (!tokens[sessionID]) await update((draft): void => { draft[sessionID] ??= crypto.randomUUID() })
         if (current() !== sessionID) return
         const { text } = await rpc.run({ action: parsed.data, token: tokens[sessionID] },
           { location: ctx.location ?? ctx.data.location.default() })
@@ -62,19 +64,19 @@ export default Plugin.define({
           ? 'Delivery unknown. Check with the recipient before retrying.' : 'Check the Biff server plugin.' })
       }
     }
-    ctx.keymap.layer(() => ({ mode: 'global', commands: [{
+    ctx.keymap.layer((): KeymapLayer => ({ mode: 'global', commands: [{
       id: 'biff.open', title: 'Open Biff', group: 'Biff', palette: true,
-      slash: { name: 'biff', arguments: true }, run: input => run(input),
+      slash: { name: 'biff', arguments: true }, run: (input): Promise<void> => run(input),
     }, {
       id: 'biff.panel', title: 'Open Biff panel', group: 'Biff', palette: true,
-      bind: 'ctrl+shift+b', run: () => run('panel'),
-    }], bindings: ['biff.panel'] }))
+      run: (): Promise<void> => run('panel'),
+    }] }))
     if (typeof ctx.ui.slot === 'function') {
-      return import('./renderer.ts').then(({ textNode }) => {
+      return import('./renderer.ts').then(({ textNode }): () => void => {
         const dispose = mount(ctx, current, run, status, panelName, textNode)
         const events = Object.hasOwn(Biff.events, 'changed') ? rpc.events : undefined
         const unsubscribe = listen(events, current, status.refresh)
-        return () => {
+        return (): void => {
           unsubscribe()
           dispose()
         }

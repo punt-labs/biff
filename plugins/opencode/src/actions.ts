@@ -20,17 +20,20 @@ export const actions = [
 ] as const
 
 type Dialogs = Pick<Context['ui']['dialog'], 'prompt' | 'alert' | 'confirm' | 'select'>
+type Prepared = { verb: string, to?: string, message?: string }
 
-export async function prepare(verb: string, dialog: Dialogs) {
-  if (!actions.some(([, name]) => name === verb)) {
+export async function prepare(verb: string, dialog: Dialogs): Promise<Prepared | undefined> {
+  if (!actions.some(([, name]): boolean => name === verb)) {
     await dialog.alert({ title: 'Biff', message: 'Use /biff to select an action.' })
     return
   }
   if (verb === 'write' || verb === 'finger' || verb === 'talk') {
-    const to = await dialog.prompt({ title: 'Recipient (user:tty)', placeholder: 'kai:tty2' })
+    const format = verb === 'write' ? 'user:tty' : 'user or user:tty'
+    const to = await dialog.prompt({ title: `Recipient (${format})`, placeholder: 'kai:tty2' })
     if (!to) return
-    if (!address.safeParse(to).success) {
-      await dialog.alert({ title: 'Biff', message: 'Use user:tty from /biff who.' })
+    const bare = verb !== 'write' && /^[\w.][\w.-]{0,63}$/.test(to)
+    if (!bare && !address.safeParse(to).success) {
+      await dialog.alert({ title: 'Biff', message: `Use ${format} from /biff who.` })
       return
     }
     if (verb === 'finger') return { verb, to }
@@ -46,8 +49,10 @@ export async function prepare(verb: string, dialog: Dialogs) {
     return
   }
   if (verb === 'plan') {
-    const message = await dialog.prompt({ title: 'New plan (visible to others)' })
-    if (message && await dialog.confirm({ title: 'Biff', message: 'Publish this plan?' })) return { verb, message }
+    const message = await dialog.prompt({ title: 'New plan (visible to others)', placeholder: 'Leave blank to clear' })
+    if (message === undefined) return
+    const warning = message === '' ? 'Clear your plan?' : 'Publish this plan?'
+    if (await dialog.confirm({ title: 'Biff', message: warning })) return { verb, message }
     return
   }
   if (verb === 'mesg') {

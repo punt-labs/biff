@@ -7,13 +7,13 @@ function terminal(connected = true): {
   alerts: string[]
   calls: unknown[][]
   panels: string[]
-  shortcut: () => void
+  palette: () => void
   state: { id: string, allow: boolean, switchOnReply: boolean }
 } {
   const calls: unknown[][] = []
   const alerts: string[] = []
   const panels: string[] = []
-  let shortcut!: () => void
+  let palette!: () => void
   let run!: (input?: string) => Promise<void>
   const state = { id: 'session1', allow: false, switchOnReply: false }
   const context = {
@@ -33,14 +33,18 @@ function terminal(connected = true): {
       if (state.switchOnReply) state.id = 'session2'
       return { text: 'private' }
     } }) },
-    keymap: { layer: (factory: () => { commands: { bind?: string, run: typeof run }[] }) => {
-      const commands = factory().commands
+    keymap: { layer: (factory: () => { bindings?: string[], commands: { id: string, palette: boolean, bind?: string, run: typeof run }[] }) => {
+      const { commands, bindings } = factory()
       run = commands[0].run
-      shortcut = () => commands.find(c => c.bind === 'ctrl+shift+b')!.run()
+      palette = () => {
+        assert.equal(commands.some(c => c.bind), false)
+        assert.deepEqual(bindings ?? [], [])
+        commands.find(c => c.id === 'biff.panel' && c.palette)!.run()
+      }
     } },
   }
   tui.setup(context as unknown as Parameters<typeof tui.setup>[0])
-  return { run, alerts, calls, state, panels, shortcut }
+  return { run, alerts, calls, state, panels, palette }
 }
 
 test('inspection without a saved token requires explicit connection', async () => {
@@ -50,13 +54,13 @@ test('inspection without a saved token requires explicit connection', async () =
   assert.deepEqual(calls, [])
 })
 
-test('keyboard shortcut and /biff panel open the same panel without connecting or reading', async () => {
-  const { run, shortcut, panels, calls, state } = terminal()
+test('palette and /biff panel open without a default global key, connecting or reading', async () => {
+  const { run, palette, panels, calls, state } = terminal()
   await run('panel')
   assert.deepEqual(panels, ['biff.mail'])
-  shortcut()
+  palette()
   state.id = ''
-  shortcut()
+  palette()
   assert.deepEqual(panels, ['biff.mail', 'biff.mail'])
   assert.deepEqual(calls, [])
 })
