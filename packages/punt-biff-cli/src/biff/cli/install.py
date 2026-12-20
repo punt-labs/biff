@@ -8,6 +8,7 @@ import shutil
 import stat
 import subprocess
 from collections.abc import Callable
+from contextlib import ExitStack
 from dataclasses import dataclass
 from functools import partial
 from hashlib import sha256
@@ -19,8 +20,13 @@ import typer
 
 from biff.cli.proxy_install import ProxyInstaller
 from biff.wire import _stdlib
-from biff.wire.lifecycle import BiffdService
+from biff.wire.lifecycle import BiffdService, Outcome
 from biff.wire.process_run import ProcessRun
+from biff.wire.supervision.biffd import BIFFD_SPEC
+from biff.wire.supervision.diagnosable import LoadReporting
+from biff.wire.supervision.host import ServiceHost
+from biff.wire.supervision.manager import ServiceManager
+from biff.wire.supervision.port import PortProbe
 
 __all__ = ["MachineScope"]
 
@@ -147,17 +153,7 @@ class InstallPlan:
         if any(p.is_symlink() for p in (saved.parent.parent, saved.parent, saved)):
             msg = f"unsafe symlinked plugin preferences: {saved}"
             raise OSError(msg)
-        InstallPlan._check_file(saved)
-
-    @staticmethod
-    def _check_file(saved: Path) -> None:
-        try:
-            info = saved.lstat()
-        except FileNotFoundError:
-            return
-        if not all((stat.S_ISREG(info.st_mode), info.st_uid == os.getuid())):
-            msg = f"unsafe plugin preferences: {saved}"
-            raise OSError(msg)
+        MachineScope.owned_file(saved, "plugin preferences")
 
     def executables(self) -> dict[str, str]:
         """Return verified host paths in stable order."""
@@ -193,6 +189,18 @@ class InstallPlan:
 @final
 class MachineScope:
     """What install and uninstall do for the machine apart from the plugin."""
+
+    @staticmethod
+    def owned_file(path: Path, kind: str) -> os.stat_result | None:
+        """Accept only absent paths or the current user's regular files."""
+        try:
+            info = path.lstat()
+        except FileNotFoundError:
+            return None
+        if not all((stat.S_ISREG(info.st_mode), info.st_uid == os.getuid())):
+            msg = f"unsafe {kind}: {path}"
+            raise OSError(msg)
+        return info
 
     @staticmethod
     def preferences() -> Path:
@@ -246,7 +254,7 @@ class MachineScope:
         _ProxyProfile(worktree).apply(action)
 
     @staticmethod
-    def provision() -> bool:
+    def provision(undo: ExitStack) -> bool:
         """Create biff's home tree and install biffd's service.
 
         Returns whether the service install failed.  A host with no service
@@ -265,12 +273,9 @@ class MachineScope:
         except (OSError, RuntimeError) as exc:
             typer.echo(f"Could not create biff's home directory: {exc}", err=True)
             raise typer.Exit(code=1) from exc
-        outcome = BiffdService.for_host(partial(typer.echo, err=True)).install()
-        failed = outcome.status == "failed"
-        typer.echo(
-            outcome.message, err=failed or outcome.status in ("unreachable", "starting")
-        )
-        return failed
+        outcome = _ServiceInstall.register(undo)
+        typer.echo(outcome.message, err=outcome.status not in ("done", "no_manager"))
+        return outcome.status == "failed"
 
     @staticmethod
     def deprovision() -> bool:
@@ -284,6 +289,71 @@ class MachineScope:
         if outcome.status == "done" or failed:
             typer.echo(outcome.message, err=failed)
         return failed
+
+
+@dataclass(frozen=True, slots=True)
+class _ServiceInstall:
+    """Keep rollback attached to the exact manager and registration we created."""
+
+    manager: ServiceManager
+    service: BiffdService
+
+    @classmethod
+    def register(cls, undo: ExitStack) -> Outcome:
+        """Classify the registration before writing the unit or plist."""
+        host = ServiceHost.detect(BIFFD_SPEC)
+        if host.backend is None:
+            return BiffdService(None, host).install()
+        port = PortProbe(BIFFD_SPEC.health_port, partial(typer.echo, err=True))
+        manager = ServiceManager(BIFFD_SPEC, host.backend, port)
+        try:
+            return cls(manager, BiffdService(manager, host))._install(undo)
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            return Outcome("failed", f"Cannot inspect biffd registration: {exc}")
+
+    def _install(self, undo: ExitStack) -> Outcome:
+        path = self.manager.backend.config_path()
+        if MachineScope.owned_file(path, "biffd registration") is None:
+            return self._fresh(path, undo)
+        return self.service.install()
+
+    def _fresh(self, path: Path, undo: ExitStack) -> Outcome:
+        if self._external():
+            return Outcome("done", "Leaving externally managed biffd unchanged.")
+        result = self.service.install()
+        if result.status in ("done", "starting"):
+            undo.callback(self._rollback, path, self._identity(path))
+        return result
+
+    def _external(self) -> bool:
+        backend = self.manager.backend
+        return backend.is_active() or (
+            isinstance(backend, LoadReporting) and backend.is_loaded()
+        )
+
+    @staticmethod
+    def _identity(path: Path) -> tuple[int, int, int]:
+        info = MachineScope.owned_file(path, "biffd registration")
+        if info is None:
+            raise FileNotFoundError(str(path))
+        return info.st_dev, info.st_ino, info.st_ctime_ns
+
+    def _rollback(self, path: Path, installed: tuple[int, int, int]) -> None:
+        try:
+            current = self._identity(path)
+        except OSError as exc:
+            typer.echo(f"Cannot confirm service ownership: {exc}", err=True)
+            return
+        if current != installed:
+            typer.echo(f"Kept changed biffd registration; inspect {path}", err=True)
+            return
+        self._remove()
+
+    def _remove(self) -> None:
+        outcome = self.service.uninstall()
+        typer.echo(outcome.message, err=outcome.status != "done")
+        if outcome.status != "done":
+            typer.echo("Rollback incomplete; retry biff daemon uninstall", err=True)
 
 
 @final
@@ -420,13 +490,8 @@ class _ProxyProfile:
 
     @staticmethod
     def _owned(path: Path) -> bytes | None:
-        try:
-            info = path.lstat()
-        except FileNotFoundError:
+        if MachineScope.owned_file(path, "profile") is None:
             return None
-        if not all((stat.S_ISREG(info.st_mode), info.st_uid == os.getuid())):
-            msg = f"unsafe profile: {path}"
-            raise ValueError(msg)
         return _ProxyProfile._managed_content(path)
 
     @staticmethod
