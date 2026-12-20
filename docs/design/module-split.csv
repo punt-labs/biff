@@ -60,6 +60,7 @@ biff.cli.harness_receipt,cli,entry,punt-biff-cli,cli,,yes,"store native host own
 biff.cli.install,cli,entry,punt-biff-cli,cli,,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
 biff.cli.key,cli,entry,punt-biff-cli,cli,,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
 biff.cli.link,cli,entry,punt-biff-cli,cli,,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
+biff.cli.native_package,cli,entry,punt-biff-cli,cli,,yes,"verify installed native harness package metadata"
 biff.cli.proxy_install,cli,entry,punt-biff-cli,cli,,yes,"verify and install the shared mcp-proxy executable for selected bridges"
 biff.cli.pump_task,cli,entry,punt-biff-cli,cli,,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
 biff.cli.repl,cli,entry,punt-biff-cli,cli,,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"

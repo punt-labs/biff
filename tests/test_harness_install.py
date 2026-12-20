@@ -556,6 +556,30 @@ def test_configured_opencode_not_yet_loaded(hosts: Hosts) -> None:
     hosts.configured = ["@punt-labs/biff-opencode@latest"]
     with pytest.raises(RuntimeError, match="preserve user installation"):
         installer("opencode").install()
+
+
+def test_opencode_cold_inventory_requires_complete_installed_package(
+    hosts: Hosts, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    hosts.configured = [OC]
+    package = (
+        tmp_path / "cache/opencode/npm" / OC / "1/node_modules/@punt-labs/biff-opencode"
+    )
+    package.mkdir(parents=True)
+    manifest = {
+        "name": "@punt-labs/biff-opencode",
+        "version": "1.2.3",
+        "exports": {".": "./server.ts", "./tui": "./tui.ts", "./rpc": "./rpc.ts"},
+    }
+    (package / "package.json").write_text(json.dumps(manifest))
+    for name in ("server.ts", "tui.ts"):
+        (package / name).touch()
+    with pytest.raises(RuntimeError, match="inventory differs"):
+        installer("opencode").verify()
+    (package / "rpc.ts").touch()
+    installer("opencode").verify()
+    assert not hosts.mutations
     assert not hosts.mutations
 
 

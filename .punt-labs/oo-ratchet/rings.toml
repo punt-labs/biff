@@ -473,6 +473,7 @@ entry = [
     "biff.cli.harness_install",
     "biff.cli.harness_receipt",
     "biff.cli.install",
+    "biff.cli.native_package",
     "biff.cli.proxy_install",
     "biff.cli.key",
     "biff.cli.link",

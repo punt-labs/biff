@@ -13,6 +13,7 @@ from typing import Self, final
 from pydantic import JsonValue, TypeAdapter
 
 from biff.cli.harness_receipt import HarnessReceipt
+from biff.cli.native_package import NativePackage
 from biff.wire.process_run import ProcessRun
 from biff.wire.supervision.runner import Supervisor
 
@@ -27,36 +28,6 @@ _MARKET = "https://github.com/punt-labs/claude-plugins.git"
 _CLAUDE = "biff@punt-labs"
 _DEVIN = "punt-labs/biff#devin-plugin"
 _VERSION = r"[0-9]+\.[0-9]+\.[0-9]+(?:[-+][a-zA-Z0-9.-]+)?"
-
-
-@final
-class _LocalPackage:
-    """Read package identity from a checkout or one of its entry points."""
-
-    @staticmethod
-    def metadata(path: Path) -> dict[str, JsonValue]:
-        try:
-            return TypeAdapter(dict[str, JsonValue]).validate_json(path.read_bytes())
-        except FileNotFoundError:
-            return {}
-        except (OSError, ValueError):
-            raise RuntimeError("Cannot verify local plugin metadata") from None
-
-    @staticmethod
-    def name(source: str) -> str:
-        if not source.startswith(("/", "file:/")):
-            return ""
-        try:
-            path = Path.from_uri(source) if source.startswith("file:") else Path(source)
-            path = path.resolve()
-            candidates = path.parents if path.is_file() else (path,)
-            for root in candidates:
-                manifest = root / "package.json"
-                if manifest.is_file():
-                    return str(_LocalPackage.metadata(manifest).get("name", ""))
-        except (OSError, ValueError):
-            raise RuntimeError("Cannot verify local plugin package metadata") from None
-        return ""
 
 
 @final
@@ -75,7 +46,7 @@ class _Pi:
     def available(self, target: str) -> bool:
         """Pi list includes settings entries even when npm failed."""
         path = self._root / "npm/node_modules/@punt-labs/biff-pi/package.json"
-        return _LocalPackage.metadata(path).get("version") == target.rsplit("@", 1)[1]
+        return NativePackage.metadata(path).get("version") == target.rsplit("@", 1)[1]
 
     def migrate(self, undo: list[Callable[[], None]], *, restore: bool) -> None:
         """Move only pi-tools Biff symlinks, keeping relative links intact."""
@@ -100,7 +71,7 @@ class _Pi:
             r"(?:^|/)pi-tools(?:\.git)?(?:@.*)?$", source
         ):
             return
-        packages = _LocalPackage.metadata(self._root / "settings.json").get("packages")
+        packages = NativePackage.metadata(self._root / "settings.json").get("packages")
         if isinstance(packages, list) and any(
             self._disabled(p, source) for p in packages
         ):
@@ -238,19 +209,15 @@ class _Native:
             return self._pin(text, preflight=preflight)
         configured = self._opencode(preflight=preflight)
         listed = self._pin(self.run("plugin", "list", "--standalone"))
-        if all((rollback, not listed, configured == self._target)):
-            return configured
-        if configured not in ("", listed):
-            raise RuntimeError(
-                "opencode: preserve user installation; inventory differs"
-            )
-        return listed
+        return NativePackage.opencode_pin(
+            configured, listed, self._target, rollback=rollback
+        )
 
     def _pin(self, text: str, *, preflight: bool = False) -> str:
         package = self._target.rsplit("@", 1)[0]
         for line in text.splitlines():
             source = line.strip().removesuffix(" (filtered)")
-            name = _LocalPackage.name(source)
+            name = NativePackage.name(source)
             if name == package.removeprefix("npm:"):
                 raise RuntimeError(
                     f"{self._name}: preserve user installation of local {name}"
