@@ -43,6 +43,16 @@ if (args[0] === '--json' && !fs.existsSync('invalid')) {
   return { session, calls, tools, notices, cwd };
 }
 
+test("a missing Biff binary reports the setup requirement without binding", async t => {
+  const { session, notices, cwd } = host(t);
+  rmSync(`${cwd}/biff`);
+  process.env.PATH = cwd;
+  const a = session("a");
+  await a.command("connect");
+  assert.match(notices.at(-1).message, /install biff 1.28.1 on PATH/);
+  await assert.rejects(a.who(), /connect/);
+});
+
 test("two Pi sessions share a process but never a Biff identity", async t => {
   const { session, calls, tools } = host(t);
   const a = session("a"), b = session("b");

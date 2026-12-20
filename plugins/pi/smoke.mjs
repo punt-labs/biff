@@ -68,8 +68,9 @@ test("install the tarball contents in Pi, exchange local mail and end only Pi's 
   const own = sessions.find(s => s.id !== peer.id);
   assert.ok(connected.includes(own.id));
   assert.ok((await command("status")).includes(own.name));
+  assert.ok((await command("who")).includes(`${peer.user}:${peer.name}`));
   await command("plan pilot-plan");
-  assert.match(await command("who"), /pilot-plan/);
+  assert.match(JSON.stringify(biff("--session", peer.id, "finger", `${own.user}:${own.name}`)), /pilot-plan/);
   await command(`write ${peer.user}:${peer.name} --hello peer`);
   assert.match(JSON.stringify(biff("--session", peer.id, "read")), /--hello peer/);
   biff("--session", peer.id, "write", `${own.user}:${own.name}`, "hello Pi");

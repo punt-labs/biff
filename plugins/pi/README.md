@@ -19,7 +19,10 @@ for abandoned sessions. Check delivery before resending.
 The model tool `biff_who` lists presence after connection. Sending and reading
 mail require manual commands. Installation never enables a checkout.
 
-Target: Tier 1 (CLI and guidance), with native commands and manual delivery.
+Pilot evidence: Tier 1 (CLI and guidance), with native commands and manual
+delivery. Pi 1.9.0 in RPC mode exchanged addressed mail both ways with a
+second Biff 1.28.1 CLI session on a local relay. Shutdown ended only Pi's
+session. The missing CLI diagnostic is covered by a separate test.
 No talk, wall commands, arrival notifications, idle wake or interactive inbox.
 Cross-harness delivery and published release tiers remain unverified.
 
