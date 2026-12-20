@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import { attach, type Attachment, type Identity } from './daemon.ts'
+import { AlreadyEnded, attach, type Attachment, type Identity, type ToolResult } from './daemon.ts'
 import { clean, type Action } from './mail.ts'
 import type { setupNotices } from './notices.ts'
 
@@ -11,13 +11,23 @@ type Host = {
   user: string
   get(id: string): Promise<unknown>
   set(id: string, value: Record | null): Promise<void>
-  authorize(id: string, verb: string, to?: string): Promise<void>
+  authorize(id: string, verb: string, to: string | undefined, signal: AbortSignal): Promise<void>
   stop: AbortSignal
   notices: ReturnType<typeof setupNotices>
   attach?: typeof attach
 }
 
-export function sessions(host: Host) {
+type Live = { identity: Identity, client: Attachment }
+export interface Sessions {
+  connection(id: string, generation: string, signal: AbortSignal): Promise<{ port: number, binding: string }>
+  current(id: string, generation: string): boolean
+  unread(id: string): Promise<boolean>
+  call(id: string, name: string, args: { [key: string]: unknown }, signal: AbortSignal): Promise<ToolResult>
+  run(action: Action, signal: AbortSignal, token: string): Promise<{ text: string }>
+  remove(id: string): Promise<void>
+}
+
+export function sessions(host: Host): Sessions {
   const live = new Map<string, { identity: Identity, client: Attachment }>()
   const locks = new Map<string, Promise<unknown>>()
   async function serialized<T>(id: string, work: () => Promise<T>): Promise<T> {
@@ -25,7 +35,7 @@ export function sessions(host: Host) {
     locks.set(id, result)
     try { return await result } finally { if (locks.get(id) === result) locks.delete(id) }
   }
-  async function open(id: string, saved: Record) {
+  async function open(id: string, saved: Record): Promise<Live> {
     host.stop.throwIfAborted()
     const previous = live.get(id)
     if (previous?.identity.id === saved.id && !previous.client.signal.aborted) return previous
@@ -40,26 +50,38 @@ export function sessions(host: Host) {
     }, { once: true })
     return current
   }
-  async function lookup(id: string) {
+  async function lookup(id: string): Promise<Record | null | undefined> {
     const saved = record.nullish().parse(await host.get(id))
     if (saved && saved.user !== host.user) throw Error('Identity changed')
     return saved
   }
-  async function end(id: string, client: Attachment) {
-    const result = await client.command('end')
-    if (result.error) throw Error('End failed')
+  async function end(id: string, saved: Record): Promise<string> {
     host.notices.unwatch(id)
-    client.close()
-    await host.set(id, null)
-    return result.text
+    let client = live.get(id)?.client
+    try {
+      // End-only hello can retire a recorded session after reload but cannot create one.
+      client ??= await (host.attach ?? attach)({ id: saved.id, run: saved.run, user: saved.user, cwd: host.cwd }, host.stop, true)
+      const result = await client.command('end')
+      if (result.error) throw Error('End failed')
+      await host.set(id, null)
+      return result.text
+    } catch (error) {
+      if (!(error instanceof AlreadyEnded)) throw error
+      await host.set(id, null)
+      return 'Session already ended.'
+    } finally { client?.close() }
   }
-  async function terminal(action: Action, signal: AbortSignal, token: string) {
+  async function terminal(action: Action, signal: AbortSignal, token: string): Promise<string> {
     const { sessionID: id, verb } = action
     const owner = createHash('sha256').update(token).digest('hex')
     const prior = await lookup(id)
     if (prior?.owner && prior.owner !== owner) return 'Access denied. Use the original terminal profile.'
     if (!prior?.owner && verb !== 'connect') return 'Run /biff connect first.'
-    try { await host.authorize(id, verb, 'to' in action ? action.to : undefined) }
+    try {
+      signal.throwIfAborted()
+      await host.authorize(id, verb, 'to' in action ? action.to : undefined, signal)
+      if (prior && !prior.owner) await host.authorize(id, 'pair', undefined, signal)
+    }
     catch { return 'Access denied. Check session, Biff activation and permissions.' }
     signal.throwIfAborted()
     if (verb === 'snapshot') {
@@ -69,8 +91,8 @@ export function sessions(host: Host) {
     }
     const saved = prior ?? { id: randomUUID(), run: randomUUID(), user: host.user }
     if (!prior?.owner) await host.set(id, { ...saved, owner })
+    if (verb === 'detach') return end(id, saved)
     const { client } = await open(id, saved)
-    if (verb === 'detach') return end(id, client)
     const method = verb === 'connect' ? 'status' : verb === 'inbox' ? 'read' : verb
     const { sessionID: _, verb: __, ...args } = action
     const params = action.verb === 'finger' ? { user: action.to }
@@ -80,7 +102,7 @@ export function sessions(host: Host) {
     return clean(result.text)
   }
   return {
-    async connection(id: string, generation: string, signal: AbortSignal) {
+    async connection(id: string, generation: string, signal: AbortSignal): Promise<{ port: number, binding: string }> {
       return serialized(id, async () => {
         const saved = await lookup(id)
         if (!saved || saved.id !== generation) throw Error('Expired session')
@@ -89,17 +111,18 @@ export function sessions(host: Host) {
         return { port: Number(client.host.split(':')[1]), binding: client.binding }
       })
     },
-    current(id: string, generation: string) { return live.get(id)?.identity.id === generation },
-    async unread(id: string) {
+    current(id: string, generation: string): boolean { return live.get(id)?.identity.id === generation },
+    async unread(id: string): Promise<boolean> {
       const current = live.get(id)
       if (!current) return false
       const state = await current.client.snapshot()
       return state.enabled && state.unread > 0
     },
-    async call(id: string, name: string, args: { [key: string]: unknown }, signal: AbortSignal) {
+    async call(id: string, name: string, args: { [key: string]: unknown }, signal: AbortSignal): Promise<ToolResult> {
       return serialized(id, async () => {
+        signal.throwIfAborted()
         await host.authorize(id, name === 'read_messages' ? 'read' : name,
-          typeof args.to === 'string' ? args.to : undefined)
+          typeof args.to === 'string' ? args.to : undefined, signal)
         signal.throwIfAborted()
         let saved = await lookup(id)
         if (!saved) {
@@ -110,16 +133,16 @@ export function sessions(host: Host) {
         return client.call(name, args, signal)
       })
     },
-    async run(action: Action, signal: AbortSignal, token: string) {
+    async run(action: Action, signal: AbortSignal, token: string): Promise<{ text: string }> {
       try { return { text: await serialized(action.sessionID, () => terminal(action, signal, token)) } }
       catch { return { text: ['write', 'talk'].includes(action.verb) ? 'Delivery unknown. Check before retrying.'
         : 'Biff unavailable. Check the agent identity, biff doctor and daemon status.' } }
     },
-    async remove(id: string) {
+    async remove(id: string): Promise<void> {
       host.notices.unwatch(id)
       return serialized(id, async () => {
-        const current = live.get(id)
-        if (current) await end(id, current.client)
+        const saved = await lookup(id)
+        if (saved) await end(id, saved)
       })
     },
   }

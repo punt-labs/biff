@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -22,12 +22,16 @@ async function enabled(root: string): Promise<boolean> {
 
 export default Plugin.define({
   id: 'biff',
-  async setup(ctx) {
+  async setup(ctx): Promise<() => void> {
     const { directory, workspaceID } = ctx.location
     const key = (id: string): string => createHash('sha256')
       .update(JSON.stringify(['agent', directory, workspaceID, id])).digest('hex')
     const stop = new AbortController()
     await ctx.permission.hook('evaluate', event => {
+      if (event.action === 'biff' && event.resources.includes('pair') && event.effect === 'allow') {
+        event.effect = 'ask'
+        event.message = 'Allow this terminal profile to join the existing Biff agent mailbox? Approve only if you just ran /biff connect.'
+      }
       if (event.action === 'biff' && event.resources.includes('snapshot') && event.effect === 'ask') {
         event.effect = 'deny'
         event.message = 'Background footer updates cannot request interactive approval.'
@@ -60,13 +64,25 @@ export default Plugin.define({
         if (value === null) await ctx.storage.remove(key(id))
         else await ctx.storage.set(key(id), value)
       },
-      async authorize(sessionID, verb, to) {
+      async authorize(sessionID, verb, to, signal): Promise<void> {
+        signal.throwIfAborted()
         await verify(sessionID)
-        const resources = [verb]
+        const resources = [to ? `${verb} ${to}` : verb]
         if (verb === 'inbox') resources.push('read')
         if (verb === 'snapshot' || verb === 'connect') resources.push('status')
-        if (to) resources.push(`${verb} ${to}`)
-        await ctx.permission.assert({ sessionID, action: 'biff', resources })
+        signal.throwIfAborted()
+        const operation = randomUUID()
+        const cancel = async (): Promise<void> => {
+          const prompts = await ctx.permission.list({ sessionID })
+          const own = prompts.find(p => p.action === 'biff' && p.metadata?.operation === operation)
+          if (own) await ctx.permission.reply({ sessionID, requestID: own.id, decision: 'reject' })
+        }
+        const abort = (): void => { void cancel().catch(() => console.warn('Biff: permission cancellation failed')) }
+        signal.addEventListener('abort', abort, { once: true })
+        try {
+          await ctx.permission.assert({ sessionID, action: 'biff', resources, metadata: { operation } })
+        } finally { signal.removeEventListener('abort', abort) }
+        signal.throwIfAborted()
         await verify(sessionID)
       },
     })

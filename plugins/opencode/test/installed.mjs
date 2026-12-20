@@ -164,6 +164,8 @@ try {
   assert.match(await run(b, 'inbox'), /denied/)
   for (const sessionID of [a,b]) await client.session.update({ sessionID, permissions: [
     { action: 'biff', resource: '*', effect: 'allow' }, { action: 'biff', resource: 'who', effect: 'ask' },
+    { action: 'biff', resource: 'write', effect: 'deny' },
+    { action: 'biff', resource: `write opencode:${sessionID === a ? tty(second) : tty(first)}`, effect: 'allow' },
   ] })
   for (const decision of ['reject', 'once']) {
     const response = run(a, 'who')
@@ -182,10 +184,13 @@ try {
   const events = (async () => {
     for await (const event of rpc.events.subscribe('changed', { signal: stop.signal })) received.push(event.data)
   })()
-  await run(a, 'write', { to: `opencode:${tty(second)}`, message: 'isolated greeting' })
-  await until(() => received.some(e => e.sessionID === b))
-  stop.abort()
-  await events.catch(error => { if (error.name !== 'AbortError') throw error })
+  try {
+    assert.doesNotMatch(await run(a, 'write', { to: `opencode:${tty(second)}`, message: 'isolated greeting' }), /denied/)
+    await until(() => received.some(e => e.sessionID === b))
+  } finally {
+    stop.abort()
+    await events.catch(error => { if (error.name !== 'AbortError') throw error })
+  }
   assert.ok(received.every(e => Object.keys(e).join(',') === 'sessionID'))
   assert.match(await run(b, 'inbox'), /isolated greeting/)
   assert.equal(JSON.parse(await run(b, 'snapshot')).unread, 1)
@@ -218,7 +223,10 @@ try {
     const name = ['alpha', 'beta'][i]
     assert.match(peer.results[1], new RegExp(`opencode:${name}\\s+\\[A\\]\\s+manager`))
     tokens.set(peer.id, randomUUID())
-    assert.match(await run(peer.id, 'connect'), new RegExp(`session: ${name} `))
+    const joinMailbox = run(peer.id, 'connect')
+    const permission = await until(async () => (await client.permission.list({ sessionID: peer.id })).find(p => p.resources.includes('pair')))
+    await client.permission.reply({ sessionID: peer.id, requestID: permission.id, decision: 'once' })
+    assert.match(await joinMailbox, new RegExp(`session: ${name} `))
   }
   if (process.env.BIFF_TEST_PEER) {
     // Exercise the Devin package's real per-request header script against the private daemon.

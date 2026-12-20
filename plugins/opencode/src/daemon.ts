@@ -32,7 +32,7 @@ async function file(dir: string, name: string): Promise<string> {
   } finally { await handle.close() }
 }
 
-async function endpoint() {
+async function endpoint(): Promise<{ host: string, token: string }> {
   const dir = join(homedir(), '.punt-labs/biff/run')
   const info = await lstat(dir)
   if (!info.isDirectory() || info.uid !== process.getuid?.() || (info.mode & 0o022)) throw Error('Unsafe Biff runtime')
@@ -42,11 +42,11 @@ async function endpoint() {
   return { host: `127.0.0.1:${port}`, token }
 }
 
-function challenge() {
+function challenge(): { version: number, type: string, client_nonce: string } {
   return { version, type: 'challenge', client_nonce: randomBytes(16).toString('hex') }
 }
 
-function authenticate(token: string, client: string, frame: unknown, host = '') {
+function authenticate(token: string, client: string, frame: unknown, host = ''): { daemon_nonce: string, mac: string } {
   const { daemon_nonce, mac } = proof.parse(frame)
   const sign = (text: string) => createHmac('sha256', token).update(text).digest()
   const expected = sign(`biffd-daemon-v1${host}${client}${daemon_nonce}`)
@@ -55,7 +55,7 @@ function authenticate(token: string, client: string, frame: unknown, host = '') 
 }
 
 async function request(host: string, path: string, signal: AbortSignal, body?: object,
-  headers: Record<string, string> = {}) {
+  headers: Record<string, string> = {}): Promise<{ status: number, data: unknown }> {
   const res = await fetch(`http://${host}${path}`, { method: body ? 'POST' : 'GET',
     signal, redirect: 'error', headers: { 'Content-Type': 'application/json', ...headers },
     body: body && JSON.stringify(body) })
@@ -82,9 +82,22 @@ function bearer(binding: string): Record<string, string> {
 }
 
 export type Identity = { id: string, run: string, cwd: string, user: string }
+export type Snapshot = { address: string, unread: number, enabled: boolean, talk: boolean, wall: boolean, manager?: string }
+export type ToolResult = { content: { type: 'text', text: string }[], isError?: boolean }
+type Result = z.infer<typeof reply>['result'] & { confirm(): Promise<void> }
+export type Attachment = {
+  command(method: string, params?: object, cancel?: AbortSignal): Promise<Result>
+  snapshot(): Promise<Snapshot>
+  call(name: string, args: object, cancel: AbortSignal): Promise<ToolResult>
+  close(): void
+  signal: AbortSignal
+  host: string
+  binding: string
+}
+export class AlreadyEnded extends Error {}
 
 // A live authenticated attachment selects the agent before HTTP calls join it.
-export async function attach(identity: Identity, stop: AbortSignal) {
+export async function attach(identity: Identity, stop: AbortSignal, ends = false): Promise<Attachment> {
   const { host, token } = await endpoint()
   stop.throwIfAborted()
   const socket = new WebSocket(`ws://${host}/session`, { maxPayload: maxBytes, handshakeTimeout: 5000 })
@@ -104,10 +117,14 @@ export async function attach(identity: Identity, stop: AbortSignal) {
         try {
           const { mac } = authenticate(token, start.client_nonce, JSON.parse(raw.toString()))
           socket.once('message', data => {
-            try { resolve(hello.parse(JSON.parse(data.toString())).result) } catch { fail() }
+            try {
+              const answer = JSON.parse(data.toString())
+              if (ends && answer.error?.code === 'session_ended') return reject(new AlreadyEnded())
+              resolve(hello.parse(answer).result)
+            } catch { fail() }
           })
           socket.send(JSON.stringify({ version, type: 'hello', client: 'plugin', mac, user: identity.user,
-            session_id: identity.id, main_agent_id: identity.run, cwd: identity.cwd, ends: false, relay: {} }))
+            session_id: identity.id, main_agent_id: identity.run, cwd: identity.cwd, ends, relay: {} }))
         } catch { fail() }
       })
     })
@@ -115,7 +132,8 @@ export async function attach(identity: Identity, stop: AbortSignal) {
     const signal = controller.signal
     let serial = 0
     const headers = bearer(binding)
-    async function command(method: string, params: object = {}, cancel = signal) {
+    async function command(method: string, params: object = {}, cancel = signal): Promise<Result> {
+      if (ends && method !== 'end') throw Error('End-only attachment')
       const timeout = AbortSignal.any([signal, cancel, AbortSignal.timeout(30000)])
       const id = ++serial
       const body = { version, type: 'request', id, method, params }
@@ -133,20 +151,24 @@ export async function attach(identity: Identity, stop: AbortSignal) {
         if (frame.needs_ack) await request(host, `/acks/${id}`, timeout, {}, headers)
       } }
     }
-    const rows = roster.parse((await command('who')).data)
-    const me = rows.find(row => `${row.user}:${row.tty}` === session_key)
-    if (!me || me.kind !== 'agent' || me.user !== identity.user) {
-      if (me && me.user === identity.user) await command('end')
-      throw Error('Expected a registered Ethos agent')
+    let manager: string | undefined
+    if (!ends) {
+      const rows = roster.parse((await command('who')).data)
+      const me = rows.find(row => `${row.user}:${row.tty}` === session_key)
+      if (!me || me.kind !== 'agent' || me.user !== identity.user) {
+        if (me && me.user === identity.user) await command('end')
+        throw Error('Expected a registered Ethos agent')
+      }
+      manager = [me.owner_git, me.launched_by].find(name => /^[\w.-]+$/.test(name) && name !== me.user)
     }
-    const manager = [me.owner_git, me.launched_by].find(name => /^[\w.-]+$/.test(name) && name !== me.user)
-    async function snapshot() {
+    async function snapshot(): Promise<Snapshot> {
       const data = arrivals.parse((await command('arrivals')).data)
       if (data.user !== identity.user) throw Error('Agent changed')
       return { address: `${data.user}:${data.tty_name}`, unread: data.unread, enabled: data.mesg,
         talk: data.talk_pending > 0 || data.phase !== 'idle', wall: data.wall != null, manager }
     }
-    async function call(name: string, args: object, cancel: AbortSignal) {
+    async function call(name: string, args: object, cancel: AbortSignal): Promise<ToolResult> {
+      if (ends) throw Error('End-only attachment')
       // The HTTP endpoint admits a ticket once. Never retry a tool call.
       const timeout = AbortSignal.any([signal, cancel, AbortSignal.timeout(45000)])
       const start = challenge()
@@ -167,5 +189,3 @@ export async function attach(identity: Identity, stop: AbortSignal) {
     return { command, snapshot, call, close, signal, host, binding }
   } catch (error) { close(); throw error } finally { clearTimeout(timer) }
 }
-
-export type Attachment = Awaited<ReturnType<typeof attach>>

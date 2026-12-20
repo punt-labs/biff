@@ -9,7 +9,7 @@ function fixture() {
   const store = new Map<string, unknown>()
   const commands: [string, object][] = []
   const attached: Identity[] = []
-  const state = { fail: false, removal: false, confirmed: 0 }
+  const state = { fail: false, removal: false, confirmed: 0, failEnd: false, closed: 0 }
   const stop = new AbortController()
   const host: Parameters<typeof sessions>[0] = {
     cwd: '/repo', user: 'opencode', stop: stop.signal,
@@ -26,11 +26,12 @@ function fixture() {
       if (state.fail) throw Error('connection lost')
       const cancel = new AbortController()
       return {
-        signal: cancel.signal, close: () => cancel.abort(), host: '127.0.0.1:8424', binding: 'local',
+        signal: cancel.signal, close: () => { state.closed++; cancel.abort() }, host: '127.0.0.1:8424', binding: 'local',
         async snapshot() { return { address: 'opencode:tty1', unread: 1, enabled: true, wall: false, talk: false, manager: 'kai' } },
         async call() { return { content: [] } },
         async command(method, params = {}) {
           commands.push([method, params])
+          if (state.failEnd && method === 'end') throw Error('failed end')
           if (method === 'write') throw Error('private text')
           return { error: false, text: '\x1b[31mresult\x1b[0m\x07', data: null, confirm: async () => { state.confirmed++ } }
         },
@@ -107,4 +108,49 @@ test('an interrupted detach retains ownership and never transfers a mailbox', as
   assert.match((await run({ ...connect, verb: 'detach' })).text, /unavailable/)
   assert.match((await sessions(host).run(connect, host.stop, randomUUID())).text, /denied/)
   assert.equal(attached.length, 1)
+})
+
+test('deletion after a reload retires the recorded session without creating a new one', async () => {
+  const { run, host, attached, store, commands } = fixture()
+  await run(connect)
+  await sessions(host).remove('a')
+  assert.equal(store.size, 0)
+  assert.equal(commands.at(-1)?.[0], 'end')
+  assert.deepEqual(attached[1], attached[0])
+})
+
+test('failed session retirement closes the connection and can be retried', async () => {
+  const { run, service, state, store } = fixture()
+  await run(connect)
+  state.failEnd = true
+  await assert.rejects(service.remove('a'))
+  assert.equal(state.closed, 1)
+  state.failEnd = false
+  await service.remove('a')
+  assert.equal(store.size, 0)
+})
+
+test('inspect users and initiate talk without allowing a bare mail destination', () => {
+  for (const verb of ['finger', 'talk']) assert.ok(request.safeParse({ sessionID: 'a', verb, to: 'kai' }).success)
+  assert.ok(!request.safeParse({ sessionID: 'a', verb: 'write', to: 'kai', message: 'hello' }).success)
+})
+
+test('a cancelled queue entry never starts an approval', async () => {
+  const { host, run } = fixture()
+  let calls = 0
+  host.authorize = async () => { calls++ }
+  const cancel = new AbortController()
+  const client = sessions(host)
+  const first = run(connect)
+  const second = client.run(connect, cancel.signal, randomUUID())
+  cancel.abort()
+  await Promise.all([first, second])
+  assert.equal(calls, 1)
+})
+
+test('an agent-created mailbox requires separate pairing permission for a new client', async () => {
+  const { host, service, run } = fixture()
+  host.authorize = async (_, verb) => { if (verb === 'pair') throw Error('unverified client') }
+  await service.call('a', 'who', {}, new AbortController().signal)
+  assert.match((await run(connect)).text, /denied/)
 })
