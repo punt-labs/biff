@@ -12,8 +12,6 @@ from typing import TYPE_CHECKING, cast
 import pytest
 import yaml
 
-from biff.wire.session_routing import MAX_ID_LENGTH
-
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
@@ -46,6 +44,13 @@ def _hook() -> str:
     return cast("str", events["SessionStart"][0]["hooks"][0]["command"])
 
 
+TRACEPARENT = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+
+_SEGMENT = "00f067aa0ba902b7"
+
+_OTHER_TRACE = "00-4bf92f3577b34da6a3ce929d0e0e4736-1111111111111111-01"
+
+
 def _run_hook(
     home: Path, project: Path | None = None
 ) -> subprocess.CompletedProcess[str]:
@@ -56,12 +61,20 @@ def _run_hook(
             **os.environ,
             "HOME": str(home),
             "DEVIN_PROJECT_DIR": str(project) if project else "",
+            "DEVIN_TRACEPARENT": TRACEPARENT,
             "CLAUDE_PLUGIN_ROOT": "",
             "BIFF_RELAY_TOKEN": "test-sensitive-relay-value",
             "MCP_BIFF_DAEMON_TOKEN": "test-sensitive-daemon-value",
             "GIT_CONFIG_GLOBAL": os.devnull,
             "GIT_CONFIG_NOSYSTEM": "1",
         },
+        input=json.dumps(
+            {
+                "hook_event_name": "SessionStart",
+                "source": "startup",
+                "session_id": "test-session-id",
+            }
+        ),
         capture_output=True,
         text=True,
         check=False,
@@ -75,34 +88,21 @@ def _server() -> dict[str, object]:
     )
 
 
-def session_headers(
-    bindings: dict[str, str], port: int = 8424
-) -> subprocess.CompletedProcess[str]:
-    script = cast("str", _server()["headerScript"]).replace("8424", str(port))
-    return subprocess.run(  # noqa: S603
-        ["/bin/bash", "-c", script],
-        env={
-            "PATH": os.environ["PATH"],
-            "MCP_BIFF_DAEMON_TOKEN": "test-sensitive-daemon-value",
-            **bindings,
-        },
-        timeout=10,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-
-
 def test_manifest_and_server() -> None:
-    """Devin infers Streamable HTTP from the URL on the session machine."""
+    """The server is a stdio wrapper around mcp-proxy; Devin CLI cannot run
+    headerScript, so the authenticated path is the proxy profile."""
     manifest = json.loads((_SURFACE / ".devin-plugin/plugin.json").read_text())
     assert manifest["name"] == "biff"
     assert manifest["author"]["name"] == "Punt Labs"
     server = _server()
     assert "mcpServers" not in manifest
-    assert server.keys() == {"url", "executionLocation", "headerScript"}
-    assert server["url"] == "http://127.0.0.1:8424/mcp"
-    assert server["executionLocation"] == "remote"
+    assert server.keys() == {"command", "args"}
+    assert server["command"] == "sh"
+    command = cast("list[str]", server["args"])[-1]
+    assert "mcp-proxy --config devin" in command
+    assert "CLAUDE_CODE_SESSION_ID" in command
+    assert "DEVIN_TRACEPARENT" in command
+    assert "url" not in server and "headerScript" not in server
     assert "MCP_BIFF_DAEMON_TOKEN" not in json.dumps(server)
     assert "TOKEN" not in json.dumps(manifest).upper()
 
@@ -132,12 +132,13 @@ def test_skills(name: str) -> None:
 
 
 def test_poll_rule() -> None:
-    """Mail polling remains active independently of skill invocation."""
+    """Mail polling is the delivery mechanism, active without skill calls."""
     text = (_SURFACE / "rules/biff-mail-poll.md").read_text()
     assert yaml.safe_load(text.split("---", 2)[1])["trigger"] == "always_on"
     assert "five minutes" in text
     assert "read_messages" in text
-    assert "serve.token" in text
+    assert "mcp-proxy" in text
+    assert "serve.token" not in text
     assert "MCP_BIFF_RELAY_TOKEN" not in text
 
 
@@ -308,34 +309,103 @@ def test_symlinked_parents_are_skipped(tmp_path: Path, parent: str) -> None:
     assert list(outside.iterdir()) == []
 
 
+def _run_wrapper(repo: Path, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
+    """Run the stdio command Devin would launch, with a fake mcp-proxy on PATH."""
+    proxy = repo / "bin" / "mcp-proxy"
+    proxy.parent.mkdir(parents=True)
+    proxy.write_text("#!/bin/sh\nenv | grep -E 'CLAUDE|BIFF'\n")
+    proxy.chmod(0o755)
+    command = cast("list[str]", _server()["args"])
+    return subprocess.run(  # noqa: S603
+        ["/bin/sh", *command],
+        cwd=repo,
+        env={
+            "PATH": f"{proxy.parent}:{os.environ['PATH']}",
+            "HOME": os.environ["HOME"],
+            "GIT_CONFIG_GLOBAL": os.devnull,
+            "GIT_CONFIG_NOSYSTEM": "1",
+            **env,
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=10,
+    )
+
+
+def test_wrapper_declares_the_recorded_session(tmp_path: Path) -> None:
+    """A session record written by the hook reaches the proxy env."""
+    repo = _repo(tmp_path / "project")
+    result = _run_hook(tmp_path, repo)
+    assert result.returncode == 0
+    recorded = repo / ".punt-labs/biff/sessions" / _SEGMENT
+    assert recorded.read_text().strip() == "test-session-id"
+    assert _git(repo, "check-ignore", str(recorded.relative_to(repo))) != ""
+    out = _run_wrapper(repo, {"DEVIN_TRACEPARENT": TRACEPARENT})
+    assert out.returncode == 0
+    assert "CLAUDE_CODE_SESSION_ID=test-session-id" in out.stdout
+
+
 @pytest.mark.parametrize(
-    ("key", "value"),
+    "env",
     [
-        ("MCP_BIFF_SESSION", None),
-        ("MCP_BIFF_SESSION", ""),
-        ("MCP_BIFF_SESSION", "${MCP_BIFF_SESSION}"),
-        ("MCP_BIFF_SESSION", "s" * (MAX_ID_LENGTH + 1)),
-        ("MCP_BIFF_SESSION", "bad\r\nAuthorization: invalid"),
-        ("MCP_BIFF_CWD", None),
-        ("MCP_BIFF_CWD", ""),
-        ("MCP_BIFF_CWD", "../repo"),
-        ("MCP_BIFF_CWD", "${MCP_BIFF_CWD}"),
-        ("MCP_BIFF_CWD", "/repo\nX-Biff-Run: other"),
-        ("MCP_BIFF_RUN", "${MCP_BIFF_RUN}"),
-        ("MCP_BIFF_RUN", "bad\r\n"),
+        {},
+        {"DEVIN_TRACEPARENT": ""},
+        {"DEVIN_TRACEPARENT": "not-a-traceparent"},
+        {"DEVIN_TRACEPARENT": "00-aaaa-bbbb-01"},
     ],
 )
-def test_invalid_scope_aborts_connection(key: str, value: str | None) -> None:
-    """Devin stops connecting on nonzero exit. Never emit partial headers."""
-    bindings = {"MCP_BIFF_SESSION": "devin-42", "MCP_BIFF_CWD": "/repo"}
-    if value is None:
-        del bindings[key]
-    else:
-        bindings[key] = value
-    result = session_headers(bindings)
+def test_wrapper_fails_closed_without_a_session_record(
+    tmp_path: Path, env: dict[str, str]
+) -> None:
+    """No session record, no proxy: the server exits nonzero instead of
+    connecting unattributed."""
+    repo = _repo(tmp_path / "project")
+    result = _run_wrapper(repo, env)
     assert result.returncode != 0
+    # The stub proxy prints environment lines only when it runs; empty
+    # stdout proves the wrapper never reached the exec.
     assert result.stdout == ""
-    assert "test-sensitive-daemon-value" not in result.stderr
+
+
+def test_hook_prunes_stale_session_records(tmp_path: Path) -> None:
+    """Session files older than a day are removed on the next session start."""
+    repo = _repo(tmp_path / "project")
+    stale_dir = repo / ".punt-labs/biff/sessions"
+    stale_dir.mkdir(parents=True)
+    stale = stale_dir / "0123456789abcdef"
+    stale.write_text("old-session\n")
+    old_time = stale.stat().st_mtime - (2 * 86400)
+    os.utime(stale, (old_time, old_time))
+    assert _run_hook(tmp_path, repo).returncode == 0
+    assert not stale.exists()
+    assert (stale_dir / _SEGMENT).read_text().strip() == "test-session-id"
+
+
+def test_concurrent_sessions_get_separate_records(tmp_path: Path) -> None:
+    """Two sessions in one checkout never share a session file."""
+    repo = _repo(tmp_path / "project")
+    assert _run_hook(tmp_path, repo).returncode == 0
+    other = subprocess.run(  # noqa: S603
+        ["/bin/sh", "-c", _hook()],
+        cwd=tmp_path,
+        env={
+            **os.environ,
+            "HOME": str(tmp_path),
+            "DEVIN_PROJECT_DIR": str(repo),
+            "DEVIN_TRACEPARENT": _OTHER_TRACE,
+            "GIT_CONFIG_GLOBAL": os.devnull,
+            "GIT_CONFIG_NOSYSTEM": "1",
+        },
+        input=json.dumps({"hook_event_name": "SessionStart", "session_id": "other"}),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert other.returncode == 0
+    sessions = repo / ".punt-labs/biff/sessions"
+    assert (sessions / _SEGMENT).read_text().strip() == "test-session-id"
+    assert (sessions / "1111111111111111").read_text().strip() == "other"
 
 
 _PLACEHOLDER = re.compile(r"\$\{[A-Za-z_][A-Za-z0-9_]*\}")
