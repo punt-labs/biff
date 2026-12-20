@@ -317,7 +317,11 @@ def test_negation_with_existing_ignore_removes_created_file(
             ignore.unlink()
     result = _run_hook(tmp_path, repo)
     assert result.returncode == 0
-    assert result.stdout == result.stderr == ""
+    assert result.stdout == ""
+    if existing == "symlink":
+        assert "symbolic links" in result.stderr
+    else:
+        assert result.stderr == ""
     assert not (repo / relative).exists()
     assert _git(repo, "status", "--porcelain", "--", relative) == ""
     if existing == "deleted":
@@ -357,7 +361,8 @@ def test_write_failure_is_nonfatal(tmp_path: Path) -> None:
     (repo / ".punt-labs").write_text("not a directory")
     result = _run_hook(tmp_path, repo)
     assert result.returncode == 0
-    assert result.stdout == result.stderr == ""
+    assert result.stdout == ""
+    assert result.stderr != ""
 
 
 @pytest.mark.parametrize(
