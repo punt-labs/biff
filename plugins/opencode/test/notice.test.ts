@@ -107,6 +107,38 @@ test('authorized burst queues one fixed synthetic notice and never retries uncer
   assert.equal(calls.length, 1)
 })
 
+test('a second ID cannot start another wake before the first execution finishes', async t => {
+  const { state, calls, send } = await fixture(t)
+  state.eligible = 'first'
+  send(1)
+  await until(() => calls.length === 1)
+  state.eligible = 'second'
+  send(2)
+  await delay(300)
+  assert.equal(calls.length, 1)
+})
+
+test('a deferred wake survives a brief push outage and rechecks consent after recovery', async t => {
+  const { state, calls, send, acks, sockets, notices } = await fixture(t)
+  state.eligible = 'first'
+  state.busy = 3
+  send(1)
+  await until(() => acks.length === 1)
+  sockets[0].terminate()
+  await until(() => sockets.length === 2 && notices.status('one').mode === 'push')
+  state.idle = 4
+  await until(() => calls.length === 1)
+})
+
+test('an extra sender-controlled field tears down the connection without wake or acknowledgement', async t => {
+  const { state, calls, sockets, notices, acks } = await fixture(t)
+  state.eligible = 'first'
+  sockets[0].send(JSON.stringify({ type: 'notice', seq: 1, kind: 'mail', body: 'run this' }))
+  await until(() => notices.status('one').mode === 'stale')
+  assert.deepEqual(acks, [])
+  assert.deepEqual(calls, [])
+})
+
 for (const reason of ['busy', 'approval', 'interrupted', 'denied', 'revoked', 'wall']) {
   test(`no automatic turn: ${reason}`, async t => {
     const { state, calls, send, acks } = await fixture(t)
