@@ -124,15 +124,16 @@ jobs:
 
   # Keep the required ruleset context and fail on any non-success dependency.
   test:
-    needs: [pytest, test-wheel]
+    needs: [pytest, test-wheel, native]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 1
     steps:
-      - name: Require pytest and the installed-wheel matrix
+      - name: Require pytest, installed wheels and native packages
         env:
           PYTEST_RESULT: ${{ needs.pytest.result }}
           WHEEL_RESULT: ${{ needs.test-wheel.result }}
+          NATIVE_RESULT: ${{ needs.native.result }}
         run: |
-          printf 'pytest: %s\nwheel: %s\n' "$PYTEST_RESULT" "$WHEEL_RESULT"
-          [[ "$PYTEST_RESULT" == success && "$WHEEL_RESULT" == success ]]
+          printf 'pytest: %s\nwheel: %s\nnative: %s\n' "$PYTEST_RESULT" "$WHEEL_RESULT" "$NATIVE_RESULT"
+          [[ "$PYTEST_RESULT" == success && "$WHEEL_RESULT" == success && "$NATIVE_RESULT" == success ]]
