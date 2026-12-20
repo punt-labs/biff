@@ -311,7 +311,7 @@ class Diagnostics:
 
     def run(self) -> int:
         """Print all diagnostics.  Returns 0 if all required pass, 1 otherwise."""
-        typer.echo(f"punt-biff {version('punt-biff')}\n")
+        typer.echo(f"punt-biff-cli {version('punt-biff-cli')}\n")
 
         # Each line prints as it arrives, so a check that waits (a session that
         # never answers the channel check) holds back nothing before it.
@@ -331,14 +331,16 @@ class Diagnostics:
     def _checks(self) -> Iterator[CheckResult]:
         deployments = self._plugins.deployments()
         yield _check_gh_cli(deployments)
-        yield _check_plugin_installed()
-        yield _check_user_commands()
+        installers = self._plugins.installers()
+        if installers:
+            yield _check_plugin_installed()
+            yield _check_user_commands()
         yield _check_relay(deployments)
         yield _check_biff_file(deployments)
         yield _check_enabled(deployments)
         yield _check_git_hooks(deployments)
         yield _check_ci_workflow(deployments)
-        for installer in self._plugins.installers():
+        for installer in installers:
             yield from installer.check(self._user_override)
 
     @staticmethod

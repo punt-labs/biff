@@ -7,7 +7,7 @@ import os
 import re
 from collections.abc import Iterator
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import pytest
 
@@ -373,6 +373,21 @@ class TestPrintCheck:
 
 
 class TestCheckEnvironment:
+    def test_core_only_skips_claude_checks(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        monkeypatch.setenv("HOME", str(tmp_path))
+        monkeypatch.chdir(tmp_path)
+        with patch("biff.commands.doctor.find_git_root", return_value=None):
+            code = Diagnostics(deployed_registry()).run()
+        out = capsys.readouterr().out
+        assert code == 0, out
+        assert "Plugin:" not in out
+        assert "User commands:" not in out
+
     @patch("biff.commands.doctor._check_biff_file")
     @patch("biff.commands.doctor._check_relay")
     @patch("biff.commands.doctor._check_user_commands")
@@ -411,7 +426,11 @@ class TestCheckEnvironment:
         for mock in [mock_gh, mock_ucmds, mock_biff]:
             mock.return_value = CheckResult("test", _ON, "ok", required=False)  # type: ignore[attr-defined]
 
-        assert Diagnostics(deployed_registry()).run() == 1
+        registry = deployed_registry()
+        installer = Mock()
+        installer.check.return_value = ()
+        registry.register("claude-code", installer)
+        assert Diagnostics(registry).run() == 1
 
     @patch("biff.commands.doctor._check_biff_file")
     @patch("biff.commands.doctor._check_relay")
