@@ -6,6 +6,7 @@ import { mount } from '../src/panel.ts'
 test('session slots isolate routes, respect keyboard focus and release resources on unload', async () => {
   const slots = new Map<string, (props: object) => () => { text(): string } | null>()
   const called: string[] = []
+  let finish!: () => void
   let layer!: KeymapLayer
   const ctx = {
     ui: { panel: { current: () => ({ name: 'biff.mail' }) },
@@ -19,6 +20,7 @@ test('session slots isolate routes, respect keyboard focus and release resources
   let active = 's1'
   const dispose = mount(ctx, () => active, async (verb, show) => {
     called.push(verb)
+    if (verb === 'talk_read') await new Promise<void>(resolve => { finish = resolve })
     show?.('first private line\nsecond private line')
   }, status, 'biff.mail',
     text => ({ text }))
@@ -38,6 +40,15 @@ test('session slots isolate routes, respect keyboard focus and release resources
     for (const bind of ['r', 'up', 'down', 'f', 'escape']) assert.equal(await key(bind), false)
     assert.deepEqual(called, [])
     props.focused = true
+    const waiting = key('v')
+    await key('escape')
+    await key('w')
+    finish()
+    await waiting
+    assert.deepEqual(called, ['talk_read'])
+    assert.match(view.text(), /talk_read/)
+    called.length = 0
+    await key('escape')
     assert.equal(enabled(), true)
     await key('i')
     assert.match(view.text(), /first private line/)

@@ -15,7 +15,11 @@ const proof = z.object({ daemon_nonce: nonce, mac: z.string().regex(/^[a-f0-9]{6
 const hello = z.object({ version: z.literal(version), type: z.literal('reply'), id: z.literal(0),
   result: z.object({ binding: capability, protocol: z.literal(version), session_key: z.string() }) })
 const reply = z.object({ version: z.literal(version), type: z.literal('reply'), id: z.number().int(),
-  needs_ack: z.boolean(), result: z.object({ text: z.string(), data: z.unknown(), error: z.boolean() }) })
+  error: z.null().optional(), needs_ack: z.boolean(), result: z.object({ text: z.string(), data: z.unknown(), error: z.boolean(),
+    more: z.number().int().nonnegative().optional() }) })
+const refusal = z.object({ version: z.literal(version), type: z.literal('reply'), id: z.number().int(),
+  result: z.null().optional(), error: z.object({ code: z.enum(['unsupported_version', 'bad_hello', 'session_conflict',
+    'session_replaced', 'session_ended', 'unknown_method', 'invalid_params', 'already_subscribed', 'relay_closed', 'internal']) }) })
 const job = z.object({ job_id: capability, request_id: z.number().int() })
 const roster = z.array(z.object({ user: z.string(), tty: z.string(), kind: z.string(),
   owner_git: z.string(), launched_by: z.string() }))
@@ -145,10 +149,17 @@ export async function attach(identity: Identity, stop: AbortSignal, ends = false
         await delay(60, undefined, { signal: timeout })
         response = await request(host, `/jobs/${pending.job_id}`, timeout, undefined, headers)
       }
+      const rejected = refusal.safeParse(response.data)
+      if (rejected.success && rejected.data.id === id) {
+        const code = rejected.data.error.code
+        const hint = code === 'internal' ? 'Check delivery before retrying.' : 'Check the request and session.'
+        return { error: true, text: `Biff: ${code}. ${hint}`, data: null, confirm: async (): Promise<void> => {} }
+      }
       const frame = reply.parse(response.data)
       if (frame.id !== id) throw Error('Mismatched Biff response')
       return { ...frame.result, confirm: async () => {
-        if (frame.needs_ack) await request(host, `/acks/${id}`, timeout, {}, headers)
+        const deadline = AbortSignal.any([signal, cancel, AbortSignal.timeout(10000)])
+        if (frame.needs_ack) await request(host, `/acks/${id}`, deadline, {}, headers)
       } }
     }
     let manager: string | undefined

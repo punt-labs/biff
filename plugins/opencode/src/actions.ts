@@ -6,7 +6,7 @@ export const actions = [
   ['s', 'status', 'Mailbox status'],
   ['d', 'detach', 'End this mailbox'],
   ['i', 'inbox', 'Inspect inbox without marking read'],
-  ['r', 'read', 'Read and mark all read'],
+  ['r', 'read', 'Read and acknowledge one batch'],
   ['m', 'write', 'Send a message'],
   ['w', 'who', 'People online'],
   ['u', 'finger', 'Inspect a person'],
@@ -65,7 +65,7 @@ export async function prepare(verb: string, dialog: Dialogs): Promise<Prepared |
   const warning = verb === 'connect' ? 'Create or reuse this agent’s mailbox and join it? Your Biff CLI default stays unchanged.'
     : verb === 'talk_end' ? 'End this talk conversation?'
     : verb === 'talk_read' ? 'Read pending talk invitations and lines?'
-    : verb === 'read' ? 'Read and mark all messages as read, even if display fails?'
+    : verb === 'read' ? 'Read and mark this batch as read, even if display fails?'
     : verb === 'detach' ? 'End this mailbox and move unread mail to your user inbox?' : undefined
   if (warning && !await dialog.confirm({ title: 'Biff', message: warning })) return
   return { verb }

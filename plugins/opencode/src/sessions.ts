@@ -29,6 +29,7 @@ export interface Sessions {
 
 export function sessions(host: Host): Sessions {
   const live = new Map<string, { identity: Identity, client: Attachment }>()
+  const generations = new Map<string, string>()
   const locks = new Map<string, Promise<unknown>>()
   async function serialized<T>(id: string, work: () => Promise<T>): Promise<T> {
     const result = (locks.get(id) ?? Promise.resolve()).then(work, work)
@@ -44,6 +45,7 @@ export function sessions(host: Host): Sessions {
     const client = await (host.attach ?? attach)(identity, host.stop)
     const current = { identity, client }
     live.set(id, current)
+    generations.set(id, saved.id)
     host.notices.watch(id, saved.id)
     client.signal.addEventListener('abort', () => {
       if (live.get(id) === current) live.delete(id)
@@ -57,6 +59,7 @@ export function sessions(host: Host): Sessions {
   }
   async function end(id: string, saved: Record): Promise<string> {
     host.notices.unwatch(id)
+    generations.delete(id)
     let client = live.get(id)?.client
     try {
       // End-only hello can retire a recorded session after reload but cannot create one.
@@ -86,12 +89,17 @@ export function sessions(host: Host): Sessions {
     signal.throwIfAborted()
     if (verb === 'snapshot') {
       const current = live.get(id)
-      if (!current || current.identity.id !== prior?.id) return 'Run /biff connect first.'
+      if (!current || current.identity.id !== prior?.id) return 'Biff unavailable. Run /biff connect.'
       return JSON.stringify({ ...await current.client.snapshot(), delivery: host.notices.status(id).mode })
     }
     const saved = prior ?? { id: randomUUID(), run: randomUUID(), user: host.user }
     if (!prior?.owner) await host.set(id, { ...saved, owner })
-    if (verb === 'detach') return end(id, saved)
+    if (verb === 'detach') {
+      try { return await end(id, saved) }
+      catch {
+        return 'Detach uncertain. Notifications are paused. Check biff who before reconnecting or retrying detach.'
+      }
+    }
     const { client } = await open(id, saved)
     const method = verb === 'connect' ? 'status' : verb === 'inbox' ? 'read' : verb
     const { sessionID: _, verb: __, ...args } = action
@@ -99,7 +107,8 @@ export function sessions(host: Host): Sessions {
       : action.verb === 'mesg' ? { value: action.message } : args
     const result = await client.command(method, params, signal)
     if (verb === 'read' && !result.error) await result.confirm()
-    return clean(result.text)
+    const more = result.more ? `\n${result.more} more unread. Read again for the next batch.` : ''
+    return clean(result.text) + more
   }
   return {
     async connection(id: string, generation: string, signal: AbortSignal): Promise<{ port: number, binding: string }> {
@@ -111,7 +120,7 @@ export function sessions(host: Host): Sessions {
         return { port: Number(client.host.split(':')[1]), binding: client.binding }
       })
     },
-    current(id: string, generation: string): boolean { return live.get(id)?.identity.id === generation },
+    current(id: string, generation: string): boolean { return generations.get(id) === generation },
     async unread(id: string): Promise<boolean> {
       const current = live.get(id)
       if (!current) return false
@@ -121,8 +130,9 @@ export function sessions(host: Host): Sessions {
     async call(id: string, name: string, args: { [key: string]: unknown }, signal: AbortSignal): Promise<ToolResult> {
       return serialized(id, async () => {
         signal.throwIfAborted()
+        const recipient = name === 'finger' ? args.user : args.to
         await host.authorize(id, name === 'read_messages' ? 'read' : name,
-          typeof args.to === 'string' ? args.to : undefined, signal)
+          typeof recipient === 'string' ? recipient.replace(/^@/, '') : undefined, signal)
         signal.throwIfAborted()
         let saved = await lookup(id)
         if (!saved) {

@@ -105,7 +105,7 @@ test('an interrupted detach retains ownership and never transfers a mailbox', as
   const { run, state, attached, host } = fixture()
   await run(connect)
   state.removal = true
-  assert.match((await run({ ...connect, verb: 'detach' })).text, /unavailable/)
+  assert.match((await run({ ...connect, verb: 'detach' })).text, /Detach uncertain/)
   assert.match((await sessions(host).run(connect, host.stop, randomUUID())).text, /denied/)
   assert.equal(attached.length, 1)
 })
@@ -153,4 +153,32 @@ test('an agent-created mailbox requires separate pairing permission for a new cl
   host.authorize = async (_, verb) => { if (verb === 'pair') throw Error('unverified client') }
   await service.call('a', 'who', {}, new AbortController().signal)
   assert.match((await run(connect)).text, /denied/)
+})
+
+test('recipient grants apply to both accepted spellings', async () => {
+  const { service, host } = fixture()
+  host.authorize = async (_, verb, to) => { if (to === 'kai:tty2') throw Error(`blocked ${verb}`) }
+  for (const name of ['write', 'talk', 'finger']) {
+    for (const to of ['kai:tty2', '@kai:tty2']) {
+      const input = name === 'finger' ? { user: to } : { to, message: 'hello' }
+      await assert.rejects(service.call('a', name, input, host.stop), /blocked/)
+    }
+  }
+})
+
+test('disconnect invalidates the current generation until a newer binding replaces it', async () => {
+  const { run, host, service, attached } = fixture()
+  let close = () => {}
+  const attach = host.attach!
+  host.attach = async (...args) => {
+    const connection = await attach(...args)
+    close = connection.close
+    return connection
+  }
+  await run(connect)
+  close()
+  assert.ok(service.current('a', attached[0].id))
+  assert.match((await run({ ...connect, verb: 'snapshot' })).text, /unavailable/i)
+  await service.remove('a')
+  assert.equal(service.current('a', attached[0].id), false)
 })

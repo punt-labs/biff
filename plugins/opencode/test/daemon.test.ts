@@ -1,0 +1,71 @@
+import assert from 'node:assert/strict'
+import { createHmac } from 'node:crypto'
+import { once } from 'node:events'
+import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
+import { createServer } from 'node:http'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import test from 'node:test'
+import { WebSocketServer } from 'ws'
+import { attach, type Attachment } from '../src/daemon.ts'
+
+async function fixture(check: (client: Attachment) => Promise<void>): Promise<void> {
+  const original = process.env.HOME
+  const home = await mkdtemp(join(tmpdir(), 'biff-daemon-test-'))
+  const dir = join(home, '.punt-labs/biff/run')
+  const server = createServer(async (req, res) => {
+    if (req.url?.startsWith('/acks/')) return res.writeHead(204).end()
+    let raw = ''
+    for await (const part of req) raw += part
+    const { method, id } = JSON.parse(raw)
+    const result = method === 'who' ? { text: '', data: [{ user: 'opencode', tty: 'a', kind: 'agent', owner_git: 'manager', launched_by: 'tester' }], error: false }
+      : method === 'read' ? { text: 'hello', data: [], error: false, more: 3 } : null
+    res.end(JSON.stringify({ version: 3, type: 'reply', id, needs_ack: method === 'read', result,
+      error: result ? null : { code: 'invalid_params', message: 'private diagnostic' } }))
+  })
+  const ws = new WebSocketServer({ server })
+  ws.on('connection', socket => socket.on('message', data => {
+    const frame = JSON.parse(data.toString())
+    const daemon_nonce = 'a'.repeat(32)
+    const mac = createHmac('sha256', 'test').update('biffd-daemon-v1' + frame.client_nonce + daemon_nonce).digest('hex')
+    socket.send(JSON.stringify(frame.type === 'challenge' ? { daemon_nonce, mac }
+      : { version: 3, type: 'reply', id: 0, result: { protocol: 3, session_key: 'opencode:a', binding: 'fixture' } }))
+  }))
+  const controller = new AbortController()
+  try {
+    server.listen(0, '127.0.0.1')
+    await once(server, 'listening')
+    const address = server.address()
+    assert.ok(address && typeof address !== 'string')
+    await mkdir(dir, { mode: 0o700, recursive: true })
+    await writeFile(join(dir, 'serve.port'), String(address.port))
+    await writeFile(join(dir, 'serve.token'), 'test', { mode: 0o600 })
+    process.env.HOME = home
+    await check(await attach({ id: 'a', run: 'r', user: 'opencode', cwd: home }, controller.signal))
+  } finally {
+    controller.abort()
+    if (original) process.env.HOME = original
+    else delete process.env.HOME
+    ws.close()
+    server.closeAllConnections()
+    server.close()
+    await rm(home, { recursive: true, force: true })
+  }
+}
+
+test('a refusal preserves its code without disclosing raw diagnostics', () => fixture(async client => {
+  const result = await client.command('write')
+  assert.ok(result.error)
+  assert.match(result.text, /invalid_params/)
+  assert.doesNotMatch(result.text, /private diagnostic/)
+}))
+
+test('acknowledgement has its own deadline after a slow read', t => fixture(async client => {
+  const deadline = new AbortController()
+  const timeout = t.mock.method(AbortSignal, 'timeout', () => deadline.signal)
+  const batch = await client.command('read')
+  assert.equal(batch.more, 3)
+  timeout.mock.restore()
+  deadline.abort()
+  await batch.confirm()
+}))

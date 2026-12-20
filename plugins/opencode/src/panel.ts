@@ -24,6 +24,7 @@ export function mount(ctx: Context, current: () => string | undefined,
     const [result, setResult] = createSignal<{ verb: string, text: string }>()
     const [offset, setOffset] = createSignal(0)
     let sequence = 0
+    let pending = false
     function lines(): string[] {
       const width = Math.max(1, Math.floor(panel.width) - 2)
       return (result()?.text ?? '').split('\n').flatMap((line): string[] => {
@@ -37,18 +38,23 @@ export function mount(ctx: Context, current: () => string | undefined,
       return { bind, run: (): false | void | Promise<void> => focused() ? action() : false }
     }
     ctx.keymap.layer((): KeymapLayer => ({ enabled: focused, commands: [
-      ...actions.map(([bind, verb]): KeymapCommand => key(bind, (): Promise<void> => {
+      ...actions.map(([bind, verb]): KeymapCommand => key(bind, async (): Promise<void> => {
+        if (pending) return
+        pending = true
         const request = ++sequence
-        return run(verb, (text): void => {
-          if (request !== sequence || current() !== id) return
-          setOffset(0)
-          setResult({ verb, text })
-        })
+        try {
+          await run(verb, (text): void => {
+            if (request !== sequence || current() !== id) return
+            setOffset(0)
+            setResult({ verb, text })
+          })
+        } finally { pending = false }
       })),
       key('down', (): void => { setOffset((i): number => Math.min(lines().length - 1, i + 1)) }),
       key('up', (): void => { setOffset((i): number => Math.max(0, i - 1)) }),
       key('f', panel.toggleFullscreen),
       key('escape', (): void => {
+        if (pending) return
         sequence++
         if (result()) setResult(undefined)
         else panel.close()
