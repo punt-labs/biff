@@ -34,6 +34,7 @@ def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("PATH", f"{tools}:/usr/bin:/bin")
     monkeypatch.delenv("BIFF_NO_PLUGIN", raising=False)
+    monkeypatch.delenv("BIFF_PLUGINS", raising=False)
     return tmp_path
 
 
@@ -71,6 +72,17 @@ def test_dry_run_writes_nothing(home: Path, selection: str) -> None:
 def test_invalid_selection_precedes_every_write(home: Path, args: list[str]) -> None:
     assert bootstrap(*args)[0] == 2
     assert list(home.iterdir()) == [home / "tools"]
+
+
+def test_validate_environment_before_install(
+    home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("BIFF_PLUGINS", "invalid")
+    assert bootstrap()[0] == 2
+    assert list(home.iterdir()) == [home / "tools"]
+    assert bootstrap("--plugins", "none")[0] == 0
+    monkeypatch.setenv("BIFF_PLUGINS", "pi,devin")
+    assert "pi,devin" in bootstrap("--dry-run")[1]
 
 
 @pytest.mark.parametrize(

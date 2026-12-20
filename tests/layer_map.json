@@ -59,6 +59,7 @@
   "biff.cli.install": "cli_entry",
   "biff.cli.key": "cli_entry",
   "biff.cli.link": "cli_entry",
+  "biff.cli.proxy_install": "cli_entry",
   "biff.cli.pump_task": "cli_entry",
   "biff.cli.repl": "cli_entry",
   "biff.cli.repl_guard": "cli_entry",

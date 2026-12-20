@@ -472,6 +472,7 @@ entry = [
     "biff.cli.pump_task",
     "biff.cli.harness_install",
     "biff.cli.install",
+    "biff.cli.proxy_install",
     "biff.cli.key",
     "biff.cli.link",
     "biff.cli.repl",

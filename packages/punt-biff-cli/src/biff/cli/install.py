@@ -17,6 +17,7 @@ from typing import Self, final
 
 import typer
 
+from biff.cli.proxy_install import ProxyInstaller
 from biff.wire import _stdlib
 from biff.wire.lifecycle import BiffdService
 from biff.wire.process_run import ProcessRun
@@ -208,9 +209,9 @@ class MachineScope:
 
     @staticmethod
     def proxy_check(_host: Host) -> str:
-        """Report missing or incompatible proxy before provisioning the service."""
+        """Allow a missing dependency; refuse incompatible independent installs."""
         try:
-            _ProxyProfile.require_proxy()
+            ProxyInstaller.available()
             _ProxyProfile().snapshot()
         except (ValueError, OSError, subprocess.TimeoutExpired) as exc:
             return f"blocked ({exc})"
@@ -223,6 +224,16 @@ class MachineScope:
         before = profile.snapshot()
         MachineScope.profile("install")
         return partial(profile.restore, before, profile.snapshot())
+
+    @staticmethod
+    def ensure_proxy() -> None:
+        """Provision the shared proxy only when applying a bridge selection."""
+        try:
+            if not ProxyInstaller.available():
+                ProxyInstaller.install()
+        except (ValueError, OSError, subprocess.TimeoutExpired) as exc:
+            typer.echo(f"Could not provision mcp-proxy: {exc}", err=True)
+            raise typer.Exit(code=1) from exc
 
     @staticmethod
     def profile(action: str, worktree: Path | None = None) -> None:
@@ -330,7 +341,7 @@ class _ProxyProfile:
         self._directory(action)
         old = self._owned(self._path)
         backup = self._owned(self._backup)
-        self.require_proxy()
+        ProxyInstaller.require_proxy()
         if action == "check":
             self._check_permissions(backup)
             self._validate()
@@ -368,15 +379,7 @@ class _ProxyProfile:
         for parent in (folder.parent, folder):
             if action == "install":
                 parent.mkdir(mode=0o700, exist_ok=True)
-            self._verify_directory(parent)
-
-    @staticmethod
-    def _verify_directory(parent: Path) -> None:
-        info = parent.lstat()
-        private = info.st_uid == os.getuid() and not info.st_mode & 0o022
-        if not all((stat.S_ISDIR(info.st_mode), private)):
-            msg = f"unsafe configuration directory: {parent}"
-            raise ValueError(msg)
+            ProxyInstaller.verify_directory(parent)
 
     def _candidate(self, action: str, backup: bytes | None) -> bytes:
         if action == "rollback":
@@ -428,21 +431,6 @@ class _ProxyProfile:
             return data
         msg = f"refusing to change unmanaged file: {path}"
         raise ValueError(msg)
-
-    @staticmethod
-    def require_proxy() -> None:
-        """Require a proxy supporting version one profiles."""
-        result = ProcessRun(("mcp-proxy", "--version"), timeout=5).capture_text()
-        if result.returncode or not _ProxyProfile._compatible(result.stdout.strip()):
-            msg = "requires mcp-proxy >= 0.7.0 with profile version 1"
-            raise ValueError(msg)
-
-    @staticmethod
-    def _compatible(version: str) -> bool:
-        if version == "mcp-proxy dev":
-            return True
-        match = re.fullmatch(r"mcp-proxy v?(\d+)\.(\d+)\.(\d+)", version)
-        return match is not None and tuple(map(int, match.groups())) >= (0, 7, 0)
 
     def _validate(self) -> None:
         argv = (

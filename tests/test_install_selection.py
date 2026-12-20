@@ -151,6 +151,25 @@ def test_dry_run_reports_unmet_request(home: Path) -> None:
     assert not list(home.iterdir())
 
 
+def test_selected_claude_provisions_missing_proxy(home: Path, managers: Hosts) -> None:
+    binary(home / "claude", VERSIONS["claude"])
+    brew = home / "brew"
+    brew.write_text(
+        '#!/bin/sh\n[ "$*" = "install punt-labs/tap/mcp-proxy" ] || exit 2\n'
+        'printf "#!/bin/sh\\necho mcp-proxy 0.7.0\\n" > "$HOME/mcp-proxy"\n'
+        '/bin/chmod 700 "$HOME/mcp-proxy"\n'
+    )
+    brew.chmod(0o700)
+    runner = CliRunner()
+    args = ["install", "--plugins", "claude"]
+    assert runner.invoke(app, [*args, "--dry-run"]).exit_code == 0
+    assert not (home / "mcp-proxy").exists()
+    result = runner.invoke(app, args)
+    assert result.exit_code == 0, result.output
+    assert (home / "mcp-proxy").is_file()
+    assert "claude" in managers.installed
+
+
 def test_legacy_cli_only(home: Path) -> None:
     binary(home / "claude", VERSIONS["claude"])
     result = CliRunner().invoke(app, ["install", "--no-plugin"])

@@ -357,6 +357,7 @@ prefixes = [
     "cli.harness_install",
     "cli.pump_task",
     "cli.install",
+    "cli.proxy_install",
     "cli.key",
     "cli.link",
     "cli.repl",

@@ -75,6 +75,8 @@ class _BiffInstall:
         native.preflight()
         if dry_run:
             return
+        if "claude" in self.plan.executables():
+            MachineScope.ensure_proxy()
         self._install(native)
 
     def _proxy_check(self) -> None:

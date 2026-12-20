@@ -23,6 +23,7 @@ Options:
   -h, --help    Show this help and exit.
 
 Environment:
+  BIFF_PLUGINS       Plugin list when --plugins is absent.
   BIFF_NO_PLUGIN=1   Same effect as --no-plugin (only the literal 1 is honored).
 EOF
 }
@@ -34,6 +35,13 @@ PLUGINS=''
 LEGACY=0
 DRY_RUN=0
 NONINTERACTIVE=0
+if [ "${BIFF_PLUGINS+x}" = x ]; then
+  use_env=1
+  for option in "$@"; do
+    case "$option" in --plugins|--plugins=*|--no-plugin) use_env=0 ;; esac
+  done
+  if [ "$use_env" = 1 ]; then set -- "$@" --plugins "$BIFF_PLUGINS"; fi
+fi
 while [ "$#" -gt 0 ]; do
   arg=$1
   shift
