@@ -46,13 +46,6 @@ class _BiffInstall:
         )
 
     @classmethod
-    def run(cls, plugins: str | None, *, recover: bool) -> None:
-        """Recover before reading preferences or probing any host."""
-        with MachineScope.transaction():
-            if not recover:
-                cls.select(plugins).apply(dry_run=False)
-
-    @classmethod
     def verify_recorded(cls, excluded: set[str]) -> bool:
         """Check managed hosts and report whether Claude diagnostics apply."""
         folder = MachineScope.preferences().parent / "plugins"
@@ -249,15 +242,25 @@ class AdminCommands:
         EnablementReport.disable(repo_root, scope, opt_out=opt_out)
 
     @staticmethod
-    def install_plugin(
-        plugins: str | None, *, dry_run: bool, recover: bool = False
-    ) -> None:
+    def recover_install() -> None:
+        """Restore interrupted writes without selecting or provisioning hosts."""
+        try:
+            if Path.home().exists():
+                with MachineScope.transaction():
+                    return
+        except (OSError, RuntimeError) as exc:
+            typer.echo(f"Biff install: {exc}", err=True)
+            raise typer.Exit(code=1) from exc
+
+    @staticmethod
+    def install_plugin(plugins: str | None, *, dry_run: bool) -> None:
         """Install Biff for the selected local hosts."""
         try:
             if dry_run:
                 _BiffInstall.select(plugins).apply(dry_run=True)
                 return
-            _BiffInstall.run(plugins, recover=recover)
+            with MachineScope.transaction():
+                _BiffInstall.select(plugins).apply(dry_run=False)
         except ValueError as exc:
             raise typer.BadParameter(str(exc)) from exc
         except (OSError, RuntimeError, subprocess.TimeoutExpired) as exc:

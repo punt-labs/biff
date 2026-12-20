@@ -129,7 +129,7 @@ class InstallRecovery(_Record):
 
     @staticmethod
     def owned_file(path: Path, kind: str) -> os.stat_result | None:
-        """Accept only absent paths or the current user's unlinked regular files."""
+        """Accept absent paths or regular files owned solely by this user."""
         try:
             info = path.lstat()
         except FileNotFoundError:
@@ -140,11 +140,28 @@ class InstallRecovery(_Record):
         return info
 
     @staticmethod
+    def _directory(path: Path) -> None:
+        info = path.lstat()
+        if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid():
+            msg = f"unsafe or symlinked installation directory: {path}"
+            raise OSError(msg)
+
+    @classmethod
+    def _pending(cls, path: Path) -> bool:
+        try:
+            cls._directory(path.parent.parent)
+            cls._directory(path.parent)
+            path.lstat()
+        except FileNotFoundError:
+            return False
+        return True
+
+    @staticmethod
     def provision() -> None:
         """Create and validate the journal directory before service registration."""
         root = Path.home() / ".punt-labs"
         root.mkdir(mode=0o700, exist_ok=True)
-        ProxyInstaller.verify_directory(root)
+        InstallRecovery._directory(root)
         _stdlib.provision_home()
         ProxyInstaller.verify_directory(root / "biff")
 
@@ -152,9 +169,14 @@ class InstallRecovery(_Record):
     @contextmanager
     def locked() -> Generator[None]:
         """Serialize writers without creating files before preflight."""
+        Path.home().mkdir(mode=0o700, parents=True, exist_ok=True)
         fd = os.open(Path.home(), os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
         try:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError as exc:
+                msg = "Wait for another Biff installation to finish, then retry."
+                raise RuntimeError(msg) from exc
             yield
         finally:
             os.close(fd)
@@ -169,6 +191,8 @@ class InstallRecovery(_Record):
         record._validate()
         if record._changed():
             path = cls._path(_JOURNAL)
+            ProxyInstaller.verify_directory(path.parent.parent)
+            ProxyInstaller.verify_directory(path.parent)
             record._encoded().publish(path, None)
             _File.sync(path.parent.parent)
             _File.sync(Path.home())
@@ -226,18 +250,30 @@ class InstallRecovery(_Record):
     def _encoded(self) -> _File:
         return _File(content=self.model_dump_json().encode())
 
+    def _require_journal(self) -> None:
+        if self._changed():
+            _File.require(self._path(_JOURNAL), self._encoded())
+
     def publish_profile(self) -> None:
         """Replace the profile before invoking the proxy for verification."""
+        self._require_journal()
         if self.profile:
             self.profile.apply(self._path(_PROFILE))
 
     def publish_backup(self) -> None:
         """Rotate the backup only after the proxy accepts the new profile."""
+        self._require_journal()
+        if self.profile:
+            _File.require(self._path(_PROFILE), self.profile.expected)
         if self.backup:
             self.backup.apply(self._path(_BACKUP))
 
     def commit(self) -> None:
         """Publish exclusions and discard evidence only for verified files."""
+        self._require_journal()
+        for path, change in self._entries():
+            if path != self._path(_PREFERENCES):
+                _File.require(path, change.expected)
         if self.preferences:
             self.preferences.apply(self._path(_PREFERENCES))
         for path, change in self._entries():
@@ -250,17 +286,21 @@ class InstallRecovery(_Record):
         """Restore an interrupted installation without calling external tools."""
         path = cls._path(_JOURNAL)
         try:
+            if not cls._pending(path):
+                return False
             file = _File.read(path)
             if file is None:
-                return False
+                msg = "recovery journal disappeared"
+                raise OSError(msg)
             cls._decode(file)._restore()
             file.remove(path)
         except (OSError, ValueError) as exc:
             msg = (
-                f"Recovery conflict ({exc}). Save your edits to {cls._path(_PROFILE)}, "
-                f"biff.previous and excluded-plugins. Inspect {path}; restore the "
-                "conflicting file to its prior or expected bytes and mode, then "
-                "run biff install --recover."
+                f"Recovery conflict ({exc}). Back up {cls._path(_PROFILE)}, "
+                f"biff.previous and excluded-plugins separately. Inspect {path} "
+                "(URL-safe base64 content, decimal mode). Restore the conflicting "
+                "file to its prior or expected bytes and mode, or move it aside "
+                "if prior is null. Run biff install --recover, then reapply edits."
             )
             raise RuntimeError(msg) from exc
         return True
@@ -282,3 +322,5 @@ class InstallRecovery(_Record):
             change.check(path)
         for path, change in self._entries():
             change.restore(path)
+        for path, change in self._entries():
+            _File.require(path, change.prior)

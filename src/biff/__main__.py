@@ -468,10 +468,11 @@ def install_cmd(
     choices.extend(plugins or [])
     if recover:
         _check_recovery(choices, dry_run=dry_run)
+        AdminCommands.recover_install()
+        return
     AdminCommands.install_plugin(
         _plugin_list(choices, os.getenv("BIFF_PLUGINS")),
         dry_run=dry_run,
-        recover=recover,
     )
 
 

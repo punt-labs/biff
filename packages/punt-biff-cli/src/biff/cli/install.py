@@ -384,10 +384,13 @@ class _ProxyProfile:
         candidate = self._candidate("install", None)
         record = InstallRecovery.prepare(candidate, plan.preferences())
         undo.callback(record.recover)
-        ProxyInstaller.require_proxy()
-        record.publish_profile()
-        self._validate()
-        record.publish_backup()
+        try:
+            ProxyInstaller.require_proxy()
+            record.publish_profile()
+            self._validate()
+            record.publish_backup()
+        except ValueError as exc:
+            raise RuntimeError(str(exc)) from exc
         typer.echo(f"install: {self._path.stem}")
         return record
 
