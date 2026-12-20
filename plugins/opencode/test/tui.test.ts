@@ -84,4 +84,24 @@ test('cancelled read makes no request; a late reply stays out of the next sessio
   await run('read')
   assert.equal(calls.length, 1)
   assert.deepEqual(alerts, [])
+  state.id = 'session1'
+  state.switchOnReply = false
+  await run('panel')
+  assert.deepEqual(alerts, ['private'])
+  assert.equal(calls.length, 1)
+  await run('panel')
+  assert.deepEqual(alerts, ['private'])
+})
+
+test('talk lines received during a session switch remain with their original terminal', async () => {
+  const { run, alerts, calls, state } = terminal()
+  state.allow = true
+  state.switchOnReply = true
+  await run('talk_read')
+  await run('panel')
+  assert.deepEqual(alerts, [])
+  state.id = 'session1'
+  await run('talk_read')
+  assert.deepEqual(alerts, ['private'])
+  assert.equal(calls.length, 1)
 })

@@ -12238,6 +12238,8 @@ using the same receipt. Preserve the batch with a warning if that fails.
 Rereading could consume different mail. Closing a waiting panel cancels
 ordinary requests; an already confirmed read can finish in a dialog in the
 same session because abandoning its response could discard a talk line.
+If the operator switches sessions first, keep the reply in terminal memory
+until the next Biff action in the original session. Never save bodies to disk.
 
 **Alternatives.** A human CLI session changed the checkout default. A fixed
 transport identity conflated simultaneous callers. Static HTTP headers cannot

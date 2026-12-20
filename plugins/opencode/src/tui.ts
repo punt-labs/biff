@@ -14,6 +14,13 @@ export default Plugin.define({
     const { dialog, router } = ctx.ui
     const rpc = ctx.client.rpc(Biff)
     const [tokens, update] = ctx.storage.store<Record<string, string>>('mailboxes', { initial: {} })
+    // Reads may already be consumed on the server. Keep late results only in
+    // this terminal until the operator returns to the originating session.
+    type Pending = { title: string, message: string }
+    const pending = new Map<string, Pending[]>()
+    function retain(id: string, result: Pending): void {
+      pending.set(id, [...pending.get(id) ?? [], result])
+    }
     const current = (): string | undefined => {
       const route = router.current()
       return route.type === 'session' ? route.sessionID : undefined
@@ -31,6 +38,17 @@ export default Plugin.define({
     async function run(input?: string, show?: (text: string) => void, cancel?: AbortSignal): Promise<void> {
       const sessionID = current()
       if (!sessionID) return dialog.alert({ title: 'Biff', message: 'Open an existing session first.' })
+      const waiting = pending.get(sessionID)
+      if (waiting?.length) {
+        const item = waiting[0]
+        await dialog.alert(item)
+        if (current() === sessionID && pending.get(sessionID)?.[0] === item) {
+          const remaining = pending.get(sessionID)!.slice(1)
+          if (remaining.length) pending.set(sessionID, remaining)
+          else pending.delete(sessionID)
+        }
+        return
+      }
       const verb = input?.trim() || await dialog.select({
         title: 'Biff', options: [{ title: 'panel', value: 'panel', description: 'Open keyboard panel' },
           ...actions.map(([, value, description]): { title: string, value: string, description: string } =>
@@ -60,8 +78,16 @@ export default Plugin.define({
           if (typeof ctx.ui.slot === 'function') void status.refresh(true)
           if (show) show(text)
           else await dialog.alert({ title: `Biff: ${verb}`, message: text })
+        } else if (verb === 'read' || verb === 'talk_read' || verb === 'connect') {
+          retain(sessionID, { title: `Biff: ${verb}`, message: text })
         }
       } catch {
+        if (verb === 'connect') {
+          const result = { title: 'Biff', message: 'Connection uncertain. Run /biff status before reconnecting.' }
+          if (current() === sessionID) await dialog.alert(result)
+          else retain(sessionID, result)
+          return
+        }
         if (cancel?.aborted && !['write', 'talk', 'wall', 'plan', 'mesg', 'detach', 'talk_end'].includes(verb)) return
         if (current() === sessionID) await dialog.alert({ title: 'Biff', message: verb === 'write' || verb === 'talk'
           ? 'Delivery unknown. Check with the recipient before retrying.' : 'Check the Biff server plugin.' })
@@ -80,6 +106,7 @@ export default Plugin.define({
         const events = Object.hasOwn(Biff.events, 'changed') ? rpc.events : undefined
         const unsubscribe = listen(events, current, status.refresh)
         return (): void => {
+          pending.clear()
           unsubscribe()
           dispose()
         }
