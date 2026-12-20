@@ -171,7 +171,8 @@ class AdminCommands:
     @staticmethod
     def doctor(user: str | None) -> None:
         """Check biff installation health; exit with the doctor's code if not 0."""
-        code = DaemonDiagnostics(CliInvocation.plugin_registry(), user).run()
+        registry = CliInvocation.plugin_registry(claude=bool(shutil.which("claude")))
+        code = DaemonDiagnostics(registry, user).run()
         if code != 0:
             raise typer.Exit(code=code)
 

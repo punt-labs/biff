@@ -3,17 +3,14 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
 
 import typer
 from punt_observe.logging import Role
 
 from biff.claude_code.registry import plugin_registry
 from biff.client.usage import UsageCapture
+from biff.harness.contract import PluginRegistry
 from biff.wire.logging_config import configure_logging
-
-if TYPE_CHECKING:
-    from biff.harness.contract import PluginRegistry
 
 
 @dataclass(frozen=True, slots=True)
@@ -35,9 +32,14 @@ class CliInvocation:
         usage.record_cli_invocation(command)
 
     @staticmethod
-    def plugin_registry() -> PluginRegistry:
+    def plugin_registry(*, claude: bool = True) -> PluginRegistry:
         """Register every AI tool's installer.  The one place that names adapters."""
-        return plugin_registry()
+        registry = plugin_registry()
+        if claude:
+            return registry
+        core = PluginRegistry()
+        core.register_deployments(registry.deployments())
+        return core
 
     @staticmethod
     def exit_message(exc: BaseException) -> str:

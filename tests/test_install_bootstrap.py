@@ -6,7 +6,9 @@ import os
 from pathlib import Path
 
 import pytest
+from typer.testing import CliRunner
 
+from biff.__main__ import app
 from biff.wire.process_run import ProcessRun
 
 SCRIPT = Path(__file__).parents[1] / "install.sh"
@@ -107,3 +109,13 @@ def test_legacy_registration_stops_on_missing_proxy(home: Path) -> None:
     assert status == 1 and "profile registration failed" in output
     assert "claude plugin" not in (home / "events").read_text()
     assert bootstrap("--plugins", "none")[0] == 0
+
+
+def test_doctor_without_a_claude_host(
+    home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(home)
+    monkeypatch.setenv("PATH", str(home / "empty"))
+    result = CliRunner().invoke(app, ["doctor"])
+    assert "Plugin:" not in result.output
+    assert result.exit_code == 0, result.output
