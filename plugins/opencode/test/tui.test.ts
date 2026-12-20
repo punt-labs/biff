@@ -8,6 +8,7 @@ function terminal() {
   let run!: (input?: string) => Promise<void>
   const state = { id: 'session1', allow: false, switchOnReply: false }
   const context = {
+    storage: { store: () => [{ session1: 'client-key' }] },
     location: { directory: '/repo' },
     ui: {
       router: { current: () => ({ type: 'session', sessionID: state.id }) },
@@ -33,7 +34,8 @@ function terminal() {
 test('palette sends the active location and session to RPC with no model client', async () => {
   const { run, alerts, calls } = terminal()
   await run()
-  assert.deepEqual(calls, [[{ sessionID: 'session1', verb: 'status' }, { location: { directory: '/repo' } }]])
+  assert.deepEqual(calls, [[{ action: { sessionID: 'session1', verb: 'status' }, token: 'client-key' },
+    { location: { directory: '/repo' } }]])
   assert.deepEqual(alerts, ['private'])
 })
 

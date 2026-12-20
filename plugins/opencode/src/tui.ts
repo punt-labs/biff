@@ -7,11 +7,12 @@ export default Plugin.define({
   setup(ctx) {
     const { dialog, router } = ctx.ui
     const rpc = ctx.client.rpc(Biff)
-    const current = () => {
+    const [tokens, update] = ctx.storage.store<Record<string, string>>('mailboxes', { initial: {} })
+    const current = (): string | undefined => {
       const route = router.current()
       return route.type === 'session' ? route.sessionID : undefined
     }
-    async function run(input?: string) {
+    async function run(input?: string): Promise<void> {
       const sessionID = current()
       if (!sessionID) return dialog.alert({ title: 'Biff', message: 'Open an existing session first.' })
       const verb = input?.trim() || await dialog.select({
@@ -36,7 +37,10 @@ export default Plugin.define({
       if (!parsed.success) return dialog.alert({ title: 'Biff', message: 'Use /biff to select an action. Messages must fit in 8192 characters.' })
       if (current() !== sessionID) return
       try {
-        const { text } = await rpc.run(parsed.data, { location: ctx.location ?? ctx.data.location.default() })
+        if (!tokens[sessionID]) await update(draft => { draft[sessionID] ??= crypto.randomUUID() })
+        if (current() !== sessionID) return
+        const { text } = await rpc.run({ action: parsed.data, token: tokens[sessionID] },
+          { location: ctx.location ?? ctx.data.location.default() })
         if (current() === sessionID) await dialog.alert({ title: `Biff: ${verb}`, message: text })
       } catch {
         if (current() === sessionID) await dialog.alert({ title: 'Biff', message: verb === 'write'

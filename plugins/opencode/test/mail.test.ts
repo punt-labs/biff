@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { mailbox, request } from '../src/mail.ts'
+import { randomUUID } from 'node:crypto'
 
 function fixture() {
   const store = new Map<string, unknown>()
   const calls: string[][] = []
   const allowed: string[] = []
-  const run = mailbox({
+  const invoke = mailbox({
     get: async key => store.get(key),
     set: async (key, value) => { store.set(key, value) },
     authorize: async (id, verb) => {
@@ -20,8 +21,20 @@ function fixture() {
       return '\x1b[31mresult\x1b[0m\x07'
     },
   })
+  const secret = randomUUID()
+  const run = (action: Parameters<typeof invoke>[0], token = secret) => invoke(action, undefined, token)
   return { run, calls, allowed }
 }
+
+test('knowing another session ID never authorizes its mailbox', async () => {
+  const { run, calls } = fixture()
+  await run({ sessionID: 'a', verb: 'connect' })
+  const count = calls.length
+  for (const verb of ['connect', 'read', 'detach'] as const) {
+    assert.match((await run({ sessionID: 'a', verb }, randomUUID())).text, /denied/i)
+  }
+  assert.equal(calls.length, count)
+})
 
 test('two sessions use different daemon IDs; concurrent connects are idempotent', async () => {
   const { run, calls, allowed } = fixture()
@@ -55,4 +68,46 @@ test('literal write arguments, no automatic retry or leaked errors', async () =>
   ])
   assert.match(result.text, /Delivery unknown/)
   assert.doesNotMatch(result.text, /private/)
+})
+
+test('an interrupted creation never creates another session on retry', async () => {
+  let stored: unknown
+  let creations = 0
+  const run = mailbox({
+    authorize: async () => {},
+    get: async () => stored,
+    set: async (_, value) => { stored = value },
+    cli: async () => { creations++; throw Error('timeout') },
+  })
+  const token = randomUUID()
+  const action = { sessionID: 'a', verb: 'connect' } as const
+  await run(action, undefined, token)
+  assert.match((await run(action, undefined, token)).text, /uncertain/)
+  assert.equal(creations, 1)
+})
+
+test('a transient storage failure after detach does not strand the next connect', async () => {
+  let stored: unknown
+  let fail = true
+  let creations = 0
+  const run = mailbox({
+    authorize: async () => {},
+    get: async () => stored,
+    set: async (_, value) => {
+      if (!value && fail) { fail = false; throw Error('storage failed') }
+      stored = value
+    },
+    cli: async args => {
+      if (args.includes('new')) {
+        creations++
+        return JSON.stringify({ id: `cli-${String(creations).padStart(16, '0')}` })
+      }
+      return 'done'
+    },
+  })
+  const token = randomUUID()
+  for (const verb of ['connect', 'detach', 'connect'] as const) {
+    await run({ sessionID: 'a', verb }, undefined, token)
+  }
+  assert.equal(creations, 2)
 })

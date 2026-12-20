@@ -3,12 +3,14 @@ import { execFileSync, spawn } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { randomUUID } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 import { OpenCode } from '@opencode/client'
 import { Biff } from '../src/rpc.ts'
 
 const root = mkdtempSync(join(tmpdir(), 'biff-opencode-'))
-const directory = join(root, 'repo')
+const repo = join(root, 'repo')
+const directory = join(repo, 'src')
 const location = { directory }
 const env = { HOME: join(root, 'home'), PATH: process.env.PATH, BIFF_USER: 'kai', PUNT_TELEMETRY: 'off',
   OPENCODE_DISABLE_MODELS_FETCH: '1' }
@@ -29,6 +31,38 @@ async function until(probe) {
   throw Error(`Timed out: ${probe}`)
 }
 
+// Start a private terminal over the same disposable database, with no prompt.
+async function checkTerminal(sessionID) {
+  const socket = `biff-${randomUUID()}`
+  const tmux = (...args) => execFileSync('tmux', ['-L', socket, ...args], {
+    env: { ...env, TERM: 'xterm-256color' }, cwd: directory, encoding: 'utf8',
+  })
+  const screen = () => tmux('capture-pane', '-p')
+  const key = value => tmux('send-keys', value)
+  tmux('new-session', '-d', '-x', '120', '-y', '40', 'opencode', '--standalone', '--session', sessionID)
+  try {
+    await until(() => screen().includes('ctrl+p'))
+    key('/biff')
+    await until(() => screen().includes('Open Biff'))
+    key('Enter')
+    await until(() => !screen().includes('Open Biff'))
+    key('Enter')
+    await until(() => screen().includes('detach'))
+    key('connect')
+    await until(() => !screen().includes('detach'))
+    key('Enter')
+    await until(() => screen().includes('Create or reuse'))
+    key('Enter')
+    await until(() => screen().includes('session: tty'))
+    console.log('Standalone terminal /biff connect opened a new mailbox')
+  } catch (error) {
+    console.error(screen())
+    throw error
+  } finally {
+    tmux('kill-server')
+  }
+}
+
 try {
   const [pack] = JSON.parse(execFileSync('npm', ['pack', '--json', '--pack-destination', root]))
   assert.equal(pack.version, '1.28.1')
@@ -40,8 +74,8 @@ try {
   readFileSync(join(plugin, 'LICENSE'))
   mkdirSync(join(env.HOME, '.config/opencode'), { recursive: true })
   writeFileSync(join(env.HOME, '.config/opencode/opencode.json'), JSON.stringify({ plugins: [plugin] }))
-  mkdirSync(directory)
-  execFileSync('git', ['init', '-q'], { cwd: directory, env })
+  mkdirSync(directory, { recursive: true })
+  execFileSync('git', ['init', '-q'], { cwd: repo, env })
   start('biffd', ['--port', '0'])
   await until(() => {
     try { return Number(readFileSync(join(env.HOME, '.punt-labs/biff/run/serve.port'))) }
@@ -56,17 +90,20 @@ try {
   const rpc = client.rpc(Biff)
   await until(async () => (await client.plugin.list({ location })).data.some(p => p.id === 'biff' && p.state.status === 'active'))
   console.log('OpenCode loaded biff')
-  const run = async (sessionID, verb, extra = {}) => (await rpc.run({ sessionID, verb, ...extra },
+  const tokens = new Map()
+  const run = async (sessionID, verb, extra = {}, token = tokens.get(sessionID)) => (await rpc.run({ action: { sessionID, verb, ...extra }, token },
     { location, signal: AbortSignal.timeout(75000) })).text
   const create = async () => (await client.session.create({ location, permissions: [
     { action: 'biff', resource: '*', effect: 'allow' },
     { action: 'biff', resource: 'who', effect: 'ask' },
   ] })).id
   const [a, b] = await Promise.all([create(), create()])
+  tokens.set(a, randomUUID())
+  tokens.set(b, randomUUID())
   assert.match(await run(a, 'connect'), /denied/)
   console.log('Disabled checkout refused')
-  mkdirSync(join(directory, '.punt-labs/local/biff'), { recursive: true })
-  writeFileSync(join(directory, '.punt-labs/local/biff/enabled'), '')
+  mkdirSync(join(repo, '.punt-labs/local/biff'), { recursive: true })
+  writeFileSync(join(repo, '.punt-labs/local/biff/enabled'), '')
   const [first, second] = await Promise.all([run(a, 'connect'), run(b, 'connect')])
   const tty = text => {
     assert.match(text, /session: tty\d+/)
@@ -84,6 +121,7 @@ try {
     else assert.ok(result.includes(tty(first)) && result.includes(tty(second)), result)
   }
   await run(a, 'write', { to: `kai:${tty(second)}`, message: 'isolated greeting' })
+  assert.match(await run(b, 'read', {}, tokens.get(a)), /denied/)
   assert.doesNotMatch(await run(a, 'read'), /isolated greeting/)
   assert.match(await run(b, 'read'), /isolated greeting/)
   await run(b, 'write', { to: `kai:${tty(first)}`, message: 'private reply' })
@@ -94,6 +132,11 @@ try {
     const session = await client.session.get({ sessionID })
     assert.equal(session.time.busy, undefined)
     assert.deepEqual((await client.message.list({ sessionID })).data, [])
+  }
+  if (process.env.BIFF_TEST_TUI) {
+    const server = services[1]
+    await new Promise(resolve => { server.once('exit', resolve); server.kill() })
+    await checkTerminal(a)
   }
   console.log('Installed package: disabled checkout, two addresses, reject/allow once, private mail, detach, no execution passed')
 } finally {

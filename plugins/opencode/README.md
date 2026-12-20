@@ -3,7 +3,7 @@
 Use `/biff` inside an existing session to exchange mail through the Biff CLI
 on the OpenCode server. This package targets OpenCode 2.6.4 and Biff 1.28.1.
 It requires a trusted, single-user server, `biff` on its PATH, and `biffd`.
-Use a checkout root where you have already enabled Biff. The plugin leaves
+Use a checkout where you have already enabled Biff. The plugin leaves
 activation, permissions and MCP configuration unchanged.
 
 ## Install from a local package
@@ -31,13 +31,20 @@ The package also exports its typed RPC contract at `./rpc`.
    Detach before deleting an OpenCode session. Closing a tab keeps the binding.
 
 OpenCode evaluates the `biff` action for each request. Resources are the verb
-or `write user:tty`. Only authenticated, trusted clients should access the
-server: RPC callers can select any active top-level session in the location.
+or `write user:tty`. Use only trusted clients on a private server. OpenCode
+2.6.4 supplies no caller identity in the RPC handler. On first connection the
+terminal saves a random credential in its plugin storage. The server stores
+its digest with the Biff session ID. A session ID alone cannot reopen mail.
+Other profiles cannot reuse the binding. Protect local OpenCode data and use
+an encrypted connection for remote access. An authorized client can claim an
+unbound session, so this package is unsuitable for multi-user servers.
 No agent tools, model turns, MCP transport, proxy or automatic replies are used.
 
 If access is denied, check the session, permission rules and checkout markers.
 Run `biff doctor` and `biff session ls` on the server to diagnose failures.
-An expired or externally ended binding fails closed. Use a new OpenCode
+An expired or externally ended binding fails closed. After an interrupted
+creation, check `biff session ls` for an orphan before creating another.
+End it with `biff session end NAME` if needed. Use a new OpenCode
 session to reconnect. To restore a previous shell default use
 `biff session use NAME`.
 
@@ -53,3 +60,4 @@ unit tests. `npm run test:installed` packs and installs in a temporary home,
 starts isolated `opencode serve` and `biffd` processes, then checks activation,
 permission prompts, two mailboxes, delivery, detach and session execution.
 It requires Git, npm registry access and the host binaries on PATH.
+Set `BIFF_TEST_TUI=1` to exercise `/biff` in a private tmux terminal too.

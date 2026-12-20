@@ -9,8 +9,8 @@ import { Biff } from './rpc.ts'
 
 const exec = promisify(execFile)
 
-async function enabled(root: string) {
-  const file = async (name: string) => {
+async function enabled(root: string): Promise<boolean> {
+  const file = async (name: string): Promise<boolean> => {
     try { return (await stat(join(root, '.punt-labs', name))).isFile() }
     catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false
@@ -25,7 +25,7 @@ export default Plugin.define({
   id: 'biff',
   async setup(ctx) {
     const { directory, workspaceID } = ctx.location
-    const key = (id: string) => createHash('sha256')
+    const key = (id: string): string => createHash('sha256')
       .update(JSON.stringify([directory, workspaceID, id])).digest('hex')
     const env = { ...process.env }
     delete env.BIFF_SESSION
@@ -37,10 +37,10 @@ export default Plugin.define({
         else await ctx.storage.set(key(id), value)
       },
       async authorize(sessionID, verb, to) {
-        const verify = async () => {
+        const verify = async (): Promise<void> => {
           const session = await ctx.session.get({ sessionID })
           if (session.parentID || session.time.archived || session.location.directory !== directory ||
-              !await enabled(directory)) {
+              !await enabled(ctx.location.project.directory)) {
             throw Error('Inactive session')
           }
         }
@@ -54,7 +54,7 @@ export default Plugin.define({
       },
     })
     await ctx.rpc.register(Biff, {
-      run: (input, context) => run(input, AbortSignal.any([context.signal, stop.signal])),
+      run: ({ action, token }, context) => run(action, AbortSignal.any([context.signal, stop.signal]), token),
     })
     return () => stop.abort()
   },
