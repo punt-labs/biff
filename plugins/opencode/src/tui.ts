@@ -36,7 +36,7 @@ export default Plugin.define({
       if (!parsed.success) return dialog.alert({ title: 'Biff', message: 'Use /biff to select an action. Messages must fit in 8192 characters.' })
       if (current() !== sessionID) return
       try {
-        const { text } = await rpc.run(parsed.data)
+        const { text } = await rpc.run(parsed.data, { location: ctx.location ?? ctx.data.location.default() })
         if (current() === sessionID) await dialog.alert({ title: `Biff: ${verb}`, message: text })
       } catch {
         if (current() === sessionID) await dialog.alert({ title: 'Biff', message: verb === 'write'
