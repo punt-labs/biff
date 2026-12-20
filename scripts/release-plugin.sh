@@ -20,8 +20,10 @@ if [[ ! -d "$COMMANDS_DIR" ]]; then
   exit 1
 fi
 
-# Preflight: abort if repo has uncommitted changes
-if [[ -n "$(git -C "$REPO_ROOT" status --porcelain -uno)" ]]; then
+# Remember the clean starting commit, including on a resumed release.
+base=$(git -C "$REPO_ROOT" rev-parse HEAD)
+changes=$(git -C "$REPO_ROOT" status --porcelain -uno)
+if [[ -n "$changes" ]]; then
   echo "Error: repository has uncommitted changes. Commit or stash before running $(basename "$0")." >&2
   exit 1
 fi
@@ -109,7 +111,34 @@ else
   git -C "$REPO_ROOT" rm "${dev_files[@]}"
 fi
 
-git -C "$REPO_ROOT" add "$PLUGIN_JSON" plugins/{pi,opencode}/{package,package-lock}.json
+release_paths=("$PLUGIN_JSON" plugins/{pi,opencode}/{package,package-lock}.json)
+git -C "$REPO_ROOT" add -- "${release_paths[@]}"
+if [[ ${#dev_files[@]} -gt 0 ]]; then
+  release_paths+=("${dev_files[@]}")
+fi
+
+# A rejecting hook can change the index or working tree. Undo only exact
+# release edits, one path at a time. Punt's retry only resets Claude paths.
+prepared=$(git -C "$REPO_ROOT" write-tree)
 # The org bans --no-verify; hooks run against the release-prep commit like
 # any other.
-git -C "$REPO_ROOT" commit -m "chore: prepare plugin for release"
+git -C "$REPO_ROOT" commit -m "chore: prepare plugin for release" || {
+  status=$?
+  if [[ $(git -C "$REPO_ROOT" rev-parse HEAD) != "$base" ]]; then
+    echo 'HEAD changed during release; leaving files untouched.' >&2
+    exit "$status"
+  fi
+  for path in "${release_paths[@]}"; do
+    git -C "$REPO_ROOT" diff --quiet "$base" "$prepared" -- "$path" && continue
+    # Require both copies to match the snapshot. apply --index also refuses
+    # to recreate a deleted command over a new, untracked file.
+    if ! git -C "$REPO_ROOT" diff --cached --quiet "$prepared" -- "$path" ||
+       ! git -C "$REPO_ROOT" diff --quiet -- "$path" ||
+       ! git -C "$REPO_ROOT" diff --binary --no-ext-diff --no-textconv --no-renames \
+         --src-prefix=a/ --dst-prefix=b/ "$prepared" "$base" -- "$path" |
+         git -C "$REPO_ROOT" apply --index --whitespace=nowarn; then
+      echo "Release rollback skipped $path; inspect before retrying." >&2
+    fi
+  done
+  exit "$status"
+}

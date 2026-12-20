@@ -483,7 +483,8 @@ def test_native_package(release: Path, tmp_path: Path, host: str) -> None:
                 assert any(spec == dep or spec.startswith(dep + "/") for dep in imports)
 
 
-def test_release_updates_native_versions(release: Path, tmp_path: Path) -> None:
+@pytest.fixture
+def bumped_repo(release: Path, tmp_path: Path) -> Path:
     repo = tmp_path / "repo"
     _run(tmp_path, "git", "clone", "--quiet", str(release), str(repo))
     _run(repo, "git", "config", "user.name", "Packaging Test")
@@ -496,7 +497,68 @@ def test_release_updates_native_versions(release: Path, tmp_path: Path) -> None:
     current = tomllib.loads(project.read_text())["project"]["version"]
     future = f"{int(current.split('.')[0]) + 1}.0.0"
     project.write_text(project.read_text().replace(current, future, 1))
+    command = repo / "plugin/commands/who-dev.md"
+    command.write_text("development command\n")
+    _run(repo, "git", "add", "plugin/commands/who-dev.md")
     _run(repo, "git", "commit", "-qam", "simulate version bump")
+    return repo
+
+
+def _reject(repo: Path, edits: str = "") -> Path:
+    hook = repo / ".git/hooks/pre-commit"
+    hook.write_text("#!/bin/sh\nset -eu\n" + edits + "\nexit 1\n")
+    hook.chmod(0o700)
+    with pytest.raises(subprocess.CalledProcessError):
+        _run(repo, "scripts/release-plugin.sh")
+    return hook
+
+
+def test_rejected_release_can_retry(bumped_repo: Path) -> None:
+    repo = bumped_repo
+    before = _run(repo, "git", "rev-parse", "HEAD")
+    hook = _reject(repo)
+    assert _run(repo, "git", "rev-parse", "HEAD") == before
+    assert not _run(repo, "git", "status", "--porcelain")
+    hook.unlink()
+    _run(repo, "scripts/release-plugin.sh")
+    assert _run(repo, "git", "rev-parse", "HEAD^") == before
+    assert not _run(repo, "git", "status", "--porcelain")
+
+
+def test_rejected_release_preserves_edits(bumped_repo: Path) -> None:
+    repo = bumped_repo
+    _reject(
+        repo,
+        """
+echo staged > plugins/pi/package.json
+git add plugins/pi/package.json
+echo unstaged > plugins/opencode/package-lock.json
+echo unrelated > plugins/README.md
+git add plugins/README.md
+echo local > plugin/commands/who-dev.md
+echo untouched > scratch
+""",
+    )
+    assert _run(repo, "git", "show", ":plugins/pi/package.json") == b"staged\n"
+    assert (repo / "plugins/opencode/package-lock.json").read_text() == "unstaged\n"
+    assert _run(repo, "git", "show", ":plugins/README.md") == b"unrelated\n"
+    assert (repo / "plugin/commands/who-dev.md").read_text() == "local\n"
+    assert (repo / "scratch").read_text() == "untouched\n"
+    assert not _run(
+        repo,
+        "git",
+        "diff",
+        "HEAD",
+        "--",
+        "plugins/pi/package-lock.json",
+        "plugins/opencode/package.json",
+        "plugin/.claude-plugin/plugin.json",
+    )
+
+
+def test_release_updates_native_versions(release: Path, bumped_repo: Path) -> None:
+    repo = bumped_repo
+    future = tomllib.loads((repo / "pyproject.toml").read_text())["project"]["version"]
     _run(repo, "scripts/release-plugin.sh")
     for host in ("pi", "opencode"):
         directory = ROOTS[host]
