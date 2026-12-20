@@ -174,7 +174,7 @@ class AdminCommands:
         plugins: str | None, *, dry_run: bool, stdin: str | None
     ) -> None:
         """Install Biff for the selected local hosts."""
-        saved = Path.home() / ".punt-labs/biff/excluded-plugins"
+        saved = MachineScope.preferences()
         try:
             plan = InstallPlan.select(plugins, AdminCommands.plugin_adapters(), saved)
             _BiffInstall(plan, saved).apply(dry_run=dry_run, stdin=stdin)
@@ -233,7 +233,18 @@ class AdminCommands:
     @staticmethod
     def doctor(user: str | None) -> None:
         """Check biff installation health; exit with the doctor's code if not 0."""
-        registry = CliInvocation.plugin_registry(claude=bool(shutil.which("claude")))
+        try:
+            excluded = InstallPlan.excluded(MachineScope.preferences())
+        except (OSError, ValueError) as exc:
+            typer.echo(f"Cannot read plugin exclusions: {exc}", err=True)
+            raise typer.Exit(code=1) from exc
+        claude = "claude" not in excluded and bool(Host.find("claude"))
+        AdminCommands.diagnose(user, claude=claude)
+
+    @staticmethod
+    def diagnose(user: str | None, *, claude: bool) -> None:
+        """Run doctor against the current selection before saving exclusions."""
+        registry = CliInvocation.plugin_registry(claude=claude)
         code = DaemonDiagnostics(registry, user).run()
         if code != 0:
             raise typer.Exit(code=code)

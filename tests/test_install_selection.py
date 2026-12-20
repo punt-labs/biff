@@ -21,6 +21,7 @@ VERSIONS = {
 
 @pytest.fixture
 def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    monkeypatch.delenv("BIFF_PLUGINS", raising=False)
     for name in VERSIONS:
         monkeypatch.delenv(f"BIFF_{name.upper()}_BIN", raising=False)
     monkeypatch.setenv("HOME", str(tmp_path))
@@ -72,6 +73,29 @@ def test_repeated_options_never_hide_bad_names(home: Path) -> None:
     )
     assert result.exit_code == 2
     assert not list(home.iterdir())
+
+
+def test_env_selection_and_core_doctor(
+    home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    binary(home / "claude", VERSIONS["claude"])
+    monkeypatch.setenv("BIFF_PLUGINS", "none")
+    runner = CliRunner()
+    result = runner.invoke(app, ["install"])
+    assert result.exit_code == 0, result.output
+    monkeypatch.delenv("BIFF_PLUGINS")
+    result = runner.invoke(app, ["doctor"])
+    assert result.exit_code == 0, result.output
+    assert "Plugin:" not in result.output
+
+
+def test_cli_overrides_invalid_env(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("BIFF_PLUGINS", "pi,pi")
+    runner = CliRunner()
+    assert runner.invoke(app, ["install"]).exit_code == 2
+    assert runner.invoke(app, ["install", "--plugins", "pi,pi"]).exit_code == 2
+    assert not list(home.iterdir())
+    assert runner.invoke(app, ["install", "--plugins", "none"]).exit_code == 0
 
 
 @pytest.mark.parametrize("mask", range(16))

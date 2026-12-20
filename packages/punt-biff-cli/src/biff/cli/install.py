@@ -40,11 +40,15 @@ class Host:
     version: str = ""
     reason: str = ""
 
+    @staticmethod
+    def find(name: str) -> str | None:
+        """Locate only the explicitly configured binary when overridden."""
+        return shutil.which(os.environ.get(f"BIFF_{name.upper()}_BIN", name))
+
     @classmethod
     def detect(cls, name: str) -> Self:
         """Probe only the configured executable, isolated from project and user data."""
-        command = os.environ.get(f"BIFF_{name.upper()}_BIN", name)
-        binary = shutil.which(command)
+        binary = cls.find(name)
         if not binary:
             return cls(name, reason="missing")
         try:
@@ -116,7 +120,7 @@ class InstallPlan:
     ) -> Self:
         """Select named hosts, or discover hosts outside the saved exclusions."""
         if plugins is None:
-            names = _HOSTS.keys() - cls._excluded(saved)
+            names = _HOSTS.keys() - cls.excluded(saved)
         else:
             names = cls._parse(plugins)
             cls._check_path(saved)
@@ -132,7 +136,14 @@ class InstallPlan:
     def _parse(value: str) -> set[str]:
         if value == "none":
             return set()
-        names = set(map(str.strip, value.split(",")))
+        return InstallPlan._validate(list(map(str.strip, value.split(","))))
+
+    @staticmethod
+    def _validate(items: list[str]) -> set[str]:
+        names = set(items)
+        if len(names) != len(items):
+            msg = "Duplicate plugin in --plugins list"
+            raise ValueError(msg)
         unknown = names - _HOSTS.keys()
         if unknown:
             msg = f"Unknown plugin: {sorted(unknown)!r}"
@@ -140,7 +151,8 @@ class InstallPlan:
         return names
 
     @classmethod
-    def _excluded(cls, saved: Path) -> set[str]:
+    def excluded(cls, saved: Path) -> set[str]:
+        """Read only durable exclusions, independent of the current shell."""
         cls._check_path(saved)
         try:
             return cls._parse(saved.read_text().strip())
@@ -195,6 +207,11 @@ class InstallPlan:
 @final
 class MachineScope:
     """What install and uninstall do for the machine apart from the plugin."""
+
+    @staticmethod
+    def preferences() -> Path:
+        """Locate this user's plugin exclusions."""
+        return Path.home() / ".punt-labs/biff/excluded-plugins"
 
     @staticmethod
     def write(path: Path, content: bytes) -> None:

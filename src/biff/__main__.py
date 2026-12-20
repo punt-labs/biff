@@ -450,16 +450,16 @@ def install_cmd(
     choices = ["none"] if no_plugin else []
     choices.extend(plugins or [])
     AdminCommands.install_plugin(
-        _plugin_list(choices),
+        _plugin_list(choices, os.getenv("BIFF_PLUGINS")),
         dry_run=dry_run,
         stdin="" if non_interactive else None,
     )
 
 
-def _plugin_list(choices: list[str]) -> str | None:
+def _plugin_list(choices: list[str], fallback: str | None = None) -> str | None:
     if len(choices) > 1:
         raise typer.BadParameter("Supply one --plugins list or --no-plugin.")
-    return next(iter(choices), None)
+    return next(iter(choices), fallback)
 
 
 @app.command()
