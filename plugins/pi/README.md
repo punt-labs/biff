@@ -8,8 +8,17 @@ Run `/biff connect` in each Pi session. This creates a fresh Biff session
 and changes the repository's default for bare CLI calls. Use `biff --session ID`
 outside Pi to select a specific session. `/biff disconnect` and normal Pi
 shutdown end the created session. They do not restore the prior default.
-After a crash or timeout, check `biff session ls` and use `biff session end ID`
-for abandoned sessions. Check delivery before resending.
+Check delivery before resending after a timeout.
+
+If creation fails or the response is unclear, Pi blocks ordinary reconnects.
+Run `biff session ls` in the same checkout and look for the `pi-…` name in
+the error. Confirm the user, repository and session ID. Another Pi process
+may still be using that name. Only run `biff session end ID` if you know
+the session is yours and abandoned. Leave uncertain matches alone.
+Once the name is free, run `/biff retry` in the affected Pi session.
+After a restart use `/biff connect`. Both request the same exact name for
+the same Pi session. Biff refuses a reserved name. Pi never adopts an
+existing session or ends one based on its name.
 
 - `/biff status` shows your address and unread count. `/biff who` lists peers.
 - `/biff plan TEXT` updates your plan. `/biff write kai:tty2 TEXT` sends mail.
