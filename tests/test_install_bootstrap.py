@@ -94,6 +94,18 @@ def test_bootstrap_forwards_explicit_devin_scope(home: Path) -> None:
     )
 
 
+def test_preview_skips_cli_without_scope_support(home: Path) -> None:
+    (home / "tools/biff").write_text(
+        '#!/bin/sh\nif [ "$*" = "install --help" ]; then echo "--plugins --dry-run"; '
+        'else echo unexpected >> "$HOME/events"; exit 2; fi\n'
+    )
+    status, output = bootstrap(
+        "--plugins", "devin", "--devin-scope", "local", "--dry-run"
+    )
+    assert status == 0 and "Dry run: no changes" in output
+    assert not (home / "events").exists()
+
+
 def test_preview_uses_installed_cli_when_available(home: Path) -> None:
     path = home / "tools/biff"
     path.write_text(

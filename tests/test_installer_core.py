@@ -1,5 +1,7 @@
 """A success banner alone cannot certify the offline core install."""
 
+from __future__ import annotations
+
 from pathlib import Path
 from subprocess import CompletedProcess
 

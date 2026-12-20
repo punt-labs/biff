@@ -443,7 +443,7 @@ def _proxy_profile(
 _NonInteractive = Annotated[
     bool,
     typer.Option(
-        "--non-interactive", help="Native installers always run without prompts."
+        "--non-interactive", help="Disable terminal prompts in Git subprocesses."
     ),
 ]
 _Recover = Annotated[
@@ -468,7 +468,7 @@ def install_cmd(
     dry_run: _Preview = False,
     recover: _Recover = False,
     no_plugin: _NoPlugin = False,
-    **_compatibility: bool,
+    **options: bool,
 ) -> None:
     """Install core and detected plugins. Explicit lists replace saved exclusions."""
     choices = (["none"] if no_plugin else []) + (plugins or [])
@@ -476,15 +476,34 @@ def install_cmd(
         _check_recovery(choices, dry_run=dry_run)
         AdminCommands.recover_install()
         return
-    AdminCommands.install_plugin(
-        _plugin_list(choices, os.getenv("BIFF_PLUGINS")),
-        dry_run=dry_run,
-        devin_scope=devin_scope,
-    )
+    _install_selected(choices, devin_scope, dry_run=dry_run, **options)
 
 
-# Like the root flags, expose the compatibility flag to Typer. Native commands
-# always run without prompts, so the installer has no interactive mode to set.
+def _install_selected(
+    choices: list[str], devin_scope: str, *, dry_run: bool, non_interactive: bool
+) -> None:
+    previous = os.environ.get("GIT_TERMINAL_PROMPT")
+    if non_interactive:
+        os.environ["GIT_TERMINAL_PROMPT"] = "0"
+    try:
+        AdminCommands.install_plugin(
+            _plugin_list(choices, os.getenv("BIFF_PLUGINS")),
+            dry_run=dry_run,
+            devin_scope=devin_scope,
+        )
+    finally:
+        if non_interactive:
+            _restore_prompt(previous)
+
+
+def _restore_prompt(previous: str | None) -> None:
+    if previous is None:
+        os.environ.pop("GIT_TERMINAL_PROMPT", None)
+    else:
+        os.environ["GIT_TERMINAL_PROMPT"] = previous
+
+
+# Like the root flags, expose the additional option to Typer by name.
 _install_args = inspect.signature(install_cmd, eval_str=True)
 install_cmd.__dict__["__signature__"] = _install_args.replace(
     parameters=[

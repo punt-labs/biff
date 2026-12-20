@@ -90,6 +90,9 @@ biff uninstall --plugins pi,opencode
    selection. Exclusion leaves existing integrations installed. `biff doctor`
    still checks managed installations and requires an exact CLI/daemon version.
 
+Remove disabled Devin registrations through Devin itself. Biff refuses to
+remove them because a rollback could reactivate the plugin.
+
 Re-run the same selection to repair an installation. A failed native step
 or final verification triggers rollback of the changes recorded in that run.
 After an interruption, run `biff install --recover` to restore the managed

@@ -730,7 +730,9 @@ and permission grants remain explicit `biff enable` operations.
 
 ## INS-015: Recover machine files across process termination
 
-An in-memory rollback cannot run after SIGKILL. Before replacing a profile,
+We rejected a backup-only scheme because a backup cannot distinguish an
+interrupted replacement from a later user edit. An in-memory rollback cannot
+run after SIGKILL. Before replacing a profile,
 its backup or saved exclusions, Biff records prior and intended file states
 in a private journal. Install, uninstall and `biff install --recover` take
 the same lock. Recovery preserves conflicting user edits for inspection.

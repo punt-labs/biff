@@ -1,5 +1,7 @@
 """Exercise install.sh with real offline uv, then probe the installed daemon."""
 
+from __future__ import annotations
+
 import json
 import sys
 import time

@@ -15,10 +15,13 @@ from tests.test_install_selection import VERSIONS, binary
 
 _MANAGER = """
 import json
+import os
 import sys
 from pathlib import Path
 
 home = Path.home()
+if (home / "check-prompts").exists():
+    assert os.environ["GIT_TERMINAL_PROMPT"] == "0"
 name = Path(sys.argv[0]).name.removeprefix("custom-")
 args = sys.argv[1:]
 if args[0] == "--version":
@@ -153,6 +156,11 @@ def test_cloud_requires_policy_before_mutation(native: Path) -> None:
     assert not (native / ".punt-labs").exists()
 
 
+def test_noninteractive_disables_git_prompts(native: Path) -> None:
+    (native / "check-prompts").touch()
+    cli("install", "--plugins", "devin", "--non-interactive")
+
+
 @pytest.mark.parametrize("command", ["install", "doctor"])
 def test_disabled_devin_fails_checks(native: Path, command: str) -> None:
     cli("install", "--plugins", "devin")
@@ -161,8 +169,8 @@ def test_disabled_devin_fails_checks(native: Path, command: str) -> None:
     args = ("--plugins", "devin") if command == "install" else ()
     assert "disabled" in cli(command, *args, code=1).lower()
     assert (native / "devin").read_text() == row
-    cli("uninstall", "--plugins", "devin")
-    assert not (native / "devin").exists()
+    assert "disabled" in cli("uninstall", "--plugins", "devin", code=1).lower()
+    assert (native / "devin").read_text() == row
 
 
 def test_inactive_devin_after_install_rolls_back(native: Path) -> None:

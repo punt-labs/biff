@@ -125,8 +125,12 @@ if [ -n "$PLUGINS" ]; then set -- "$@" --plugins "$PLUGINS"; fi
 if [ -n "$DEVIN_SCOPE" ]; then set -- "$@" --devin-scope "$DEVIN_SCOPE"; fi
 if [ "$NONINTERACTIVE" = 1 ]; then set -- "$@" --non-interactive; fi
 if [ "$DRY_RUN" = 1 ]; then
-  if command -v biff >/dev/null 2>&1 && NO_COLOR=1 biff install --help </dev/null | grep -q -- '--plugins'; then
-    exec biff install "$@" --dry-run </dev/null
+  if command -v biff >/dev/null 2>&1 && HELP=$(NO_COLOR=1 biff install --help </dev/null); then
+    case "$HELP" in *--plugins*)
+      case "$DEVIN_SCOPE:$HELP" in
+        :*|*:*--devin-scope*) exec biff install "$@" --dry-run </dev/null ;;
+      esac ;;
+    esac
   fi
   info 'Dry run: no changes. Host eligibility requires a compatible installed CLI.'
   exit 0

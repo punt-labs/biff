@@ -163,6 +163,8 @@ class BridgePlan:
         except (OSError, subprocess.SubprocessError, UnicodeError) as exc:
             msg = "no-bridge: check mcp-proxy --version and PATH"
             raise ValueError(msg) from exc
+        if output == "mcp-proxy dev":
+            return _FLOOR
         match = re.fullmatch(r"mcp-proxy v?([0-9]+)\.([0-9]+)\.([0-9]+)", output)
         return tuple(map(int, match.groups())) if match else ()
 

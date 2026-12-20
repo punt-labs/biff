@@ -345,7 +345,8 @@ class _Native:
         owned = self._receipt.owned()
         if not owned:
             return "", ""
-        before = self._cleanup_target()
+        # A native reinstall cannot restore an inactive Devin registration.
+        before = self.current()
         if before and before != owned:
             raise RuntimeError(f"{self._name}: preserve user installation {before}")
         return before, owned

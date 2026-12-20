@@ -68,6 +68,16 @@ def test_default_selection(private: Path) -> None:
     assert mandatory.devin_cloud
 
 
+def test_development_proxy_only_satisfies_default_floor(private: Path) -> None:
+    proxy(private, "dev")
+    plan = BridgePlan.resolve(("claude",))
+    plan.preflight()
+    plan.verify()
+    configure(private, minimum="0.8.0")
+    with pytest.raises(ValueError, match="proxy-too-old"):
+        BridgePlan.resolve(("claude",)).preflight()
+
+
 def test_numeric_minimum(private: Path) -> None:
     configure(private, direct=[], minimum={"devin": "0.9.0", "opencode": "0.10.0"})
     plan = BridgePlan.resolve(("devin", "pi", "opencode"))

@@ -286,7 +286,18 @@ class InstallRecovery(_Record):
         for path, change in self._entries():
             _File.require(path, change.expected)
         if self._changed():
-            self._encoded().remove(self._path(_JOURNAL), journal=True)
+            self._finish_journal()
+
+    def _finish_journal(self) -> None:
+        path = self._path(_JOURNAL)
+        try:
+            self._encoded().remove(path, journal=True)
+        except OSError:
+            # Directory sync and republishing can both fail. The in-memory
+            # record still has the checked prior state for this transaction.
+            if not self._pending(path):
+                self._restore()
+            raise
 
     @classmethod
     def recover(cls) -> bool:

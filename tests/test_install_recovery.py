@@ -208,9 +208,11 @@ def test_corrupt_journal_is_preserved(home: Path) -> None:
     assert (home / PROFILE).read_bytes() == NEW
 
 
-@pytest.mark.parametrize("edit", [False, True])
+@pytest.mark.parametrize(
+    ("edit", "republish"), [(False, True), (True, True), (False, False)]
+)
 def test_journal_unlink_sync_failure(
-    home: Path, monkeypatch: pytest.MonkeyPatch, *, edit: bool
+    home: Path, monkeypatch: pytest.MonkeyPatch, *, edit: bool, republish: bool
 ) -> None:
     journal = home / JOURNAL
     profile = home / PROFILE
@@ -218,9 +220,13 @@ def test_journal_unlink_sync_failure(
     backup = profile.with_suffix(".previous")
     sync = os.fsync
     failed = False
+    retry_failed = False
 
     def fail_after_unlink(fd: int) -> None:
-        nonlocal failed
+        nonlocal failed, retry_failed
+        if failed and not republish and not retry_failed:
+            retry_failed = True
+            raise OSError("journal republish failed")
         if (
             not failed
             and os.path.samestat(os.fstat(fd), journal.parent.stat())
@@ -247,8 +253,10 @@ def test_journal_unlink_sync_failure(
         assert record.profile and record.profile.expected
         profile.write_bytes(record.profile.expected.content)
         assert install(home, "--recover").returncode == 0
-    else:
+    elif republish:
         assert "journal directory sync failed" in result.output
+    else:
+        assert retry_failed
     assert profile.read_bytes() == OLD
     assert backup.read_bytes() == BACKUP
     assert saved.read_bytes() == b"pi"
