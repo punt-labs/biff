@@ -25,6 +25,9 @@ test('change events refresh only the active session and unsubscribe on disposal'
 test('footer shows mailbox metadata only, and clears denied or malformed replies', () => {
   assert.equal(footer(status), 'Biff kai:tty3 · 4 unread · mesg n · talk · wall · manager jane')
   assert.match(footer(status.replace('jane', 'Jane Doe')), /manager Jane Doe/)
+  for (const delivery of ['offline', 'stale', 'push']) {
+    assert.ok(footer(JSON.stringify({ ...JSON.parse(status), delivery })).includes(delivery))
+  }
   for (const text of ['Access denied', '{}', status.replace('jane', 'bad\\u001b'), status.replace('4', '-2')]) {
     assert.equal(footer(text), 'Biff unavailable')
   }
@@ -55,6 +58,20 @@ test('denied snapshots stop background requests until another explicit action', 
   assert.equal(count, 1)
   assert.equal(watch.text(), 'Biff unavailable')
   await watch.refresh(true)
+  assert.match(watch.text(), /4 unread/)
+})
+
+test('events during an outstanding snapshot schedule one follow-up for the latest count', async () => {
+  let resolve!: (value: string) => void
+  let count = 0
+  const watch = observe(() => 'active', async () => ++count === 1
+    ? new Promise<string>(done => { resolve = done }) : status)
+  const first = watch.refresh()
+  void watch.refresh()
+  void watch.refresh()
+  resolve(status.replace('4', '3'))
+  await first
+  assert.equal(count, 2)
   assert.match(watch.text(), /4 unread/)
 })
 

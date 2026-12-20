@@ -64,9 +64,7 @@ export function mount(ctx: Context, current: () => string | undefined,
         '', 'f  fullscreen', 'Esc  close'].join('\n')
     })
   }) as unknown as JSX.Element })
-  const timer = setInterval(status.refresh, 5000)
   return () => {
-    clearInterval(timer)
     footer()
     panelSlot()
   }
