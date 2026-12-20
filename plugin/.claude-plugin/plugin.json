@@ -9,7 +9,7 @@
   "mcpServers": {
     "tty": {
       "type": "stdio",
-      "command": "mcp-proxy",
+      "command": "${CLAUDE_PLUGIN_ROOT}/hooks/proxy-launch.sh",
       "args": [
         "--config",
         "${BIFF_PROXY_PROFILE:-biff}",

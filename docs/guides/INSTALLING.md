@@ -208,8 +208,9 @@ Without `allow_env_override: true`, a committed `relay.url` always wins — an a
 ## Updating
 
 For Claude Code, upgrade MCP Proxy to 0.7.0 or newer first. Install the
-matching CLI and profile before updating the marketplace plugin. An update
-of the plugin alone cannot install the machine profile. CLI-only users
+matching CLI and profile before updating the marketplace plugin. On first
+launch the plugin can provision a missing production profile if these
+compatible executables are already installed. CLI-only users
 can omit the proxy and marketplace steps.
 
 ```bash

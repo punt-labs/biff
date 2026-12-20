@@ -338,14 +338,13 @@ class ChannelRig:
         manifest = self._plugin / ".claude-plugin" / "plugin.json"
         data = json.loads(manifest.read_text())
         server = data["mcpServers"]["tty"]
-        assert server["command"] == "mcp-proxy" and server["args"] == [
+        assert server["command"] == "${CLAUDE_PLUGIN_ROOT}/hooks/proxy-launch.sh"
+        assert server["args"] == [
             "--config",
             "${BIFF_PROXY_PROFILE:-biff}",
             "--profile-version",
             "1",
         ]
-        server["command"] = str(self._bin / "mcp-proxy")
-        manifest.write_text(json.dumps(data, indent=2) + "\n")
 
     def _init_repo(self) -> None:
         env = self._env(SENDER)

@@ -10,6 +10,7 @@ from typer.testing import CliRunner
 
 from biff.__main__ import app
 from biff.cli.install import _ProxyProfile
+from biff.wire.process_run import ProcessRun
 
 
 @pytest.mark.parametrize(
@@ -126,3 +127,28 @@ def test_symlink_is_never_followed(profile: Path, tmp_path: Path) -> None:
         assert CliRunner().invoke(app, ["proxy-profile", action]).exit_code == 1
         assert profile.is_symlink()
         assert target.read_text() == "# Managed by biff proxy-profile\n"
+
+
+def test_marketplace_update_requires_profile_before_proxy(
+    profile: Path, tmp_path: Path
+) -> None:
+    launch = Path(__file__).parents[1] / "plugin/hooks/proxy-launch.sh"
+    command = ProcessRun(
+        (str(launch), "--config", "biff", "--profile-version", "1"),
+        stdin="request\n",
+        timeout=5,
+    )
+    proxy = tmp_path / "mcp-proxy"
+    proxy.write_text('#!/bin/sh\nread -r line\necho "$line"\n')
+    assert command.capture_text().returncode != 0
+    cli = tmp_path / "biff"
+    cli.write_text(
+        '#!/bin/sh\ntest "$*" = "proxy-profile install" || exit 1\n'
+        'echo installed >&1\n: > "$HOME/.punt-labs/mcp-proxy/biff.toml"\n'
+    )
+    cli.chmod(0o700)
+    profile.parent.mkdir(parents=True, exist_ok=True)
+    result = command.capture_text()
+    assert result.returncode == 0
+    assert result.stdout == "request\n"
+    assert profile.exists()

@@ -313,7 +313,7 @@ Setup and maintenance commands:
 | `biff daemon start`, `stop`, `restart`, `status` | Control the service; `status` shows whether it is installed and running, and its version. `install`, `start` and `restart` wait up to 30 seconds for biffd to answer `/health` (set `BIFF_DAEMON_HEALTH_WAIT` to a number of seconds up to 600) and print one line to stderr when the wait passes 3 seconds; a biffd that is running but not yet answering exits 4 with `still starting`, not a failure; `status` also prints biffd's pid |
 | `biff install-statusline` | Add biff to your Claude Code status line |
 | `biff uninstall-statusline` | Restore your original status line |
-| `biff uninstall` | Remove the plugin, biffd's service and this clone's biff git hooks |
+| `biff uninstall` | Remove the plugin, managed profile and backup, biffd's service and this clone's biff git hooks. An unmanaged profile stays in place and causes exit 1. |
 | `biff version` | Print the package version, and the plugin version if installed |
 
 The MCP server remains available for initialization and tool discovery when the
@@ -509,6 +509,10 @@ Install MCP Proxy 0.7.0 or newer, then run `biff install`. The installer
 checks the version and validates the Biff wheel's profile offline before
 registering the plugin. Development builds reporting `dev` must pass the
 same validation. CLI-only installations do not require a proxy.
+
+After a marketplace update, the launcher asks the installed Biff CLI to
+provision a missing production profile before starting MCP. An incompatible
+CLI or proxy stops startup. Explicit development profiles require manual setup.
 
 `biff proxy-profile install` repairs `~/.punt-labs/mcp-proxy/biff.toml`
 with mode `0600`. It leaves files without the Biff management marker alone.
