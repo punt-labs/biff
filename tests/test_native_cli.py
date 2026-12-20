@@ -63,7 +63,7 @@ elif name == "claude":
         row = {"plugins": {"biff@punt-labs": [{"version": release}]}}
         registry.write_text(json.dumps(row))
 elif name == "devin":
-    installed.write_text("biff (local)")
+    installed.write_text("biff (local) punt-labs/biff#devin-plugin")
 elif name == "pi":
     installed.write_text(args[1])
     pkg.parent.mkdir(parents=True, exist_ok=True)
@@ -179,6 +179,15 @@ def test_selective_uninstall_leaves_unmanaged_files(native: Path) -> None:
     assert (native / "pi").exists()
     cli("uninstall", "--plugins", "pi,pi", code=2)
     assert (native / "pi").exists()
+
+
+def test_refuse_replaced_devin_source(native: Path) -> None:
+    cli("install", "--plugins", "devin")
+    replacement = "biff (local) example/other#devin-plugin"
+    (native / "devin").write_text(replacement)
+    assert "source" in cli("uninstall", "--plugins", "devin", code=1)
+    assert (native / "devin").read_text() == replacement
+    assert (native / ".punt-labs/biff/plugins/devin.json").exists()
 
 
 def test_full_uninstall_includes_excluded_receipts(native: Path) -> None:

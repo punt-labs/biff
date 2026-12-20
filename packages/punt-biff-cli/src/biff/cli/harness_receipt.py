@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import stat
 from hashlib import sha256
 from pathlib import Path
@@ -58,6 +59,27 @@ class HarnessReceipt:
         """Refuse to operate on a different configuration during rollback."""
         if self._configuration() != self._scope:
             raise RuntimeError(f"{self._name}: configuration changed; restore it first")
+
+    @staticmethod
+    def devin_entry(inventory: str, source: str) -> str:
+        """Require one unambiguous local Biff registration with an exact source."""
+        rows = [
+            line
+            for line in inventory.splitlines()
+            if re.search(r"(?i)(?<![\w-])biff(?![\w-])", line)
+        ]
+        if len(rows) > 1:
+            raise RuntimeError("Devin: multiple Biff sources; check devin plugins list")
+        if not rows:
+            return ""
+        row = rows[0]
+        if not re.search(r"(?i)\blocal\b", row):
+            return row
+        if source not in row.split():
+            raise RuntimeError(
+                "Devin: cannot confirm Biff source; inspect devin plugins info biff"
+            )
+        return row
 
     def owned(self) -> str:
         """Match only receipts written for this package and user scope."""

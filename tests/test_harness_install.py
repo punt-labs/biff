@@ -109,7 +109,7 @@ class Hosts:
         elif host == "claude":
             self.installed[host] = self.claude_version
         elif host == "devin":
-            self.installed[host] = "biff (local)"
+            self.installed[host] = "biff (local) punt-labs/biff#devin-plugin"
         else:
             self.installed[host] = next(arg for arg in argv if "@punt-labs/" in arg)
             if host == "pi":
@@ -533,6 +533,23 @@ def test_configured_opencode_spec_conflicts_with_inventory(
     with pytest.raises(RuntimeError, match="preserve user installation"):
         installer("opencode").remove()
     assert not hosts.mutations
+
+
+def test_rollback_after_opencode_writes_config_but_fails_to_load(
+    hosts: Hosts, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def mutate(argv: tuple[str, ...]) -> str:
+        if "add" in argv:
+            hosts.configured = [argv[-1]]
+            raise RuntimeError("package offline")
+        assert "remove" in argv and hosts.configured == [argv[-1]]
+        hosts.configured.clear()
+        return ""
+
+    monkeypatch.setattr(hosts, "mutate", mutate)
+    with pytest.raises(RuntimeError, match="package offline"):
+        installer("opencode").install()
+    assert not hosts.configured
 
 
 def test_configured_opencode_not_yet_loaded(hosts: Hosts) -> None:

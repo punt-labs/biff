@@ -177,16 +177,14 @@ class _Native:
         status = self.run("auth", "status")
         if not re.search(r"(?im)^logged in\b", status):
             raise _HostUnavailableError("Devin unauthenticated: run devin auth login")
-        for line in self.run("plugins", "list").splitlines():
-            if re.search(r"(?i)(?<![\w-])biff(?![\w-])", line):
-                if re.search(
-                    r"(?i)blocked|forbidden|managed|personal|cloud|org\b", line
-                ):
-                    raise _HostUnavailableError("Devin: blocked or managed Biff plugin")
-                if not re.search(r"(?i)\blocal\b", line):
-                    raise RuntimeError("Devin: cannot confirm local Biff scope")
-                return _DEVIN
-        return ""
+        line = self._receipt.devin_entry(self.run("plugins", "list"), _DEVIN)
+        if not line:
+            return ""
+        if re.search(r"(?i)blocked|forbidden|managed|personal|cloud|org\b", line):
+            raise _HostUnavailableError("Devin: blocked or managed Biff plugin")
+        if not re.search(r"(?i)\blocal\b", line):
+            raise RuntimeError("Devin: cannot confirm local Biff scope")
+        return _DEVIN
 
     @staticmethod
     def _check_legacy(mcp: JsonValue) -> None:
@@ -226,7 +224,7 @@ class _Native:
                 self._check_legacy(info.get("mcp"))
         return self._pin("\n".join(configured))
 
-    def current(self, *, preflight: bool = False) -> str:
+    def current(self, *, preflight: bool = False, rollback: bool = False) -> str:
         """Read the host inventory; match whole package names and exact pins."""
         if self._name == "claude":
             return self._claude()
@@ -240,7 +238,9 @@ class _Native:
             return self._pin(text, preflight=preflight)
         configured = self._opencode(preflight=preflight)
         listed = self._pin(self.run("plugin", "list", "--standalone"))
-        if configured and configured != listed:
+        if all((rollback, not listed, configured == self._target)):
+            return configured
+        if configured not in ("", listed):
             raise RuntimeError(
                 "opencode: preserve user installation; inventory differs"
             )
@@ -301,7 +301,7 @@ class _Native:
 
     def restore(self, before: str, owned: str) -> None:
         """Undo a command even when it failed after changing host state."""
-        now = self.current()
+        now = self.current(rollback=True)
         if now != before:
             if now and (now != self._target or (before and self._name == "claude")):
                 raise RuntimeError(
