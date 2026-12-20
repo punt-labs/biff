@@ -1,13 +1,9 @@
-import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { promisify } from 'node:util'
 import { Plugin } from '@opencode/plugin'
-import { mailbox } from './mail.ts'
+import { sessions } from './sessions.ts'
 import { Biff } from './rpc.ts'
-
-const exec = promisify(execFile)
 
 async function enabled(root: string): Promise<boolean> {
   const file = async (name: string): Promise<boolean> => {
@@ -26,11 +22,10 @@ export default Plugin.define({
   async setup(ctx) {
     const { directory, workspaceID } = ctx.location
     const key = (id: string): string => createHash('sha256')
-      .update(JSON.stringify([directory, workspaceID, id])).digest('hex')
-    const env = { ...process.env }
-    delete env.BIFF_SESSION
+      .update(JSON.stringify(['agent', directory, workspaceID, id])).digest('hex')
     const stop = new AbortController()
-    const run = mailbox({
+    const agent = sessions({
+      cwd: directory, user: 'opencode', stop: stop.signal,
       get: id => ctx.storage.get(key(id)),
       set: async (id, value) => {
         if (value === null) await ctx.storage.remove(key(id))
@@ -48,13 +43,9 @@ export default Plugin.define({
         await ctx.permission.assert({ sessionID, action: 'biff', resources: [to ? `${verb} ${to}` : verb] })
         await verify()
       },
-      async cli(args, signal) {
-        const result = await exec('biff', args, { cwd: directory, env, signal, timeout: 30000 })
-        return result.stdout
-      },
     })
     await ctx.rpc.register(Biff, {
-      run: ({ action, token }, context) => run(action, AbortSignal.any([context.signal, stop.signal]), token),
+      run: ({ action, token }, context) => agent.run(action, AbortSignal.any([context.signal, stop.signal]), token),
     })
     return () => stop.abort()
   },

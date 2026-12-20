@@ -1,0 +1,86 @@
+import { createHash, randomUUID } from 'node:crypto'
+import { z } from 'zod'
+import { attach, type Attachment, type Identity } from './daemon.ts'
+import { clean, type Action } from './mail.ts'
+
+const record = z.strictObject({ id: z.uuidv4(), run: z.uuidv4(), user: z.string(), owner: z.string().optional() })
+type Record = z.infer<typeof record>
+type Host = {
+  cwd: string
+  user: string
+  get(id: string): Promise<unknown>
+  set(id: string, value: Record | null): Promise<void>
+  authorize(id: string, verb: string, to?: string): Promise<void>
+  stop: AbortSignal
+}
+
+export function sessions(host: Host) {
+  const live = new Map<string, { identity: Identity, client: Attachment }>()
+  const locks = new Map<string, Promise<unknown>>()
+  async function serialized<T>(id: string, work: () => Promise<T>): Promise<T> {
+    const result = (locks.get(id) ?? Promise.resolve()).then(work, work)
+    locks.set(id, result)
+    try { return await result } finally { if (locks.get(id) === result) locks.delete(id) }
+  }
+  async function open(id: string, saved: Record) {
+    host.stop.throwIfAborted()
+    const previous = live.get(id)
+    if (previous?.identity.id === saved.id && !previous.client.signal.aborted) return previous
+    previous?.client.close()
+    const identity = { id: saved.id, run: saved.run, user: saved.user, cwd: host.cwd }
+    const client = await attach(identity, host.stop)
+    const current = { identity, client }
+    live.set(id, current)
+    client.signal.addEventListener('abort', () => {
+      if (live.get(id) === current) live.delete(id)
+    }, { once: true })
+    return current
+  }
+  async function lookup(id: string) {
+    const saved = record.nullish().parse(await host.get(id))
+    if (saved && saved.user !== host.user) throw Error('Identity changed')
+    return saved
+  }
+  async function end(id: string, client: Attachment) {
+    const result = await client.command('end')
+    if (result.error) throw Error('End failed')
+    client.close()
+    await host.set(id, null)
+    return result.text
+  }
+  async function terminal(action: Action, signal: AbortSignal, token: string) {
+    const { sessionID: id, verb } = action
+    const owner = createHash('sha256').update(token).digest('hex')
+    const prior = await lookup(id)
+    if (prior?.owner && prior.owner !== owner) return 'Access denied. Use the original terminal profile.'
+    if (!prior?.owner && verb !== 'connect') return 'Run /biff connect first.'
+    try { await host.authorize(id, verb, 'to' in action ? action.to : undefined) }
+    catch { return 'Access denied. Check session, Biff activation and permissions.' }
+    signal.throwIfAborted()
+    const saved = prior ?? { id: randomUUID(), run: randomUUID(), user: host.user }
+    if (!prior?.owner) await host.set(id, { ...saved, owner })
+    const { client } = await open(id, saved)
+    if (verb === 'detach') return end(id, client)
+    if (verb === 'snapshot') return JSON.stringify(await client.snapshot())
+    const method = verb === 'connect' ? 'status' : verb === 'inbox' ? 'read' : verb
+    const { sessionID: _, verb: __, ...args } = action
+    const params = action.verb === 'finger' ? { user: action.to }
+      : action.verb === 'mesg' ? { value: action.message } : args
+    const result = await client.command(method, params, signal)
+    if (verb === 'read' && !result.error) await result.confirm()
+    return clean(result.text)
+  }
+  return {
+    async run(action: Action, signal: AbortSignal, token: string) {
+      try { return { text: await serialized(action.sessionID, () => terminal(action, signal, token)) } }
+      catch { return { text: ['write', 'talk'].includes(action.verb) ? 'Delivery unknown. Check before retrying.'
+        : 'Biff unavailable. Check the agent identity, biff doctor and daemon status.' } }
+    },
+    async remove(id: string) {
+      return serialized(id, async () => {
+        const current = live.get(id)
+        if (current) await end(id, current.client)
+      })
+    },
+  }
+}

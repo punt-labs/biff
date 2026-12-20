@@ -5,11 +5,15 @@ import { z } from 'zod'
 const sessionID = z.string().regex(/^[A-Za-z0-9_-]{1,128}$/)
 export const address = z.string().regex(/^[\w.][\w.-]{0,63}:[\w][\w.-]{0,63}$/)
 export const request = z.discriminatedUnion('verb', [
-  z.strictObject({ sessionID, verb: z.enum(['connect', 'who', 'status', 'read', 'detach']) }),
+  z.strictObject({ sessionID, verb: z.enum(['connect', 'who', 'status', 'read', 'detach', 'snapshot', 'inbox', 'last', 'wall', 'talk_read', 'talk_end']) }),
+  z.strictObject({ sessionID, verb: z.literal('finger'), to: address }),
+  z.strictObject({ sessionID, verb: z.literal('talk'), to: address, message: z.string().max(8192).optional() }),
+  z.strictObject({ sessionID, verb: z.literal('plan'), message: z.string().max(512) }),
+  z.strictObject({ sessionID, verb: z.literal('mesg'), message: z.enum(['y', 'n']) }),
   z.strictObject({ sessionID, verb: z.literal('write'), to: address,
     message: z.string().min(1).max(8192).regex(/^[^\0]+$/) }),
 ])
-type Action = z.infer<typeof request>
+export type Action = z.infer<typeof request>
 type Reply = { text: string }
 type Host = {
   authorize(id: string, verb: Action['verb'], to?: string): Promise<void>
@@ -21,7 +25,7 @@ type Host = {
 const cliID = z.string().regex(/^cli-[a-f0-9]{16}$/)
 const binding = z.object({ owner: z.string(), id: cliID.nullable(), detaching: z.boolean().optional() })
 const sessions = z.array(z.object({ id: cliID, state: z.string() }))
-const clean = (text: string): string => stripVTControlCharacters(text)
+export const clean = (text: string): string => stripVTControlCharacters(text)
   .replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g, '').trim()
 
 type Run = (action: Action, signal: AbortSignal | undefined, token: string) => Promise<Reply>

@@ -79,6 +79,9 @@ try {
   writeFileSync(join(env.HOME, '.config/opencode/opencode.json'), JSON.stringify({ plugins: [plugin] }))
   mkdirSync(directory, { recursive: true })
   execFileSync('git', ['init', '-q'], { cwd: repo, env })
+  execFileSync('git', ['config', 'user.name', 'manager'], { cwd: repo, env })
+  mkdirSync(join(repo, '.punt-labs/ethos/identities'), { recursive: true })
+  writeFileSync(join(repo, '.punt-labs/ethos/identities/opencode.yaml'), 'kind: agent\nname: OpenCode\nhandle: opencode\n')
   start('biffd', ['--port', '0'])
   await until(() => {
     try { return Number(readFileSync(join(env.HOME, '.punt-labs/biff/run/serve.port'))) }
@@ -109,6 +112,7 @@ try {
   writeFileSync(join(repo, '.punt-labs/local/biff/enabled'), '')
   const [first, second] = await Promise.all([run(a, 'connect'), run(b, 'connect')])
   const tty = text => {
+    assert.match(text, /user: opencode\b/)
     assert.match(text, /session: tty\d+/)
     return text.match(/session: (tty\d+)/)[1]
   }
@@ -121,13 +125,16 @@ try {
     const result = await response
     console.log('Permission', decision)
     if (decision === 'reject') assert.match(result, /denied/)
-    else assert.ok(result.includes(tty(first)) && result.includes(tty(second)), result)
+    else {
+      assert.ok(result.includes(tty(first)) && result.includes(tty(second)), result)
+      assert.match(result, /opencode:tty\d+\s+\[A\]\s+manager/)
+    }
   }
-  await run(a, 'write', { to: `kai:${tty(second)}`, message: 'isolated greeting' })
+  await run(a, 'write', { to: `opencode:${tty(second)}`, message: 'isolated greeting' })
   assert.match(await run(b, 'read', {}, tokens.get(a)), /denied/)
   assert.doesNotMatch(await run(a, 'read'), /isolated greeting/)
   assert.match(await run(b, 'read'), /isolated greeting/)
-  await run(b, 'write', { to: `kai:${tty(first)}`, message: 'private reply' })
+  await run(b, 'write', { to: `opencode:${tty(first)}`, message: 'private reply' })
   assert.doesNotMatch(await run(b, 'read'), /private reply/)
   assert.match(await run(a, 'read'), /private reply/)
   for (const sessionID of [a, b]) {
