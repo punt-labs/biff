@@ -8,15 +8,21 @@ function terminal(connected = true): {
   calls: unknown[][]
   panels: string[]
   palette: () => void
+  remove: () => void
   state: { id: string, allow: boolean, switchOnReply: boolean }
 } {
   const calls: unknown[][] = []
   const alerts: string[] = []
   const panels: string[] = []
   let palette!: () => void
+  let remove = () => {}
   let run!: (input?: string) => Promise<void>
   const state = { id: 'session1', allow: false, switchOnReply: false }
   const context = {
+    data: { on: (type: string, handler: (event: { data: { sessionID: string } }) => void) => {
+      if (type === 'session.deleted') remove = () => handler({ data: { sessionID: 'session1' } })
+      return () => {}
+    } },
     storage: { store: () => [connected ? { session1: 'client-key' } : {}] },
     location: { directory: '/repo' },
     ui: {
@@ -44,7 +50,7 @@ function terminal(connected = true): {
     } },
   }
   tui.setup(context as unknown as Parameters<typeof tui.setup>[0])
-  return { run, alerts, calls, state, panels, palette }
+  return { run, alerts, calls, state, panels, palette, remove }
 }
 
 test('inspection without a saved token requires explicit connection', async () => {
@@ -76,7 +82,7 @@ test('palette sends the active location and session to RPC with no model client'
 })
 
 test('cancelled read makes no request; a late reply stays out of the next session', async () => {
-  const { run, alerts, calls, state } = terminal()
+  const { run, alerts, calls, state, panels } = terminal()
   await run('read')
   assert.deepEqual(calls, [])
   state.allow = true
@@ -88,9 +94,21 @@ test('cancelled read makes no request; a late reply stays out of the next sessio
   state.switchOnReply = false
   await run('panel')
   assert.deepEqual(alerts, ['private'])
+  assert.deepEqual(panels, ['biff.mail'])
   assert.equal(calls.length, 1)
   await run('panel')
   assert.deepEqual(alerts, ['private'])
+})
+
+test('session deletion discards held replies', async () => {
+  const { run, alerts, state, remove } = terminal()
+  state.allow = true
+  state.switchOnReply = true
+  await run('read')
+  remove()
+  state.id = 'session1'
+  await run('panel')
+  assert.deepEqual(alerts, [])
 })
 
 test('talk lines received during a session switch remain with their original terminal', async () => {

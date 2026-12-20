@@ -16,8 +16,15 @@ export default Plugin.define({
     const [tokens, update] = ctx.storage.store<Record<string, string>>('mailboxes', { initial: {} })
     // Reads may already be consumed on the server. Keep late results only in
     // this terminal until the operator returns to the originating session.
-    type Pending = { title: string, message: string }
+    type Pending = { title: string, message: string, verb: string }
     const pending = new Map<string, Pending[]>()
+    const inFlight = new Set<{ id: string }>()
+    const forget = ({ data }: { data: { sessionID: string } }): void => {
+      pending.delete(data.sessionID)
+      for (const call of inFlight) if (call.id === data.sessionID) inFlight.delete(call)
+    }
+    const listeners = [ctx.data.on('session.deleted', forget), ctx.data.on('session.moved', forget),
+      ctx.data.on('session.archived', forget)]
     function retain(id: string, result: Pending): void {
       pending.set(id, [...pending.get(id) ?? [], result])
     }
@@ -41,13 +48,14 @@ export default Plugin.define({
       const waiting = pending.get(sessionID)
       if (waiting?.length) {
         const item = waiting[0]
-        await dialog.alert(item)
+        await dialog.alert({ title: item.title, message: item.message })
         if (current() === sessionID && pending.get(sessionID)?.[0] === item) {
           const remaining = pending.get(sessionID)!.slice(1)
           if (remaining.length) pending.set(sessionID, remaining)
           else pending.delete(sessionID)
         }
-        return
+        // A repeat read gets the original batch; other actions still run.
+        if (current() !== sessionID || input?.trim() === item.verb) return
       }
       const verb = input?.trim() || await dialog.select({
         title: 'Biff', options: [{ title: 'panel', value: 'panel', description: 'Open keyboard panel' },
@@ -67,6 +75,8 @@ export default Plugin.define({
       const parsed = request.safeParse({ sessionID, ...action })
       if (!parsed.success) return dialog.alert({ title: 'Biff', message: verb === 'plan'
         ? 'Plans must fit in 512 characters.' : 'Check the action and message length (8192 characters maximum).' })
+      const call = { id: sessionID }
+      inFlight.add(call)
       try {
         if (!tokens[sessionID]) await update((draft): void => { draft[sessionID] ??= crypto.randomUUID() })
         if (current() !== sessionID) return
@@ -74,24 +84,26 @@ export default Plugin.define({
         const signal = cancel ? AbortSignal.any([cancel, deadline]) : deadline
         const { text } = await rpc.run({ action: parsed.data, token: tokens[sessionID] },
           { location: ctx.location ?? ctx.data.location.default(), signal })
+        if (!inFlight.has(call)) return
         if (current() === sessionID) {
           if (typeof ctx.ui.slot === 'function') void status.refresh(true)
           if (show) show(text)
           else await dialog.alert({ title: `Biff: ${verb}`, message: text })
         } else if (verb === 'read' || verb === 'talk_read' || verb === 'connect') {
-          retain(sessionID, { title: `Biff: ${verb}`, message: text })
+          retain(sessionID, { verb, title: `Biff: ${verb}`, message: text })
         }
       } catch {
+        if (!inFlight.has(call)) return
         if (verb === 'connect') {
           const result = { title: 'Biff', message: 'Connection uncertain. Run /biff status before reconnecting.' }
           if (current() === sessionID) await dialog.alert(result)
-          else retain(sessionID, result)
+          else retain(sessionID, { ...result, verb })
           return
         }
         if (cancel?.aborted && !['write', 'talk', 'wall', 'plan', 'mesg', 'detach', 'talk_end'].includes(verb)) return
         if (current() === sessionID) await dialog.alert({ title: 'Biff', message: verb === 'write' || verb === 'talk'
           ? 'Delivery unknown. Check with the recipient before retrying.' : 'Check the Biff server plugin.' })
-      }
+      } finally { inFlight.delete(call) }
     }
     ctx.keymap.layer((): KeymapLayer => ({ mode: 'global', commands: [{
       id: 'biff.open', title: 'Open Biff', group: 'Biff', palette: true,
@@ -106,6 +118,8 @@ export default Plugin.define({
         const events = Object.hasOwn(Biff.events, 'changed') ? rpc.events : undefined
         const unsubscribe = listen(events, current, status.refresh)
         return (): void => {
+          for (const remove of listeners) remove()
+          inFlight.clear()
           pending.clear()
           unsubscribe()
           dispose()
