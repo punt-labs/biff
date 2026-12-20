@@ -228,9 +228,9 @@ class MachineScope:
             yield
 
     @staticmethod
-    def prepare(plan: InstallPlan, undo: ExitStack) -> InstallRecovery:
+    def prepare(plan: InstallPlan, undo: ExitStack, *, bridge: bool) -> InstallRecovery:
         """Journal the managed files before installing the proxy profile."""
-        if "claude" in plan.executables():
+        if bridge:
             return _ProxyProfile().install(plan, undo)
         record = InstallRecovery.prepare(None, plan.preferences())
         undo.callback(record.recover)

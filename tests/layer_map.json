@@ -50,6 +50,7 @@
   "biff.claude_code.warning_wording": "plugins_claude_code",
   "biff.cli.admin": "cli_entry",
   "biff.cli.app": "cli_entry",
+  "biff.cli.bridge_policy": "cli_entry",
   "biff.cli.daemon": "cli_entry",
   "biff.cli.daemon_doctor": "cli_entry",
   "biff.cli.enablement_report": "cli_entry",

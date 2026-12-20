@@ -1,0 +1,8 @@
+{
+  "direct": ["devin", "opencode"],
+  "minimum": "0.7.0",
+  "schema": 1,
+  "capabilities": ["challenge-response", "websocket", "http", "claude"],
+  "offline": false,
+  "devin_cloud": false
+}

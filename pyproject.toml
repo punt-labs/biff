@@ -349,6 +349,7 @@ prefixes = [
     "cli.runtime",
     "cli.admin",
     "cli.app",
+    "cli.bridge_policy",
     "cli.daemon",
     "cli.daemon_doctor",
     "cli.enablement_report",

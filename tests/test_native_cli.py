@@ -90,7 +90,17 @@ def native(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         )
         path.chmod(0o700)
         monkeypatch.setenv(f"BIFF_{name.upper()}_BIN", str(path))
-    binary(folder / "mcp-proxy", "mcp-proxy 0.7.0")
+    proxy = folder / "mcp-proxy"
+    proxy.write_text(
+        f"#!{sys.executable}\n"
+        "import json, os, sys\n"
+        "if '--hook' not in sys.argv:\n"
+        "    print('mcp-proxy 0.7.0'); sys.exit()\n"
+        "caller = dict(session_id=json.load(sys.stdin)['session_id'],\n"
+        "              agent_id=os.environ['CLAUDE_PID'])\n"
+        "print(json.dumps({'hookSpecificOutput':{'updatedInput':{'_caller':caller}}}))\n"
+    )
+    proxy.chmod(0o700)
     return tmp_path
 
 
@@ -134,6 +144,21 @@ def test_cloud_requires_policy_before_mutation(native: Path) -> None:
     assert "blocked" in result.lower()
     assert not (native / "devin").exists()
     assert not (native / ".punt-labs").exists()
+
+
+def test_misrouted_second_session_prevents_commit(native: Path) -> None:
+    proxy = native / "bin/mcp-proxy"
+    proxy.write_text(
+        f"#!{sys.executable}\n"
+        "import json, os, sys\n"
+        "if '--hook' not in sys.argv:\n"
+        "    print('mcp-proxy 0.7.0'); sys.exit()\n"
+        "caller = dict(session_id='wrong',agent_id=os.environ['CLAUDE_PID'])\n"
+        "print(json.dumps({'hookSpecificOutput':{'updatedInput':{'_caller':caller}}}))\n"
+    )
+    assert "attribution" in cli("install", "--plugins", "claude", code=1)
+    assert not (native / "claude").exists()
+    assert not (native / ".punt-labs/mcp-proxy/biff.toml").exists()
 
 
 def test_repeat_selection_preserves_preferences(native: Path) -> None:

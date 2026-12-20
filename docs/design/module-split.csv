@@ -56,6 +56,7 @@ biff.cli.enablement_report,cli,entry,punt-biff-cli,cli,,no,
 biff.cli.events,cli,entry,punt-biff-cli,cli,,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
 biff.cli.global_options,cli,entry,punt-biff-cli,cli,,no,
 biff.cli.devin_install,cli,entry,punt-biff-cli,cli,,yes,"validate native Devin scope and activation state"
+biff.cli.bridge_policy,cli,entry,punt-biff-cli,cli,,yes,"select verified bridge requirements for the installed hosts"
 biff.cli.harness_install,cli,entry,punt-biff-cli,cli,,yes,"install and verify selected plugins through native host commands"
 biff.cli.install_recovery,cli,entry,punt-biff-cli,cli,,yes,"journal managed profile and preference changes"
 biff.cli.harness_receipt,cli,entry,punt-biff-cli,cli,,yes,"store native host ownership receipts"
