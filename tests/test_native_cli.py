@@ -232,6 +232,22 @@ def test_missing_host_does_not_prevent_other_cleanup(native: Path) -> None:
     assert not (native / "claude").exists()
 
 
+def test_full_uninstall_continues_after_native_refusal(native: Path) -> None:
+    cli("install", "--plugins", "claude,devin,pi")
+    logout = native / "logout"
+    logout.touch()
+    output = cli("uninstall", code=1)
+    assert "unauthenticated" in output and "retry biff uninstall" in output
+    assert [name for name in VERSIONS if (native / name).exists()] == ["devin"]
+    profile = native / ".punt-labs/mcp-proxy/biff.toml"
+    assert profile.exists()
+    assert (native / ".punt-labs/biff/plugins/devin.json").exists()
+    logout.unlink()
+    cli("uninstall")
+    assert not profile.exists()
+    assert not (native / "devin").exists()
+
+
 def test_legacy_plugin_with_managed_profile_survives_subset_until_removal(
     native: Path,
 ) -> None:
