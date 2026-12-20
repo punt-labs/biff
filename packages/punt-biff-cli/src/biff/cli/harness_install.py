@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 from collections.abc import Callable
@@ -10,7 +11,7 @@ from functools import partial
 from pathlib import Path
 from typing import Self, final
 
-from pydantic import TypeAdapter
+from pydantic import JsonValue, TypeAdapter
 
 from biff.wire.atomic_file import AtomicFile
 from biff.wire.process_run import ProcessRun
@@ -21,6 +22,44 @@ _MARKET = "https://github.com/punt-labs/claude-plugins.git"
 _CLAUDE = "biff@punt-labs"
 _DEVIN = "punt-labs/biff#devin-plugin"
 _VERSION = r"[0-9]+\.[0-9]+\.[0-9]+(?:[-+][a-zA-Z0-9.-]+)?"
+
+
+@final
+class _Pi:
+    """Inspect only the global Pi directory, never a project's extensions."""
+
+    __slots__ = ("_root",)
+    _root: Path
+
+    def __new__(cls) -> Self:
+        self = super().__new__(cls)
+        self._root = Path(os.getenv("PI_CODING_AGENT_DIR", Path.home() / ".pi/agent"))
+        return self
+
+    def available(self, target: str) -> bool:
+        """Pi list includes settings entries even when npm failed."""
+        path = self._root / "npm/node_modules/@punt-labs/biff-pi/package.json"
+        if not path.is_file():
+            return False
+        data = TypeAdapter(dict[str, object]).validate_json(path.read_bytes())
+        return data.get("version") == target.rsplit("@", 1)[1]
+
+    def migrate(self, undo: list[Callable[[], None]], *, restore: bool) -> None:
+        """Move only pi-tools Biff symlinks, keeping relative links intact."""
+        for name in ("biff.ts", "biff.js", "biff"):
+            active = self._root / "extensions" / name
+            parked = active.with_name(f".{name}.biff-disabled")
+            src, dst = (parked, active) if restore else (active, parked)
+            if not src.is_symlink() or "pi-tools" not in src.resolve().parts:
+                continue
+            self._move(src, dst)
+            undo.append(partial(self._move, dst, src))
+
+    @staticmethod
+    def _move(src: Path, dst: Path) -> None:
+        if dst.exists() or dst.is_symlink() or not src.is_symlink():
+            raise RuntimeError(f"pi: restore {src} to {dst} manually")
+        src.rename(dst)
 
 
 @final
@@ -85,8 +124,24 @@ class _Native:
                     r"(?i)blocked|forbidden|managed|personal|cloud|org\b", line
                 ):
                     raise RuntimeError("Devin: blocked or managed Biff plugin")
+                if not re.search(r"(?i)\blocal\b", line):
+                    raise RuntimeError("Devin: cannot confirm local Biff scope")
                 return _DEVIN
         return ""
+
+    def _opencode(self) -> None:
+        # The host normalizes both JSONC and JSON to the V2 servers table.
+        raw = self.run("debug", "config", "--standalone")
+        for source in TypeAdapter(list[dict[str, JsonValue]]).validate_json(raw):
+            info = source.get("info")
+            mcp = info.get("mcp") if isinstance(info, dict) else None
+            servers = mcp.get("servers", mcp) if isinstance(mcp, dict) else None
+            entry = servers.get("biff") if isinstance(servers, dict) else None
+            if isinstance(entry, dict) and not entry.get("disabled"):
+                raise RuntimeError(
+                    "OpenCode: check legacy fixed-user mcp.biff; "
+                    "disable the old server before installing the plugin"
+                )
 
     def current(self) -> str:
         """Read the host inventory; match whole package names and exact pins."""
@@ -117,27 +172,31 @@ class _Native:
 
     def add(self, target: str, *, update: bool) -> None:
         """Let each host edit its own settings, including comments and MCP entries."""
-        if self._name == "claude":
-            self.run(
-                "plugin", "update" if update else "install", _CLAUDE, "--scope", "user"
-            )
-        elif self._name == "devin":
-            self.run("plugins", "install", _DEVIN, "--local", "--yes")
-        elif self._name == "pi":
-            self.run("install", target, "--no-approve")
-        else:
-            self.run("plugin", "add", target)
+        action = "update" if update else "install"
+        commands = {
+            "claude": ("plugin", action, _CLAUDE, "--scope", "user"),
+            "devin": ("plugins", "install", _DEVIN, "--local", "--yes"),
+            "pi": ("install", target, "--no-approve"),
+            "opencode": ("plugin", "add", target),
+        }
+        self.run(*commands[self._name])
 
     def discard(self, target: str) -> None:
         """Unregister only Biff; retain shared resources and Claude data."""
-        if self._name == "claude":
-            self.run("plugin", "uninstall", _CLAUDE, "--scope", "user", "--keep-data")
-        elif self._name == "devin":
-            self.run("plugins", "remove", "biff", "--local")
-        elif self._name == "pi":
-            self.run("remove", target, "--no-approve")
-        else:
-            self.run("plugin", "remove", target)
+        commands = {
+            "claude": (
+                "plugin",
+                "uninstall",
+                _CLAUDE,
+                "--scope",
+                "user",
+                "--keep-data",
+            ),
+            "devin": ("plugins", "remove", "biff", "--local"),
+            "pi": ("remove", target, "--no-approve"),
+            "opencode": ("plugin", "remove", target),
+        }
+        self.run(*commands[self._name])
 
     def owned(self) -> str:
         """Match only receipts written for this package and user scope."""
@@ -161,8 +220,10 @@ class _Native:
         """Undo a command even when it failed after changing host state."""
         now = self.current()
         if now != before:
-            if now and now != self._target and self._name != "claude":
-                raise RuntimeError(f"{self._name}: unexpected {now}; restore {before}")
+            if now and now != self._target:
+                raise RuntimeError(
+                    f"{self._name}: unexpected {now}; restore {before or 'absence'}"
+                )
             if before:
                 if self._name == "claude" and now:
                     raise RuntimeError(
@@ -186,6 +247,8 @@ class _Native:
         """Do not adopt an installation made outside this installer."""
         if self._name == "claude":
             self.marketplace()
+        if self._name == "opencode":
+            self._opencode()
         current = self.current()
         if current and current not in (self._target, self.owned()):
             raise RuntimeError(f"{self._name}: preserve user installation {current}")
@@ -193,22 +256,32 @@ class _Native:
     def verify(self) -> None:
         """Check the selected release."""
         self.check(self._target)
+        if self._name == "pi" and not _Pi().available(self._target):
+            raise RuntimeError(f"pi: missing or stale {self._target}")
 
     def install(self, undo: list[Callable[[], None]]) -> None:
         """Register each inverse before starting a native command."""
         owned = self.owned()
         before = self.current()
-        if before == self._target:
-            return
+        missing = self._name == "pi" and not _Pi().available(self._target)
+        if before != self._target or missing:
+            self._install(undo, before, owned)
+        if self._name == "pi" and self.owned() == self._target:
+            _Pi().migrate(undo, restore=False)
+
+    def _install(self, undo: list[Callable[[], None]], before: str, owned: str) -> None:
         if before and before != owned:
             raise RuntimeError(f"{self._name}: preserve user installation {before}")
         if self._name == "claude" and not self.marketplace():
             undo.append(self.undo_market)
             self.run("plugin", "marketplace", "add", _MARKET)
         undo.append(partial(self.restore, before, owned))
-        self.record(self._target)
         self.add(self._target, update=bool(before))
+        if self._name == "claude" and not before:
+            installed = _Native(self._name, self.current())
+            undo[-1] = partial(installed.restore, before, owned)
         self.verify()
+        self.record(self._target)
 
     def remove(self, undo: list[Callable[[], None]]) -> None:
         """Remove only the exact package recorded in this host's receipt."""
@@ -222,6 +295,8 @@ class _Native:
         if before:
             self.discard(before)
         self.check("")
+        if self._name == "pi":
+            _Pi().migrate(undo, restore=True)
         self.record("")
 
 
