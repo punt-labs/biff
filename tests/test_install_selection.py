@@ -214,6 +214,18 @@ def test_no_substitution(home: Path) -> None:
     assert not (home / ".punt-labs").exists()
 
 
+def test_automatic_selection_skips_signed_out_host(home: Path, managers: Hosts) -> None:
+    managers.auth = "Not logged in"
+    binary(home / "devin", VERSIONS["devin"])
+    binary(home / "pi", VERSIONS["pi"], "pi - AI coding assistant")
+    result = CliRunner().invoke(app, ["install", "--non-interactive"])
+    assert result.exit_code == 0, result.output
+    assert "unauthenticated" in result.output
+    assert "Selected plugins: pi" in result.output
+    assert set(managers.installed) == {"pi"}
+    assert not (home / ".punt-labs/biff/excluded-plugins").exists()
+
+
 def test_logged_out_host_stops_before_claude(home: Path, managers: Hosts) -> None:
     managers.auth = "Not logged in"
     binary(home / "claude", VERSIONS["claude"])

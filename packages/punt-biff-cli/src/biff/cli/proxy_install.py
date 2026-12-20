@@ -39,6 +39,21 @@ class ProxyInstaller:
         return True
 
     @classmethod
+    def preflight(cls) -> None:
+        """Check availability or a safe installation destination without writing."""
+        if cls.available() or shutil.which("brew"):
+            return
+        cls._check_download()
+
+    @classmethod
+    def _check_download(cls) -> None:
+        cls._architecture()
+        target = cls._destination(create=False)
+        if not shutil.which("curl"):
+            msg = f"curl required to install {target}"
+            raise ValueError(msg)
+
+    @classmethod
     def install(cls) -> None:
         """Prefer the package manager when available."""
         if brew := shutil.which("brew"):
@@ -72,20 +87,26 @@ class ProxyInstaller:
         return arch
 
     @staticmethod
-    def _bin_directory() -> Path:
+    def _bin_directory(*, create: bool) -> Path:
         local = Path.home() / ".local"
         folder = local / "bin"
         if folder not in map(Path, os.get_exec_path()):
             msg = f"add {folder} to PATH before installing mcp-proxy"
             raise ValueError(msg)
         for directory in (local, folder):
-            directory.mkdir(mode=0o700, exist_ok=True)
-            ProxyInstaller.verify_directory(directory)
+            ProxyInstaller._check_directory(directory, create=create)
         return folder
 
+    @staticmethod
+    def _check_directory(directory: Path, *, create: bool) -> None:
+        if create:
+            directory.mkdir(mode=0o700, exist_ok=True)
+        if os.path.lexists(directory):
+            ProxyInstaller.verify_directory(directory)
+
     @classmethod
-    def _destination(cls) -> Path:
-        target = cls._bin_directory() / "mcp-proxy"
+    def _destination(cls, *, create: bool = True) -> Path:
+        target = cls._bin_directory(create=create) / "mcp-proxy"
         if os.path.lexists(target):
             msg = f"refusing to overwrite {target}"
             raise ValueError(msg)

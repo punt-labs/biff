@@ -38,6 +38,17 @@ def test_plan_does_not_install(proxy: Path, tmp_path: Path) -> None:
     assert not proxy.parent.exists()
 
 
+def test_plan_rejects_unusable_destination(
+    proxy: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(platform, "system", lambda: "Darwin")
+    assert "Homebrew" in MachineScope.proxy_check(Host("claude"))
+    monkeypatch.setattr(platform, "system", lambda: "Linux")
+    monkeypatch.setenv("PATH", str(Path.home()))
+    assert "PATH" in MachineScope.proxy_check(Host("claude"))
+    assert not proxy.parent.exists()
+
+
 def test_keep_independent_proxy(proxy: Path, tmp_path: Path) -> None:
     existing = tmp_path / "mcp-proxy"
     _command(existing, "echo mcp-proxy 1.2.3")

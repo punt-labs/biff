@@ -211,11 +211,16 @@ class MachineScope:
     def proxy_check(_host: Host) -> str:
         """Allow a missing dependency; refuse incompatible independent installs."""
         try:
-            ProxyInstaller.available()
+            ProxyInstaller.preflight()
             _ProxyProfile().snapshot()
         except (ValueError, OSError, subprocess.TimeoutExpired) as exc:
             return f"blocked ({exc})"
         return ""
+
+    @staticmethod
+    def has_legacy_plugin(version: str | None) -> bool:
+        """Identify the managed configuration of a pre-receipt installation."""
+        return version is not None and _ProxyProfile().snapshot()[0] is not None
 
     @staticmethod
     def install_profile() -> Callable[[], None]:

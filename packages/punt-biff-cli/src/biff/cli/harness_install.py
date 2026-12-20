@@ -20,6 +20,11 @@ from biff.wire.supervision.runner import Supervisor
 
 __all__ = ["HarnessInstall"]
 
+
+class _HostUnavailableError(RuntimeError):
+    """The host is present but policy or login prevents an automatic install."""
+
+
 _MARKET = "https://github.com/punt-labs/claude-plugins.git"
 _CLAUDE = "biff@punt-labs"
 _DEVIN = "punt-labs/biff#devin-plugin"
@@ -117,20 +122,20 @@ class _Native:
         for row in self._list("plugin", "list", "--json"):
             if row.get("id") == _CLAUDE:
                 if row.get("scope") != "user" or row.get("enabled") is not True:
-                    raise RuntimeError(f"Claude: disabled or {row.get('scope')} scope")
+                    raise _HostUnavailableError("Claude: disabled or managed scope")
                 return str(row.get("version"))
         return ""
 
     def _devin(self) -> str:
         status = self.run("auth", "status")
         if not re.search(r"(?im)^logged in\b", status):
-            raise RuntimeError("Devin unauthenticated: run devin auth login")
+            raise _HostUnavailableError("Devin unauthenticated: run devin auth login")
         for line in self.run("plugins", "list").splitlines():
             if re.search(r"(?i)(?<![\w-])biff(?![\w-])", line):
                 if re.search(
                     r"(?i)blocked|forbidden|managed|personal|cloud|org\b", line
                 ):
-                    raise RuntimeError("Devin: blocked or managed Biff plugin")
+                    raise _HostUnavailableError("Devin: blocked or managed Biff plugin")
                 if not re.search(r"(?i)\blocal\b", line):
                     raise RuntimeError("Devin: cannot confirm local Biff scope")
                 return _DEVIN
@@ -371,10 +376,16 @@ class HarnessInstall:
         args = (executable, "plugin", "uninstall", _CLAUDE, "--scope", "user")
         return Supervisor.run_visible(*args) != 0
 
-    def preflight(self) -> None:
-        """Check every host before changing any host."""
-        for host in self._hosts:
-            host.preflight()
+    def preflight(self, *, automatic: bool = False) -> str:
+        """Report login and policy exclusions only for automatic selection."""
+        try:
+            for host in self._hosts:
+                host.preflight()
+        except _HostUnavailableError as exc:
+            if automatic:
+                return str(exc)
+            raise
+        return ""
 
     def verify(self) -> None:
         """Verify all requested plugins, regardless of receipt ownership."""

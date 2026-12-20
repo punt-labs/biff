@@ -166,7 +166,7 @@ def test_selective_removal(native: Path) -> None:
 
 def test_preflight_all(native: Path) -> None:
     (native / "logout").touch()
-    assert "unauthenticated" in cli("install", code=1)
+    assert "unauthenticated" in cli("install", "--plugins", "claude,devin", code=1)
     assert not (native / ".punt-labs").exists()
     assert not (native / "market").exists()
 
@@ -204,6 +204,37 @@ def test_native_doctor_reports_drift(native: Path) -> None:
     cli("install", "--plugins", "pi")
     (native / "pi").unlink()
     assert "pi: expected" in cli("doctor", code=1)
+
+
+def test_doctor_checks_excluded_owned_host(native: Path) -> None:
+    cli("install", "--plugins", "pi")
+    cli("install", "--plugins", "none")
+    (native / "pi").unlink()
+    assert "pi: expected" in cli("doctor", code=1)
+
+
+def test_missing_host_does_not_prevent_other_cleanup(native: Path) -> None:
+    cli("install", "--plugins", "claude,pi")
+    (native / "bin/custom-claude").unlink()
+    assert "claude" in cli("uninstall", code=1)
+    assert not (native / "pi").exists()
+    assert not (native / ".punt-labs/mcp-proxy/biff.toml").exists()
+    assert (native / ".punt-labs/biff/plugins/claude.json").exists()
+
+
+def test_legacy_plugin_with_managed_profile_survives_subset_until_removal(
+    native: Path,
+) -> None:
+    legacy = native / "claude"
+    legacy.write_text(version("punt-biff-claude-code"))
+    registry = native / ".claude/plugins/installed_plugins.json"
+    registry.parent.mkdir(parents=True, exist_ok=True)
+    registry.write_text('{"plugins":{"biff@punt-labs":[{"version":"1.28.1"}]}}')
+    cli("proxy-profile", "install")
+    cli("install", "--plugins", "none")
+    assert legacy.exists()
+    cli("uninstall")
+    assert not legacy.exists()
 
 
 def test_legacy_uninstall_uses_override(native: Path) -> None:

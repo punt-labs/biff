@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import subprocess
 from contextlib import ExitStack
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from importlib.metadata import version as pkg_version
 from pathlib import Path
 from typing import final
@@ -49,7 +49,7 @@ class _BiffInstall:
     def verify_recorded(cls, excluded: set[str]) -> bool:
         """Check managed hosts and report whether Claude diagnostics apply."""
         folder = MachineScope.preferences().parent / "plugins"
-        names = InstallPlan.recorded(folder) - excluded
+        names = InstallPlan.recorded(folder)
         if names:
             selected = cls.select(",".join(sorted(names)))
             selected._preview("verify managed plugins")
@@ -69,6 +69,22 @@ class _BiffInstall:
 
     def apply(self, *, dry_run: bool) -> None:
         """Show the plan and reject unmet requirements before provisioning."""
+        if not self.plan.explicit:
+            hosts = tuple(self._eligible(host) for host in self.plan.hosts)
+            selected = replace(self, plan=InstallPlan(hosts, explicit=False))
+            selected._apply(dry_run=dry_run)
+            return
+        self._apply(dry_run=dry_run)
+
+    def _eligible(self, host: Host) -> Host:
+        if host.reason:
+            return host
+        selected = replace(self, plan=InstallPlan((host,), explicit=False))
+        if reason := selected._native().preflight(automatic=True):
+            return replace(host, reason=f"skipped ({reason})")
+        return host
+
+    def _apply(self, *, dry_run: bool) -> None:
         self._preview("provision Biff home and biffd service; install plugins")
         self._proxy_check()
         native = self._native()
@@ -259,17 +275,35 @@ class AdminCommands:
             _BiffInstall.select(plugins).remove(selective=True)
             return
         saved = MachineScope.preferences()
-        recorded = ",".join(sorted(InstallPlan.recorded(saved.parent / "plugins")))
-        if recorded:
-            _BiffInstall.select(recorded).remove(selective=False)
-        AdminCommands._full_cleanup(saved, recorded)
+        recorded = InstallPlan.recorded(saved.parent / "plugins")
+        failed = [AdminCommands._remove_owned(name) for name in sorted(recorded)]
+        AdminCommands._full_cleanup(saved, recorded, failed=any(failed))
 
     @staticmethod
-    def _full_cleanup(saved: Path, recorded: str) -> None:
+    def _remove_owned(name: str) -> bool:
+        try:
+            _BiffInstall.select(name).remove(selective=False)
+        except (OSError, RuntimeError, ValueError, subprocess.TimeoutExpired) as exc:
+            typer.echo(
+                f"{name}: {exc}; restore the host and retry biff uninstall", err=True
+            )
+            return True
+        return False
+
+    @staticmethod
+    def _legacy(saved: Path, recorded: set[str]) -> bool:
+        if "claude" in recorded:
+            return False
+        if not recorded and not saved.exists():
+            return True
+        return MachineScope.has_legacy_plugin(installed_plugin_version())
+
+    @staticmethod
+    def _full_cleanup(saved: Path, recorded: set[str], *, failed: bool) -> None:
         claude = Host.detect("claude")
-        legacy = not recorded and not saved.exists()
-        plugin_failed = AdminCommands._remove_plugin(claude) if legacy else False
-        AdminCommands._finish_cleanup(claude, plugin_failed=plugin_failed)
+        if AdminCommands._legacy(saved, recorded):
+            failed |= AdminCommands._remove_plugin(claude)
+        AdminCommands._finish_cleanup(claude, plugin_failed=failed)
         saved.unlink(missing_ok=True)
 
     @staticmethod
