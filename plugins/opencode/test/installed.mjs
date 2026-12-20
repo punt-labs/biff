@@ -144,6 +144,7 @@ try {
     return text.match(/session: (tty\d+)/)[1]
   }
   assert.notEqual(tty(first), tty(second))
+  await until(async () => JSON.parse(await run(a, 'snapshot')).delivery === 'push')
   console.log('Distinct addresses', tty(first), tty(second))
   for (const decision of ['reject', 'once']) {
     const response = run(a, 'who')
@@ -157,7 +158,16 @@ try {
       assert.match(result, /opencode:tty\d+\s+\[A\]\s+manager/)
     }
   }
+  const received = []
+  const stop = new AbortController()
+  const events = (async () => {
+    for await (const event of rpc.events.subscribe('changed', { signal: stop.signal })) received.push(event.data)
+  })()
   await run(a, 'write', { to: `opencode:${tty(second)}`, message: 'isolated greeting' })
+  await until(() => received.some(e => e.sessionID === b))
+  stop.abort()
+  await events.catch(error => { if (error.name !== 'AbortError') throw error })
+  assert.ok(received.every(e => Object.keys(e).join(',') === 'sessionID'))
   assert.match(await run(b, 'inbox'), /isolated greeting/)
   assert.equal(JSON.parse(await run(b, 'snapshot')).unread, 1)
   assert.match(await run(b, 'read', {}, tokens.get(a)), /denied/)

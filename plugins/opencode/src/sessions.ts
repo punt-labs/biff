@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { attach, type Attachment, type Identity } from './daemon.ts'
 import { clean, type Action } from './mail.ts'
+import type { setupNotices } from './notices.ts'
 
 const record = z.strictObject({ id: z.uuidv4(), run: z.uuidv4(), user: z.string(), owner: z.string().optional() })
 type Record = z.infer<typeof record>
@@ -12,6 +13,7 @@ type Host = {
   set(id: string, value: Record | null): Promise<void>
   authorize(id: string, verb: string, to?: string): Promise<void>
   stop: AbortSignal
+  notices: ReturnType<typeof setupNotices>
 }
 
 export function sessions(host: Host) {
@@ -31,6 +33,7 @@ export function sessions(host: Host) {
     const client = await attach(identity, host.stop)
     const current = { identity, client }
     live.set(id, current)
+    host.notices.watch(id, saved.id)
     client.signal.addEventListener('abort', () => {
       if (live.get(id) === current) live.delete(id)
     }, { once: true })
@@ -44,6 +47,7 @@ export function sessions(host: Host) {
   async function end(id: string, client: Attachment) {
     const result = await client.command('end')
     if (result.error) throw Error('End failed')
+    host.notices.unwatch(id)
     client.close()
     await host.set(id, null)
     return result.text
@@ -61,7 +65,7 @@ export function sessions(host: Host) {
     if (!prior?.owner) await host.set(id, { ...saved, owner })
     const { client } = await open(id, saved)
     if (verb === 'detach') return end(id, client)
-    if (verb === 'snapshot') return JSON.stringify(await client.snapshot())
+    if (verb === 'snapshot') return JSON.stringify({ ...await client.snapshot(), delivery: host.notices.status(id).mode })
     const method = verb === 'connect' ? 'status' : verb === 'inbox' ? 'read' : verb
     const { sessionID: _, verb: __, ...args } = action
     const params = action.verb === 'finger' ? { user: action.to }
@@ -71,6 +75,22 @@ export function sessions(host: Host) {
     return clean(result.text)
   }
   return {
+    async connection(id: string, generation: string, signal: AbortSignal) {
+      return serialized(id, async () => {
+        const saved = await lookup(id)
+        if (!saved || saved.id !== generation) throw Error('Expired session')
+        signal.throwIfAborted()
+        const { client } = await open(id, saved)
+        return { port: Number(client.host.split(':')[1]), binding: client.binding }
+      })
+    },
+    current(id: string, generation: string) { return live.get(id)?.identity.id === generation },
+    async unread(id: string) {
+      const current = live.get(id)
+      if (!current) return false
+      const state = await current.client.snapshot()
+      return state.enabled && state.unread > 0
+    },
     async call(id: string, name: string, args: { [key: string]: unknown }, signal: AbortSignal) {
       return serialized(id, async () => {
         await host.authorize(id, name === 'read_messages' ? 'read' : name,
@@ -91,6 +111,7 @@ export function sessions(host: Host) {
         : 'Biff unavailable. Check the agent identity, biff doctor and daemon status.' } }
     },
     async remove(id: string) {
+      host.notices.unwatch(id)
       return serialized(id, async () => {
         const current = live.get(id)
         if (current) await end(id, current.client)

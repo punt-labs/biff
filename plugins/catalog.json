@@ -14,7 +14,8 @@
   "required_capabilities": {
     "stdio-websocket": ["run-directory", "daemon-proof", "one-use-binding", "session", "cwd", "http-hooks"],
     "streamable-http": ["loopback", "daemon-proof", "one-use-binding", "session", "cwd"],
-    "native-cli": ["biff-on-path", "session-new", "explicit-session", "cwd"]
+    "native-cli": ["biff-on-path", "session-new", "explicit-session", "cwd"],
+    "native-mcp": ["loopback", "daemon-proof", "one-use-binding", "per-call-session", "cwd", "events"]
   },
   "harnesses": {
     "claude": {
@@ -72,10 +73,10 @@
       "host_minimum": ["server", "tui", "rpc"],
       "host_target": "2.6.4",
       "node_minimum": "22.23.0",
-      "dependencies": ["punt-biff", "@opencode/plugin", "zod"],
+      "dependencies": ["punt-biff", "@opencode/plugin", "zod", "ws"],
       "profile": null,
-      "transport": "native-cli",
-      "features": ["manual-mail", "presence", "terminal-rpc"],
+      "transport": "native-mcp",
+      "features": ["agent-tools", "presence", "terminal-rpc", "notices"],
       "target_tier": 3,
       "verified_tier": null,
       "artifact_check": true,
