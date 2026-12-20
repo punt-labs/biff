@@ -120,6 +120,80 @@ def test_hook_wiring_and_surface_paths() -> None:
         assert "CLAUDE_PLUGIN_ROOT" not in path.read_text()
 
 
+def test_lifecycle_hook_relay_wiring() -> None:
+    """SessionStart, UserPromptSubmit and SessionEnd relay through the script."""
+    events = json.loads((_SURFACE / "hooks.json").read_text())
+    script = _SURFACE / "scripts" / "biff-hook.sh"
+    assert script.is_file() and os.access(script, os.X_OK)
+    relays = {
+        name: hook["command"].rsplit(" ", 1)[-1]
+        for name, entries in events.items()
+        for entry in entries
+        for hook in entry["hooks"]
+        if "biff-hook.sh" in hook["command"]
+    }
+    assert relays == {
+        "SessionStart": "session-start",
+        "UserPromptSubmit": "unread-nudge",
+        "SessionEnd": "session-end",
+    }
+    for entry in (
+        events["SessionStart"][1],
+        events["UserPromptSubmit"][0],
+        events["SessionEnd"][0],
+    ):
+        assert entry["hooks"][0]["command"].startswith(
+            '"$DEVIN_PLUGIN_ROOT/scripts/biff-hook.sh" '
+        )
+
+
+def _run_hook_relay(
+    cwd: Path, event: str, payload: str
+) -> subprocess.CompletedProcess[str]:
+    """Run the hook wrapper with a stub mcp-proxy that echoes its stdin."""
+    proxy = cwd / "bin" / "mcp-proxy"
+    proxy.parent.mkdir(parents=True, exist_ok=True)
+    proxy.write_text("#!/bin/sh\ncat\n")
+    proxy.chmod(0o755)
+    return subprocess.run(  # noqa: S603
+        ["/bin/sh", str(_SURFACE / "scripts" / "biff-hook.sh"), event],
+        cwd=cwd,
+        env={"PATH": f"{proxy.parent}:{os.environ['PATH']}"},
+        input=payload,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=10,
+    )
+
+
+def test_hook_relay_appends_cwd(tmp_path: Path) -> None:
+    """Devin hook payloads omit cwd; the wrapper adds an absolute one."""
+    result = _run_hook_relay(
+        tmp_path, "unread-nudge", '{"session_id": "s1", "prompt": "hi"}'
+    )
+    assert result.returncode == 0
+    forwarded = json.loads(result.stdout)
+    assert forwarded["session_id"] == "s1"
+    assert forwarded["cwd"] == str(tmp_path)
+
+
+def test_hook_relay_appended_cwd_wins(tmp_path: Path) -> None:
+    """A duplicated key takes the last value, so the real cwd overrides."""
+    result = _run_hook_relay(
+        tmp_path, "session-end", '{"session_id": "s1", "cwd": "/bogus"}'
+    )
+    assert result.returncode == 0
+    assert json.loads(result.stdout)["cwd"] == str(tmp_path)
+
+
+def test_hook_relay_tolerates_non_json(tmp_path: Path) -> None:
+    """A malformed payload still reaches the proxy as a bare cwd object."""
+    result = _run_hook_relay(tmp_path, "session-end", "not json")
+    assert result.returncode == 0
+    assert json.loads(result.stdout) == {"cwd": str(tmp_path)}
+
+
 @pytest.mark.parametrize("name", ["who", "read", "write", "wall"])
 def test_skills(name: str) -> None:
     """Each skill declares its name and the shared MCP invocation interface."""

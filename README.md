@@ -513,7 +513,10 @@ share its mailbox until the daemon accepts a declared user header.
 
 The plugin provides who/read/write/wall skills and an always-on
 five-minute mail polling rule; Devin surfaces no push channel events, so
-incoming mail arrives through `read_messages` polling. Its self-contained
+incoming mail arrives through `read_messages` polling. Once a poll
+interval is set, a `UserPromptSubmit` hook also nudges the agent when the
+unread count changes, and `SessionStart`/`SessionEnd` hooks register and
+release the session on the roster. Its self-contained
 SessionStart command is inline in `hooks.json`, requiring no plugin-root
 variable. It creates missing local team configuration and Devin identity
 records in `DEVIN_PROJECT_DIR` and repositories under `~/repos/`,
