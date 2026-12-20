@@ -14,6 +14,7 @@ type Host = {
   authorize(id: string, verb: string, to?: string): Promise<void>
   stop: AbortSignal
   notices: ReturnType<typeof setupNotices>
+  attach?: typeof attach
 }
 
 export function sessions(host: Host) {
@@ -30,7 +31,7 @@ export function sessions(host: Host) {
     if (previous?.identity.id === saved.id && !previous.client.signal.aborted) return previous
     previous?.client.close()
     const identity = { id: saved.id, run: saved.run, user: saved.user, cwd: host.cwd }
-    const client = await attach(identity, host.stop)
+    const client = await (host.attach ?? attach)(identity, host.stop)
     const current = { identity, client }
     live.set(id, current)
     host.notices.watch(id, saved.id)
@@ -61,11 +62,15 @@ export function sessions(host: Host) {
     try { await host.authorize(id, verb, 'to' in action ? action.to : undefined) }
     catch { return 'Access denied. Check session, Biff activation and permissions.' }
     signal.throwIfAborted()
+    if (verb === 'snapshot') {
+      const current = live.get(id)
+      if (!current || current.identity.id !== prior?.id) return 'Run /biff connect first.'
+      return JSON.stringify({ ...await current.client.snapshot(), delivery: host.notices.status(id).mode })
+    }
     const saved = prior ?? { id: randomUUID(), run: randomUUID(), user: host.user }
     if (!prior?.owner) await host.set(id, { ...saved, owner })
     const { client } = await open(id, saved)
     if (verb === 'detach') return end(id, client)
-    if (verb === 'snapshot') return JSON.stringify({ ...await client.snapshot(), delivery: host.notices.status(id).mode })
     const method = verb === 'connect' ? 'status' : verb === 'inbox' ? 'read' : verb
     const { sessionID: _, verb: __, ...args } = action
     const params = action.verb === 'finger' ? { user: action.to }

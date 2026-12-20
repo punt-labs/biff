@@ -22,9 +22,11 @@ const model = createServer(async (req, res) => {
   let raw = ''
   for await (const chunk of req) raw += chunk
   const { messages, tools } = JSON.parse(raw)
-  const key = messages.find(m => m.role === 'user')?.content
+  const at = messages.findLastIndex(m => m.role === 'user')
+  const key = messages[at]?.content
   const task = tools?.length && tasks.get(key)
-  const results = messages.filter(m => m.role === 'tool')
+  const results = messages.slice(at).filter(m => m.role === 'tool')
+  if (task && JSON.stringify(messages).includes('Biff: unread mail is available.')) task.notified = true
   const code = task?.commands[results.length]
   if (task && !code) task.results = results.map(r => r.content)
   const delta = code ? { role: 'assistant', tool_calls: [{ index: 0, type: 'function', id: `call_${results.length}`,
@@ -108,8 +110,11 @@ try {
   execFileSync('git', ['config', 'user.name', 'manager'], { cwd: repo, env })
   mkdirSync(join(repo, '.punt-labs/ethos/identities'), { recursive: true })
   writeFileSync(join(repo, '.punt-labs/ethos/identities/opencode.yaml'), 'kind: agent\nname: OpenCode\nhandle: opencode\n')
+  writeFileSync(join(repo, '.punt-labs/ethos/identities/devin.yaml'), 'kind: agent\nname: Devin\nhandle: devin\n')
+  writeFileSync(join(repo, '.punt-labs/ethos.yaml'), 'agent: devin\n')
+  delete env.BIFF_USER
   start('biffd', ['--port', '0'])
-  await until(() => {
+  const port = await until(() => {
     try { return Number(readFileSync(join(env.HOME, '.punt-labs/biff/run/serve.port'))) }
     catch { return false }
   })
@@ -147,6 +152,15 @@ try {
   assert.notEqual(tty(first), tty(second))
   await until(async () => JSON.parse(await run(a, 'snapshot')).delivery === 'push')
   console.log('Distinct addresses', tty(first), tty(second))
+  await client.session.update({ sessionID: b, permissions: [
+    { action: 'biff', resource: '*', effect: 'allow' },
+    { action: 'biff', resource: 'read', effect: 'deny' },
+    { action: 'biff', resource: 'snapshot', effect: 'ask' },
+  ] })
+  const passive = run(b, 'snapshot')
+  const prompted = await Promise.race([passive.then(() => false), delay(1000).then(() => true)])
+  assert.equal(prompted, false, 'passive footer request prompted for permission')
+  assert.match(await passive, /denied/)
   assert.match(await run(b, 'inbox'), /denied/)
   for (const sessionID of [a,b]) await client.session.update({ sessionID, permissions: [
     { action: 'biff', resource: '*', effect: 'allow' }, { action: 'biff', resource: 'who', effect: 'ask' },
@@ -187,15 +201,15 @@ try {
     assert.equal(session.time.busy, undefined)
     assert.deepEqual((await client.message.list({ sessionID })).data, [])
   }
-  async function exercise(key, commands) {
-    const { id } = await client.session.create({ title: key, location, permissions: [{ action: '*', resource: '*', effect: 'allow' }] })
+  async function exercise(key, commands, existing) {
+    const id = existing ?? (await client.session.create({ title: key, location, permissions: [{ action: '*', resource: '*', effect: 'allow' }] })).id
     const task = { commands }
     tasks.set(key, task)
     const signal = AbortSignal.timeout(45000)
     await client.session.prompt({ sessionID: id, text: key }, { signal })
     await client.experimental.session.wait({ sessionID: id }, { signal })
     assert.ok(task.results, `No model output for ${key}`)
-    return { id, results: task.results }
+    return { id, results: task.results, notified: task.notified }
   }
   const peers = await Promise.all(['alpha', 'beta'].map(key => exercise(key, [
     `return await tools.biff.tty({name: '${key}'})`, 'return await tools.biff.who({})',
@@ -205,8 +219,38 @@ try {
     assert.match(peer.results[1], new RegExp(`opencode:${name}\\s+\\[A\\]\\s+manager`))
     tokens.set(peer.id, randomUUID())
     assert.match(await run(peer.id, 'connect'), new RegExp(`session: ${name} `))
-    assert.match(await run(peer.id, 'detach'), /ended/)
   }
+  if (process.env.BIFF_TEST_PEER) {
+    // Exercise the Devin package's real per-request header script against the private daemon.
+    const config = JSON.parse(readFileSync(new URL('../../../devin-plugin/.mcp.json', import.meta.url))).mcpServers.biff
+    const script = config.headerScript.replaceAll('8424', String(port))
+    const peer = async (name, args = {}) => {
+      const headers = JSON.parse(execFileSync('sh', ['-c', script], { cwd: directory, timeout: 10000,
+        env: { ...env, MCP_BIFF_CWD: directory, MCP_BIFF_SESSION: 'peer', MCP_BIFF_RUN: 'local' } }))
+      const res = await fetch(`http://127.0.0.1:${port}/mcp`, { method: 'POST', redirect: 'error',
+        headers: { ...headers, Accept: 'application/json, text/event-stream', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }) })
+      assert.equal(res.status, 200)
+      const { result } = await res.json()
+      assert.ok(!result.isError)
+      return result.content[0].text
+    }
+    await peer('tty', { name: 'peer' })
+    assert.match(await peer('who'), /devin:peer\s+\[A\]\s+manager/)
+    await peer('write', { to: 'opencode:alpha', message: 'peer greeting' })
+    await until(async () => JSON.parse(await run(peers[0].id, 'snapshot')).unread === 1)
+    assert.equal(JSON.parse(await run(peers[1].id, 'snapshot')).unread, 0)
+    assert.match(await run(peers[0].id, 'inbox'), /peer greeting/)
+    await delay(2000)
+    const next = await exercise('agent-mail', ['return await tools.biff.read_messages({})',
+      `return await tools.biff.write({to: 'devin:peer', message: 'agent reply'})`], peers[0].id)
+    assert.ok(next.notified, 'no content-free model notice')
+    assert.match(next.results[0], /peer greeting/)
+    assert.match(await peer('read_messages'), /agent reply/)
+    assert.equal(JSON.parse(await run(peers[0].id, 'snapshot')).unread, 0)
+    console.log('Devin header script → OpenCode next-turn notice, MCP read and reply → Devin inbox')
+  }
+  for (const peer of peers) assert.match(await run(peer.id, 'detach'), /ended/)
   console.log('Two agent turns used MCP with the same addresses as their terminal clients')
   if (process.env.BIFF_TEST_TUI) {
     const server = services[1]

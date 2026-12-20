@@ -27,6 +27,12 @@ export default Plugin.define({
     const key = (id: string): string => createHash('sha256')
       .update(JSON.stringify(['agent', directory, workspaceID, id])).digest('hex')
     const stop = new AbortController()
+    await ctx.permission.hook('evaluate', event => {
+      if (event.action === 'biff' && event.resources.includes('snapshot') && event.effect === 'ask') {
+        event.effect = 'deny'
+        event.message = 'Background footer updates cannot request interactive approval.'
+      }
+    })
     async function verify(sessionID: string): Promise<void> {
       const session = await ctx.session.get({ sessionID })
       if (session.parentID || session.time.archived || session.location.directory !== directory ||
