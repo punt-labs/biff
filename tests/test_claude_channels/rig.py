@@ -193,6 +193,7 @@ class ChannelRig:
     def start_receiver(self, name: str = "recv", *, declare_pid: bool = False) -> None:
         """Start Claude Code in a detached tmux session and wait for the handshake."""
         if self._daemon is None:
+            self._biff("proxy-profile", "install")
             self._copy_plugin()
             self._start_daemon()
         self._session = name
@@ -350,7 +351,6 @@ class ChannelRig:
         env = self._env(SENDER)
         hooks = self._repo / ".git" / "hooks"
         steps = (
-            [str(self._bin / "biff"), "proxy-profile", "install"],
             ["git", "init", "-q", "-b", "main"],
             # A local hooks path, so project enable never reads or writes a global one.
             ["git", "config", "--local", "core.hooksPath", str(hooks)],
