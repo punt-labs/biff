@@ -5,11 +5,17 @@ import { actions } from './actions.ts'
 export function mount(ctx: Context, current: () => string | undefined,
   run: (verb: string, show: (text: string) => void) => Promise<void>,
   status: { text(): string, refresh(): Promise<void> },
-  panelName: string, textNode: (text: () => string) => object) {
+  panelName: string, textNode: (text: () => string, compact?: boolean) => object) {
   const footer = ctx.ui.slot({ append: 'prompt.footer.status', render: input => createMemo(() => {
     if (!input.sessionID || input.sessionID !== current()) return null
     void status.refresh()
-    return textNode(status.text)
+    const compact = ctx.ui.panel.current()?.name === panelName
+    return textNode(() => {
+      const text = status.text()
+      if (!compact) return text
+      const unread = text.match(/\b\d+ unread\b/)
+      return unread ? `Biff · ${unread[0]}` : text.replace('Biff · /biff connect', '/biff connect')
+    }, compact)
   }) as unknown as JSX.Element })
   const panelSlot = ctx.ui.slot({ append: 'session.panel', render: panel => createMemo(() => {
     if (panel.name !== panelName || panel.sessionID !== current()) return null
@@ -54,7 +60,7 @@ export function mount(ctx: Context, current: () => string | undefined,
           '', ...rows.slice(start)].join('\n')
       }
       return [status.text(), '', ...actions.map(([key, verb, label]) =>
-        panel.width >= 50 ? `${key}  ${verb.padEnd(8)} ${label}` : `${key}  ${verb}`),
+        panel.width >= 50 ? `${key}  ${verb.padEnd(9)} ${label}` : `${key}  ${verb}`),
         '', 'f  fullscreen', 'Esc  close'].join('\n')
     })
   }) as unknown as JSX.Element })

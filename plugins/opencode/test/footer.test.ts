@@ -1,9 +1,26 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { footer, observe } from '../src/footer.ts'
+import { footer, observe, listen } from '../src/footer.ts'
 
 const status = JSON.stringify({ address: 'kai:tty3', unread: 4, talk: true, wall: true,
   enabled: false, manager: 'jane' })
+
+test('change events refresh only the active session and unsubscribe on disposal', () => {
+  let notify!: (event: { data: { sessionID: string } }) => void
+  let updates = 0
+  let stopped = false
+  const dispose = listen({ on(name, handler) {
+    assert.equal(name, 'changed')
+    notify = handler
+    return () => { stopped = true }
+  } }, () => 'active', async () => { updates++ })
+  notify({ data: { sessionID: 'other' } })
+  assert.equal(updates, 0)
+  notify({ data: { sessionID: 'active' } })
+  assert.equal(updates, 1)
+  dispose()
+  assert.equal(stopped, true)
+})
 
 test('footer shows mailbox metadata only, and clears denied or malformed replies', () => {
   assert.equal(footer(status), 'Biff kai:tty3 · 4 unread · mesg n · talk · wall · manager jane')

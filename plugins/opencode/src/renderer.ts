@@ -1,8 +1,9 @@
 // This import must be static so OpenCode resolves its bundled OpenTUI runtime.
-import { createElement, insert } from '@opentui/solid'
+import { createElement, insert, setProp } from '@opentui/solid'
 
-export function textNode(text: () => string) {
+export function textNode(text: () => string, compact = false) {
   const node = createElement('text')
+  if (compact) setProp(node, 'flexShrink', 0)
   insert(node, text)
   return node
 }

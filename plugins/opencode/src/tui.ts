@@ -2,7 +2,7 @@ import { Plugin } from '@opencode/plugin/tui'
 import { request } from './mail.ts'
 import { actions, prepare } from './actions.ts'
 import { Biff } from './rpc.ts'
-import { observe } from './footer.ts'
+import { listen, observe } from './footer.ts'
 import { mount } from './panel.ts'
 
 const panelName = 'biff.mail'
@@ -70,7 +70,15 @@ export default Plugin.define({
       bind: 'ctrl+shift+b', run: () => run('panel'),
     }], bindings: ['biff.panel'] }))
     if (typeof ctx.ui.slot === 'function') {
-      return import('./renderer.ts').then(({ textNode }) => mount(ctx, current, run, status, panelName, textNode))
+      return import('./renderer.ts').then(({ textNode }) => {
+        const dispose = mount(ctx, current, run, status, panelName, textNode)
+        const events = Object.hasOwn(Biff.events, 'changed') ? rpc.events : undefined
+        const unsubscribe = listen(events, current, status.refresh)
+        return () => {
+          unsubscribe()
+          dispose()
+        }
+      })
     }
   },
 })

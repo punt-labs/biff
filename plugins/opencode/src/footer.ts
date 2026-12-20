@@ -2,6 +2,16 @@ import { createSignal } from 'solid-js'
 import { z } from 'zod'
 import { address } from './mail.ts'
 
+type Changes = {
+  on(name: 'changed', handler: (event: { data: { sessionID: string } }) => void): () => void
+}
+
+export function listen(events: Changes | undefined, current: () => string | undefined, refresh: () => Promise<void>) {
+  return events?.on('changed', ({ data }) => {
+    if (data.sessionID === current()) void refresh()
+  }) ?? (() => {})
+}
+
 const snapshot = z.object({
   address, unread: z.int().nonnegative(), enabled: z.boolean(), talk: z.boolean(), wall: z.boolean(),
   manager: z.string().max(129).regex(/^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]*$/u).optional(),

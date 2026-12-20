@@ -8,7 +8,8 @@ test('session slots isolate routes, respect keyboard focus and release resources
   const called: string[] = []
   let layer!: KeymapLayer
   const ctx = {
-    ui: { slot: ({ append, render }: { append: string, render: (props: object) => () => null }) => {
+    ui: { panel: { current: () => ({ name: 'biff.mail' }) },
+      slot: ({ append, render }: { append: string, render: (props: object) => () => null }) => {
       slots.set(append, render)
       return () => slots.delete(append)
     } },
@@ -25,7 +26,7 @@ test('session slots isolate routes, respect keyboard focus and release resources
     const footer = slots.get('prompt.footer.status')!
     const panel = slots.get('session.panel')!
     assert.equal(footer({ sessionID: 's2' })(), null)
-    assert.match(footer({ sessionID: 's1' })()!.text(), /2 unread/)
+    assert.equal(footer({ sessionID: 's1' })()!.text(), 'Biff · 2 unread')
     const props = { name: 'biff.mail', sessionID: 's1', focused: false, width: 60,
       close: () => called.push('closed'), toggleFullscreen: () => called.push('fullscreen') }
     assert.equal(panel({ ...props, name: 'other' })(), null)
