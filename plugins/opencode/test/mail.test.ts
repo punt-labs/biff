@@ -9,7 +9,7 @@ function fixture() {
   const store = new Map<string, unknown>()
   const commands: [string, object][] = []
   const attached: Identity[] = []
-  const state = { fail: false, removal: false, confirmed: 0, failEnd: false, closed: 0 }
+  const state = { fail: false, removal: false, confirmed: 0, failEnd: false, closed: 0, failAck: false }
   const stop = new AbortController()
   const host: Parameters<typeof sessions>[0] = {
     cwd: '/repo', user: 'opencode', stop: stop.signal,
@@ -33,7 +33,10 @@ function fixture() {
           commands.push([method, params])
           if (state.failEnd && method === 'end') throw Error('failed end')
           if (method === 'write') throw Error('private text')
-          return { error: false, text: '\x1b[31mresult\x1b[0m\x07', data: null, confirm: async () => { state.confirmed++ } }
+          return { error: false, text: '\x1b[31mresult\x1b[0m\x07', data: null, confirm: async () => {
+            state.confirmed++
+            if (state.failAck) throw Error('private detail')
+          } }
         },
       }
     },
@@ -45,6 +48,16 @@ function fixture() {
 }
 
 const connect = { sessionID: 'a', verb: 'connect' } as const
+test('a failed acknowledgement displays the batch with a warning without rereading', async () => {
+  const { state, run, commands } = fixture()
+  await run(connect)
+  state.failAck = true
+  const { text } = await run({ ...connect, verb: 'read' })
+  assert.match(text, /result/)
+  assert.match(text, /unconfirmed/i)
+  assert.doesNotMatch(text, /private detail/)
+  assert.equal(commands.filter(([verb]) => verb === 'read').length, 1)
+})
 test('knowing another session ID never authorizes its mailbox', async () => {
   const { run, commands } = fixture()
   await run(connect)

@@ -68,8 +68,10 @@ test('palette and /biff panel open without a default global key, connecting or r
 test('palette sends the active location and session to RPC with no model client', async () => {
   const { run, alerts, calls } = terminal()
   await run()
+  const options = calls[0][1] as { signal: AbortSignal }
+  assert.ok(options.signal instanceof AbortSignal)
   assert.deepEqual(calls, [[{ action: { sessionID: 'session1', verb: 'status' }, token: 'client-key' },
-    { location: { directory: '/repo' } }]])
+    { location: { directory: '/repo' }, signal: options.signal }]])
   assert.deepEqual(alerts, ['private'])
 })
 

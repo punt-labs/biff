@@ -106,9 +106,13 @@ export function sessions(host: Host): Sessions {
     const params = action.verb === 'finger' ? { user: action.to }
       : action.verb === 'mesg' ? { value: action.message } : args
     const result = await client.command(method, params, signal)
-    if (verb === 'read' && !result.error) await result.confirm()
+    let warning = ''
+    if (verb === 'read' && !result.error) {
+      try { await result.confirm() }
+      catch { warning = 'Read receipt unconfirmed. This batch may appear again.\n' }
+    }
     const more = result.more ? `\n${result.more} more unread. Read again for the next batch.` : ''
-    return clean(result.text) + more
+    return warning + clean(result.text) + more
   }
   return {
     async connection(id: string, generation: string, signal: AbortSignal): Promise<{ port: number, binding: string }> {

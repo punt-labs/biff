@@ -12230,6 +12230,15 @@ adapter forwards the host's per-call metadata to the plugin over a private
 Unix socket. Discovery needs no mailbox. The TUI uses typed RPC and a local
 profile credential. Operator inspection leaves delivery unconfirmed.
 
+**Recovery.** Keep the binding generation across a socket outage so the
+footer can show stale state. An uncertain detach stops notifications and
+reports that the operator must check the session. A terminal read displays
+one batch and its remaining count. Retry a refused confirmation once on 503
+using the same receipt. Preserve the batch with a warning if that fails.
+Rereading could consume different mail. Closing a waiting panel cancels
+ordinary requests; an already confirmed read can finish in a dialog in the
+same session because abandoning its response could discard a talk line.
+
 **Alternatives.** A human CLI session changed the checkout default. A fixed
 transport identity conflated simultaneous callers. Static HTTP headers cannot
 obtain a fresh daemon ticket on each request. Rewriting model arguments would

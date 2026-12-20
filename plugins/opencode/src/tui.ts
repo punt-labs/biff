@@ -28,7 +28,7 @@ export default Plugin.define({
         { location: ctx.location ?? ctx.data.location.default(), signal: AbortSignal.timeout(4000) })
       return text
     })
-    async function run(input?: string, show?: (text: string) => void): Promise<void> {
+    async function run(input?: string, show?: (text: string) => void, cancel?: AbortSignal): Promise<void> {
       const sessionID = current()
       if (!sessionID) return dialog.alert({ title: 'Biff', message: 'Open an existing session first.' })
       const verb = input?.trim() || await dialog.select({
@@ -52,14 +52,17 @@ export default Plugin.define({
       try {
         if (!tokens[sessionID]) await update((draft): void => { draft[sessionID] ??= crypto.randomUUID() })
         if (current() !== sessionID) return
+        const deadline = AbortSignal.timeout(60000)
+        const signal = cancel ? AbortSignal.any([cancel, deadline]) : deadline
         const { text } = await rpc.run({ action: parsed.data, token: tokens[sessionID] },
-          { location: ctx.location ?? ctx.data.location.default() })
+          { location: ctx.location ?? ctx.data.location.default(), signal })
         if (current() === sessionID) {
           if (typeof ctx.ui.slot === 'function') void status.refresh(true)
           if (show) show(text)
           else await dialog.alert({ title: `Biff: ${verb}`, message: text })
         }
       } catch {
+        if (cancel?.aborted && !['write', 'talk', 'wall', 'plan', 'mesg', 'detach', 'talk_end'].includes(verb)) return
         if (current() === sessionID) await dialog.alert({ title: 'Biff', message: verb === 'write' || verb === 'talk'
           ? 'Delivery unknown. Check with the recipient before retrying.' : 'Check the Biff server plugin.' })
       }

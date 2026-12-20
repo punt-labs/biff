@@ -9,12 +9,16 @@ import test from 'node:test'
 import { WebSocketServer } from 'ws'
 import { attach, type Attachment } from '../src/daemon.ts'
 
-async function fixture(check: (client: Attachment) => Promise<void>): Promise<void> {
+async function fixture(check: (client: Attachment) => Promise<void>, transient = false): Promise<void> {
   const original = process.env.HOME
   const home = await mkdtemp(join(tmpdir(), 'biff-daemon-test-'))
   const dir = join(home, '.punt-labs/biff/run')
   const server = createServer(async (req, res) => {
-    if (req.url?.startsWith('/acks/')) return res.writeHead(204).end()
+    if (req.url?.startsWith('/acks/')) {
+      const retry = transient
+      transient = false
+      return res.writeHead(retry ? 503 : 204).end()
+    }
     let raw = ''
     for await (const part of req) raw += part
     const { method, id } = JSON.parse(raw)
@@ -52,6 +56,10 @@ async function fixture(check: (client: Attachment) => Promise<void>): Promise<vo
     await rm(home, { recursive: true, force: true })
   }
 }
+
+test('retry a transient confirmation failure on the original receipt', () => fixture(async client => {
+  await (await client.command('read')).confirm()
+}, true))
 
 test('a refusal preserves its code without disclosing raw diagnostics', () => fixture(async client => {
   const result = await client.command('write')

@@ -58,12 +58,22 @@ function authenticate(token: string, client: string, frame: unknown, host = ''):
   return { daemon_nonce, mac: sign(`biffd-client-v1${daemon_nonce}${client}`).toString('hex') }
 }
 
+class RetryConfirmation extends Error {}
+
 async function request(host: string, path: string, signal: AbortSignal, body?: object,
   headers: Record<string, string> = {}): Promise<{ status: number, data: unknown }> {
   const res = await fetch(`http://${host}${path}`, { method: body ? 'POST' : 'GET',
     signal, redirect: 'error', headers: { 'Content-Type': 'application/json', ...headers },
     body: body && JSON.stringify(body) })
-  if (!res.ok) { await res.body?.cancel(); throw Error(`Biff HTTP ${res.status}`) }
+  if (!res.ok) {
+    await res.body?.cancel()
+    if (path.startsWith('/acks/') && res.status === 503) throw new RetryConfirmation()
+    throw Error(`Biff HTTP ${res.status}`)
+  }
+  if (path.startsWith('/acks/') && res.status !== 204) {
+    await res.body?.cancel()
+    throw Error('Missing Biff read receipt')
+  }
   if (res.status === 204) return { status: res.status, data: null }
   const reader = res.body!.getReader()
   const parts: Uint8Array[] = []
@@ -157,9 +167,15 @@ export async function attach(identity: Identity, stop: AbortSignal, ends = false
       }
       const frame = reply.parse(response.data)
       if (frame.id !== id) throw Error('Mismatched Biff response')
-      return { ...frame.result, confirm: async () => {
+      return { ...frame.result, confirm: async (): Promise<void> => {
+        if (!frame.needs_ack) return
         const deadline = AbortSignal.any([signal, cancel, AbortSignal.timeout(10000)])
-        if (frame.needs_ack) await request(host, `/acks/${id}`, deadline, {}, headers)
+        try { await request(host, `/acks/${id}`, deadline, {}, headers) }
+        catch (error) {
+          if (!(error instanceof RetryConfirmation)) throw error
+          await delay(100, undefined, { signal: deadline })
+          await request(host, `/acks/${id}`, deadline, {}, headers)
+        }
       } }
     }
     let manager: string | undefined

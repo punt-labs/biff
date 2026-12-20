@@ -9,7 +9,8 @@ test('session slots isolate routes, respect keyboard focus and release resources
   let finish!: () => void
   let layer!: KeymapLayer
   const ctx = {
-    ui: { panel: { current: () => ({ name: 'biff.mail' }) },
+    ui: { dialog: { alert: ({ message }: { message: string }) => called.push(message) },
+      panel: { current: () => ({ name: 'biff.mail' }) },
       slot: ({ append, render }: { append: string, render: (props: object) => () => null }) => {
       slots.set(append, render)
       return () => slots.delete(append)
@@ -45,10 +46,9 @@ test('session slots isolate routes, respect keyboard focus and release resources
     await key('w')
     finish()
     await waiting
-    assert.deepEqual(called, ['talk_read'])
-    assert.match(view.text(), /talk_read/)
+    assert.deepEqual(called, ['talk_read', 'closed', 'first private line\nsecond private line'])
+    assert.doesNotMatch(view.text(), /talk_read ·/)
     called.length = 0
-    await key('escape')
     assert.equal(enabled(), true)
     await key('i')
     assert.match(view.text(), /first private line/)

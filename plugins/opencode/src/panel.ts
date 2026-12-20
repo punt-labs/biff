@@ -4,7 +4,7 @@ import { actions } from './actions.ts'
 import type { Footer } from './footer.ts'
 
 export function mount(ctx: Context, current: () => string | undefined,
-  run: (verb: string, show: (text: string) => void) => Promise<void>,
+  run: (verb: string, show: (text: string) => void, signal?: AbortSignal) => Promise<void>,
   status: Footer,
   panelName: string, textNode: (text: () => string, compact?: boolean) => object): () => void {
   const footer = ctx.ui.slot({ append: 'prompt.footer.status', render: (input): JSX.Element => createMemo((): object | null => {
@@ -24,7 +24,7 @@ export function mount(ctx: Context, current: () => string | undefined,
     const [result, setResult] = createSignal<{ verb: string, text: string }>()
     const [offset, setOffset] = createSignal(0)
     let sequence = 0
-    let pending = false
+    let pending: AbortController | undefined
     function lines(): string[] {
       const width = Math.max(1, Math.floor(panel.width) - 2)
       return (result()?.text ?? '').split('\n').flatMap((line): string[] => {
@@ -40,22 +40,33 @@ export function mount(ctx: Context, current: () => string | undefined,
     ctx.keymap.layer((): KeymapLayer => ({ enabled: focused, commands: [
       ...actions.map(([bind, verb]): KeymapCommand => key(bind, async (): Promise<void> => {
         if (pending) return
-        pending = true
+        pending = new AbortController()
+        const consumes = verb === 'talk_read' || verb === 'read'
         const request = ++sequence
         try {
           await run(verb, (text): void => {
-            if (request !== sequence || current() !== id) return
+            if (current() !== id) return
+            if (request !== sequence) {
+              // A confirmed read can already have drained its batch. Keep it
+              // visible to this session even if its panel was closed.
+              if (consumes) void ctx.ui.dialog.alert({ title: `Biff: ${verb}`, message: text })
+              return
+            }
             setOffset(0)
             setResult({ verb, text })
-          })
-        } finally { pending = false }
+          }, consumes ? undefined : pending.signal)
+        } finally { pending = undefined }
       })),
       key('down', (): void => { setOffset((i): number => Math.min(lines().length - 1, i + 1)) }),
       key('up', (): void => { setOffset((i): number => Math.max(0, i - 1)) }),
       key('f', panel.toggleFullscreen),
       key('escape', (): void => {
-        if (pending) return
         sequence++
+        if (pending) {
+          pending.abort()
+          panel.close()
+          return
+        }
         if (result()) setResult(undefined)
         else panel.close()
       }),
