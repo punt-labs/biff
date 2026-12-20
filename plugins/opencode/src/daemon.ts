@@ -37,7 +37,7 @@ async function endpoint() {
   const info = await lstat(dir)
   if (!info.isDirectory() || info.uid !== process.getuid?.() || (info.mode & 0o022)) throw Error('Unsafe Biff runtime')
   const port = z.coerce.number().int().min(1).max(65535).parse(await file(dir, 'serve.port'))
-  const token = await file(dir, 'serve.token')
+  const token: string = await file(dir, 'serve.token')
   if (!token) throw Error('Missing Biff credential')
   return { host: `127.0.0.1:${port}`, token }
 }
@@ -76,6 +76,11 @@ async function request(host: string, path: string, signal: AbortSignal, body?: o
   return { status: res.status, data: JSON.parse(Buffer.concat(parts).toString()) as unknown }
 }
 
+function bearer(binding: string): Record<string, string> {
+  const Authorization: string = `Bearer ${binding}`
+  return { Authorization }
+}
+
 export type Identity = { id: string, run: string, cwd: string, user: string }
 
 // A live authenticated attachment selects the agent before HTTP calls join it.
@@ -109,7 +114,7 @@ export async function attach(identity: Identity, stop: AbortSignal) {
     clearTimeout(timer)
     const signal = controller.signal
     let serial = 0
-    const headers = { Authorization: `Bearer ${binding}` }
+    const headers = bearer(binding)
     async function command(method: string, params: object = {}, cancel = signal) {
       const timeout = AbortSignal.any([signal, cancel, AbortSignal.timeout(30000)])
       const id = ++serial
@@ -152,7 +157,7 @@ export async function attach(identity: Identity, stop: AbortSignal) {
       const id = ++serial
       const response = await request(host, '/mcp', timeout,
         { jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: args } }, {
-          Authorization: `Bearer ${ticket}`, Accept: 'application/json, text/event-stream',
+          ...bearer(ticket), Accept: 'application/json, text/event-stream',
           'X-Biff-Session': identity.id, 'X-Biff-Run': identity.run, 'X-Biff-Cwd': identity.cwd,
         })
       return z.object({ id: z.literal(id), result: z.object({

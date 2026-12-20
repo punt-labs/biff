@@ -128,6 +128,7 @@ try {
   const create = async () => (await client.session.create({ location, permissions: [
     { action: 'biff', resource: '*', effect: 'allow' },
     { action: 'biff', resource: 'who', effect: 'ask' },
+    { action: 'biff', resource: 'read', effect: 'deny' },
   ] })).id
   const [a, b] = await Promise.all([create(), create()])
   tokens.set(a, randomUUID())
@@ -146,6 +147,10 @@ try {
   assert.notEqual(tty(first), tty(second))
   await until(async () => JSON.parse(await run(a, 'snapshot')).delivery === 'push')
   console.log('Distinct addresses', tty(first), tty(second))
+  assert.match(await run(b, 'inbox'), /denied/)
+  for (const sessionID of [a,b]) await client.session.update({ sessionID, permissions: [
+    { action: 'biff', resource: '*', effect: 'allow' }, { action: 'biff', resource: 'who', effect: 'ask' },
+  ] })
   for (const decision of ['reject', 'once']) {
     const response = run(a, 'who')
     const prompt = await until(async () => (await client.permission.list({ sessionID: a }))[0])

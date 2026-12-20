@@ -56,7 +56,11 @@ export default Plugin.define({
       },
       async authorize(sessionID, verb, to) {
         await verify(sessionID)
-        await ctx.permission.assert({ sessionID, action: 'biff', resources: [to ? `${verb} ${to}` : verb] })
+        const resources = [verb]
+        if (verb === 'inbox') resources.push('read')
+        if (verb === 'snapshot' || verb === 'connect') resources.push('status')
+        if (to) resources.push(`${verb} ${to}`)
+        await ctx.permission.assert({ sessionID, action: 'biff', resources })
         await verify(sessionID)
       },
     })

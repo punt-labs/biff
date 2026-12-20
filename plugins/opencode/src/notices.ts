@@ -101,8 +101,9 @@ function subscribe(connection: Connection, client: string, signal: AbortSignal, 
   z.int().min(1).max(65535).parse(port)
   z.string().regex(/^[A-Za-z0-9_-]{1,128}$/).parse(binding)
   signal.throwIfAborted()
+  const Authorization: string = `Session ${binding}`
   const socket = new WebSocket(`ws://127.0.0.1:${port}/events`, {
-    headers: { Authorization: `Session ${binding}`, 'X-Biff-Client-Id': client },
+    headers: { Authorization, 'X-Biff-Client-Id': client },
     followRedirects: false, perMessageDeflate: false, handshakeTimeout: 5000, maxPayload: 1024,
   })
   return new Promise<void>(resolve => {

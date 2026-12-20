@@ -1,0 +1,48 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { dispatch } from '../src/mcp.ts'
+import { sessions } from '../src/sessions.ts'
+import { randomUUID } from 'node:crypto'
+
+const signal = new AbortController().signal
+const meta = { 'ai.opencode/sessionID': 'ses_alpha' }
+const input = { jsonrpc: '2.0', id: 7, method: 'tools/call' }
+
+test('missing metadata, spoofing and unsupported commands never open an attachment', async () => {
+  let calls = 0
+  for (const params of [
+    { name: 'who' }, { name: 'who', _meta: {} }, { name: 'who', _meta: { 'ai.opencode/sessionID': 'invalid' } },
+    { name: 'who', _meta: meta, arguments: { _caller: { session_id: 'ses_beta' } } },
+    { name: 'write', _meta: meta, arguments: { to: 'eve', message: 'message', sessionID: 'ses_beta' } },
+    { name: 'biff_relay', _meta: meta }, { name: 'constructor', _meta: meta },
+  ]) {
+    const result = await dispatch({ ...input, params }, async () => { calls++; throw Error('secret') }, signal)
+    assert.match(JSON.stringify(result), /"isError":true/)
+    assert.doesNotMatch(JSON.stringify(result), /secret/)
+  }
+  assert.equal(calls, 0)
+})
+
+test('only transport metadata can identify the session, even under concurrency', async () => {
+  const ids = ['ses_a', 'ses_b']
+  const responses = await Promise.all(ids.map(async id => dispatch({ ...input,
+    params: { name: 'who', _meta: { 'ai.opencode/sessionID': id } } }, async (session, name, args) => {
+    assert.equal(name, 'who')
+    assert.deepEqual(args, {})
+    return { content: [{ type: 'text', text: session }] }
+  }, signal)))
+  for (const [i, response] of responses.entries()) assert.match(JSON.stringify(response), new RegExp(ids[i]))
+})
+
+test('inbox inspection respects read denial before opening the daemon', async () => {
+  const token = randomUUID()
+  const actions: string[] = []
+  const client = sessions({ cwd: '/test', user: 'opencode', stop: signal,
+    get: async () => undefined, set: async () => { throw Error('not allowed') },
+    authorize: async (_, verb) => { actions.push(verb); throw Error('deny') },
+    notices: { watch() {}, unwatch() {}, status: () => ({ mode: 'offline', seq: 0 }) },
+  })
+  await assert.rejects(client.call('ses_test', 'read_messages', {}, signal))
+  assert.match((await client.run({ sessionID: 'ses_test', verb: 'connect' }, signal, token)).text, /denied/)
+  assert.deepEqual(actions, ['read', 'connect'])
+})
