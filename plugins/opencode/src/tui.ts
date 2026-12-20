@@ -1,6 +1,7 @@
 import { Plugin } from '@opencode/plugin/tui'
 import { address, request } from './mail.ts'
 import { Biff } from './rpc.ts'
+import { mount, panelName } from './panel.ts'
 
 export default Plugin.define({
   id: 'biff.tui',
@@ -16,10 +17,14 @@ export default Plugin.define({
       const sessionID = current()
       if (!sessionID) return dialog.alert({ title: 'Biff', message: 'Open an existing session first.' })
       const verb = input?.trim() || await dialog.select({
-        title: 'Biff', options: ['connect', 'status', 'who', 'write', 'read', 'detach']
+        title: 'Biff', options: ['panel', 'connect', 'status', 'who', 'write', 'read', 'detach']
           .map(value => ({ title: value, value })),
       })
-      if (!verb) return
+      if (!verb || current() !== sessionID) return
+      if (verb === 'panel') {
+        ctx.ui.panel.open(panelName)
+        return
+      }
       let action: unknown = { sessionID, verb }
       if (verb === 'write') {
         const to = await dialog.prompt({ title: 'Recipient (user:tty)', placeholder: 'kai:tty2' })
@@ -50,6 +55,10 @@ export default Plugin.define({
     ctx.keymap.layer(() => ({ mode: 'global', commands: [{
       id: 'biff.open', title: 'Open Biff', group: 'Biff', palette: true,
       slash: { name: 'biff', arguments: true }, run,
-    }] }))
+    }, {
+      id: 'biff.panel', title: 'Open Biff panel', group: 'Biff', palette: true,
+      bind: 'ctrl+shift+b', run: () => run('panel'),
+    }], bindings: ['biff.panel'] }))
+    if (typeof ctx.ui.slot === 'function') return mount(ctx, current, run)
   },
 })
