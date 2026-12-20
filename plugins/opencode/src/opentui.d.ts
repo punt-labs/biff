@@ -3,6 +3,7 @@ declare module '@opentui/solid' {
   interface TextNode { readonly id: string }
   export function createElement(tag: 'text' | 'span'): TextNode
   export function insert(node: TextNode, accessor: () => string | TextNode[]): void
-  export function setProp(node: TextNode, name: 'height' | 'wrapMode', value: number | string): void
+  export function setProp(node: TextNode, name: 'height' | 'width' | 'wrapMode', value: number | string): void
+  export function setProp(node: TextNode, name: 'onSizeChange', value: () => void): void
   export function setProp(node: TextNode, name: 'style', value: { fg: unknown }, previous: object): void
 }

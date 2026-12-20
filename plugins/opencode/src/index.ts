@@ -67,7 +67,8 @@ export default Plugin.define({
       async authorize(sessionID, verb, to, signal): Promise<void> {
         signal.throwIfAborted()
         await verify(sessionID)
-        const resources = [to ? `${verb} ${to}` : verb]
+        const resources = [to && verb !== 'snapshot' ? `${verb} ${to}` : verb]
+        if (verb === 'snapshot' && to) resources.push(to)
         if (verb === 'inbox') resources.push('read')
         if (verb === 'snapshot' || verb === 'connect') resources.push('status')
         signal.throwIfAborted()

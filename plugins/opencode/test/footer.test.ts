@@ -85,18 +85,37 @@ test('denied snapshots stop background requests until another explicit action', 
   assert.match(watch.text(), /4 unread/)
 })
 
-test('two stable rows separate address, count, manager and connection from activity', () => {
+test('sidebar shows only session totals, with a single compact fallback', () => {
   const state = { address: 'opencode:tty1', unread: 0, enabled: true, manager: 'jfreeman',
-    talk: false, wall: false, delivery: 'push' as const }
+    talk: false, wall: false, delivery: 'push' as const, online: 8 }
   const lines = (parts: ReturnType<typeof rows>) => parts.map(line => line.map(part => part.text).join(''))
-  assert.deepEqual(lines(rows(state)), ['opencode:tty1 (0) · jfreeman · ●', '▶'])
-  assert.equal(rows(state)[0].at(-1)?.tone, 'success')
-  const active = rows({ ...state, unread: 3, talk: true, peer: 'devin', wall: true })
-  assert.deepEqual(lines(active), ['opencode:tty1 (3) · jfreeman · ●', '▶ TALK: devin · WALL'])
-  assert.equal(active[0][1].tone, 'warning')
-  assert.equal(active[1].at(-1)?.tone, 'error')
-  assert.deepEqual(lines(rows({ ...state, enabled: false, delivery: 'offline' })),
-    ['opencode:tty1 (n) · jfreeman · offline', '▶'])
+  const quiet = lines(rows(state, 'sidebar', 34))
+  assert.equal(quiet.length, 3)
+  assert.match(quiet[0], /Biff/)
+  assert.match(quiet[1], /^● opencode:tty1 +0 unread$/)
+  assert.match(quiet[2], /8 sessions online/)
+  const busy = { ...state, unread: 3, talk: true, peer: 'devin:tty4', wall: true, wallText: 'Release freeze until 5pm. '.repeat(19) }
+  const active = lines(rows(busy, 'sidebar', 34))
+  assert.match(active[3], /Talk +devin:tty4/)
+  assert.match(active[4], /WALL +\/biff wall/)
+  assert.equal(active.length, 7)
+  assert.match(active[6], /…$/)
+  assert.deepEqual(lines(rows(busy, 'compact', 80)), ['● opencode:tty1 · 8 online · 3 unread · TALK · WALL'])
+  assert.match(lines(rows(busy, 'compact', 25))[0], /3 unread/)
+  assert.doesNotMatch(lines(rows({ ...state, online: undefined }, 'sidebar', 34)).join(''), /online/)
+  assert.match(lines(rows({ ...state, delivery: 'offline' }, 'compact', 32))[0], /offline/)
+})
+
+test('wall preview is two terminal lines with no control characters or split emoji', () => {
+  for (const wallText of ['界'.repeat(512), '👩‍💻'.repeat(90), 'one\ntwo\tthree\u001b[31m'.repeat(20)]) {
+    const result = rows({ address: 'a:tty1', enabled: true, talk: false, wall: true, unread: 5, wallText }, 'sidebar', 30)
+    const preview = result.slice(-2).map(line => line.map(part => part.text).join(''))
+    assert.match(preview[1], /…$/)
+    for (const line of preview) {
+      assert.doesNotMatch(line, /[\u0000-\u001f]|\u200d…|👩…/u)
+      if (line.includes('界')) assert.ok(line.match(/界/g)!.length <= 14)
+    }
+  }
 })
 
 test('events during an outstanding snapshot schedule one follow-up for the latest count', async () => {

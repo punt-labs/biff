@@ -112,26 +112,41 @@ async function checkTerminal(sessionID) {
     await until(() => screen().includes('Inspect inbox'))
     key('Escape')
     await until(() => !screen().includes('Inspect inbox'))
-    for (const width of [135, 80, 60]) {
+    const wall = 'Release freeze until 5pm. '.padEnd(510, '界') + '終止'
+    assert.equal(wall.length, 512)
+    execFileSync('biff', ['wall', wall], { cwd: directory, env: { ...env, BIFF_USER: 'kai' } })
+    for (const width of [135, 80, 60, 160]) {
       tmux('resize-window', '-x', String(width))
+      const wide = width >= 135
       await until(() => {
         const view = screen()
-        return view.includes(`${to} (0)`) && view.split('\n').some(line => line.includes('╹') && line.length <= width)
+        return view.split(to).length === 2 && view.includes('WALL') && (wide ? view.includes('/biff wall') : !view.includes('/biff wall'))
       })
       const rows = screen().split('\n')
-      const first = rows.findIndex(row => row.includes(`${to} (0)`))
-      assert.match(rows[first], / · manager · ●/)
+      const first = rows.findIndex(row => row.includes(to))
+      assert.equal(rows.filter(row => row.includes(to)).length, 1)
+      assert.match(rows[first], /0 unread/)
       const painted = tmux('capture-pane', '-pe').split('\n').find(line => line.includes(to) && line.includes('●'))
       assert.match(painted, /\x1b\[[\d;]*m●/)
-      assert.match(rows[first + 1], /^\s*▶/)
-      assert.match(rows[first + 2], /^\s*┃/)
-      const border = rows.findIndex((row, index) => index > first && row.includes('╹'))
-      assert.ok(border > first + 2)
+      if (wide) {
+        assert.match(rows[first - 1], /Biff/)
+        assert.match(rows[first + 1], /sessions? online/)
+        const line = rows.findIndex(row => row.includes('/biff wall'))
+        assert.ok(line > first)
+        assert.match(rows[line + 1], /Release freeze/)
+        assert.match(rows[line + 2], /…/)
+        assert.ok(!screen().includes('終止'))
+      } else {
+        assert.match(rows[first], /WALL/)
+        assert.match(rows[first + 1], /^\s*┃/)
+        assert.ok(!screen().includes('Release freeze'))
+      }
+      const border = rows.findIndex(row => row.includes('╹'))
+      assert.ok(border > 0)
       // Narrow hosts shorten the directory and can hide the shortcut hint.
       assert.match(rows[border + 1], /\S/)
       assert.doesNotMatch(rows[border + 1], /Biff|opencode:tty/)
-      assert.doesNotMatch(rows[first], /Biff|mesg y|push|ctrl\+p/)
-      console.log('Above prompt', width, rows[first].trim(), rows[first + 1].trim())
+      console.log(wide ? 'Sidebar' : 'Above prompt', width, rows[first].trim())
     }
     console.log('Installed terminal panel: 0 → 1 unread, inspect and cancel preserved 1, explicit read → 0')
   } catch (error) {
@@ -207,6 +222,8 @@ try {
   }
   assert.notEqual(tty(first), tty(second))
   await until(async () => JSON.parse(await run(a, 'snapshot')).delivery === 'push')
+  assert.equal(JSON.parse(await run(a, 'snapshot')).online, undefined)
+  assert.equal((await client.permission.list({ sessionID: a })).length, 0)
   console.log('Distinct addresses', tty(first), tty(second))
   await client.session.update({ sessionID: b, permissions: [
     { action: 'biff', resource: '*', effect: 'allow' },
@@ -317,6 +334,7 @@ try {
   for (const peer of peers) assert.match(await run(peer.id, 'detach'), /ended/)
   console.log('Two agent turns used MCP with the same addresses as their terminal clients')
   if (process.env.BIFF_TEST_TUI) {
+    await client.session.update({ sessionID: a, permissions: [{ action: 'biff', resource: '*', effect: 'allow' }] })
     const server = services[1]
     await new Promise(resolve => { server.once('exit', resolve); server.kill() })
     await checkTerminal(a)

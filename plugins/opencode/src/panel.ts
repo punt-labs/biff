@@ -1,17 +1,26 @@
 import type { Context, KeymapCommand, KeymapLayer } from '@opencode/plugin/tui/context'
-import { createMemo, createSignal, type JSX } from 'solid-js'
+import { createMemo, createSignal, onCleanup, type JSX } from 'solid-js'
 import { actions } from './actions.ts'
-import type { Footer, Rows } from './footer.ts'
+import type { Footer, Placement, Rows } from './footer.ts'
 
 export function mount(ctx: Context, current: () => string | undefined,
   run: (verb: string, show: (text: string) => void, signal?: AbortSignal) => Promise<void>,
   status: Footer,
   panelName: string, textNode: (text: () => string) => object,
-  statusNode: (rows: () => Rows) => object): () => void {
-  const footer = ctx.ui.slot({ append: 'session.composer.top', render: (input): JSX.Element => createMemo((): object | null => {
-    if (!input.sessionID || input.sessionID !== current()) return null
+  statusNode: (placement: Placement, rows: (width: number) => Rows) => object): () => void {
+  const [sidebarSession, setSidebarSession] = createSignal<string>()
+  const sidebar = ctx.ui.slot({ append: 'sidebar.content', render: (input): JSX.Element => createMemo((): object | null => {
+    const id = input.sessionID
+    if (!id || id !== current()) return null
+    setSidebarSession(id)
+    onCleanup((): void => { setSidebarSession(previous => previous === id ? undefined : previous) })
     void status.refresh()
-    return statusNode(status.rows)
+    return statusNode('sidebar', width => status.rows('sidebar', width))
+  }) as unknown as JSX.Element })
+  const footer = ctx.ui.slot({ append: 'session.composer.top', render: (input): JSX.Element => createMemo((): object | null => {
+    if (!input.sessionID || input.sessionID !== current() || sidebarSession() === input.sessionID) return null
+    void status.refresh()
+    return statusNode('compact', width => status.rows('compact', width))
   }) as unknown as JSX.Element })
   const panelSlot = ctx.ui.slot({ append: 'session.panel', render: (panel): JSX.Element => createMemo((): object | null => {
     if (panel.name !== panelName || panel.sessionID !== current()) return null
@@ -81,6 +90,7 @@ export function mount(ctx: Context, current: () => string | undefined,
     })
   }) as unknown as JSX.Element })
   return (): void => {
+    sidebar()
     footer()
     panelSlot()
   }

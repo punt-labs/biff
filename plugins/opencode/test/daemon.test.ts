@@ -24,7 +24,7 @@ async function fixture(check: (client: Attachment) => Promise<void>, transient =
     const { method, id } = JSON.parse(raw)
     const result = method === 'who' ? { text: '', data: [{ user: 'opencode', tty: 'a', kind: 'agent', owner_git: 'manager', launched_by: 'tester' }], error: false }
       : method === 'arrivals' ? { text: '', error: false, data: { phase, user: 'opencode', tty_name: 'tty1',
-          unread: 0, wall: null, mesg: true, talk_pending: 1, partner: 'jo', partner_tty: 'tty5',
+          unread: 0, wall: { text: 'Freeze', expires_at: '2099-01-01T00:00:00Z' }, mesg: true, talk_pending: 1, partner: 'jo', partner_tty: 'tty5',
           invites: [{ from: 'eric', tty: 'tty3' }] } }
       : method === 'read' ? { text: 'hello', data: [], error: false, more: 3 } : null
     res.end(JSON.stringify({ version: 3, type: 'reply', id, needs_ack: method === 'read', result,
@@ -66,6 +66,12 @@ test('active talk takes precedence over a separate pending invitation', () => fi
 
 test('idle talk indicator names the inviting terminal', () => fixture(async client => {
   assert.equal((await client.snapshot()).peer, 'eric:tty3')
+}))
+
+test('the attachment reuses its roster, excludes itself and exposes the active wall', () => fixture(async client => {
+  const state = await client.snapshot()
+  assert.equal(state.online, 0)
+  assert.equal(state.wallText, 'Freeze')
 }))
 
 test('retry a transient confirmation failure on the original receipt', () => fixture(async client => {

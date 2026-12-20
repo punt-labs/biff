@@ -98,7 +98,8 @@ function bearer(binding: string): Record<string, string> {
 }
 
 export type Identity = { id: string, run: string, cwd: string, user: string }
-export type Snapshot = { address: string, unread: number, enabled: boolean, talk: boolean, wall: boolean, manager?: string, peer?: string }
+export type Snapshot = { address: string, unread: number, enabled: boolean, talk: boolean, wall: boolean,
+  manager?: string, peer?: string, online?: number, observedAt?: number, wallText?: string, expiresAt?: number }
 export type ToolResult = { content: { type: 'text', text: string }[], isError?: boolean }
 type Result = z.infer<typeof reply>['result'] & { confirm(): Promise<void> }
 export type Attachment = {
@@ -148,6 +149,7 @@ export async function attach(identity: Identity, stop: AbortSignal, ends = false
     const signal = controller.signal
     let serial = 0
     const headers = bearer(binding)
+    let presence: { online: number, observedAt: number } | undefined
     async function command(method: string, params: object = {}, cancel = signal): Promise<Result> {
       if (ends && method !== 'end') throw Error('End-only attachment')
       const timeout = AbortSignal.any([signal, cancel, AbortSignal.timeout(30000)])
@@ -169,6 +171,12 @@ export async function attach(identity: Identity, stop: AbortSignal, ends = false
       }
       const frame = reply.parse(response.data)
       if (frame.id !== id) throw Error('Mismatched Biff response')
+      // Reuse the registration and explicit /biff who responses. Refreshing the
+      // UI must never call who itself: the daemon counts that as user activity.
+      if (method === 'who' && !frame.result.error) {
+        const visible = roster.parse(frame.result.data)
+        presence = { online: visible.filter(row => `${row.user}:${row.tty}` !== session_key).length, observedAt: Date.now() }
+      }
       return { ...frame.result, confirm: async (): Promise<void> => {
         if (!frame.needs_ack) return
         const deadline = AbortSignal.any([signal, cancel, AbortSignal.timeout(10000)])
@@ -198,9 +206,12 @@ export async function attach(identity: Identity, stop: AbortSignal, ends = false
         ? [data.partner, data.partner_tty] : [invite?.from, invite?.tty]
       const peer = user && /^[\w.][\w.-]{0,63}$/.test(user) && (!tty || /^[\w][\w.-]{0,63}$/.test(tty))
         ? (tty ? `${user}:${tty}` : user) : undefined
+      const post = z.object({ text: z.string(), expires_at: z.string() }).safeParse(data.wall)
+      const expiresAt = post.success ? Date.parse(post.data.expires_at) : 0
+      const wall = expiresAt > Date.now()
       return { address: `${data.user}:${data.tty_name}`, unread: data.unread, enabled: data.mesg,
-        peer,
-        talk: data.talk_pending > 0 || data.phase !== 'idle', wall: data.wall != null, manager }
+        peer, ...presence, wall, wallText: wall ? post.data?.text : undefined, expiresAt: wall ? expiresAt : undefined,
+        talk: data.talk_pending > 0 || data.phase !== 'idle', manager }
     }
     async function call(name: string, args: object, cancel: AbortSignal): Promise<ToolResult> {
       if (ends) throw Error('End-only attachment')

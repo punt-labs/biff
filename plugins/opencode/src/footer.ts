@@ -1,6 +1,7 @@
 import { createSignal } from 'solid-js'
+import widthOf from 'string-width'
 import { z } from 'zod'
-import { address } from './mail.ts'
+import { address, clean } from './mail.ts'
 
 type Changes = {
   on(name: 'changed', handler: (event: { data: { sessionID: string } }) => void): () => void
@@ -19,11 +20,14 @@ const snapshot = z.object({
   manager: z.string().max(129).regex(/^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]*$/u).optional(),
   peer: z.string().regex(/^[\w.][\w.-]{0,63}(?::[\w][\w.-]{0,63})?$/).optional(),
   delivery: z.enum(['push', 'stale', 'offline']).optional(),
+  online: z.int().nonnegative().optional(), observedAt: z.number().optional(),
+  wallText: z.string().max(1024).optional(), expiresAt: z.number().optional(),
 })
 
 type State = z.infer<typeof snapshot>
 export type Segment = { text: string, tone?: 'warning' | 'success' | 'error' | 'muted' }
-export type Rows = [Segment[], Segment[]]
+export type Rows = Segment[][]
+export type Placement = 'sidebar' | 'compact'
 
 function parse(text: string): State | string {
   if (text === 'Run /biff connect first.' || text === 'Biff unavailable. Run /biff connect.') return '/biff connect'
@@ -35,17 +39,75 @@ function parse(text: string): State | string {
   }
 }
 
-export function rows(state: State | string): Rows {
-  if (typeof state === 'string') return [[{ text: state, tone: 'muted' }], [{ text: '▶', tone: 'muted' }]]
-  const first: Segment[] = [{ text: state.address },
-    { text: ` (${state.enabled ? state.unread : 'n'})`, tone: state.enabled && state.unread ? 'warning' : 'muted' }]
-  if (state.manager) first.push({ text: ` · ${state.manager}`, tone: 'muted' })
-  if (state.delivery) first.push({ text: ' · ', tone: 'muted' }, state.delivery === 'push'
-    ? { text: '●', tone: 'success' } : { text: state.delivery, tone: 'warning' })
-  const second: Segment[] = [{ text: '▶', tone: 'muted' }]
-  if (state.talk) second.push({ text: state.peer ? ` TALK: ${state.peer}` : ' TALK', tone: 'warning' })
-  if (state.wall) second.push({ text: state.talk ? ' · WALL' : ' WALL', tone: 'error' })
-  return [first, second]
+const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+
+function fit(text: string, width: number, suffix = '…'): string {
+  if (widthOf(text) <= width) return text
+  if (width < widthOf(suffix)) return ''
+  let used = widthOf(suffix), line = ''
+  for (const { segment } of graphemes.segment(text)) {
+    used += widthOf(segment)
+    if (used > width) break
+    line += segment
+  }
+  return line + suffix
+}
+
+function preview(raw: string, width: number): string[] {
+  const text = clean(raw).replace(/\s+/gu, ' ')
+  if (!text || width < 2) return []
+  const prefix = fit(text, width, '')
+  if (prefix === text) return [text]
+  const split = prefix.lastIndexOf(' ')
+  const first = split > 0 && text[prefix.length] !== ' ' ? prefix.slice(0, split) : prefix
+  return [first, fit(text.slice(first.length).trimStart(), width)]
+}
+
+function pair(left: Segment, right: Segment, width: number): Segment[] {
+  const tail = fit(right.text, width)
+  const lead = fit(left.text, width - widthOf(tail) - 1)
+  return [{ ...left, text: lead + ' '.repeat(Math.max(0, width - widthOf(lead) - widthOf(tail))) },
+    { ...right, text: tail }]
+}
+
+export function rows(state: State | string, placement: Placement, width: number): Rows {
+  const sidebar = placement === 'sidebar'
+  const title: Segment[] = [{ text: '▼ Biff' }]
+  if (typeof state === 'string') {
+    const hint: Segment[] = [{ text: fit((sidebar ? '  ' : '') + state, width), tone: 'muted' }]
+    return sidebar ? [title, hint] : [hint]
+  }
+  const live = state.delivery === 'push'
+  const dot: Segment = { text: live ? '● ' : '○ ', tone: live ? 'success' : 'muted' }
+  const count: Segment = { text: state.enabled ? `${state.unread} unread` : 'mesg off',
+    tone: state.enabled && state.unread > 0 ? 'warning' : 'muted' }
+  const online = state.online
+  const wall = state.wall && (state.expiresAt == null || state.expiresAt > Date.now())
+  if (!sidebar) {
+    const parts: Segment[] = [{ text: state.address }, count]
+    if (online != null && live) parts.splice(1, 0, { text: `${online} online`, tone: 'muted' })
+    if (!live) parts.push({ text: state.delivery ?? 'unknown', tone: 'warning' })
+    if (state.talk) parts.push({ text: 'TALK', tone: 'warning' })
+    if (wall) parts.push({ text: 'WALL', tone: 'error' })
+    const size = (): number => 2 + parts.reduce((sum, p) => sum + widthOf(p.text), 0) + 3 * (parts.length - 1)
+    if (size() > width && parts[1] !== count) parts.splice(1, 1)
+    if (size() > width) parts.shift()
+    while (size() > width && parts.length > 1) parts.pop()
+    return [[dot, ...parts.flatMap((p, i): Segment[] => i ? [{ text: ' · ', tone: 'muted' }, p] : [p])]]
+  }
+  const result: Rows = [title, [dot, ...pair({ text: state.address }, count, width - 2)]]
+  if (!live) result.push([{ text: `  ${state.delivery ?? 'unknown'}`, tone: 'warning' }])
+  else if (online != null) {
+    const stamp = state.observedAt ? new Date(state.observedAt).toTimeString().slice(0, 5) : ''
+    const label = `  ${online} session${online === 1 ? '' : 's'} online`
+    result.push(pair({ text: label, tone: 'muted' }, { text: stamp, tone: 'muted' }, width))
+  }
+  if (state.talk) result.push(pair({ text: '  Talk', tone: 'warning' }, { text: fit(state.peer ?? 'pending', width - 8) }, width))
+  if (wall) {
+    result.push(pair({ text: '  WALL', tone: 'error' }, { text: '/biff wall', tone: 'muted' }, width))
+    for (const line of preview(state.wallText ?? '', width - 2)) result.push([{ text: `  ${line}` }])
+  }
+  return result
 }
 
 function detail(state: State | string): string {
@@ -57,7 +119,7 @@ function detail(state: State | string): string {
 
 export function footer(text: string): string { return detail(parse(text)) }
 
-export type Footer = { text(): string, rows(): Rows, refresh(explicit?: boolean): Promise<void> }
+export type Footer = { text(): string, rows(placement: Placement, width: number): Rows, refresh(explicit?: boolean): Promise<void> }
 
 export function observe(identity: () => string | undefined, fetch: () => Promise<string>): Footer {
   const [last, setLast] = createSignal<{ key: string, state: State | string }>()
@@ -71,7 +133,7 @@ export function observe(identity: () => string | undefined, fetch: () => Promise
   }
   return {
     text: (): string => detail(current()),
-    rows: (): Rows => rows(current()),
+    rows: (placement, width): Rows => rows(current(), placement, width),
     async refresh(explicit = false): Promise<void> {
       const key = identity()
       if (!key || (!explicit && denied.has(key))) return
