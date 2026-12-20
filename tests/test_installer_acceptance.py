@@ -166,6 +166,13 @@ def test_real_proxy_calls(tmp_path: Path, *, misroute: bool) -> None:
     assert attributed(deliveries(tmp_path)) != misroute
     report = transport(box, "Verified bridges: claude", ["claude"])
     assert report["proxy"] != misroute
+    if not misroute:
+        combined = "Verified bridges: claude,opencode"
+        assert not transport(box, combined, ["claude", "opencode"])["proxy"]
+        with ThreadPoolExecutor(2) as pool:
+            assert list(pool.map(deliver, [3, 4])) == ["session3", "session4"]
+        assert attributed(deliveries(tmp_path))
+        assert transport(box, combined, ["claude", "opencode"])["proxy"]
     if misroute:
         assert (
             injected(tmp_path, "attribution failed", "")

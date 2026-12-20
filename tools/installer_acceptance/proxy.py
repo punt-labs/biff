@@ -88,12 +88,16 @@ def hook(root: Path, *, misroute: bool) -> None:
     staged = root / ticket.name
     staged.write_text(json.dumps([session, agent]))
     staged.rename(ticket)
-    while len(list(pending.iterdir())) < 2:
+    # Hosts are verified sequentially, with two simultaneous calls per host.
+    # An earlier pair must never satisfy the barrier for the next host.
+    position = sorted(pending.iterdir()).index(ticket)
+    start_of_pair = position - position % 2
+    while len(list(pending.iterdir())) < start_of_pair + 2:
         if time.monotonic_ns() - start > 2_000_000_000:
             raise TimeoutError("hook calls did not overlap")
         time.sleep(0.005)
     actual, delivered = session, agent
-    peer = min(pending.iterdir())
+    peer = sorted(pending.iterdir())[start_of_pair]
     if misroute and peer != ticket:
         actual, delivered = json.loads(peer.read_text())
     caller = {"session_id": actual, "agent_id": delivered}

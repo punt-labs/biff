@@ -81,17 +81,15 @@ def transport(box: Sandbox, output: str, selected: list[str]) -> Report:
     case, root = box.case, box.root
     profile = box.home / PROFILE
     verified = root / "validated"
-    session_ok = attributed(deliveries(root))
+    rows = deliveries(root)
+    claimed = names(output, "Verified bridges")
+    session_ok = len(rows) == 2 * len(claimed) and attributed(rows)
     valid = (
         profile.exists()
         and verified.exists()
         and profile.read_bytes() == verified.read_bytes()
     )
-    bridges = [
-        n
-        for n in names(output, "Verified bridges")
-        if n in selected and valid and session_ok
-    ]
+    bridges = [n for n in claimed if n in selected and valid and session_ok]
     result: Report = {"proxy": bool(bridges)}
     if isinstance(case.minimum, dict):
         binary = root / "version"
