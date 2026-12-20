@@ -265,9 +265,15 @@ class _Native:
         }
         self.run(*commands[self._name])
 
+    def _cleanup_target(self, *, rollback: bool = False) -> str:
+        if self._name == "devin":
+            registration = DevinRegistration(self._target)
+            return self._target if registration.inventory(self.run) else ""
+        return self.current(rollback=rollback)
+
     def restore(self, before: str, owned: str) -> None:
         """Undo a command even when it failed after changing host state."""
-        now = self.current(rollback=True)
+        now = self._cleanup_target(rollback=True)
         if now != before:
             if now and (now != self._target or (before and self._name == "claude")):
                 raise RuntimeError(
@@ -288,12 +294,12 @@ class _Native:
         ):
             self.run("plugin", "marketplace", "remove", "punt-labs")
 
-    def preflight(self) -> None:
+    def preflight(self, *, dry_run: bool) -> None:
         """Do not adopt an installation made outside this installer."""
         if self._name == "claude":
             self.marketplace()
         owned = self._receipt.owned()
-        current = self.current(preflight=True)
+        current = self.current(preflight=dry_run or self._name != "devin")
         self._check_upgrade(current)
         if current and current not in (self._target, owned):
             raise RuntimeError(f"{self._name}: preserve user installation {current}")
@@ -338,7 +344,7 @@ class _Native:
         owned = self._receipt.owned()
         if not owned:
             return "", ""
-        before = self.current()
+        before = self._cleanup_target()
         if before and before != owned:
             raise RuntimeError(f"{self._name}: preserve user installation {before}")
         return before, owned
@@ -373,12 +379,12 @@ class HarnessInstall:
         version: str,
         claude_version: str,
         executables: Mapping[str, str] | None = None,
-        devin_scope: str = "local",
+        devin_scope: str | None = "local",
     ) -> Self:
-        """Pin npm packages to Biff and Claude to its independent release."""
+        """Use the recorded Devin scope only for doctor and removal (None)."""
         targets = {
             "claude": claude_version,
-            "devin": DevinRegistration.select(devin_scope),
+            "devin": DevinRegistration.resolve(devin_scope, selected),
             "pi": f"npm:@punt-labs/biff-pi@{version}",
             "opencode": f"@punt-labs/biff-opencode@{version}",
         }
@@ -400,16 +406,18 @@ class HarnessInstall:
         args = (executable, "plugin", "uninstall", _CLAUDE, "--scope", "user")
         return Supervisor.run_visible(*args) != 0
 
-    def preflight(self, *, automatic: bool = False) -> str:
+    def skip_reason(self, *, dry_run: bool) -> str:
         """Report login and policy exclusions only for automatic selection."""
         try:
-            for host in self._hosts:
-                host.preflight()
+            self.preflight(dry_run=dry_run)
         except _HostUnavailableError as exc:
-            if automatic:
-                return str(exc)
-            raise
+            return str(exc)
         return ""
+
+    def preflight(self, *, dry_run: bool = False) -> None:
+        """Check each host before provisioning the selected plugins."""
+        for host in self._hosts:
+            host.preflight(dry_run=dry_run)
 
     def verify(self) -> None:
         """Verify all requested plugins, regardless of receipt ownership."""

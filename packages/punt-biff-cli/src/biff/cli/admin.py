@@ -49,14 +49,14 @@ class _BiffInstall:
         if not BridgePlan.resolve(("devin",)).devin_cloud:
             raise RuntimeError("Devin cloud installation blocked by release policy")
 
-    def _native(self) -> HarnessInstall:
+    def _native(self, *, recorded: bool = False) -> HarnessInstall:
         paths = self.plan.executables()
         return HarnessInstall(
             tuple(paths),
             executables=paths,
             version=pkg_version("punt-biff"),
             claude_version=pkg_version("punt-biff-claude-code"),
-            devin_scope=self.devin_scope,
+            devin_scope=None if recorded else self.devin_scope,
         )
 
     @classmethod
@@ -67,7 +67,7 @@ class _BiffInstall:
         if names:
             selected = cls.select(",".join(sorted(names)))
             selected._preview("verify managed plugins")
-            selected._verify(selected._native())
+            selected._verify(selected._native(recorded=True))
         if "claude" in names:
             return True
         return cls._legacy_checks(excluded)
@@ -84,17 +84,17 @@ class _BiffInstall:
     def apply(self, *, dry_run: bool) -> None:
         """Show the plan and reject unmet requirements before provisioning."""
         if not self.plan.explicit:
-            hosts = tuple(self._eligible(host) for host in self.plan.hosts)
+            hosts = tuple(self._eligible(h, dry_run=dry_run) for h in self.plan.hosts)
             selected = replace(self, plan=InstallPlan(hosts, explicit=False))
             selected._apply(dry_run=dry_run)
             return
         self._apply(dry_run=dry_run)
 
-    def _eligible(self, host: Host) -> Host:
+    def _eligible(self, host: Host, *, dry_run: bool) -> Host:
         if host.reason:
             return host
         selected = replace(self, plan=InstallPlan((host,), explicit=False))
-        if reason := selected._native().preflight(automatic=True):
+        if reason := selected._native().skip_reason(dry_run=dry_run):
             return replace(host, reason=f"skipped ({reason})")
         return host
 
@@ -102,7 +102,7 @@ class _BiffInstall:
         self._preview("provision Biff home and biffd service; install plugins")
         bridges = self._proxy_check()
         native = self._native()
-        native.preflight()
+        native.preflight(dry_run=dry_run)
         if dry_run:
             return
         if bridges.bridges:
@@ -188,7 +188,7 @@ class _BiffInstall:
         if not self.plan.executables():
             return
         preferences = self.plan.after_removal(self.saved)
-        native = self._native()
+        native = self._native(recorded=True)
         with ExitStack() as undo:
             undo.callback(native.rollback)
             native.remove()

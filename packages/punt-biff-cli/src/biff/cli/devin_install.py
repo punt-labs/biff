@@ -19,6 +19,7 @@ class DevinRegistration:
     """Keep the host's scope in the receipt as well as the install command."""
 
     SOURCE: ClassVar[str] = "punt-labs/biff#devin-plugin"
+    _INACTIVE: ClassVar[re.Pattern[str]] = re.compile(r"(?i)\b(disabled|inactive)\b")
     target: str
 
     @classmethod
@@ -30,11 +31,23 @@ class DevinRegistration:
             return f"cloud:{cls.SOURCE}"
         raise ValueError("Expected local or cloud for --devin-scope")
 
+    @classmethod
+    def resolve(cls, scope: str | None, hosts: tuple[str, ...]) -> str:
+        """Read the receipt only for a managed Devin check or removal."""
+        if scope is not None:
+            return cls.select(scope)
+        if "devin" not in hosts:
+            return cls.SOURCE
+        target = HarnessReceipt("devin").owned()
+        if target and target not in (cls.SOURCE, cls.select("cloud")):
+            raise RuntimeError("Devin: invalid receipt target")
+        return target or cls.SOURCE
+
     def flag(self) -> str:
         """Return a native flag; never use an implicit personal scope."""
         return "--cloud" if self.target == self.select("cloud") else "--local"
 
-    def current(self, run: Callable[..., str], *, preview: bool) -> str:
+    def inventory(self, run: Callable[..., str]) -> str:
         """Check sign-in, manager support, scope, policy and source independently."""
         if not re.search(r"(?im)^logged in\b", run("auth", "status")):
             raise PermissionError("Devin unauthenticated: run devin auth login")
@@ -43,8 +56,15 @@ class DevinRegistration:
         line = HarnessReceipt.devin_entry(run("plugins", "list"), self.SOURCE)
         if line:
             self._verify(line)
+        return line
+
+    def current(self, run: Callable[..., str], *, preview: bool) -> str:
+        """Report inactive registrations in previews and reject them on install."""
+        line = self.inventory(run)
         if preview:
             self._describe(line)
+        elif self._INACTIVE.search(line):
+            raise PermissionError("Devin: Biff plugin is disabled or inactive")
         return self.target if line else ""
 
     @staticmethod
@@ -62,11 +82,10 @@ class DevinRegistration:
         if self.SOURCE not in line.split():
             raise RuntimeError("Devin: cannot confirm Biff source")
 
-    @staticmethod
-    def _describe(line: str) -> None:
+    def _describe(self, line: str) -> None:
         installed = str(bool(line)).lower()
         active = "unknown"
-        if not line or re.search(r"(?i)\b(disabled|inactive)\b", line):
+        if not line or self._INACTIVE.search(line):
             active = "false"
         elif re.search(r"(?i)\bactive\b", line):
             active = "true"

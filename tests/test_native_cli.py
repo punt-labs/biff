@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import sys
 from importlib.metadata import version
@@ -46,11 +47,15 @@ elif args == ["plugin", "list", "--json"]:
     print(json.dumps([row] if value else []))
 elif args == ["auth", "status"]:
     print("Not logged in" if (home / "logout").exists() else "Logged in")
+elif args == ["plugins", "install", "--help"]:
+    print("--local --cloud")
 elif args[0] == "debug":
     print('{"secret":"PRIVATE_VALUE"}' if (home / "bad-config").exists() else "[]")
 elif "list" in args:
     print(value)
 elif "remove" in args or "uninstall" in args:
+    if name == "devin":
+        assert args == ["plugins", "remove", "biff", "--" + value.split()[1][1:-1]]
     installed.unlink()
     if name == "pi":
         pkg.unlink()
@@ -63,7 +68,8 @@ elif name == "claude":
         row = {"plugins": {"biff@punt-labs": [{"version": release}]}}
         registry.write_text(json.dumps(row))
 elif name == "devin":
-    installed.write_text("biff (local) punt-labs/biff#devin-plugin")
+    state = " inactive" if (home / "inactive").exists() else ""
+    installed.write_text("biff (local) punt-labs/biff#devin-plugin" + state)
 elif name == "pi":
     installed.write_text(args[1])
     pkg.parent.mkdir(parents=True, exist_ok=True)
@@ -144,6 +150,46 @@ def test_cloud_requires_policy_before_mutation(native: Path) -> None:
     assert "blocked" in result.lower()
     assert not (native / "devin").exists()
     assert not (native / ".punt-labs").exists()
+
+
+@pytest.mark.parametrize("command", ["install", "doctor"])
+def test_disabled_devin_fails_checks(native: Path, command: str) -> None:
+    cli("install", "--plugins", "devin")
+    row = "biff (local) punt-labs/biff#devin-plugin disabled"
+    (native / "devin").write_text(row)
+    args = ("--plugins", "devin") if command == "install" else ()
+    assert "disabled" in cli(command, *args, code=1).lower()
+    assert (native / "devin").read_text() == row
+    cli("uninstall", "--plugins", "devin")
+    assert not (native / "devin").exists()
+
+
+def test_inactive_devin_after_install_rolls_back(native: Path) -> None:
+    (native / "inactive").touch()
+    assert "inactive" in cli("install", "--plugins", "devin", code=1).lower()
+    assert not (native / "devin").exists()
+    assert not (native / ".punt-labs/biff/plugins/devin.json").exists()
+
+
+@pytest.mark.parametrize("command", ["doctor", "uninstall"])
+def test_devin_cloud_receipt(native: Path, command: str) -> None:
+    cli("install", "--plugins", "devin")
+    receipt = native / ".punt-labs/biff/plugins/devin.json"
+    data = json.loads(receipt.read_text())
+    data["target"] = "cloud:" + data["target"]
+    receipt.write_text(json.dumps(data))
+    installed = native / "devin"
+    installed.write_text("biff (cloud) punt-labs/biff#devin-plugin active")
+    if command == "doctor":
+        assert "All required checks passed" in cli("doctor")
+        installed.write_text("biff (local) punt-labs/biff#devin-plugin active")
+        assert "cloud" in cli("doctor", code=1)
+        assert "cloud" in cli("uninstall", "--plugins", "devin", code=1)
+        assert installed.exists() and receipt.exists()
+    else:
+        cli("uninstall", "--plugins", "devin")
+        assert not installed.exists()
+        assert not receipt.exists()
 
 
 def test_misrouted_second_session_prevents_commit(native: Path) -> None:
