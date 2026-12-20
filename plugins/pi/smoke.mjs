@@ -6,7 +6,7 @@ import { createInterface } from "node:readline";
 import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 
-test("install the tarball contents in Pi, exchange local mail and end only Pi's session", { timeout: 120000 }, async t => {
+test("install the tarball contents in Pi, exchange local mail and end only Pi's session", { timeout: 180000 }, async t => {
   const home = mkdtempSync(`${process.cwd()}/.smoke-`);
   const cwd = `${home}/pilot`;
   const pkg = `${home}/package`;
@@ -75,6 +75,11 @@ test("install the tarball contents in Pi, exchange local mail and end only Pi's 
   assert.match(JSON.stringify(biff("--session", peer.id, "read")), /--hello peer/);
   biff("--session", peer.id, "write", `${own.user}:${own.name}`, "hello Pi");
   assert.match(await command("read"), /hello Pi/);
+  await request("new_session");
+  assert.deepEqual(biff("session", "ls").map(s => s.id), [peer.id]);
+  const fresh = await command("connect");
+  assert.match(fresh, /Connected: cli-/);
+  assert.ok(!fresh.includes(own.id));
   pi.stdin.end();
   assert.equal((await once(pi, "exit"))[0], 0);
   assert.deepEqual(biff("session", "ls").map(s => s.id), [peer.id]);

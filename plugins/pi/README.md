@@ -26,5 +26,14 @@ session. The missing CLI diagnostic is covered by a separate test.
 No talk, wall commands, arrival notifications, idle wake or interactive inbox.
 Cross-harness delivery and published release tiers remain unverified.
 
+## Session ownership
+
+Connecting is explicit because automatic startup would change the default
+session used by other CLI callers. Reusing that default or a process ID
+could route multiple Pi sessions to one inbox. The extension stores the
+daemon-issued ID under Pi's session ID and passes it on every operation.
+It leaves CLI defaults under Biff's control because restoring a saved default
+could overwrite a later choice made in another terminal.
+
 Run `npm ci`, `npm test` and `npm run smoke`. The smoke test requires Pi,
 Biff, Git and tar. It installs into a temporary home and uses a local daemon.

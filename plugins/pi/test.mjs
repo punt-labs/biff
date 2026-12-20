@@ -34,7 +34,8 @@ if (process.env.BIFF_SESSION || process.env.CLAUDE_CODE_SESSION_ID) process.exit
 const args = process.argv.slice(2);
 fs.appendFileSync('log', JSON.stringify(args) + '\\n');
 if (fs.existsSync('fail')) process.exit(1);
-if (args[0] === '--json' && !fs.existsSync('invalid')) {
+if (args[2] === 'read' && fs.existsSync('large')) console.log('x'.repeat(300000));
+else if (args[0] === '--json' && !fs.existsSync('invalid')) {
   const n = fs.readFileSync('log','utf8').trim().split('\\n').length;
   console.log(JSON.stringify({id:'cli-'+String(n).padStart(16,'0'),state:'live'}));
 } else console.log('\\x1b[31mdata\\x1b[0m');
@@ -42,6 +43,16 @@ if (args[0] === '--json' && !fs.existsSync('invalid')) {
   const calls = () => readFileSync(`${cwd}/log`, "utf8").split("\n").filter(Boolean).map(JSON.parse);
   return { session, calls, tools, notices, cwd };
 }
+
+test("display a large mail batch without dropping acknowledged output", async t => {
+  const { session, notices, cwd } = host(t);
+  const a = session("a");
+  writeFileSync(`${cwd}/large`, "");
+  await a.command("connect");
+  await a.command("read");
+  assert.equal(notices.at(-1).message.length, 300000);
+  await a.shutdown();
+});
 
 test("a missing Biff binary reports the setup requirement without binding", async t => {
   const { session, notices, cwd } = host(t);

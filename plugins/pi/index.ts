@@ -16,7 +16,8 @@ async function cli(cwd: string, args: string[], signal?: AbortSignal): Promise<s
   delete env.CLAUDE_CODE_SESSION_ID;
   signal?.throwIfAborted();
   try {
-    const { stdout } = await run("biff", args, { cwd, env, signal, timeout: 15000, maxBuffer: 262144 });
+    // Allow a full 1 MiB daemon frame plus CLI formatting before ending a read.
+    const { stdout } = await run("biff", args, { cwd, env, signal, timeout: 15000, maxBuffer: 2 * 1024 * 1024 });
     return stdout;
   } catch (error) {
     signal?.throwIfAborted();
