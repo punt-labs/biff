@@ -76,7 +76,7 @@
       "dependencies": ["punt-biff", "@opencode/plugin", "zod", "ws"],
       "profile": null,
       "transport": "native-mcp",
-      "features": ["agent-tools", "presence", "terminal-rpc", "notices"],
+      "features": ["agent-tools", "presence", "terminal-rpc", "notices", "footer", "panel"],
       "target_tier": 3,
       "verified_tier": null,
       "artifact_check": true,

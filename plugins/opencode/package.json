@@ -21,6 +21,14 @@
     "ws": "8.23.4",
     "zod": "^4.3.6"
   },
+  "peerDependencies": {
+    "@opentui/solid": ">=0.8.0",
+    "solid-js": ">=1.9.21"
+  },
+  "peerDependenciesMeta": {
+    "@opentui/solid": { "optional": true },
+    "solid-js": { "optional": true }
+  },
   "devDependencies": {
     "@opencode/client": "2.6.4",
     "@types/node": "^22",
