@@ -226,6 +226,29 @@ test('offline fallback is explicit, bounded, visible and stops on detach', async
   assert.equal(notices.status('one').nextPoll, undefined)
 })
 
+test('a failed preflight for one kind cannot suppress another arrival', async t => {
+  const { state, send, calls } = await fixture(t)
+  let checks = 0
+  state.check = async () => {
+    if (++checks === 1) throw Error('transient daemon outage')
+    return 'first'
+  }
+  send(1, 'wall')
+  send(2, 'mail')
+  await until(() => calls.length === 1)
+  assert.match(JSON.stringify(calls), /read_messages/)
+})
+
+test('every disconnect refreshes the terminal even without wake', async t => {
+  const { sockets, changes, notices } = await fixture(t)
+  for (let i = 0; i < 2; i++) {
+    const before = changes.length
+    sockets[i].terminate()
+    await until(() => changes.length > before && notices.status('one').mode === 'stale')
+    await until(() => sockets.length > i + 1 && notices.status('one').mode === 'push')
+  }
+})
+
 test('mixed inbound activity queues one fixed notice for all three tools', async t => {
   const { state, send, calls } = await fixture(t)
   state.eligible = 'untrusted sender and body'
