@@ -120,6 +120,27 @@ def test_modified_cache_cannot_be_reactivated(profile: Path, tmp_path: Path) -> 
     assert not profile.is_symlink()
 
 
+def test_verify_modified_active_package(profile: Path, tmp_path: Path) -> None:
+    first = candidate(tmp_path, "1.2.3")
+    first.install()
+    (profile / "index.ts").write_text("altered")
+    with pytest.raises(RuntimeError, match="integrity"):
+        first.verify()
+    with pytest.raises(RuntimeError, match="integrity"):
+        first.install()
+
+
+def test_custom_plugin_directory(
+    profile: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = tmp_path / "custom"
+    monkeypatch.setenv("OPENCODE_CONFIG_DIR", str(folder))
+    candidate(tmp_path, "1.2.3")
+    asset = NativePackage.release("1.2.3")
+    assert asset and asset.link == folder / "plugins/punt-biff"
+    assert not profile.exists()
+
+
 def test_foreign_symlink_parent_is_preserved(profile: Path, tmp_path: Path) -> None:
     other = tmp_path / "other"
     other.mkdir()

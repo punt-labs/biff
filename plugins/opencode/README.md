@@ -15,7 +15,8 @@ Run `biff install --plugins opencode` with OpenCode, Node and curl on PATH.
 The CLI verifies `biff-opencode-<version>.zip` from the matching GitHub
 release before extracting it. The archive includes the locked runtime
 dependencies. The installer links the verified directory into
-`~/.config/opencode/plugins/punt-biff` (or the XDG configuration directory).
+`~/.config/opencode/plugins/punt-biff`. It honors `OPENCODE_CONFIG_DIR`
+and `XDG_CONFIG_HOME`.
 It leaves your JSONC files untouched. If you have a manually configured
 copy, remove its entry before switching to the managed installation.
 

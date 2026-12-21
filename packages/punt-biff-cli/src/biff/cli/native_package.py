@@ -155,12 +155,16 @@ class NativePackage:
             msg = "OpenCode release pin does not match this CLI"
             raise RuntimeError(msg)
         home = Path.home()
-        config = Path(os.getenv("XDG_CONFIG_HOME") or home / ".config")
+        base = Path(os.getenv("XDG_CONFIG_HOME") or home / ".config")
+        config = Path(os.getenv("OPENCODE_CONFIG_DIR") or base / "opencode")
+        if not config.is_absolute():
+            msg = "OpenCode configuration directory must be absolute"
+            raise RuntimeError(msg)
         return cls(
             version,
             cls._digest(pin.get("sha256")),
             cls._digest(pin.get("tree")),
-            config / "opencode/plugins/punt-biff",
+            config / "plugins/punt-biff",
             home / ".local/share/punt-labs/biff-opencode",
         )
 
@@ -205,6 +209,7 @@ class NativePackage:
                 msg = f"OpenCode did not discover {self.link}"
                 raise RuntimeError(msg)
             self._verify(path)
+            self._integrity(path)
         return str(path)
 
     def _verify(self, path: Path) -> None:
