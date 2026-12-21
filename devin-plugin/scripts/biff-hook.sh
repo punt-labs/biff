@@ -21,6 +21,20 @@ case "$body" in
     *) inner='' ;;
 esac
 cwd=$(pwd -P | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g')
+# On session-start, spawn the detached wake watcher when the checkout
+# opts in via .punt-labs/biff/wake. It polls the session's unread file
+# and resume-injects a nudge when mail lands.
+if [ "$event" = session-start ] && [ -e .punt-labs/biff/wake ] &&
+    command -v node >/dev/null 2>&1; then
+    sid=$(printf '%s' "$body" |
+        sed -n 's/.*"session_id"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')
+    if [ -n "$sid" ]; then
+        ( nohup node --experimental-strip-types \
+            "$DEVIN_PLUGIN_ROOT/scripts/biff-wake.ts" "$sid" "$(pwd -P)" \
+            >/dev/null 2>&1 & )
+    fi
+fi
+
 # The session-start relay can race the bootstrap that installs the proxy
 # profile; give it a bounded wait inside the 30s hook timeout.
 profile=$HOME/.punt-labs/mcp-proxy/devin.toml

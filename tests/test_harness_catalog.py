@@ -144,6 +144,7 @@ def test_catalog(host: str) -> None:
                 "session-attribution",
                 "lifecycle-hooks",
                 "output-carry",
+                "wake",
             ]
         )
         assert (ROOT / entry["published_root"] / "LICENSE").read_bytes() == (

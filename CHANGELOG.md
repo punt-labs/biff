@@ -4,6 +4,14 @@
 
 ### Added
 
+- The Devin plugin can wake a session when mail arrives. Touch
+  `.punt-labs/biff/wake` in the checkout and `SessionStart` spawns a
+  detached watcher that polls the session's unread file and injects a
+  nudge through `devin -r` — locally for a detached session, against
+  Devin Cloud for a cloud one. A live local session is locked and left
+  alone; the prompt-time nudge covers it. Waking spends unattended
+  turns and defaults to off.
+
 - Preview machine installation with `biff install --dry-run`. Select Claude,
   Devin, Pi or OpenCode with `--plugins`, or choose `none`. Selective removal
   keeps the daemon, shared proxy and other host registrations. Doctor checks

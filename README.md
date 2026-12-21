@@ -518,6 +518,17 @@ interval is set, a `UserPromptSubmit` hook also nudges the agent when the
 unread count changes, and `SessionStart`/`SessionEnd` hooks register and
 release the session on the roster.
 
+An opt-in wake watcher can start a turn when mail arrives. Touch
+`.punt-labs/biff/wake` in the checkout and the SessionStart hook spawns
+`scripts/biff-wake.ts` (Node type-stripping, no build step), a detached
+process that polls the session's unread file and resume-injects a nudge:
+`devin -p -r` for a detached local session, `devin --cloud -p -r` for a
+cloud session. A live local session holds an exclusive lock, so the
+watcher leaves it alone — the prompt-time nudge covers that case. The
+watcher exits after a successful injection or eight hours, and a pid
+file keeps one watcher per session. Waking spends unattended model
+turns; it defaults to off.
+
 Devin has no operator-facing output channel — no `updatedMCPToolOutput`,
 no status line — and its tool card shows only the first line of a result,
 so the agent's verbatim emission is the whole display path. A
