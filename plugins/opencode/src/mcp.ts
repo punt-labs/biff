@@ -6,6 +6,7 @@ import { z } from 'zod'
 import type { sessions } from './sessions.ts'
 import { clean } from './mail.ts'
 import type { Plugin } from '@opencode/plugin'
+import { Error as ToolError } from '@opencode/plugin/promise/tool'
 
 // Discovery cannot open a mailbox: the shared connection has no caller yet.
 const empty = z.strictObject({})
@@ -52,8 +53,12 @@ export async function captureActivity(ctx: Plugin.Context): Promise<(sessionID: 
     if (event.tool !== 'execute' || event.codemode) return
     const biff = pending.get(key)
     pending.delete(key)
-    if (biff && event.status === 'completed') {
+    if (!biff) return
+    if (event.status === 'completed') {
       event.result = { ...event.result, metadata: { ...event.result.metadata, biff } }
+    } else {
+      event.error = new ToolError({ message: event.error.message, error: event.error.error,
+        metadata: { ...event.error.metadata, biff } })
     }
   })
   return (sessionID: string): void => {

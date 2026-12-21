@@ -66,7 +66,7 @@ test('retrying an unconfirmed read uses the same session message ID for the same
   await run(connect)
   state.failAck = true
   const ids: (string | undefined)[] = []
-  host.record = async (_, _text, _width, id) => { ids.push(id) }
+  host.record = async (_, text, _width, id) => { if (text === 'result') ids.push(id) }
   await run({ ...connect, verb: 'read' })
   await run({ ...connect, verb: 'read' })
   assert.ok(ids[0]?.startsWith('msg_'))
@@ -130,10 +130,14 @@ test('wake cannot be enabled if background permission checks would fail', async 
   assert.match((await run({ ...connect, verb: 'wake' })).text, /denied/i)
 })
 test('a failed acknowledgement displays the batch with a warning without rereading', async () => {
-  const { state, run, commands } = fixture()
+  const { state, run, commands, host } = fixture()
   await run(connect)
   state.failAck = true
+  const recorded: string[] = []
+  host.record = async (_, text) => { recorded.push(text) }
   const { text } = await run({ ...connect, verb: 'read' })
+  assert.equal(recorded.length, 2)
+  assert.match(recorded[1], /unconfirmed/i)
   assert.match(text, /result/)
   assert.match(text, /unconfirmed/i)
   assert.doesNotMatch(text, /private detail/)

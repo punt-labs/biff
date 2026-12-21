@@ -33,8 +33,8 @@ export function parse(verb: string, raw: string): Prepared | string {
   if (!actions.some(([, name]): boolean => verb === name)) return 'Usage: /biff'
   const action: Prepared = { verb }
   if (verb === 'write' || verb === 'talk' || verb === 'finger') {
-    const match = /^@?(\S+)(?:\s+([\s\S]+))?$/.exec(args)
-    if (!match || (verb === 'finger' && match[2])) return hint
+    const match = /^@?(\S+)(?:\s([\s\S]*))?$/.exec(verb === 'finger' ? args : raw.trimStart())
+    if (!match || (verb === 'finger' && match[2]) || (match[2] !== undefined && !match[2].trim())) return hint
     action.to = match[1]
     if (match[2]) action.message = match[2]
   } else if (verb === 'plan' || verb === 'mesg') {
@@ -58,7 +58,7 @@ export async function compose(verb: string, dialog: Dialogs, peers: string[]): P
     if (verb === 'write' && !address.safeParse(to).success) return 'Usage: /biff/write user:tty message'
     const message = await dialog.prompt({ title: `Message to ${to}`, placeholder: verb === 'talk' ? 'Leave blank to invite' : 'Enter to send' })
     if (message === undefined || (verb === 'write' && !message.trim())) return
-    return parse(verb, `${to} ${message}`)
+    return parse(verb, message === '' ? to : `${to} ${message}`)
   }
   if (verb === 'plan') {
     const message = await dialog.prompt({ title: 'New plan (visible to others)', placeholder: 'Leave blank to clear' })

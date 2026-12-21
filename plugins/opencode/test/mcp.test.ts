@@ -22,6 +22,10 @@ test('nested results stay on their own Code Mode message without duplicating too
   assert.doesNotMatch(JSON.stringify(output('b')), /roster/)
   assert.deepEqual(output('a'), {content:'script summary',metadata:{toolCalls:[],biff:[{name:'biff_who',input:{},text:'roster',error:false}]}})
   assert.doesNotMatch(JSON.stringify(output('a')), /roster/)
+  after(base)
+  const failed = { ...base, codemode: false, tool:'execute', status: 'error', error:{message:'script failed'} }
+  after(failed)
+  assert.match(JSON.stringify(failed.error), /roster/)
 })
 
 test('missing metadata, spoofing and unsupported commands never open an attachment', async () => {

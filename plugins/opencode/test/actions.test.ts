@@ -32,3 +32,10 @@ test('a malformed recipient cannot inject a Talk line into a blank invitation', 
   assert.equal(typeof result, 'string')
   assert.deepEqual(replies, [''])
 })
+
+test('only an omitted Talk line invites; preserve message whitespace', async () => {
+  const replies = ['kai', '   ']
+  assert.equal(typeof await compose('talk', { prompt: async () => replies.shift(), select: async () => undefined }, []), 'string')
+  assert.deepEqual(parse('talk', 'kai hello  \n'), { verb: 'talk', to: 'kai', message: 'hello  \n' })
+  assert.deepEqual(parse('write', 'kai:a  hi\n'), { verb: 'write', to: 'kai:a', message: ' hi\n' })
+})

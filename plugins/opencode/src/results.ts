@@ -19,13 +19,14 @@ export function managerEntry(action: Action, result: string, columns?: number): 
   }
 }
 
+const nestedCalls = z.array(z.object({ name: z.string().regex(/^biff_\w+$/), input: z.record(z.string(), z.unknown()),
+  text: z.string(), error: z.boolean() }))
 const tool = z.object({ type: z.literal('tool'), name: z.string(), state: z.object({
   status: z.enum(['completed', 'error']), input: z.record(z.string(), z.unknown()).optional(),
   content: z.array(z.object({ type: z.string(), text: z.string().optional() })).optional(),
-  error: z.object({ message: z.string() }).optional(),
+  error: z.object({ message: z.string(), metadata: z.object({ biff: nestedCalls.optional() }).optional() }).optional(),
   metadata: z.object({ toolCalls: z.array(z.object({ tool: z.string() })).optional(),
-    biff: z.array(z.object({ name: z.string().regex(/^biff_\w+$/), input: z.record(z.string(), z.unknown()),
-      text: z.string(), error: z.boolean() })).optional() }).optional(),
+    biff: nestedCalls.optional() }).optional(),
 }) })
 
 function brief(verb: string, text: string): string {
@@ -52,8 +53,9 @@ export function agentRows(messages: readonly { type: string, content?: unknown }
       const part = tool.safeParse(item)
       if (!part.success) continue
       const { name, state } = part.data
-      if (name === 'execute' && state.metadata?.biff?.length) {
-        for (const nested of state.metadata.biff) {
+      const captured = state.metadata?.biff ?? state.error?.metadata?.biff
+      if (name === 'execute' && captured?.length) {
+        for (const nested of captured) {
           const verb = nested.name.slice(5)
           rows.push(...activityRows(verb, nested.input, nested.text, nested.error, full, width))
         }

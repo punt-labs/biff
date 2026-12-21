@@ -234,7 +234,13 @@ export function sessions(host: Host): Sessions {
         // A consumed batch must be durable in OpenCode before acknowledgement.
         if (delivery.confirm) {
           try { await delivery.confirm() }
-          catch { return { text: `Read receipt unconfirmed. This batch may appear again.\n${text}`, unsaved: true } }
+          catch {
+            const warning = 'Read receipt unconfirmed. This batch may appear again.'
+            const warningID = delivery.messageID && `${delivery.messageID}_receipt`
+            try { await host.record?.(action, warning, columns, warningID) }
+            catch { return { text: `${warning}\n${text}`, unsaved: true } }
+            return { text: `${warning}\n${text}` }
+          }
         }
         return { text }
       })
