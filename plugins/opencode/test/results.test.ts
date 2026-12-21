@@ -35,6 +35,18 @@ test('wide roster keeps headers aligned, including blank agent and manager field
   assert.equal(rows[1].at(-1)?.tone, 'muted')
 })
 
+test('mixed Code Mode activity shows Biff results without displaying unrelated output', () => {
+  const messages = [{ type: 'assistant', content: [{ type: 'tool', name: 'execute', state: {
+    status: 'completed', content: [{ type: 'text', text: 'unrelated output' }], metadata: {
+      toolCalls: [{tool: 'biff.who'}, {tool: 'linear.get_issue'}],
+      biff: [{ name: 'biff_who', input: {}, text: who, error: false }],
+    },
+  } }] }]
+  const high = agentRows(messages, 'Verbosity: High', 100).flat().map(p=>p.text).join('')
+  assert.match(high, /opencode:tty1/)
+  assert.doesNotMatch(high, /unrelated/)
+})
+
 test('manager roster reflows in the transcript while model input keeps the exact snapshot', () => {
   const action = { sessionID: 'session1', verb: 'who' } as const
   const entry = managerEntry(action, who, 38)

@@ -12,14 +12,15 @@ type Host = {
   get(id: string): Promise<unknown>
   set(id: string, value: Record | null): Promise<void>
   authorize(id: string, verb: string, to: string | undefined, signal: AbortSignal): Promise<void>
-  record?(action: Action, text: string, columns?: number): Promise<void>
+  record?(action: Action, text: string, columns?: number, id?: string): Promise<void>
   stop: AbortSignal
   notices: ReturnType<typeof setupNotices>
   attach?: typeof attach
 }
 
 type Live = { identity: Identity, client: Attachment }
-type Delivery = { paired: boolean, confirm?: () => Promise<void> }
+type Delivery = { paired: boolean, dispatched?: boolean, confirm?: () => Promise<void>, messageID?: string }
+const batch = z.array(z.object({ id: z.uuid() })).min(1)
 type TerminalReply = { text: string, unsaved?: boolean }
 export interface Sessions {
   connection(id: string, generation: string, signal: AbortSignal): Promise<{ port: number, binding: string }>
@@ -93,8 +94,12 @@ export function sessions(host: Host): Sessions {
     const prior = await lookup(id)
     if (prior?.owner && prior.owner !== owner) return 'Access denied. Use the original terminal profile.'
     if (!prior?.owner && verb !== 'connect') return 'Run /biff/connect first.'
+    signal.throwIfAborted()
     delivery.paired = !!prior?.owner
-    if (verb === 'wake' && revoke(id)) return 'Automatic wake off.'
+    if (verb === 'wake' && revoke(id)) {
+      delivery.dispatched = true
+      return 'Automatic wake off.'
+    }
     try {
       signal.throwIfAborted()
       if (verb === 'wake') await host.authorize(id, 'snapshot', 'wake', signal)
@@ -123,14 +128,17 @@ export function sessions(host: Host): Sessions {
     if (!prior?.owner) await host.set(id, { ...saved, owner })
     delivery.paired = true
     if (verb === 'detach') {
+      signal.throwIfAborted()
+      delivery.dispatched = true
       try { return await end(id, saved) }
       catch {
         return 'Detach uncertain. Notifications are paused. Check biff who before reconnecting or retrying detach.'
       }
     }
     const { client } = await open(id, saved)
+    signal.throwIfAborted()
+    delivery.dispatched = true
     if (verb === 'wake') {
-      signal.throwIfAborted()
       waking.set(id, new AbortController())
       return 'Automatic wake on. Any relay sender can spend model turns until detach or plugin restart. Run /biff/wake to stop.'
     }
@@ -139,7 +147,14 @@ export function sessions(host: Host): Sessions {
     const params = action.verb === 'finger' ? { user: action.to }
       : action.verb === 'mesg' ? { value: action.message } : args
     const result = await client.command(method, params, signal)
-    if (verb === 'read' && !result.error) delivery.confirm = result.confirm
+    if (verb === 'read' && !result.error) {
+      delivery.confirm = result.confirm
+      const items = batch.safeParse(result.data)
+      if (items.success) {
+        const ids = items.data.map(item => item.id)
+        delivery.messageID = 'msg_' + createHash('sha256').update(JSON.stringify([id, saved.id, ids])).digest('hex')
+      }
+    }
     const more = result.more ? `\n${result.more} more unread. Read again for the next batch.` : ''
     const text = clean(result.text) + more
     if (verb !== 'status') return text
@@ -211,9 +226,9 @@ export function sessions(host: Host): Sessions {
         catch { text = ['write', 'talk'].includes(action.verb) ? 'Delivery unknown. Check before retrying.'
           : 'Biff unavailable. Check the agent identity, biff doctor and daemon status.' }
         if (action.verb === 'snapshot') return { text }
-        if (!delivery.paired) return { text, unsaved: true }
+        if (!delivery.paired || (signal.aborted && !delivery.dispatched)) return { text, unsaved: true }
         if (host.record) {
-          try { await host.record(action, text, columns) }
+          try { await host.record(action, text, columns, delivery.messageID) }
           catch { return { text: `${text}\nBiff could not save this result in the session.`, unsaved: true } }
         }
         // A consumed batch must be durable in OpenCode before acknowledgement.

@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Plugin } from '@opencode/plugin'
 import { sessions } from './sessions.ts'
-import { serve } from './mcp.ts'
+import { captureActivity, serve } from './mcp.ts'
 import { setupNotices, type WakeKind } from './notices.ts'
 import { Biff } from './rpc.ts'
 import type { Action } from './mail.ts'
@@ -69,10 +69,10 @@ export default Plugin.define({
     }, stop.signal)
     agent = sessions({
       cwd: directory, user: 'opencode', stop: stop.signal, notices,
-      async record(action: Action, text: string, columns?: number): Promise<void> {
+      async record(action: Action, text: string, columns?: number, id?: string): Promise<void> {
         const { sessionID, verb } = action
         await verify(sessionID)
-        await ctx.session.synthetic({ sessionID, delivery: 'steer', resume: false, ...managerEntry(action, text, columns),
+        await ctx.session.synthetic({ sessionID, id, delivery: 'steer', resume: false, ...managerEntry(action, text, columns),
           metadata: { biff: { verb, actor: 'manager' } },
         }, { signal: AbortSignal.any([stop.signal, AbortSignal.timeout(10000)]) })
       },
@@ -104,6 +104,7 @@ export default Plugin.define({
         await verify(sessionID)
       },
     })
+    const clearActivity = await captureActivity(ctx)
     const socket = await serve(agent.call, stop.signal)
     await ctx.mcp.transform(editor => {
       if (!editor.get('biff')) editor.set('biff', {
@@ -132,7 +133,10 @@ export default Plugin.define({
     })
     void (async () => {
       for await (const event of ctx.event.subscribe({ signal: stop.signal,
-        types: ['session.deleted', 'session.archived', 'session.moved'] })) {
+        types: ['session.deleted', 'session.archived', 'session.moved', 'session.execution.interrupted',
+          'session.execution.failed', 'session.execution.succeeded'] })) {
+        clearActivity(event.data.sessionID)
+        if (event.type.startsWith('session.execution.')) continue
         dirty.delete(event.data.sessionID)
         await agent.remove(event.data.sessionID).catch(() => console.warn('Biff: unable to end session'))
       }

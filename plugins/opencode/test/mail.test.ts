@@ -34,7 +34,7 @@ function fixture() {
           commands.push([method, params])
           if (state.failEnd && method === 'end') throw Error('failed end')
           if (method === 'write') throw Error('private text')
-          return { error: false, text: '\x1b[31mresult\x1b[0m\x07', data: null, confirm: async () => {
+          return { error: false, text: '\x1b[31mresult\x1b[0m\x07', data: method === 'read' ? [{ id: identity.id }] : null, confirm: async () => {
             state.confirmed++
             if (state.failAck) throw Error('private detail')
           } }
@@ -49,6 +49,29 @@ function fixture() {
 }
 
 const connect = { sessionID: 'a', verb: 'connect' } as const
+test('cancellation before dispatch never creates an entry for an unexecuted command', async () => {
+  const { run, host, service, key, commands } = fixture()
+  await run(connect)
+  const recorded: string[] = []
+  host.record = async (_, text) => { recorded.push(text) }
+  const stop = new AbortController()
+  host.authorize = async () => { stop.abort() }
+  await service.run({ ...connect, verb: 'read' }, stop.signal, key)
+  assert.deepEqual(recorded, [])
+  assert.deepEqual(commands.map(([name]) => name), ['status'])
+})
+
+test('retrying an unconfirmed read uses the same session message ID for the same batch', async () => {
+  const { run, host, state } = fixture()
+  await run(connect)
+  state.failAck = true
+  const ids: (string | undefined)[] = []
+  host.record = async (_, _text, _width, id) => { ids.push(id) }
+  await run({ ...connect, verb: 'read' })
+  await run({ ...connect, verb: 'read' })
+  assert.ok(ids[0]?.startsWith('msg_'))
+  assert.equal(ids[0], ids[1])
+})
 test('failed session persistence leaves the batch unread and never retries the operation', async () => {
   const { run, host, state, commands } = fixture()
   await run(connect)

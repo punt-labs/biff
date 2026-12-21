@@ -23,7 +23,9 @@ const tool = z.object({ type: z.literal('tool'), name: z.string(), state: z.obje
   status: z.enum(['completed', 'error']), input: z.record(z.string(), z.unknown()).optional(),
   content: z.array(z.object({ type: z.string(), text: z.string().optional() })).optional(),
   error: z.object({ message: z.string() }).optional(),
-  metadata: z.object({ toolCalls: z.array(z.object({ tool: z.string() })).optional() }).optional(),
+  metadata: z.object({ toolCalls: z.array(z.object({ tool: z.string() })).optional(),
+    biff: z.array(z.object({ name: z.string().regex(/^biff_\w+$/), input: z.record(z.string(), z.unknown()),
+      text: z.string(), error: z.boolean() })).optional() }).optional(),
 }) })
 
 function brief(verb: string, text: string): string {
@@ -50,24 +52,39 @@ export function agentRows(messages: readonly { type: string, content?: unknown }
       const part = tool.safeParse(item)
       if (!part.success) continue
       const { name, state } = part.data
+      if (name === 'execute' && state.metadata?.biff?.length) {
+        for (const nested of state.metadata.biff) {
+          const verb = nested.name.slice(5)
+          rows.push(...activityRows(verb, nested.input, nested.text, nested.error, full, width))
+        }
+        continue
+      }
       const calls = state.metadata?.toolCalls ?? []
       const names = name === 'execute' ? calls.map(c => c.tool) : [name]
-      if (!names.length || !names.every(n => /^biff[._]\w+$/.test(n))) continue
-      const verbs = names.map(n => n.slice(5))
-      const verb = verbs[0]
+      const verbs = names.filter(n => /^biff[._]\w+$/.test(n)).map(n => n.slice(5))
+      if (!verbs.length) continue
+      if (verbs.length !== names.length) {
+        rows.push([{ text: `Agent · Biff · ${verbs.join(', ')} · mixed Code Mode call`, bold: true }])
+        continue
+      }
       const error = state.status === 'error'
       const text = clean(error ? state.error?.message ?? 'Failed' : state.content?.map(p => p.text ?? '').join('\n') ?? '')
-      const label = `Agent · Biff · ${verbs.join(', ')}`
-      const summary = error ? 'failed' : brief(verb, text)
-      for (const line of wrap(full ? label : `${label} · ${summary}`, width)) rows.push([{text: line, bold: true, tone: error ? 'error' : undefined}])
-      if (!full) continue
-      const input = state.input ?? {}
-      const args = name === 'execute' ? input.code : Object.keys(input).length ? JSON.stringify(input) : ''
-      if (typeof args === 'string' && args) {
-        for (const line of resultRows('', clean(args), width)) rows.push(line.map(p => ({ ...p, tone: 'muted' })))
-      }
-      rows.push(...resultRows(verb === 'read_messages' ? 'read' : verb, text, width))
+      rows.push(...activityRows(verbs.join(', '), name === 'execute' ? {} : state.input ?? {}, text, error, full, width))
     }
+  }
+  return rows
+}
+
+function activityRows(verb: string, input: Record<string, unknown>, text: string, error: boolean, full: boolean, width: number): Rows {
+  const rows: Rows = []
+  const label = `Agent · Biff · ${verb}`
+  const summary = error ? 'failed' : brief(verb, text)
+  for (const line of wrap(full ? label : `${label} · ${summary}`, width)) rows.push([{ text: line, bold: true, tone: error ? 'error' : undefined }])
+  if (full) {
+    if (Object.keys(input).length) {
+      for (const line of wrap(clean(JSON.stringify(input)), width)) rows.push([{ text: line, tone: 'muted' }])
+    }
+    rows.push(...resultRows(verb === 'read_messages' ? 'read' : verb, clean(text), width))
   }
   return rows
 }

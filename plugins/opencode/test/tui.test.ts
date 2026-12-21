@@ -4,7 +4,14 @@ import type { KeymapCommand, KeymapLayer } from '@opencode/plugin/tui/context'
 import tui from '../src/tui.ts'
 import { actions } from '../src/actions.ts'
 
-function terminal(connected = true) {
+function terminal(connected = true): {
+  run(verb: string, input?: string): ReturnType<KeymapCommand['run']>
+  alerts: string[]
+  calls: { action: object, token: string }[]
+  panels: string[]
+  state: { id: string, switchOnReply: boolean, fail: boolean }
+  entries: readonly KeymapCommand[]
+} {
   const calls: { action: object, token: string }[] = []
   const alerts: string[] = []
   const panels: string[] = []

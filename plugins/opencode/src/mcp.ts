@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { z } from 'zod'
 import type { sessions } from './sessions.ts'
 import { clean } from './mail.ts'
+import type { Plugin } from '@opencode/plugin'
 
 // Discovery cannot open a mailbox: the shared connection has no caller yet.
 const empty = z.strictObject({})
@@ -28,6 +29,37 @@ const tools = {
 const catalog = Object.entries(tools).map(([name, [description, schema]]) => ({
   name, description, inputSchema: z.toJSONSchema(schema, { target: 'draft-7' }),
 }))
+
+// Code Mode stores the script's return value, which can omit a nested call's
+// result entirely. Attach the Biff parts to the same assistant message.
+export async function captureActivity(ctx: Plugin.Context): Promise<(sessionID: string) => void> {
+  type Entry = { name: string, input: unknown, text: string, error: boolean }
+  const pending = new Map<string, Entry[]>()
+  await ctx.tool.hook('execute.after', event => {
+    const key = `${event.sessionID}:${event.messageID}`
+    if (event.codemode && event.tool.startsWith('biff_')) {
+      const name = event.tool.slice(5)
+      if (!Object.hasOwn(tools, name)) return
+      const args = tools[name as keyof typeof tools][1].safeParse(event.input)
+      if (!args.success) return
+      const content = event.status === 'completed' ? event.result.content : event.error.message
+      const text = typeof content === 'string' ? content : content?.map(p => p.type === 'text' ? p.text : '').join('\n') ?? ''
+      const entries = pending.get(key) ?? []
+      entries.push({ name: event.tool, input: args.data, text: clean(text), error: event.status === 'error' })
+      pending.set(key, entries)
+      return
+    }
+    if (event.tool !== 'execute' || event.codemode) return
+    const biff = pending.get(key)
+    pending.delete(key)
+    if (biff && event.status === 'completed') {
+      event.result = { ...event.result, metadata: { ...event.result.metadata, biff } }
+    }
+  })
+  return (sessionID: string): void => {
+    for (const key of pending.keys()) if (key.startsWith(`${sessionID}:`)) pending.delete(key)
+  }
+}
 const call = z.object({ name: z.string(), arguments: z.unknown().optional(),
   _meta: z.object({ 'ai.opencode/sessionID': z.string().regex(/^ses_[\w-]{1,124}$/) }) })
 const envelope = z.object({ jsonrpc: z.literal('2.0'), id: z.union([z.string(), z.number()]),

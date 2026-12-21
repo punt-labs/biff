@@ -461,7 +461,11 @@ try {
   for (const peer of peers) assert.match(await run(peer.id, 'detach'), /ended/)
   console.log('Two agent turns used MCP with the same addresses as their terminal clients')
   if (process.env.BIFF_TEST_TUI) {
-    const history = await exercise('check team', ['return await tools.biff.who({})'])
+    const history = await exercise('check team', ['await tools.biff.who({}); return "script summary"'])
+    assert.equal(history.results[0], 'script summary')
+    const saved = (await client.message.list({ sessionID: history.id })).data
+    const execution = saved.flatMap(m => m.type === 'assistant' ? m.content : []).find(p => p.name === 'execute')
+    assert.match(execution.state.metadata.biff[0].text, /NAME .*HOST/)
     const terminal = await client.session.create({ location, permissions: [{ action: 'biff', resource: '*', effect: 'allow' }] })
     const server = services.at(-1)
     await new Promise(resolve => { server.once('exit', resolve); server.kill() })
