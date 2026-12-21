@@ -136,6 +136,16 @@ test('the unread count fits even the smallest fallback without wrapping', () => 
   }
 })
 
+test('collapsed sidebar keeps the unread count without exposing content', () => {
+  const state = { address: 'opencode:tty1', enabled: true, unread: 3, wall: true,
+    wallText: 'Release freeze', talk: true, peer: 'devin:tty4', online: 9 }
+  const folded = rows(state, 'sidebar', 32, false)
+  assert.equal(folded.length, 1)
+  assert.equal(folded[0].map(s => s.text).join(''), '▶ Biff (3 unread)')
+  assert.deepEqual(rows(state, 'compact', 60, false), rows(state, 'compact', 60, true))
+  assert.match(rows(state, 'sidebar', 32, true)[0][0].text, /▼ Biff/)
+})
+
 test('an idle wall expires in the sidebar and panel without fetching or polling', async t => {
   t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1000 })
   let calls = 0

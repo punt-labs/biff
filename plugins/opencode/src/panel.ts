@@ -7,7 +7,7 @@ export function mount(ctx: Context, current: () => string | undefined,
   run: (verb: string, show: (text: string) => void, signal?: AbortSignal) => Promise<void>,
   status: Footer,
   panelName: string, textNode: (text: () => string) => object,
-  statusNode: (placement: Placement, rows: (width: number) => Rows) => object): () => void {
+  statusNode: (placement: Placement, rows: (width: number, open?: boolean) => Rows) => object): () => void {
   const [sidebarSession, setSidebarSession] = createSignal<string>()
   const sidebar = ctx.ui.slot({ append: 'sidebar.content', render: (input): JSX.Element => createMemo((): object | null => {
     const id = input.sessionID
@@ -15,7 +15,7 @@ export function mount(ctx: Context, current: () => string | undefined,
     setSidebarSession(id)
     onCleanup((): void => { setSidebarSession(previous => previous === id ? undefined : previous) })
     void status.refresh()
-    return statusNode('sidebar', width => status.rows('sidebar', width))
+    return statusNode('sidebar', (width, open) => status.rows('sidebar', width, open))
   }) as unknown as JSX.Element })
   const footer = ctx.ui.slot({ append: 'session.composer.top', render: (input): JSX.Element => createMemo((): object | null => {
     if (!input.sessionID || input.sessionID !== current() || sidebarSession() === input.sessionID) return null

@@ -63,6 +63,11 @@ The online count excludes this session. The time beside it is the local
 time of the last roster snapshot, taken when attaching or running `/biff who`.
 Opening the sidebar does not poll the roster or read private mail.
 
+Click the Biff heading to collapse or expand the section. The keyboard
+equivalents are `/biff toggle` and **Toggle Biff sidebar section** in the
+command palette. The collapsed heading retains the unread count. OpenCode
+remembers this preference across sessions.
+
 An active broadcast has a two-line preview. Use `/biff wall` for the full
 announcement. The preview and count respect wall and roster permissions.
 With the sidebar hidden, Biff uses one line above the prompt and shows only

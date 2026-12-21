@@ -136,6 +136,15 @@ async function checkTerminal(sessionID) {
         assert.match(rows[line + 1], /Release freeze/)
         assert.match(rows[line + 2], /…/)
         assert.ok(!screen().includes('終止'))
+        const header = rows[first - 1]
+        const x = Array.from(header.slice(0, header.indexOf('▼ Biff'))).length + 4
+        const click = () => tmux('send-keys', '-l', `\x1b[<0;${x};${first}M\x1b[<0;${x};${first}m`)
+        click()
+        await until(() => screen().includes('▶ Biff (0 unread)'))
+        assert.ok(!screen().includes('Release freeze') && !screen().includes(to))
+        click()
+        await until(() => screen().includes('▼ Biff') && screen().includes('Release freeze'))
+        console.log('Sidebar click collapsed and restored Biff', width)
       } else {
         assert.match(rows[first], /WALL/)
         assert.match(rows[first + 1], /^\s*┃/)

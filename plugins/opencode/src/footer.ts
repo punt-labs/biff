@@ -25,7 +25,7 @@ const snapshot = z.object({
 })
 
 type State = z.infer<typeof snapshot>
-export type Segment = { text: string, tone?: 'warning' | 'success' | 'error' | 'muted' }
+export type Segment = { text: string, tone?: 'warning' | 'success' | 'error' | 'muted', bold?: boolean }
 export type Rows = Segment[][]
 export type Placement = 'sidebar' | 'compact'
 
@@ -70,9 +70,15 @@ function pair(left: Segment, right: Segment, width: number): Segment[] {
     { ...right, text: tail }]
 }
 
-export function rows(state: State | string, placement: Placement, width: number): Rows {
+export function rows(state: State | string, placement: Placement, width: number, open = true): Rows {
   const sidebar = placement === 'sidebar'
-  const title: Segment[] = [{ text: '▼ Biff' }]
+  const title: Segment[] = [{ text: open ? '▼ Biff' : '▶ Biff', bold: true }]
+  if (sidebar && !open) {
+    const label = typeof state === 'string' ? state : !state.enabled ? 'mesg off' : `${state.unread} unread`
+    title.push({ text: fit(` (${label})`, width - 6),
+      tone: typeof state !== 'string' && state.enabled && state.unread ? 'warning' : 'muted' })
+    return [title]
+  }
   if (typeof state === 'string') {
     const hint: Segment[] = [{ text: fit((sidebar ? '  ' : '') + state, width), tone: 'muted' }]
     return sidebar ? [title, hint] : [hint]
@@ -124,7 +130,7 @@ function detail(state: State | string): string {
 
 export function footer(text: string): string { return detail(parse(text)) }
 
-export type Footer = { text(): string, rows(placement: Placement, width: number): Rows,
+export type Footer = { text(): string, rows(placement: Placement, width: number, open?: boolean): Rows,
   refresh(explicit?: boolean): Promise<void>, dispose(): void }
 
 export function observe(identity: () => string | undefined, fetch: () => Promise<string>): Footer {
@@ -161,7 +167,7 @@ export function observe(identity: () => string | undefined, fetch: () => Promise
       setLast(undefined)
     },
     text: (): string => detail(current()),
-    rows: (placement, width): Rows => rows(current(), placement, width),
+    rows: (placement, width, open): Rows => rows(current(), placement, width, open),
     async refresh(explicit = false): Promise<void> {
       const key = identity()
       if (!key || (!explicit && denied.has(key))) return

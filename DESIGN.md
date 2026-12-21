@@ -12271,6 +12271,9 @@ on redraw: it would change the agent's apparent activity.
 Only a permitted public wall gets a text preview, capped at two terminal
 lines. Private mail and talk bodies stay out of status displays. Denied or
 unavailable roster counts are omitted. The compact fallback has no wall text.
+The heading toggles the section using OpenCode's persistent terminal storage,
+like the built-in MCP section. A collapsed section still shows unread mail.
+Collapsing it never opens a panel or changes the session's permissions.
 
 **Alternatives.** A newline in `prompt.footer.status` competes with the path,
 context and keyboard hints. The two-row composer trial occupied space even
