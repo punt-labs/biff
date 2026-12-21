@@ -488,6 +488,7 @@ def test_native_package(release: Path, tmp_path: Path, host: str) -> None:
             "src/opentui.d.ts",
             "src/panel.ts",
             "src/renderer.ts",
+            "src/results.ts",
         }
     _inventory(root, {"package.json", "README.md", *sources})
     imports = set(manifest.get("dependencies", {})) | set(

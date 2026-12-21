@@ -12300,3 +12300,17 @@ A separate list of shortcuts would drift from the panel as actions change.
 OpenCode 2.6.4 terminal, selecting `/biff:who` invoked the connection check
 without sending a model prompt. Two connected clients also showed the same
 two agent addresses in their respective rosters.
+
+## DES-143: Fit OpenCode results to the terminal
+
+**Decision.** Use OpenCode's extra-large dialog for tables and its large
+dialog for other results. Keep prompts and confirmations native. Share the
+table layout and theme styles with the keyboard panel. Measure terminal
+cells and keep grapheme clusters together when wrapping prose.
+
+**Alternatives.** The default alert splits roster rows. A wider alert alone
+still splits them on narrow terminals. Hiding columns loses information.
+
+**Outcome.** At 120 columns the installed terminal displays a full roster
+row. At 50 columns the same dialog groups labeled fields by address. The
+operator can scroll long results without running the command again.

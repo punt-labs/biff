@@ -12,6 +12,7 @@ export default Plugin.define({
   id: 'biff.tui',
   setup(ctx): Promise<() => void> | void {
     const { dialog, router } = ctx.ui
+    let display = (verb: string, message: string, _id: string): Promise<void> => dialog.alert({ title: `Biff: ${verb}`, message })
     const rpc = ctx.client.rpc(Biff)
     const [view, updateView] = ctx.storage.store('sidebar', { initial: { open: true } })
     const toggle = (): void => {
@@ -53,7 +54,7 @@ export default Plugin.define({
       const waiting = pending.get(sessionID)
       if (waiting?.length) {
         const item = waiting[0]
-        await dialog.alert({ title: item.title, message: item.message })
+        await display(item.verb, item.message, sessionID)
         if (current() === sessionID && pending.get(sessionID)?.[0] === item) {
           const remaining = pending.get(sessionID)!.slice(1)
           if (remaining.length) pending.set(sessionID, remaining)
@@ -94,7 +95,7 @@ export default Plugin.define({
         if (current() === sessionID) {
           if (typeof ctx.ui.slot === 'function') void status.refresh(true)
           if (show) show(text)
-          else await dialog.alert({ title: `Biff: ${verb}`, message: text })
+          else await display(verb, text, sessionID)
         } else if (verb === 'read' || verb === 'talk_read' || verb === 'connect') {
           retain(sessionID, { verb, title: `Biff: ${verb}`, message: text })
         }
@@ -126,8 +127,9 @@ export default Plugin.define({
       slash: { name: `biff:${verb}` }, run: (): Promise<void> => run(verb),
     }))] }))
     if (typeof ctx.ui.slot === 'function') {
-      return import('./renderer.ts').then(({ textNode, statusNode }): () => void => {
-        const dispose = mount(ctx, current, run, status, panelName, textNode, (placement, rows) =>
+      return import('./renderer.ts').then(({ textNode, statusNode, showResult }): () => void => {
+        display = (verb: string, message: string, id: string): Promise<void> => showResult(ctx, verb, message, () => current() === id)
+        const dispose = mount(ctx, current, run, status, panelName, rows => textNode(ctx, rows), (placement, rows) =>
           statusNode(ctx, placement, width => rows(width, view.open), toggle))
         const events = Object.hasOwn(Biff.events, 'changed') ? rpc.events : undefined
         const unsubscribe = listen(events, current, status.refresh)
