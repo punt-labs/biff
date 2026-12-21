@@ -12335,7 +12335,6 @@ would enroll unrelated sessions. Sender labels cannot prove trust (DES-094).
 exercised directed mail, Talk invitations, Talk lines and wall posts without
 a terminal. The model retrieved content through the normal Biff tools.
 
-<<<<<<< HEAD
 ## DES-145: Share Biff operations in the OpenCode session
 
 **Decision.** Supersede DES-142 and the result dialog and confirmation
@@ -12395,7 +12394,7 @@ Claude identity and share its mailbox until the daemon accepts a declared
 user header (tracked separately). Devin has no push channel-event surface;
 mail arrives via `read_messages` polling and the prompt-time nudge.
 
-## DES-142: Devin display path — the agent's reply is the only surface
+## DES-147: Devin display path — the agent's reply is the only surface
 
 **Date:** 2026-12-20
 **Status:** SETTLED
