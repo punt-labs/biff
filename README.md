@@ -515,7 +515,8 @@ does not run `biff enable` or change repository enablement policy.
 ### OpenCode
 
 The [OpenCode plugin](plugins/opencode/README.md) gives each agent session
-its own Biff address. The model calls Biff through MCP. The manager can join
+its own Biff address. Type `/biff:` to see all terminal commands, including
+`/biff:who` and `/biff:inbox`. The model calls Biff through MCP. The manager can join
 the same mailbox with `/biff connect` and open `/biff panel` to inspect mail,
 people, talk, wall and session settings without spending a model turn.
 The sidebar shows the agent address, unread total, other sessions online,
