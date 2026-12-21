@@ -12360,3 +12360,73 @@ Keep the native tool history. Read the session verbosity command title and
 render the current turn's Biff activity above the prompt. Low uses native
 grouping, medium adds summaries and high includes the tool output. Changing
 presentation never calls the daemon or adds another model message.
+
+## DES-146: Devin reaches the daemon through mcp-proxy, not headerScript
+
+**Date:** 2026-12-20
+**Status:** SETTLED
+**Topic:** The Devin plugin's transport and session attribution.
+
+**Decision.** Devin CLI declares a stdio MCP server whose wrapper launches
+`mcp-proxy --config devin`; the proxy carries the authenticated WebSocket to
+biffd, the same transport Claude Code uses with its own profile. Attribution
+needs no operator-supplied values: the SessionStart hook writes the payload's
+`session_id` to `.punt-labs/biff/sessions/<seg>` where `<seg>` is the
+per-session segment of `DEVIN_TRACEPARENT` (the env var Devin exports to both
+hooks and spawned servers), and the wrapper reads it back into
+`CLAUDE_CODE_SESSION_ID`. Lifecycle events (`session-start`, `unread-nudge`,
+`session-end`) relay through `mcp-proxy --hook`, which lifts `session_id`
+straight out of the hook payload; a wrapper appends `cwd`, which Devin
+payloads omit. The plugin ships and installs its own `devin` proxy profile
+because other harnesses' installer tests delete the shared `biff` profile.
+
+**Alternatives.** Streamable HTTP with a per-request `headerScript` (the
+original design) is dead for the CLI: Devin never executes header scripts,
+verified on pembroke — the request goes out unauthenticated. Direct daemon
+clients would duplicate the challenge-response auth the proxy already owns.
+Operator-supplied `MCP_BIFF_*` inputs were rejected: nothing populates them.
+
+**Outcome.** End-to-end verified: `who`, `write`, `read_messages` and
+concurrent distinct registrations through real `devin -p` sessions; hook
+POSTs for start and end confirmed in the daemon log; the unread nudge
+returns `hookSpecificOutput` context. Sessions register under the profile's
+Claude identity and share its mailbox until the daemon accepts a declared
+user header (tracked separately). Devin has no push channel-event surface;
+mail arrives via `read_messages` polling and the prompt-time nudge.
+
+## DES-147: Devin display path — the agent's reply is the only surface
+
+**Date:** 2026-12-20
+**Status:** SETTLED
+**Topic:** How biff tool output reaches the operator in Devin sessions.
+
+**Decision.** Devin's hook output vocabulary has no operator-facing
+channel — the complete field set is `decision`/`reason`,
+`additionalContext`, `updatedInput`, and `sessionTitle`; there is no
+`updatedMCPToolOutput` (verified: the string does not occur in the binary)
+and no status line. The tool-result card the operator sees shows only the
+first line of the result plus a `(+N lines)` marker that never expands. So
+DES-001's two-half architecture reduces to one half on Devin: the full
+formatted output must arrive via the agent's own message text.
+
+To make that reliable, a `PostToolUse` hook matching `mcp__biff__`
+(`biff-tool-output.sh`) re-injects the tool's `tool_response.output` as
+`additionalContext` together with the emit-verbatim instruction — but only
+for multi-line output. Single-line results get no carry: the agent's reply
+is already the output, and re-injecting would only add noise. The hook
+lifts the already-escaped output string out of the payload verbatim, so no
+re-encoding can corrupt it.
+
+**Alternatives.** Relying on the rules file alone ("emit biff output
+verbatim") proved unreliable — observed sessions reformatted rosters into
+markdown bullets. Carrying every result was rejected: it doubles context
+for single-line confirmations that need nothing. The daemon's existing
+`suppress-output` hook event was rejected because it emits
+`updatedMCPToolOutput`, which Devin ignores entirely.
+
+**Outcome.** Verified live: a canary `additionalContext` injected by a
+PostToolUse hook reached the spawned session's context and drove its
+reply; with the real carry wired, a `devin -p` session calling `who`
+emitted the raw formatted table with no prompt to do so. This is the
+honest-limits headline for Devin: no panel rewrite, no push surface — the
+agent's verbatim emission is the whole display path.

@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
+import subprocess
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
@@ -11,7 +14,33 @@ from httpx2 import AsyncClient
 
 from biff.daemon.app.interfaces import routes as interfaces
 from biff.wire.frame_proof import Challenge, Handshake, Proof
-from tests.test_devin_plugin import session_headers
+
+# The header-script client Devin Cloud was designed to run. Devin CLI does
+# not execute headerScript, so the plugin connects via mcp-proxy; this
+# script stays as the fixture proving the daemon's binding handshake.
+_HEADER_SCRIPT = (
+    Path(__file__).resolve().parent.parent / "fixtures/devin-header-script.sh"
+).read_text()
+
+
+def session_headers(
+    bindings: dict[str, str], port: int = 8424
+) -> subprocess.CompletedProcess[str]:
+    """Run the stored header script as a Devin headerScript would."""
+    script = _HEADER_SCRIPT.replace("8424", str(port))
+    return subprocess.run(  # noqa: S603
+        ["/bin/bash", "-c", script],
+        env={
+            "PATH": os.environ["PATH"],
+            "MCP_BIFF_DAEMON_TOKEN": "test-sensitive-daemon-value",
+            **bindings,
+        },
+        timeout=10,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
 
 if TYPE_CHECKING:
     from tests.test_daemon.conftest import Harness
