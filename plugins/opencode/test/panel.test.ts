@@ -25,7 +25,8 @@ test('session slots isolate routes, respect keyboard focus and release resources
     if (verb === 'talk_read') await new Promise<void>(resolve => { finish = resolve })
     show?.('first private line\nsecond private line')
   }, status, 'biff.mail',
-    text => ({ text }), (_, rows) => ({ text: () => rows(40).map(line => line.map(part => part.text).join('')).join('\n') }))
+    rows => ({ text: () => rows().map(line => line.map(part => part.text).join('')).join('\n') }),
+    (_, rows) => ({ text: () => rows(40).map(line => line.map(part => part.text).join('')).join('\n') }))
   try {
     assert.equal(slots.has('prompt.footer.status'), false)
     assert.ok(slots.has('sidebar.content'))

@@ -1,12 +1,13 @@
 import type { Context, KeymapCommand, KeymapLayer } from '@opencode/plugin/tui/context'
 import { createMemo, createSignal, onCleanup, type JSX } from 'solid-js'
 import { actions } from './actions.ts'
+import { resultRows } from './results.ts'
 import type { Footer, Placement, Rows } from './footer.ts'
 
 export function mount(ctx: Context, current: () => string | undefined,
   run: (verb: string, show: (text: string) => void, signal?: AbortSignal) => Promise<void>,
   status: Footer,
-  panelName: string, textNode: (text: () => string) => object,
+  panelName: string, textNode: (rows: () => Rows) => object,
   statusNode: (placement: Placement, rows: (width: number, open?: boolean) => Rows) => object): () => void {
   const [sidebarSession, setSidebarSession] = createSignal<string>()
   const sidebar = ctx.ui.slot({ append: 'sidebar.content', render: (input): JSX.Element => createMemo((): object | null => {
@@ -29,13 +30,10 @@ export function mount(ctx: Context, current: () => string | undefined,
     const [offset, setOffset] = createSignal(0)
     let sequence = 0
     let pending: AbortController | undefined
-    function lines(): string[] {
+    function lines(): Rows {
       const width = Math.max(1, Math.floor(panel.width) - 2)
-      return (result()?.text ?? '').split('\n').flatMap((line): string[] => {
-        const chars = Array.from(line)
-        return Array.from({ length: Math.max(1, Math.ceil(chars.length / width)) }, (_, i): string =>
-          chars.slice(i * width, (i + 1) * width).join(''))
-      })
+      const detail = result()
+      return detail ? resultRows(detail.verb, detail.text, width) : [[]]
     }
     const focused = (): boolean => panel.focused && panel.name === panelName && panel.sessionID === id && current() === id
     function key(bind: string, action: () => void | Promise<void>): KeymapCommand {
@@ -75,18 +73,20 @@ export function mount(ctx: Context, current: () => string | undefined,
         else panel.close()
       }),
     ] }))
-    return textNode((): string => {
-      if (current() !== id) return ''
+    return textNode((): Rows => {
+      if (current() !== id) return []
+      const title = status.rows('compact', panel.width - 2)
       const detail = result()
       if (detail) {
         const rows = lines()
         const start = Math.min(rows.length - 1, offset())
-        return [status.text(), `${detail.verb} · ${start + 1}/${rows.length} · ↑↓ scroll · Esc back`,
-          '', ...rows.slice(start)].join('\n')
+        return [...title, [{ text: detail.verb, bold: true }, { text: ` · ${start + 1}/${rows.length} · ↑↓ scroll · Esc back`, tone: 'muted' }],
+          [], ...rows.slice(start)]
       }
-      return [status.text(), '', ...actions.map(([key, verb, label]): string =>
-        panel.width >= 50 ? `${key}  ${verb.padEnd(9)} ${label}` : `${key}  ${verb}`),
-        '', 'f  fullscreen', 'Esc  close'].join('\n')
+      return [...title, [], ...actions.map(([key, verb, label]): Rows[number] => [
+        { text: `${key}  `, tone: 'success' }, { text: verb.padEnd(10), bold: true },
+        { text: panel.width >= 50 ? label : '', tone: 'muted' }]),
+        [], [{ text: 'f  fullscreen     Esc  close', tone: 'muted' }]]
     })
   }) as unknown as JSX.Element })
   return (): void => {
