@@ -113,7 +113,12 @@ test('sidebar shows only session totals, with a single compact fallback', () => 
   const quiet = lines(rows(state, 'sidebar', 34))
   assert.equal(quiet.length, 3)
   assert.match(quiet[0], /Biff/)
-  assert.match(quiet[1], /^● opencode:tty1 +0 unread$/)
+  assert.match(quiet[1], /^• opencode:tty1 +0 unread$/)
+  const [heading, identity] = rows(state, 'sidebar', 34)
+  assert.equal(heading[0].text, '▼ ')
+  assert.equal(heading[1].bold, true)
+  assert.equal(identity[1].bold, true)
+  assert.equal(identity.at(-1)?.tone, 'muted')
   assert.match(quiet[2], /8 sessions online/)
   const busy = { ...state, unread: 3, talk: true, peer: 'devin:tty4', wall: true, wallText: 'Release freeze until 5pm. '.repeat(19) }
   const active = lines(rows(busy, 'sidebar', 34))
@@ -121,7 +126,7 @@ test('sidebar shows only session totals, with a single compact fallback', () => 
   assert.match(active[4], /WALL +\/biff wall/)
   assert.equal(active.length, 7)
   assert.match(active[6], /…$/)
-  assert.deepEqual(lines(rows(busy, 'compact', 80)), ['● opencode:tty1 · 8 online · 3 unread · TALK · WALL'])
+  assert.deepEqual(lines(rows(busy, 'compact', 80)), ['• opencode:tty1 · 8 online · 3 unread · TALK · WALL'])
   assert.match(lines(rows(busy, 'compact', 25))[0], /3 unread/)
   assert.doesNotMatch(lines(rows({ ...state, online: undefined }, 'sidebar', 34)).join(''), /online/)
   assert.match(lines(rows({ ...state, delivery: 'offline' }, 'compact', 32))[0], /offline/)
@@ -149,7 +154,7 @@ test('collapsed sidebar keeps the unread count without exposing content', () => 
     assert.match(muted, /mesg off/)
   }
   assert.deepEqual(rows(state, 'compact', 60, false), rows(state, 'compact', 60, true))
-  assert.match(rows(state, 'sidebar', 32, true)[0][0].text, /▼ Biff/)
+  assert.equal(rows(state, 'sidebar', 32, true)[0].map(s => s.text).join(''), '▼ Biff')
 })
 
 test('an idle wall expires in the sidebar and panel without fetching or polling', async t => {

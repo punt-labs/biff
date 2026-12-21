@@ -72,7 +72,7 @@ function pair(left: Segment, right: Segment, width: number): Segment[] {
 
 export function rows(state: State | string, placement: Placement, width: number, open: boolean = true): Rows {
   const sidebar = placement === 'sidebar'
-  const title: Segment[] = [{ text: open ? '▼ Biff' : '▶ Biff', bold: true }]
+  const title: Segment[] = [{ text: open ? '▼ ' : '▶ ' }, { text: 'Biff', bold: true }]
   if (sidebar && !open) {
     const label = typeof state === 'string' ? state : `${state.unread} unread${state.enabled ? '' : ' · mesg off'}`
     title.push({ text: fit(` (${label})`, width - 6),
@@ -84,7 +84,7 @@ export function rows(state: State | string, placement: Placement, width: number,
     return sidebar ? [title, hint] : [hint]
   }
   const live = state.delivery === 'push'
-  const dot: Segment = { text: live ? '● ' : '○ ', tone: live ? 'success' : 'muted' }
+  const dot: Segment = { text: '• ', tone: live ? 'success' : 'muted' }
   const count: Segment = { text: `${state.unread} unread`,
     tone: state.enabled && state.unread > 0 ? 'warning' : 'muted' }
   const online = state.online
@@ -105,7 +105,7 @@ export function rows(state: State | string, placement: Placement, width: number,
     }
     return [[dot, ...parts.flatMap((p, i): Segment[] => i ? [{ text: ' · ', tone: 'muted' }, p] : [p])]]
   }
-  const result: Rows = [title, [dot, ...pair({ text: state.address }, count, width - 2)]]
+  const result: Rows = [title, [dot, ...pair({ text: state.address, bold: true }, count, width - 2)]]
   if (!state.enabled) result.push([{ text: '  mesg off', tone: 'muted' }])
   if (!live) result.push([{ text: `  ${state.delivery ?? 'unknown'}`, tone: 'warning' }])
   else if (online != null) {

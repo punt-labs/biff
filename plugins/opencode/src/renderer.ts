@@ -1,7 +1,7 @@
 // This import must be static so OpenCode resolves its bundled OpenTUI runtime.
 import { createElement, insert, setProp } from '@opentui/solid'
 import type { Context } from '@opencode/plugin/tui/context'
-import { createSignal } from 'solid-js'
+import { createSignal, onCleanup } from 'solid-js'
 import type { Placement, Rows } from './footer.ts'
 
 export function textNode(text: () => string): ReturnType<typeof createElement> {
@@ -21,9 +21,11 @@ export function statusNode(ctx: Context, placement: Placement, rows: (width: num
       if (event.button === 0 && event.y === node.y) toggle()
     })
   }
-  setProp(node, 'onSizeChange', function (this: { width: number }): void {
-    if (this.width > 0) setWidth(Math.floor(this.width))
-  })
+  const measure = (): void => {
+    if (!node.isDestroyed && node.width > 0) setWidth(Math.floor(node.width))
+  }
+  ctx.renderer.root.on('layout-changed', measure)
+  onCleanup((): void => { ctx.renderer.root.off('layout-changed', measure) })
   insert(node, () => {
     const lines = rows(width())
     setProp(node, 'height', lines.length)
