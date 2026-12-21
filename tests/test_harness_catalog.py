@@ -398,6 +398,7 @@ def _devin(root: Path, version: str) -> None:
             "rules/biff-mail-poll.md",
             "scripts/biff-hook.sh",
             "scripts/biff-tool-output.sh",
+            "scripts/biff-wake.ts",
             *(f"skills/{name}/SKILL.md" for name in skills),
         },
     )
