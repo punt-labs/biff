@@ -211,6 +211,7 @@
 
 ### Removed
 
+- An unreachable assertion in the daemon refusal test helper.
 - `plugin/hooks/git-post-commit.sh` and `plugin/hooks/git-pre-push.sh`: nothing
   ran them; `biff enable --scope project` writes the git hook dispatchers itself.
 - The hint to refresh a Lux beads board after a `bd` command. It named
