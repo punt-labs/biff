@@ -4,11 +4,44 @@ on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      publisher_index:
+        description: Activate one pending publisher without releasing files
+        type: choice
+        default: none
+        options: [none, testpypi, pypi]
 
 permissions: {}
 
 jobs:
+  # Same workflow identity as the regular release, with no package access.
+  bootstrap-publisher:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && (inputs.publisher_index == 'testpypi' || inputs.publisher_index == 'pypi')
+    environment: ${{ inputs.publisher_index == 'testpypi' && 'testpypi' || 'release' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        with:
+          script: |
+            const index = context.payload.inputs.publisher_index
+            if (!['testpypi', 'pypi'].includes(index)) throw Error('Invalid index')
+            const host = index === 'testpypi' ? 'test.pypi.org' : 'pypi.org'
+            const post = (method, token) => fetch(`https://${host}/_/oidc/${method}`, {
+              method: 'POST', redirect: 'error', signal: AbortSignal.timeout(30000),
+              headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token })
+            })
+            const response = await post('mint-token', await core.getIDToken(index))
+            if (!response.ok) throw Error(`Publisher activation failed: HTTP ${response.status}`)
+            const { token } = await response.json()
+            if (!token) throw Error('Missing short-lived token')
+            const burn = await post('burn-token', token)
+            if (burn.status !== 202) throw Error(`Revocation request failed: HTTP ${burn.status}`)
+
   build:
+    if: github.event_name != 'workflow_dispatch' || inputs.publisher_index == 'none' || inputs.publisher_index == ''
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
