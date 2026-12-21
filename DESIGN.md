@@ -12430,3 +12430,57 @@ reply; with the real carry wired, a `devin -p` session calling `who`
 emitted the raw formatted table with no prompt to do so. This is the
 honest-limits headline for Devin: no panel rewrite, no push surface — the
 agent's verbatim emission is the whole display path.
+
+## DES-148: Devin wake — a plugin-side watcher resumes detached and cloud sessions
+
+**Date:** 2026-12-21
+**Status:** SETTLED
+**Topic:** Whether Biff can start a turn in a Devin session when mail
+arrives — and where the mechanism lives.
+
+**Decision.** The plugin ships `scripts/biff-wake.ts`, a Node
+`--experimental-strip-types` process the SessionStart hook spawns
+detached when the checkout opts in (`.punt-labs/biff/wake` marker). The
+watcher polls this session's unread file —
+`~/.punt-labs/biff/unread/<session>.json`, the same file the
+`unread-nudge` hook reads — and on a nonzero `count` injects a nudge
+prompt into the session:
+
+- detached local session → `devin -p -r <name> -- "<nudge>"`;
+- cloud session → `devin --cloud -p -r <id> -- "<nudge>"`;
+- live local session → the resume fails with `session_locked`, which is
+  the signal to do nothing — the prompt-time `unread-nudge` hook already
+  covers live sessions.
+
+The watcher keeps polling after a successful injection: it remembers
+the count it last nudged, re-arms when the inbox drains to zero, and
+injects again when the count next changes — so later mail to the same
+session still wakes it without spamming an unread backlog. Its
+lifetime is bounded by `BIFF_WAKE_MAX_AGE_MS` (eight hours). biffd is
+untouched: delivery and the unread file already exist; nothing about
+Devin leaks into the daemon.
+
+**Alternatives.** A daemon-side wake (biffd spawning `devin -r`) was
+rejected: biffd is harness-agnostic and should stay that way — every
+harness owns its wake mechanism, as OpenCode's in-process plugin already
+does. Polling through the `unread-nudge` hook endpoint was rejected
+because `UnreadNudge` writes a `.nudged` marker that would suppress the
+live-session nudge; the unread file itself is read-only. An ACP
+`session/prompt` path was probed and rejected: `session/load` from a
+second client hits the same `session_locked` as `devin -r`, verified
+against both a TUI session and a daemon-hosted ACP session.
+
+**Evidence.** On pembroke, Devin 3000.17.20: `devin -p -r <name>` ran a
+context-bearing turn in a detached session (recalled a prior turn's
+content). `devin --cloud -p -r <id>` injected `MID-TURN-INJECT-55` into
+a cloud session while another prompt was running, exercising the
+`midTurnPrompts` ACP capability. Every live-local path —
+`devin -r`, ACP `session/load`, ACP `session/prompt` — answered
+`session_locked`; the lock is per-process for the session's open
+lifetime.
+
+**Outcome.** Wake is implementable without Devin-side changes for the
+two cases that matter — resurrect a detached session to handle its mail,
+and poke a live cloud session mid-turn. The live-local case remains a
+capability gap needing a Devin feature (injected prompt or channel
+events); until then the `unread-nudge` hook is the delivery mechanism.

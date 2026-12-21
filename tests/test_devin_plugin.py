@@ -5,8 +5,10 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import subprocess
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
@@ -259,6 +261,201 @@ def test_tool_output_tolerates_non_json() -> None:
     """A malformed payload produces no carry and no error."""
     result = _run_tool_output("not json")
     assert result.returncode == 0 and result.stdout == ""
+
+
+def _wake_env(tmp_path: Path, unread: Path, devin: Path) -> dict[str, str]:
+    """Env overrides that isolate the watcher inside a tmp tree."""
+    return {
+        **os.environ,
+        "BIFF_WAKE_DATA_DIR": str(tmp_path / "data"),
+        "BIFF_WAKE_UNREAD_FILE": str(unread),
+        "BIFF_WAKE_DEVIN_BIN": str(devin),
+        "BIFF_WAKE_POLL_MS": "50",
+        "BIFF_WAKE_LOCKED_MS": "100",
+        "BIFF_WAKE_MAX_AGE_MS": "5000",
+    }
+
+
+def _stub_devin(tmp_path: Path, body: str = "exit 0") -> Path:
+    """A devin stand-in that records argv then runs *body*."""
+    calls = tmp_path / "devin-calls"
+    stub = tmp_path / "devin"
+    stub.write_text(
+        '#!/bin/sh\nprintf \'%s\\n\' "$*" >> "' + str(calls) + '"\n' + body + "\n"
+    )
+    stub.chmod(0o755)
+    return stub
+
+
+def _watcher(tmp_path: Path, session: str, unread: Path, devin: Path):
+    return subprocess.Popen(  # noqa: S603
+        [
+            shutil.which("node") or "node",
+            "--experimental-strip-types",
+            str(_SURFACE / "scripts" / "biff-wake.ts"),
+            session,
+            str(tmp_path),
+        ],
+        env=_wake_env(tmp_path, unread, devin),
+    )
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is required")
+def test_watcher_injects_once_for_an_unchanged_count(tmp_path: Path) -> None:
+    """A nonzero unread count triggers one resume injection, not a loop."""
+    unread = tmp_path / "unread.json"
+    unread.write_text(json.dumps({"count": 2, "biff_enabled": True}))
+    watcher = _watcher(tmp_path, "test-session", unread, _stub_devin(tmp_path))
+    calls = tmp_path / "devin-calls"
+    try:
+        deadline = time.time() + 10
+        while time.time() < deadline and not calls.exists():
+            time.sleep(0.05)
+        assert calls.exists()
+        time.sleep(0.3)  # several polls pass; the count never changes
+        lines = calls.read_text().strip().splitlines()
+        assert len(lines) == 1
+        args = lines[0]
+        assert "-p" in args and "-r" in args and "test-session" in args
+        assert "2 unread messages" in args
+    finally:
+        watcher.terminate()
+        watcher.wait(timeout=10)
+    assert watcher.returncode == 0 or watcher.returncode == -15
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is required")
+def test_watcher_reinjects_after_the_inbox_drains(tmp_path: Path) -> None:
+    """A drained-then-refilled inbox earns a second injection."""
+    unread = tmp_path / "unread.json"
+    unread.write_text(json.dumps({"count": 1}))
+    watcher = _watcher(tmp_path, "test-session", unread, _stub_devin(tmp_path))
+    calls = tmp_path / "devin-calls"
+    try:
+        deadline = time.time() + 10
+        while time.time() < deadline and not calls.exists():
+            time.sleep(0.05)
+        assert calls.exists()
+        unread.write_text(json.dumps({"count": 0}))
+        time.sleep(0.3)  # the watcher must observe the drain first
+        unread.write_text(json.dumps({"count": 1}))
+        deadline = time.time() + 10
+        while (
+            time.time() < deadline and len(calls.read_text().strip().splitlines()) < 2
+        ):
+            time.sleep(0.05)
+        lines = calls.read_text().strip().splitlines()
+        assert len(lines) == 2
+        assert all("1 unread message" in line for line in lines)
+    finally:
+        watcher.terminate()
+        watcher.wait(timeout=10)
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is required")
+def test_watcher_uses_cloud_for_devin_ids(tmp_path: Path) -> None:
+    """A devin- session id resumes through the cloud flag."""
+    unread = tmp_path / "unread.json"
+    unread.write_text(json.dumps({"count": 1}))
+    watcher = _watcher(tmp_path, "devin-deadbeef", unread, _stub_devin(tmp_path))
+    calls = tmp_path / "devin-calls"
+    deadline = time.time() + 10
+    while time.time() < deadline and not calls.exists():
+        time.sleep(0.05)
+    assert calls.exists()
+    watcher.wait(timeout=10)
+    assert "--cloud" in calls.read_text()
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is required")
+def test_watcher_survives_a_locked_session(tmp_path: Path) -> None:
+    """session_locked means live: retry on cooldown instead of exiting."""
+    unread = tmp_path / "unread.json"
+    unread.write_text(json.dumps({"count": 3}))
+    devin = _stub_devin(tmp_path, 'echo "session_locked" >&2; exit 1')
+    watcher = _watcher(tmp_path, "live-session", unread, devin)
+    try:
+        time.sleep(0.5)
+        assert watcher.poll() is None
+    finally:
+        watcher.terminate()
+        watcher.wait(timeout=10)
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is required")
+def test_watcher_exits_without_an_unread_file(tmp_path: Path) -> None:
+    """A missing unread file means the session was cleaned up: exit."""
+    watcher = _watcher(
+        tmp_path, "gone-session", tmp_path / "absent.json", _stub_devin(tmp_path)
+    )
+    watcher.wait(timeout=10)
+    assert watcher.returncode == 0
+
+
+def _run_hook_relay_env(
+    cwd: Path, event: str, payload: str, extra_bin: str = ""
+) -> subprocess.CompletedProcess[str]:
+    """Run the hook wrapper with stubs for mcp-proxy and any extra tools."""
+    proxy = cwd / "bin" / "mcp-proxy"
+    proxy.parent.mkdir(parents=True, exist_ok=True)
+    proxy.write_text("#!/bin/sh\ncat\n")
+    proxy.chmod(0o755)
+    if extra_bin:
+        stub = cwd / "bin" / "node"
+        stub.write_text(extra_bin)
+        stub.chmod(0o755)
+    profile = cwd / "home/.punt-labs/mcp-proxy/devin.toml"
+    profile.parent.mkdir(parents=True, exist_ok=True)
+    profile.touch()
+    return subprocess.run(  # noqa: S603
+        ["/bin/sh", str(_SURFACE / "scripts" / "biff-hook.sh"), event],
+        cwd=cwd,
+        env={
+            "PATH": f"{proxy.parent}:{os.environ['PATH']}",
+            "HOME": str(cwd / "home"),
+        },
+        input=payload,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=10,
+    )
+
+
+def _node_recorder(tmp_path: Path) -> str:
+    return (
+        '#!/bin/sh\nprintf \'%s\\n\' "$@" >> "' + str(tmp_path / "node-calls") + '"\n'
+    )
+
+
+def test_wake_watcher_spawns_with_consent(tmp_path: Path) -> None:
+    """A wake-opted-in checkout spawns the detached watcher on start."""
+    marker = tmp_path / ".punt-labs/biff"
+    marker.mkdir(parents=True)
+    (marker / "wake").touch()
+    result = _run_hook_relay_env(
+        tmp_path,
+        "session-start",
+        '{"session_id": "wake-me"}',
+        _node_recorder(tmp_path),
+    )
+    assert result.returncode == 0
+    time.sleep(0.3)
+    calls = (tmp_path / "node-calls").read_text()
+    assert "biff-wake.ts" in calls and "wake-me" in calls
+
+
+def test_wake_watcher_stays_off_without_consent(tmp_path: Path) -> None:
+    """No .punt-labs/biff/wake marker, no watcher spawn."""
+    result = _run_hook_relay_env(
+        tmp_path,
+        "session-start",
+        '{"session_id": "wake-me"}',
+        _node_recorder(tmp_path),
+    )
+    assert result.returncode == 0
+    time.sleep(0.3)
+    assert not (tmp_path / "node-calls").exists()
 
 
 @pytest.mark.parametrize("name", ["who", "read", "write", "wall"])
