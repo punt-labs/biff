@@ -631,10 +631,10 @@
   },
   "packages/punt-biff-cli/src/biff/cli/native_package.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.39,
+    "avg_params": 1.29,
     "max_complexity": 7.0,
-    "avg_complexity": 4.44,
-    "module_size": 237.0,
+    "avg_complexity": 4.24,
+    "module_size": 266.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

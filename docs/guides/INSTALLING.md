@@ -62,12 +62,15 @@ biff doctor
 
 The commands below apply to the installer pilot. Check `biff install --help`
 for `--plugins` before using them. The published 1.28.1 CLI predates this
-interface. Pi and OpenCode require matching npm releases. To try their
-standalone packages locally, follow the [harness catalog](../../plugins/README.md).
+interface. Pi requires a matching npm release. The OpenCode release archive
+includes its dependencies. The CLI checks the archive against its packaged
+SHA256 before installation. For development packages, follow the
+[harness catalog](../../plugins/README.md).
 
 ```sh
 biff install --dry-run
 biff install --plugins none --non-interactive
+biff install --plugins opencode
 BIFF_PLUGINS=claude,devin biff install --dry-run
 biff uninstall --plugins pi,opencode
 ```

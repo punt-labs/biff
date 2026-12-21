@@ -21,17 +21,96 @@ jobs:
             exit 1
           fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
+        with:
+          persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22.23.2"
+      - name: Build the OpenCode release asset and pin it in the CLI
+        run: |
+          npm ci --prefix plugins/opencode --omit=dev --ignore-scripts --no-bin-links --no-audit --no-fund
+          python tools/opencode_release.py "${GITHUB_REF_NAME#v}"
       - run: uv build --all-packages
+      - name: Verify the wheel contains the pin for this exact ZIP
+        run: |
+          python - <<'PY'
+          import hashlib, json, os, pathlib, zipfile
+          version = os.environ['GITHUB_REF_NAME'][1:]
+          asset = pathlib.Path(f'.tmp/biff-opencode-{version}.zip')
+          with zipfile.ZipFile(next(pathlib.Path('dist').glob('punt_biff_cli-*.whl'))) as wheel:
+              pin = json.loads(wheel.read('biff/cli/opencode.json'))
+          if pin['version'] != version or pin['sha256'] != hashlib.sha256(asset.read_bytes()).hexdigest():
+              raise SystemExit('OpenCode asset does not match CLI wheel')
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: opencode
+          path: .tmp/biff-opencode-*.zip
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
       - run: uvx twine check dist/*
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist
           path: dist/
           retention-days: 1
+
+  # Punt Kit phase 7 recognizes a release created by the tag workflow.
+  opencode-release:
+    needs: [test-install, relay-image-test]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: opencode
+          path: assets
+      - name: Publish the exact OpenCode archive verified against the wheel
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          asset="biff-opencode-${version}.zip"
+          if gh release view "$GITHUB_REF_NAME" --json assets,isDraft > release.json; then
+            jq -e '.isDraft == false' release.json >/dev/null || { echo 'Resolve the existing draft before retrying.'; exit 1; }
+            if ! jq -e --arg name "$asset" 'any(.assets[]; .name == $name)' release.json >/dev/null; then
+              gh release upload "$GITHUB_REF_NAME" "assets/$asset"
+            fi
+          else
+            awk -v ver="[$version]" '/^## / {if (emit) exit; emit=($2==ver); next} emit' CHANGELOG.md > notes.md
+            test -s notes.md
+            gh release create "$GITHUB_REF_NAME" "assets/$asset" --verify-tag --prerelease --latest=false --title "$GITHUB_REF_NAME" --notes-file notes.md
+          fi
+          curl --proto '=https' --retry 4 --retry-all-errors -fsSL "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/$asset" -o downloaded.zip
+          cmp downloaded.zip "assets/$asset"
+
+  promote-release:
+    needs: [published-smoke, published-image-smoke]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Promote the verified GitHub prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          prerelease=$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json isPrerelease --jq .isPrerelease)
+          if [[ "$prerelease" == true ]]; then
+            gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --prerelease=false --latest
+          fi
 
   relay-image-candidate:
     # Build and push the relay image once, under a candidate tag. The release
@@ -196,7 +275,7 @@ jobs:
         run: bash scripts/smoke-release.sh candidate "${GITHUB_REF_NAME#v}" verified/*/*.whl
 
   pypi:
-    needs: [test-install, relay-image-test]
+    needs: [test-install, relay-image-test, opencode-release]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: release

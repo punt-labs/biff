@@ -9,7 +9,22 @@ must include `.punt-labs/ethos/identities/opencode.yaml` with `kind: agent`.
 The plugin never enables a checkout, grants access or changes the shell's
 default mailbox.
 
-## Install from a local package
+## Install from a Biff release
+
+Run `biff install --plugins opencode` with OpenCode, Node and curl on PATH.
+The CLI verifies `biff-opencode-<version>.zip` from the matching GitHub
+release before extracting it. The archive includes the locked runtime
+dependencies. The installer links the verified directory into
+`~/.config/opencode/plugins/punt-biff` (or the XDG configuration directory).
+It leaves your JSONC files untouched. If you have a manually configured
+copy, remove its entry before switching to the managed installation.
+
+Run `biff doctor` and `opencode plugin list` to check registration.
+`biff uninstall --plugins opencode` removes the owned link and receipt.
+Cached versions remain under `~/.local/share/punt-labs/biff-opencode`
+for rollback. Repository activation is a separate `biff enable` step.
+
+## Develop from a local package
 
 Run `npm ci`, then `npm pack`. In an empty install directory run
 `npm install /absolute/path/punt-labs-biff-opencode-1.28.1.tgz`.
@@ -164,11 +179,8 @@ the same private daemon. Run `node test/probe.mjs` for per-call routing and
 
 ## Dependency advisory
 
-`npm audit --omit=dev` flags `tar` 7.5.24 as high severity, including
+The OpenCode SDK depends on `pacote`, which requests `tar` 7 through its
+dependency chain. Versions through 8.0.1 are affected by
 [GHSA-9239-v992-p74f](https://github.com/advisories/GHSA-9239-v992-p74f).
-The combined advisory range extends through 8.0.1. `npm ls tar --omit=dev`
-shows `@opencode/util` pulling it through `pacote` and `node-gyp`.
-The npm manifests for OpenCode SDK 2.6.4, 2.6.5 and 2.6.6 all pin `pacote`
-21.5.1 through the matching `@opencode/util`. Its `tar` range is `^7.4.3`.
-No supported update in those releases clears the advisory. Recheck when the
-SDK supports a patched version. The package uses no dependency overrides.
+The release uses the package lock and overrides for `tar`, `glob` and
+`minimatch`. Check `npm ls tar --omit=dev` after dependency updates.

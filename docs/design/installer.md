@@ -743,3 +743,20 @@ For Claude, checking only the proxy version cannot detect swapped callers.
 Biff checks profile compatibility and probes two simultaneous sessions before
 native registration. Devin and OpenCode use direct connections in production.
 The acceptance suite uses controlled proxy commands for their fallback cases.
+
+## INS-016: Install OpenCode from a verified GitHub asset
+
+The release workflow packages the OpenCode source and locked production
+dependencies with lifecycle scripts disabled. It embeds the archive and
+file tree hashes in the CLI wheel. The installer checks the archive before
+extraction and the files before activating a new or cached version. A
+versioned directory and one owned link allow rollback and selective removal.
+
+Public npm publication is deferred. OpenCode 2.6.4 rejected a release URL
+and a local directory as `plugin add` arguments. Its global plugin directory
+loaded the server, terminal and RPC exports together. Editing the user's
+JSONC would create unnecessary conflicts with other plugins.
+
+The tag workflow verifies the public prerelease asset before publishing
+the Python packages. Production smoke checks gate promotion. Punt Kit's
+GitHub release phase recognizes the release created by CI.

@@ -62,7 +62,12 @@ def profile(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 def candidate(root: Path, version: str) -> HarnessInstall:
     path = archive(root, version)
     digest = hashlib.sha256(path.read_bytes()).hexdigest()
-    pin = {"version": version, "sha256": digest}
+    tree = hashlib.sha256()
+    with ZipFile(path) as package:
+        for name in sorted(package.namelist()):
+            data = hashlib.sha256(package.read(name)).digest()
+            tree.update(name.encode() + b"\0" + data)
+    pin = {"version": version, "sha256": digest, "tree": tree.hexdigest()}
     (root / "opencode.json").write_text(json.dumps(pin))
     return HarnessInstall(("opencode",), version=version, claude_version=version)
 
@@ -102,3 +107,23 @@ def test_foreign_plugin_is_preserved(profile: Path, tmp_path: Path) -> None:
     with pytest.raises(RuntimeError, match="preserve"):
         candidate(tmp_path, "1.2.3").install()
     assert profile.read_text() == "user plugin"
+
+
+def test_modified_cache_cannot_be_reactivated(profile: Path, tmp_path: Path) -> None:
+    first = candidate(tmp_path, "1.2.3")
+    first.install()
+    cached = profile.readlink()
+    first.remove()
+    (cached / "index.ts").write_text("unexpected change")
+    with pytest.raises(RuntimeError, match="integrity"):
+        first.install()
+    assert not profile.is_symlink()
+
+
+def test_foreign_symlink_parent_is_preserved(profile: Path, tmp_path: Path) -> None:
+    other = tmp_path / "other"
+    other.mkdir()
+    profile.parent.symlink_to(other)
+    with pytest.raises(RuntimeError, match="unsafe"):
+        candidate(tmp_path, "1.2.3").install()
+    assert not list(other.iterdir())

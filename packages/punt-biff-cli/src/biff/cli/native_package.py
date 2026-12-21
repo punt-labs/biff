@@ -7,7 +7,7 @@ import re
 import shutil
 import subprocess
 from dataclasses import dataclass
-from hashlib import file_digest
+from hashlib import file_digest, sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import ClassVar, Self, final
@@ -28,6 +28,7 @@ class NativePackage:
     PIN: ClassVar[Path] = Path(__file__).with_name("opencode.json")
     version: str
     digest: str
+    tree: str
     link: Path
     store: Path
 
@@ -150,27 +151,30 @@ class NativePackage:
         if not cls.PIN.exists():
             return None
         pin = NativePackage.metadata(cls.PIN)
-        digest = pin.get("sha256")
-        if (
-            pin.get("version") != version
-            or not isinstance(digest, str)
-            or not re.fullmatch("[a-f0-9]{64}", digest)
-        ):
+        if pin.get("version") != version:
             msg = "OpenCode release pin does not match this CLI"
             raise RuntimeError(msg)
         home = Path.home()
         config = Path(os.getenv("XDG_CONFIG_HOME") or home / ".config")
         return cls(
             version,
-            digest,
+            cls._digest(pin.get("sha256")),
+            cls._digest(pin.get("tree")),
             config / "opencode/plugins/punt-biff",
             home / ".local/share/punt-labs/biff-opencode",
         )
 
+    @staticmethod
+    def _digest(value: JsonValue) -> str:
+        if not isinstance(value, str) or not re.fullmatch("[a-f0-9]{64}", value):
+            msg = "Invalid OpenCode release digest"
+            raise RuntimeError(msg)
+        return value
+
     @property
     def target(self) -> str:
         """Return the exact activation target stored in the installation receipt."""
-        return str(self.store / f"github-{self.version}-{self.digest}")
+        return str(self.store / f"github-{self.version}-{self.tree}")
 
     def _managed(self, path: Path) -> bool:
         return path.parent == self.store and bool(
@@ -179,8 +183,15 @@ class NativePackage:
             )
         )
 
+    def _check_directories(self) -> None:
+        for directory in (self.link.parent, self.store):
+            if directory.is_symlink():
+                msg = f"OpenCode: unsafe directory {directory}"
+                raise RuntimeError(msg)
+
     def current(self, inventory: str, *, rollback: bool) -> str:
         """Reject unmanaged or incomplete installations without editing JSONC."""
+        self._check_directories()
         if not os.path.lexists(self.link):
             return ""
         if not self.link.is_symlink() or not self._managed(self.link.readlink()):
@@ -204,9 +215,26 @@ class NativePackage:
             msg = f"Incomplete OpenCode release package at {path}"
             raise RuntimeError(msg)
 
+    @staticmethod
+    def _integrity(path: Path) -> None:
+        tree = sha256()
+        for entry in sorted(path.rglob("*")):
+            if entry.is_symlink():
+                msg = "OpenCode integrity check refused a symbolic link"
+                raise RuntimeError(msg)
+            if not entry.is_dir():
+                name = entry.relative_to(path).as_posix()
+                with entry.open("rb") as stream:
+                    data = file_digest(stream, "sha256").digest()
+                tree.update(name.encode() + b"\0" + data)
+        if not path.name.endswith("-" + tree.hexdigest()):
+            msg = f"OpenCode cache integrity check failed: {path}"
+            raise RuntimeError(msg)
+
     def _fetch(self, archive: Path) -> None:
         name = f"biff-opencode-{self.version}.zip"
-        url = f"https://github.com/punt-labs/biff/releases/download/v{self.version}/{name}"
+        base = "https://github.com/punt-labs/biff/releases/download"
+        url = f"{base}/v{self.version}/{name}"
         command = (
             "curl",
             "--disable",
@@ -250,17 +278,21 @@ class NativePackage:
                 msg = "Invalid OpenCode release archive"
                 raise RuntimeError(msg) from exc
             self._verify(staged)
+            self._integrity(staged)
             staged.rename(target)
 
     def activate(self, target: str) -> None:
         """Swap the discovery link only after the complete package is available."""
+        self._check_directories()
         path = Path(target)
         if not self._managed(path):
             msg = "Invalid OpenCode rollback target"
             raise RuntimeError(msg)
         if target == self.target and not path.exists():
             self._unpack(path)
-        self._verify(path)
+        else:
+            self._verify(path)
+            self._integrity(path)
         self.link.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         with TemporaryDirectory(dir=self.link.parent.parent) as folder:
             staged = Path(folder) / "punt-biff"
