@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [1.29.0] - 2026-12-21
+
 ### Added
 
 - Preview machine installation with `biff install --dry-run`. Select Claude,
