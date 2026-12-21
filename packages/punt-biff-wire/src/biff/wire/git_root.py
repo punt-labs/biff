@@ -12,7 +12,7 @@ if TYPE_CHECKING:
 __all__ = ["find_git_root"]
 
 
-def _ceilings(start: Path) -> frozenset[Path]:
+def _ceilings(start: Path) -> set[Path]:
     """Directories git discovery refuses to climb into; *start* is exempt."""
     entries = os.environ.get("GIT_CEILING_DIRECTORIES", "").split(os.pathsep)
     return {Path(entry).resolve() for entry in entries if entry} - {start}
