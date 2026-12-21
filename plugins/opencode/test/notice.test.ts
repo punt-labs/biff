@@ -226,11 +226,24 @@ test('offline fallback is explicit, bounded, visible and stops on detach', async
   assert.equal(notices.status('one').nextPoll, undefined)
 })
 
+test('a transient snapshot failure retries before admitting a lone wall notice', async t => {
+  const { state, send, calls } = await fixture(t)
+  let checks = 0
+  state.check = async () => {
+    if (++checks === 1) throw Error('transient')
+    return 'wall-key'
+  }
+  send(1, 'wall')
+  await until(() => calls.length === 1)
+  assert.match(JSON.stringify(calls), /biff.wall/)
+  assert.equal(checks, 3)
+})
+
 test('a failed preflight for one kind cannot suppress another arrival', async t => {
   const { state, send, calls } = await fixture(t)
   let checks = 0
   state.check = async () => {
-    if (++checks === 1) throw Error('transient daemon outage')
+    if (++checks <= 2) throw Error('daemon outage')
     return 'first'
   }
   send(1, 'wall')

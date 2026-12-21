@@ -62,13 +62,26 @@ function wakeQueue(ctx: Plugin.Context, host: NoticeHost, sessionID: string, gen
   const pending = new Map<WakeKind, number>()
   let consent: AbortSignal | undefined
   let running = false
+  // Retry only a failed, read-only preflight. A refusal or an uncertain
+  // synthetic submission must never be retried.
+  async function check(kind: WakeKind, seq: number, grant: AbortSignal): Promise<string | undefined> {
+    const cancel = AbortSignal.any([signal, grant])
+    if (cancel.aborted || !host.eligible) return
+    try { return await host.eligible(sessionID, generation, cancel, kind, seq) }
+    catch {
+      if (cancel.aborted || pending.has(kind)) return
+      await delay(250, undefined, { signal: cancel }).catch((): void => {})
+      if (cancel.aborted || pending.has(kind)) return
+      return host.eligible(sessionID, generation, cancel, kind, seq).catch((): undefined => undefined)
+    }
+  }
   async function dispatch(batch: Map<WakeKind, number>, grant: AbortSignal): Promise<'wait' | undefined> {
     if (grant.aborted) return
     if (!host.eligible) return
     if (status.mode !== 'push') return 'wait'
     const due: { kind: WakeKind, seq: number, id: string, key: string }[] = []
     for (const [kind, seq] of batch) {
-      const id = await host.eligible(sessionID, generation, signal, kind, seq).catch((): undefined => undefined)
+      const id = await check(kind, seq, grant)
       if (!id) continue
       const key = hash('biff-wake', sessionID, generation, kind, id)
       if (await ctx.storage.get(key) === undefined) due.push({ kind, seq, id, key })
@@ -93,7 +106,7 @@ function wakeQueue(ctx: Plugin.Context, host: NoticeHost, sessionID: string, gen
       const ready: WakeKind[] = []
       for (const { kind, seq, id, key } of due) {
         signal.throwIfAborted()
-        const latest = await host.eligible(sessionID, generation, signal, kind, seq).catch((): undefined => undefined)
+        const latest = await check(kind, seq, grant)
         if (latest === id) ready.push(kind)
         else {
           await ctx.storage.remove(key)
