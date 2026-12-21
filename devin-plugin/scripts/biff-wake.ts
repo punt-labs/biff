@@ -13,9 +13,13 @@
 // The unread file is read-only here: going through the unread-nudge hook
 // endpoint would stamp a .nudged marker and suppress the live nudge.
 //
+// After a successful injection the watcher keeps polling: a drained
+// inbox resets the nudge state, so a later arrival earns another
+// injection. A count that stays put does not — the agent has been told.
+//
 // Usage: biff-wake.ts <session_id> <repo_root>
-//   Exits after a successful injection, after MAX_AGE_MS, or when the
-//   unread file reports the session cleaned up.
+//   Exits after MAX_AGE_MS or when the unread file reports the session
+//   cleaned up.
 
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -90,12 +94,17 @@ function inject(count: number): boolean {
 
 const deadline = Date.now() + MAX_AGE_MS;
 let lastLocked = 0;
+let lastInjected = 0;
 const timer = setInterval(() => {
   if (Date.now() > deadline) process.exit(0);
   const count = unreadCount();
   if (count === null) process.exit(0);
-  if (count === 0) return;
+  if (count === 0) {
+    lastInjected = 0;
+    return;
+  }
+  if (count === lastInjected) return;
   if (Date.now() - lastLocked < LOCKED_COOLDOWN_MS) return;
-  if (inject(count)) process.exit(0);
-  lastLocked = Date.now();
+  if (inject(count)) lastInjected = count;
+  else lastLocked = Date.now();
 }, POLL_MS);

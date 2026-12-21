@@ -301,21 +301,55 @@ def _watcher(tmp_path: Path, session: str, unread: Path, devin: Path):
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node is required")
-def test_watcher_injects_then_exits(tmp_path: Path) -> None:
-    """A nonzero unread count triggers one resume injection, then exit."""
+def test_watcher_injects_once_for_an_unchanged_count(tmp_path: Path) -> None:
+    """A nonzero unread count triggers one resume injection, not a loop."""
     unread = tmp_path / "unread.json"
     unread.write_text(json.dumps({"count": 2, "biff_enabled": True}))
     watcher = _watcher(tmp_path, "test-session", unread, _stub_devin(tmp_path))
     calls = tmp_path / "devin-calls"
-    deadline = time.time() + 10
-    while time.time() < deadline and not calls.exists():
-        time.sleep(0.05)
-    assert calls.exists()
-    watcher.wait(timeout=10)
-    args = calls.read_text().strip()
-    assert "-p" in args and "-r" in args and "test-session" in args
-    assert "2 unread messages" in args
-    assert watcher.returncode == 0
+    try:
+        deadline = time.time() + 10
+        while time.time() < deadline and not calls.exists():
+            time.sleep(0.05)
+        assert calls.exists()
+        time.sleep(0.3)  # several polls pass; the count never changes
+        lines = calls.read_text().strip().splitlines()
+        assert len(lines) == 1
+        args = lines[0]
+        assert "-p" in args and "-r" in args and "test-session" in args
+        assert "2 unread messages" in args
+    finally:
+        watcher.terminate()
+        watcher.wait(timeout=10)
+    assert watcher.returncode == 0 or watcher.returncode == -15
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is required")
+def test_watcher_reinjects_after_the_inbox_drains(tmp_path: Path) -> None:
+    """A drained-then-refilled inbox earns a second injection."""
+    unread = tmp_path / "unread.json"
+    unread.write_text(json.dumps({"count": 1}))
+    watcher = _watcher(tmp_path, "test-session", unread, _stub_devin(tmp_path))
+    calls = tmp_path / "devin-calls"
+    try:
+        deadline = time.time() + 10
+        while time.time() < deadline and not calls.exists():
+            time.sleep(0.05)
+        assert calls.exists()
+        unread.write_text(json.dumps({"count": 0}))
+        time.sleep(0.3)  # the watcher must observe the drain first
+        unread.write_text(json.dumps({"count": 1}))
+        deadline = time.time() + 10
+        while (
+            time.time() < deadline and len(calls.read_text().strip().splitlines()) < 2
+        ):
+            time.sleep(0.05)
+        lines = calls.read_text().strip().splitlines()
+        assert len(lines) == 2
+        assert all("1 unread message" in line for line in lines)
+    finally:
+        watcher.terminate()
+        watcher.wait(timeout=10)
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node is required")

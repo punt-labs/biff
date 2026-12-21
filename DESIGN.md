@@ -12452,7 +12452,11 @@ prompt into the session:
   the signal to do nothing — the prompt-time `unread-nudge` hook already
   covers live sessions.
 
-The watcher exits after firing once or on a bounded lifetime. biffd is
+The watcher keeps polling after a successful injection: it remembers
+the count it last nudged, re-arms when the inbox drains to zero, and
+injects again when the count next changes — so later mail to the same
+session still wakes it without spamming an unread backlog. Its
+lifetime is bounded by `BIFF_WAKE_MAX_AGE_MS` (eight hours). biffd is
 untouched: delivery and the unread file already exist; nothing about
 Devin leaks into the daemon.
 
