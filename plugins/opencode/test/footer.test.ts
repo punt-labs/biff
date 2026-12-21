@@ -142,6 +142,12 @@ test('collapsed sidebar keeps the unread count without exposing content', () => 
   const folded = rows(state, 'sidebar', 32, false)
   assert.equal(folded.length, 1)
   assert.equal(folded[0].map(s => s.text).join(''), '▶ Biff (3 unread)')
+  for (const [placement, open] of [['sidebar', false], ['sidebar', true], ['compact', true]] as const) {
+    const muted = rows({ ...state, enabled: false }, placement, 34, open)
+      .flat().map(segment => segment.text).join('')
+    assert.match(muted, /3 unread/)
+    assert.match(muted, /mesg off/)
+  }
   assert.deepEqual(rows(state, 'compact', 60, false), rows(state, 'compact', 60, true))
   assert.match(rows(state, 'sidebar', 32, true)[0][0].text, /▼ Biff/)
 })

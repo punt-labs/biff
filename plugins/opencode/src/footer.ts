@@ -74,7 +74,7 @@ export function rows(state: State | string, placement: Placement, width: number,
   const sidebar = placement === 'sidebar'
   const title: Segment[] = [{ text: open ? '▼ Biff' : '▶ Biff', bold: true }]
   if (sidebar && !open) {
-    const label = typeof state === 'string' ? state : !state.enabled ? 'mesg off' : `${state.unread} unread`
+    const label = typeof state === 'string' ? state : `${state.unread} unread${state.enabled ? '' : ' · mesg off'}`
     title.push({ text: fit(` (${label})`, width - 6),
       tone: typeof state !== 'string' && state.enabled && state.unread ? 'warning' : 'muted' })
     return [title]
@@ -85,12 +85,13 @@ export function rows(state: State | string, placement: Placement, width: number,
   }
   const live = state.delivery === 'push'
   const dot: Segment = { text: live ? '● ' : '○ ', tone: live ? 'success' : 'muted' }
-  const count: Segment = { text: state.enabled ? `${state.unread} unread` : 'mesg off',
+  const count: Segment = { text: `${state.unread} unread`,
     tone: state.enabled && state.unread > 0 ? 'warning' : 'muted' }
   const online = state.online
   const wall = state.wall && (state.expiresAt == null || state.expiresAt > Date.now())
   if (!sidebar) {
     const parts: Segment[] = [{ text: state.address }, count]
+    if (!state.enabled) parts.push({ text: 'mesg off', tone: 'muted' })
     if (online != null && live) parts.splice(1, 0, { text: `${online} online`, tone: 'muted' })
     if (!live) parts.push({ text: state.delivery ?? 'unknown', tone: 'warning' })
     if (state.talk) parts.push({ text: 'TALK', tone: 'warning' })
@@ -100,12 +101,12 @@ export function rows(state: State | string, placement: Placement, width: number,
     if (size() > width) parts.shift()
     while (size() > width && parts.length > 1) parts.pop()
     if (size() > width) {
-      const label = state.enabled ? String(state.unread) : 'off'
-      return [[{ text: fit(label, width), tone: count.tone }]]
+      return [[{ text: fit(String(state.unread), width), tone: count.tone }]]
     }
     return [[dot, ...parts.flatMap((p, i): Segment[] => i ? [{ text: ' · ', tone: 'muted' }, p] : [p])]]
   }
   const result: Rows = [title, [dot, ...pair({ text: state.address }, count, width - 2)]]
+  if (!state.enabled) result.push([{ text: '  mesg off', tone: 'muted' }])
   if (!live) result.push([{ text: `  ${state.delivery ?? 'unknown'}`, tone: 'warning' }])
   else if (online != null) {
     const stamp = state.observedAt ? new Date(state.observedAt).toTimeString().slice(0, 5) : ''

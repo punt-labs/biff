@@ -59,6 +59,7 @@ unbound session, so this package is unsuitable for multi-user servers.
 Terminal controls do not submit model prompts. The sidebar shows the agent
 address, subscription state, unread count and active talk peer. A green dot
 means the subscription is live. `mesg off` means messaging is disabled.
+The unread count remains visible even when notifications are off.
 The online count excludes this session. The time beside it is the local
 time of the last roster snapshot, taken when attaching or running `/biff who`.
 Opening the sidebar does not poll the roster or read private mail.
