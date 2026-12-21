@@ -27,8 +27,9 @@ for rollback. Repository activation is a separate `biff enable` step.
 
 ## Develop from a local package
 
-Run `npm ci`, then `npm pack`. In an empty install directory run
-`npm install /absolute/path/punt-labs-biff-opencode-1.28.1.tgz`.
+In `plugins/opencode`, run `npm ci`, then `npm pack`. Copy the absolute path
+of the `.tgz` file that `npm pack` prints. In an empty install directory,
+run `npm install` followed by that path.
 Append the absolute path of `node_modules/@punt-labs/biff-opencode` there to
 `plugins` in your OpenCode `opencode.json` or `opencode.jsonc`. One entry
 loads both parts. Keep your other entries. Remove that entry to uninstall.
