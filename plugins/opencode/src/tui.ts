@@ -1,5 +1,5 @@
 import { Plugin } from '@opencode/plugin/tui'
-import type { KeymapLayer } from '@opencode/plugin/tui/context'
+import type { KeymapCommand, KeymapLayer } from '@opencode/plugin/tui/context'
 import { request } from './mail.ts'
 import { actions, prepare } from './actions.ts'
 import { Biff } from './rpc.ts'
@@ -116,10 +116,15 @@ export default Plugin.define({
       slash: { name: 'biff', arguments: true }, run: (input): Promise<void> => run(input),
     }, {
       id: 'biff.panel', title: 'Open Biff panel', group: 'Biff', palette: true,
+      slash: { name: 'biff:panel' },
       run: (): Promise<void> => run('panel'),
     }, {
-      id: 'biff.toggle', title: 'Toggle Biff sidebar section', group: 'Biff', palette: true, run: toggle,
-    }] }))
+      id: 'biff.toggle', title: 'Toggle Biff sidebar section', group: 'Biff', palette: true,
+      slash: { name: 'biff:toggle' }, run: toggle,
+    }, ...actions.map(([, verb, title]): KeymapCommand => ({
+      id: `biff.${verb}`, title, group: 'Biff', palette: true,
+      slash: { name: `biff:${verb}` }, run: (): Promise<void> => run(verb),
+    }))] }))
     if (typeof ctx.ui.slot === 'function') {
       return import('./renderer.ts').then(({ textNode, statusNode }): () => void => {
         const dispose = mount(ctx, current, run, status, panelName, textNode, (placement, rows) =>
