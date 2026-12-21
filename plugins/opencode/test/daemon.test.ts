@@ -9,7 +9,7 @@ import test from 'node:test'
 import { WebSocketServer } from 'ws'
 import { attach, type Attachment } from '../src/daemon.ts'
 
-async function fixture(check: (client: Attachment) => Promise<void>, transient = false, phase = 'idle'): Promise<void> {
+async function fixture(check: (client: Attachment) => Promise<void>, transient = false, phase = 'idle', changes: object = {}): Promise<void> {
   const original = process.env.HOME
   const home = await mkdtemp(join(tmpdir(), 'biff-daemon-test-'))
   const dir = join(home, '.punt-labs/biff/run')
@@ -25,7 +25,7 @@ async function fixture(check: (client: Attachment) => Promise<void>, transient =
     const result = method === 'who' ? { text: '', data: [{ user: 'opencode', tty: 'a', kind: 'agent', owner_git: 'manager', launched_by: 'tester' }], error: false }
       : method === 'arrivals' ? { text: '', error: false, data: { phase, user: 'opencode', tty_name: 'tty1',
           unread: 0, wall: { text: 'Freeze', expires_at: '2099-01-01T00:00:00Z' }, mesg: true, talk_pending: 1, partner: 'jo', partner_tty: 'tty5',
-          invites: [{ from: 'eric', tty: 'tty3' }] } }
+          invites: [{ from: 'eric', tty: 'tty3' }], ...changes } }
       : method === 'read' ? { text: 'hello', data: [], error: false, more: 3 } : null
     res.end(JSON.stringify({ version: 3, type: 'reply', id, needs_ack: method === 'read', result,
       error: result ? null : { code: 'invalid_params', message: 'private diagnostic' } }))
@@ -63,6 +63,25 @@ async function fixture(check: (client: Attachment) => Promise<void>, transient =
 test('active talk takes precedence over a separate pending invitation', () => fixture(async client => {
   assert.equal((await client.snapshot()).peer, 'jo:tty5')
 }, false, 'connected'))
+
+test('wake rechecks pending work, mute, expiry and the posting tty', async () => {
+  const wall = { from_user: 'opencode', from_tty: 'tty2', posted_at: '2026-01-01T00:00:00Z', expires_at: '2099-01-01T00:00:00Z' }
+  const changes = { unread: 1, mark: 321, talk_lines: 1, wall }
+  await fixture(async client => {
+    assert.equal(await client.pending('mail', 1, client.signal), '321')
+    assert.ok(await client.pending('talk_invite', 2, client.signal))
+    assert.ok(await client.pending('talk_line', 3, client.signal))
+    assert.ok(await client.pending('wall', 4, client.signal))
+  }, false, 'connected', changes)
+  for (const state of [{ ...changes, mesg: false }, { invites: [], wall: { ...wall, from_tty: 'tty1' } },
+    { invites: [], wall: { ...wall, expires_at: '2020-01-01T00:00:00Z' } }]) {
+    await fixture(async client => {
+      for (const kind of ['mail', 'talk_invite', 'talk_line', 'wall'] as const) {
+        assert.equal(await client.pending(kind, 5, client.signal), undefined)
+      }
+    }, false, 'idle', state)
+  }
+})
 
 test('idle talk indicator names the inviting terminal', () => fixture(async client => {
   assert.equal((await client.snapshot()).peer, 'eric:tty3')

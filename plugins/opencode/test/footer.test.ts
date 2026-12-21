@@ -44,6 +44,15 @@ test('no polling when the host has no event stream', t => {
   assert.equal(interval.mock.callCount(), 0)
 })
 
+test('the sidebar distinguishes active wake from stale read-only polling', () => {
+  const state = { ...JSON.parse(status), wake: true, enabled: true, delivery: 'push' }
+  const view = (): string => rows(state, 'sidebar', 37).flat().map(s => s.text).join('')
+  assert.match(view(), /Wake on/)
+  state.delivery = 'stale'
+  assert.match(view(), /Wake paused/)
+  assert.match(view(), /polling/)
+})
+
 test('footer shows mailbox metadata only, and clears denied or malformed replies', () => {
   assert.equal(footer(status), 'Biff kai:tty3 · 4 unread · mesg n · talk · wall · manager jane')
   assert.match(footer(status.replace('jane', 'Jane Doe')), /manager Jane Doe/)

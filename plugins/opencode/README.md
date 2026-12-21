@@ -36,7 +36,7 @@ Type `/biff:` to browse commands or open the command palette and search for
 Biff. `/biff` opens the menu. `/biff who` and `/biff:who` run the same action.
 Commands prompt for any required inputs and use the same permission checks.
 
-- Session: `/biff:connect`, `/biff:status`, `/biff:detach`
+- Session: `/biff:connect`, `/biff:status`, `/biff:wake`, `/biff:detach`
 - Mail: `/biff:inbox`, `/biff:read`, `/biff:write`
 - People: `/biff:who`, `/biff:finger`, `/biff:last`
 - Conversation: `/biff:talk`, `/biff:talk_read`, `/biff:talk_end`
@@ -90,7 +90,32 @@ announcement. The preview and count respect wall and roster permissions.
 With the sidebar hidden, Biff uses one line above the prompt and shows only
 an indicator for a wall. OpenCode's built-in footer stays intact. The server
 can add a fixed unread reminder to the next model request. No private message
-text appears in a status display or reminder. Automatic wake and replies are off.
+text appears in a status display or reminder.
+
+### Automatic wake
+
+Wake starts off. In a connected session, run `/biff:wake` or press `b` in
+the panel and confirm. Run the same command again to turn it off immediately.
+Check `/biff:status` or the sidebar. This choice applies to the paired session,
+including other terminals viewing it. Detach or plugin restart turns it off.
+
+**Anyone on the relay can spend model turns.** Sender names are unverified.
+Each new mail, Talk invitation, Talk line or other session's wall post can
+start an idle turn. Biff groups bursts and rechecks pending activity before
+delivery. The daemon limits attempts to one per kind in 30 seconds and ten
+total in ten minutes. `mesg off` pauses delivery. A busy agent finishes its
+work first. Biff does not resume an interrupted session.
+
+If push disconnects, wake pauses. While opted in, Biff checks status at
+most once every 30 seconds during reconnect attempts. Polls cannot start
+turns. `/biff:status` shows delivery and retry times. `/biff:wake` switches
+off both automatic turns and fallback polling. Background checks require
+noninteractive permission for `wake`, `snapshot` and `status`.
+
+The turn receives a fixed reminder to call `read_messages`, `talk_read` or
+`wall`. Normal tool permissions apply. The reminder grants no authority to
+reply or act on content. The next Biff MCP tool call on the same run confirms
+a mail read. A terminal preview leaves it unread.
 
 If access is denied, check the session, permission rules and checkout markers.
 Run `biff doctor` and `biff session ls` on the server to diagnose failures.
@@ -102,7 +127,7 @@ After a reload use `/biff connect` or an agent tool to resume the binding.
 Release target: Tier 3 (full native). Release tier remains unverified.
 Child sessions and remote workspaces are refused. The local transport uses
 daemon proof and one-use tickets. Client certificates, signed sender grants,
-live cross-host delivery and production idle wake remain separate checks.
+and live cross-host delivery remain separate checks.
 
 With Node 22.23 or newer, `npm run check` checks types and `npm test` runs
 unit tests. `npm run test:installed` packs and installs in a temporary home,
@@ -110,6 +135,8 @@ starts isolated `opencode serve` and `biffd` processes, then checks activation,
 permission prompts, two mailboxes, delivery, detach and session execution.
 It requires Git, npm registry access and the host binaries on PATH.
 Set `BIFF_TEST_TUI=1` to exercise `/biff` in a private tmux terminal too.
+Set `BIFF_TEST_NATS=1` with `nats-server` on PATH to exercise Talk turns
+using a private loopback relay with disposable credentials.
 Set `BIFF_TEST_PEER=1` to exercise the Devin package's header script against
 the same private daemon. Run `node test/probe.mjs` for per-call routing and
 `node test/notice-host.mjs` for controlled wake and interruption cases.

@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import WebSocket from 'ws'
 import { z } from 'zod'
+import type { WakeKind } from './notices.ts'
 
 const version = 3
 const maxBytes = 1048576
@@ -26,7 +27,8 @@ const roster = z.array(z.object({ user: z.string(), tty: z.string(), kind: z.str
 const arrivals = z.object({ user: z.string(), tty_name: z.string().min(1), unread: z.number().int().nonnegative(),
   mesg: z.boolean(), talk_pending: z.number().int(), phase: z.string(), wall: z.unknown(),
   invites: z.array(z.object({ from: z.string(), tty: z.string().optional() })).optional(),
-  partner: z.string().optional(), partner_tty: z.string().optional() })
+  partner: z.string().optional(), partner_tty: z.string().optional(), mark: z.number().nonnegative().optional(),
+  talk_lines: z.int().nonnegative().optional() })
 
 async function file(dir: string, name: string): Promise<string> {
   const handle = await open(join(dir, name), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
@@ -103,6 +105,7 @@ export type Snapshot = { address: string, unread: number, enabled: boolean, talk
 export type ToolResult = { content: { type: 'text', text: string }[], isError?: boolean }
 type Result = z.infer<typeof reply>['result'] & { confirm(): Promise<void> }
 export type Attachment = {
+  pending(kind: WakeKind, seq: number, signal: AbortSignal): Promise<string | undefined>
   command(method: string, params?: object, cancel?: AbortSignal): Promise<Result>
   snapshot(): Promise<Snapshot>
   call(name: string, args: object, cancel: AbortSignal): Promise<ToolResult>
@@ -198,9 +201,25 @@ export async function attach(identity: Identity, stop: AbortSignal, ends = false
       }
       manager = [me.owner_git, me.launched_by].find(name => /^[\w.-]+$/.test(name) && name !== me.user)
     }
-    async function snapshot(): Promise<Snapshot> {
-      const data = arrivals.parse((await command('arrivals')).data)
+    async function inspect(cancel: AbortSignal): Promise<z.infer<typeof arrivals>> {
+      const data = arrivals.parse((await command('arrivals', {}, cancel)).data)
       if (data.user !== identity.user) throw Error('Agent changed')
+      return data
+    }
+    async function pending(kind: WakeKind, seq: number, cancel: AbortSignal): Promise<string | undefined> {
+      const data = await inspect(cancel)
+      if (!data.mesg) return
+      if (kind === 'mail') return data.unread && data.mark ? String(data.mark) : undefined
+      if (kind === 'talk_invite') return data.invites?.length ? String(seq) : undefined
+      if (kind === 'talk_line') return data.talk_lines ? String(seq) : undefined
+      const wall = z.object({ from_user: z.string(), from_tty: z.string(), posted_at: z.string(), expires_at: z.string() }).safeParse(data.wall)
+      if (!wall.success || !(Date.parse(wall.data.expires_at) > Date.now())) return
+      const { from_user, from_tty, posted_at } = wall.data
+      if (from_user === data.user && from_tty === data.tty_name) return
+      return JSON.stringify([posted_at, from_user, from_tty])
+    }
+    async function snapshot(): Promise<Snapshot> {
+      const data = await inspect(signal)
       const invite = data.invites?.[0]
       const [user, tty] = data.phase !== 'idle'
         ? [data.partner, data.partner_tty] : [invite?.from, invite?.tty]
@@ -232,6 +251,6 @@ export async function attach(identity: Identity, stop: AbortSignal, ends = false
         content: z.array(z.object({ type: z.literal('text'), text: z.string() })), isError: z.boolean().optional(),
       }) }).parse(response.data).result
     }
-    return { command, snapshot, call, close, signal, host, binding }
+    return { command, snapshot, pending, call, close, signal, host, binding }
   } catch (error) { close(); throw error } finally { clearTimeout(timer) }
 }

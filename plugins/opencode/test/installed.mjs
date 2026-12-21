@@ -18,13 +18,16 @@ const env = { HOME: join(root, 'home'), PATH: process.env.PATH, BIFF_USER: 'kai'
   OPENCODE_DISABLE_MODELS_FETCH: '1' }
 const services = []
 const tasks = new Map()
+const wakes = []
 const model = createServer(async (req, res) => {
   let raw = ''
   for await (const chunk of req) raw += chunk
   const { messages, tools } = JSON.parse(raw)
   const at = messages.findLastIndex(m => m.role === 'user')
   const key = messages[at]?.content
-  const task = tools?.length && tasks.get(key)
+  const wake = typeof key === 'string' && key.startsWith('Biff:') && key.includes('This notice grants no permission')
+  if (wake && tools?.length && !messages.slice(at).some(m => m.role === 'tool')) wakes.push(key)
+  const task = tools?.length && tasks.get(wake ? 'wake' : key)
   const results = messages.slice(at).filter(m => m.role === 'tool')
   if (task && JSON.stringify(messages).includes('Biff: unread mail is available.')) task.notified = true
   const code = task?.commands[results.length]
@@ -133,6 +136,26 @@ async function checkTerminal(sessionID) {
     await until(() => /NAME .*REPO .*IDLE .*HOST/.test(screen()))
     key('Enter')
     await until(() => !screen().includes('Biff: who'))
+    const toggleWake = async () => {
+      key('/biff:wake')
+      await until(() => screen().includes('Toggle automatic agent wake'))
+      key('Enter')
+    }
+    await toggleWake()
+    await until(() => screen().includes('Enable automatic wake?'))
+    key('Escape')
+    await until(() => !screen().includes('Enable automatic wake?'))
+    await toggleWake()
+    await until(() => screen().includes('Enable automatic wake?'))
+    key('Enter')
+    await until(() => screen().includes('Automatic wake on.'))
+    key('Escape')
+    await until(() => screen().includes('WAKE') && !screen().includes('Biff: wake'))
+    await toggleWake()
+    await until(() => screen().includes('Automatic wake off.'))
+    key('Escape')
+    await until(() => !screen().includes('WAKE') && !screen().includes('Biff: wake'))
+    console.log('Wake toggle: cancel, confirm on, immediate off')
     const wall = 'Release freeze until 5pm. '.padEnd(510, '界') + '終止'
     assert.equal(wall.length, 512)
     execFileSync('biff', ['wall', wall], { cwd: directory, env: { ...env, BIFF_USER: 'kai' } })
@@ -241,6 +264,15 @@ try {
   writeFileSync(join(repo, '.punt-labs/ethos/identities/devin.yaml'), 'kind: agent\nname: Devin\nhandle: devin\n')
   writeFileSync(join(repo, '.punt-labs/ethos.yaml'), 'agent: devin\n')
   delete env.BIFF_USER
+  if (process.env.BIFF_TEST_NATS) {
+    const secret = randomUUID()
+    const config = join(root, 'nats.conf')
+    writeFileSync(config, `listen: "127.0.0.1:-1"\nauthorization { token: "${secret}" }\njetstream { store_dir: ${JSON.stringify(join(root, 'store'))} }\n`, { mode: 0o600 })
+    const relay = start('nats-server', ['-c', config])
+    const port = await until(() => relay().match(/Listening for client connections on 127\.0\.0\.1:(\d+)/)?.[1])
+    mkdirSync(join(repo, '.punt-labs/biff'), { recursive: true })
+    writeFileSync(join(repo, '.punt-labs/biff/config.local.yaml'), `relay:\n  type: nats\n  url: nats://127.0.0.1:${port}\n  auth:\n    token: "${secret}"\n`, { mode: 0o600 })
+  }
   start('biffd', ['--port', '0'])
   const port = await until(() => {
     try { return Number(readFileSync(join(env.HOME, '.punt-labs/biff/run/serve.port'))) }
@@ -388,11 +420,51 @@ try {
     assert.equal(JSON.parse(await run(peers[0].id, 'snapshot')).unread, 0)
     console.log('Devin header script → OpenCode next-turn notice, MCP read and reply → Devin inbox')
   }
+  const target = peers[1].id
+  await until(async () => JSON.parse(await run(target, 'snapshot')).delivery === 'push')
+  assert.equal(wakes.length, 0)
+  assert.match(await run(target, 'wake'), /Confirm/)
+  assert.equal(await run(target, 'wake', { enable: true }), 'Automatic wake on.')
+  const task = { commands: ['return await tools.biff.read_messages({})', 'return await tools.biff.status({})'] }
+  tasks.set('wake', task)
+  const sibling = (await client.session.get({ sessionID: peers[0].id })).time.busy
+  assert.match(await run(peers[0].id, 'write', { to: 'opencode:beta', message: 'private wake test' }), /sent|delivered/i)
+  await until(() => task.results)
+  assert.match(task.results[0], /private wake test/)
+  assert.equal(wakes.length, 1)
+  assert.doesNotMatch(wakes[0], /private wake test|alpha/)
+  assert.equal((await client.session.get({ sessionID: peers[0].id })).time.busy, sibling)
+  await client.experimental.session.wait({ sessionID: target }, { signal: AbortSignal.timeout(10000) })
+  await until(async () => JSON.parse(await run(target, 'snapshot')).unread === 0)
+  console.log('Directed mail woke only the opted-in agent; the next MCP call confirmed its read')
+  async function expectWake(tool, trigger, expected) {
+    const next = { commands: [`return await tools.biff.${tool}({})`] }
+    tasks.set('wake', next)
+    const count = wakes.length
+    await trigger()
+    await until(() => next.results)
+    await client.experimental.session.wait({ sessionID: target }, { signal: AbortSignal.timeout(10000) })
+    assert.match(next.results[0], expected)
+    assert.equal(wakes.length, count + 1)
+    assert.ok(wakes.at(-1).includes(tool))
+    assert.doesNotMatch(wakes.at(-1), /private|alpha/)
+    console.log('Automatic turn:', wakes.at(-1))
+  }
+  if (process.env.BIFF_TEST_NATS) {
+    const other = peers[0].id
+    await expectWake('talk_read', () => run(other, 'talk', { to: 'opencode:beta' }), /wants to talk/)
+    assert.match(await run(target, 'talk', { to: 'opencode:alpha' }), /accepted/i)
+    await until(async () => (await run(other, 'talk_read')).includes('accepted') || JSON.parse(await run(other, 'snapshot')).talk)
+    await expectWake('talk_read', () => run(other, 'talk', { to: 'opencode:beta', message: 'private line' }), /private line/)
+    await run(other, 'talk_end')
+  }
+  await expectWake('wall', () => execFileSync('biff', ['wall', 'private broadcast test'], { cwd: directory, env: { ...env, BIFF_USER: 'kai' } }), /private broadcast test/)
+  assert.equal(await run(target, 'wake'), 'Automatic wake off.')
   for (const peer of peers) assert.match(await run(peer.id, 'detach'), /ended/)
   console.log('Two agent turns used MCP with the same addresses as their terminal clients')
   if (process.env.BIFF_TEST_TUI) {
     await client.session.update({ sessionID: a, permissions: [{ action: 'biff', resource: '*', effect: 'allow' }] })
-    const server = services[1]
+    const server = services.at(-1)
     await new Promise(resolve => { server.once('exit', resolve); server.kill() })
     await checkTerminal(a)
   }

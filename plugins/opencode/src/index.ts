@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { Plugin } from '@opencode/plugin'
 import { sessions } from './sessions.ts'
 import { serve } from './mcp.ts'
-import { setupNotices } from './notices.ts'
+import { setupNotices, type WakeKind } from './notices.ts'
 import { Biff } from './rpc.ts'
 
 async function enabled(root: string): Promise<boolean> {
@@ -46,6 +46,14 @@ export default Plugin.define({
     const dirty = new Set<string>()
     let agent: ReturnType<typeof sessions>
     const notices = setupNotices(ctx, {
+      consent: (id: string, generation: string): AbortSignal | undefined => agent.consent(id, generation),
+      eligible: (id: string, generation: string, signal: AbortSignal, kind: WakeKind, seq: number): Promise<string | undefined> =>
+        agent.eligible(id, generation, signal, kind, seq),
+      async poll(id: string, generation: string, signal: AbortSignal): Promise<void> {
+        const grant = agent.consent(id, generation)
+        if (!grant) throw Error('Wake disabled')
+        await agent.poll(id, generation, AbortSignal.any([signal, grant]))
+      },
       async connect(id, generation, signal) {
         await verify(id)
         return agent.connection(id, generation, signal)
@@ -95,7 +103,14 @@ export default Plugin.define({
       })
     })
     const rpc = await ctx.rpc.register(Biff, {
-      run: ({ action, token }, context) => agent.run(action, AbortSignal.any([context.signal, stop.signal]), token),
+      run: async ({ action, token }, context) => {
+        const result = await agent.run(action, AbortSignal.any([context.signal, stop.signal]), token)
+        if (action.verb === 'wake' && result.text.startsWith('Automatic wake ')) {
+          await rpc.events.emit('changed', { sessionID: action.sessionID })
+            .catch(() => console.warn('Biff: wake setting changed but terminal refresh failed'))
+        }
+        return result
+      },
     })
     await ctx.session.hook('context', async event => {
       const id = event.sessionID

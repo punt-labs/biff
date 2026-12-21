@@ -524,7 +524,10 @@ The sidebar shows the agent address, unread total, other sessions online,
 talk activity and a two-line wall preview. When the sidebar is hidden,
 Biff uses a single status line above the prompt. Click the Biff heading or
 use `/biff toggle` to collapse the section to its unread count.
-Notices reach the model on its next turn. Automatic idle wake is disabled.
+By default, unread mail is announced on the next model request. Use
+`/biff:wake` to let new mail, Talk invitations, Talk lines and wall posts
+start a turn in this idle session. Any relay sender can spend model turns.
+Run it again to switch off. Detaching or restarting the plugin clears consent.
 
 ### Other clients
 
