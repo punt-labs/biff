@@ -60,7 +60,7 @@ async function until(probe) {
 
 // Start a private terminal over the same disposable database, with no prompt.
 async function checkTerminal(sessionID, historyID) {
-  const socket = `biff-${randomUUID()}`
+  let socket = `biff-${randomUUID()}`
   const tmux = (...args) => execFileSync('tmux', ['-L', socket, ...args], {
     env: { ...env, TERM: 'xterm-256color' }, cwd: directory, encoding: 'utf8',
   })
@@ -77,7 +77,7 @@ async function checkTerminal(sessionID, historyID) {
       assert.equal(screen().includes('NAME'), verbosity === 'high')
       console.log('Agent activity', verbosity, screen().split('\n').filter(l => /Agent ·|NAME|✓|›|tools/.test(l)))
     } catch (error) { console.error(screen()); throw error }
-    finally { tmux('kill-server') }
+    finally { tmux('kill-server'); socket = `biff-${randomUUID()}` }
   }
   tmux('new-session', '-d', '-x', '120', '-y', '40', 'opencode', '--standalone', '--session', sessionID)
   try {
@@ -136,6 +136,11 @@ async function checkTerminal(sessionID, historyID) {
     await until(() => /NAME .*REPO .*IDLE .*HOST/.test(screen()))
     assert.ok(screen().split('\n').some(row => row.includes(to) && row.includes('manager') && row.includes('repo') && row.includes('+') && row.trim().split(/\s+/).length >= 8))
     console.log('Wide roster', screen().split('\n').filter(row => row.includes('NAME') || row.includes(to)))
+    tmux('resize-window', '-x', '50')
+    await until(() => screen().includes('ctrl+p') || screen().includes('Build · Test'))
+    await command('who', 'People online')
+    await until(() => screen().includes('Host:') && screen().includes('Manager: manager'))
+    tmux('resize-window', '-x', '120')
     await command('write', 'Send a message', `${to} inline greeting`)
     await until(() => screen().includes('1 unread') && screen().includes('Manager · /biff/write'))
     await command('read', 'Read and acknowledge')

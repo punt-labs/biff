@@ -7,23 +7,34 @@ import type { Placement, Rows } from './footer.ts'
 
 type Node = ReturnType<typeof createElement>
 
-export function activity(ctx: Context): () => void {
+export function activity(ctx: Context, measured: (width: number) => void): () => void {
+  let warned = false
   return ctx.ui.slot({ prepend: 'session.composer.top', render: (input): JSX.Element => {
+    let mounted = true
+    const active = (): boolean => {
+      const route = ctx.ui.router.current()
+      return mounted && route.type === 'session' && route.sessionID === input.sessionID
+    }
     const [width, setWidth] = createSignal(70)
     const [height, setHeight] = createSignal(ctx.renderer.height)
     const [offset, setOffset] = createSignal(0)
     const data = createMemo((): Rows => {
       const id = input.sessionID
-      const route = ctx.ui.router.current()
-      if (route.type !== 'session' || route.sessionID !== id) return []
+      if (!active()) return []
       const level = ctx.keymap.commands().find(c => c.id === 'session.verbosity.cycle')?.title ?? ''
+      if (level && !/^Verbosity: (Low|Medium|High)$/.test(level) && !warned) {
+        warned = true
+        console.warn('Biff: unknown OpenCode verbosity label; using native tool display')
+      }
       return agentRows(ctx.data.session.message.list(id), level, width())
     })
     const page = (): number => Math.max(1, Math.floor(height() / 3))
     const last = (): number => Math.max(0, data().length - page())
     const start = (): number => Math.min(offset(), last())
     const scroll = (delta: number): void => { setOffset(Math.max(0, Math.min(last(), start() + delta))) }
-    ctx.keymap.layer(() => ({ commands: [
+    // OpenCode disposes layers with their Solid owner. Keep the enable predicate
+    // independent of commands() to avoid recursively evaluating the keymap.
+    ctx.keymap.layer(() => ({ enabled: active, commands: [
       { bind: 'alt+up', run: (): void | false => last() ? scroll(-page()) : false },
       { bind: 'alt+down', run: (): void | false => last() ? scroll(page()) : false },
     ] }))
@@ -38,11 +49,12 @@ export function activity(ctx: Context): () => void {
     })
     function measure(): void {
       if (node.isDestroyed || !node.width) return
+      measured(node.width)
       setWidth(Math.max(1, node.width - 1))
       setHeight(ctx.renderer.height)
     }
     ctx.renderer.root.on('layout-changed', measure)
-    onCleanup((): void => { ctx.renderer.root.off('layout-changed', measure) })
+    onCleanup((): void => { mounted = false; ctx.renderer.root.off('layout-changed', measure) })
     return node as unknown as JSX.Element
   } })
 }

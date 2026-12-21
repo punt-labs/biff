@@ -12,7 +12,7 @@ type Host = {
   get(id: string): Promise<unknown>
   set(id: string, value: Record | null): Promise<void>
   authorize(id: string, verb: string, to: string | undefined, signal: AbortSignal): Promise<void>
-  record?(action: Action, text: string): Promise<void>
+  record?(action: Action, text: string, columns?: number): Promise<void>
   stop: AbortSignal
   notices: ReturnType<typeof setupNotices>
   attach?: typeof attach
@@ -29,7 +29,7 @@ export interface Sessions {
   consent(id: string, generation: string): AbortSignal | undefined
   poll(id: string, generation: string, signal: AbortSignal): Promise<void>
   call(id: string, name: string, args: { [key: string]: unknown }, signal: AbortSignal): Promise<ToolResult>
-  run(action: Action, signal: AbortSignal, token: string): Promise<TerminalReply>
+  run(action: Action, signal: AbortSignal, token: string, columns?: number): Promise<TerminalReply>
   remove(id: string): Promise<void>
 }
 
@@ -203,7 +203,7 @@ export function sessions(host: Host): Sessions {
         return client.call(name, args, signal)
       })
     },
-    async run(action: Action, signal: AbortSignal, token: string): Promise<TerminalReply> {
+    async run(action: Action, signal: AbortSignal, token: string, columns?: number): Promise<TerminalReply> {
       return serialized(action.sessionID, async () => {
         let text: string
         const delivery: Delivery = { paired: false }
@@ -213,7 +213,7 @@ export function sessions(host: Host): Sessions {
         if (action.verb === 'snapshot') return { text }
         if (!delivery.paired) return { text, unsaved: true }
         if (host.record) {
-          try { await host.record(action, text) }
+          try { await host.record(action, text, columns) }
           catch { return { text: `${text}\nBiff could not save this result in the session.`, unsaved: true } }
         }
         // A consumed batch must be durable in OpenCode before acknowledgement.

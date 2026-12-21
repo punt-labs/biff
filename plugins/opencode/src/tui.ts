@@ -14,6 +14,7 @@ export default Plugin.define({
   setup(ctx): Promise<() => void> | void {
     const { dialog, router } = ctx.ui
     const rpc = ctx.client.rpc(Biff)
+    let contentWidth: number | undefined
     const [view, updateView] = ctx.storage.store('sidebar', { initial: { open: true } })
     const [tokens, update] = ctx.storage.store<Record<string, string>>('mailboxes', { initial: {} })
     const recipients = new Map<string, string[]>()
@@ -58,7 +59,8 @@ export default Plugin.define({
         if (!tokens[sessionID]) await update((draft): void => { draft[sessionID] ??= crypto.randomUUID() })
         if (current() !== sessionID || !inFlight.has(call)) return
         const deadline = AbortSignal.timeout(60000)
-        const result = await rpc.run({ action, token: tokens[sessionID] }, { location: ctx.location ?? ctx.data.location.default(),
+        const columns = ctx.renderer && Math.max(16, Math.min(1024, ctx.renderer.width - 12, (contentWidth ?? ctx.renderer.width) - 8))
+        const result = await rpc.run({ action, token: tokens[sessionID], columns }, { location: ctx.location ?? ctx.data.location.default(),
           signal: cancel ? AbortSignal.any([cancel, deadline]) : deadline })
         if (!inFlight.has(call)) return
         if (verb === 'who') recipients.set(sessionID, result.text.split('\n').map(line => line.trim().split(/\s+/)[0])
@@ -88,7 +90,7 @@ export default Plugin.define({
     }))] }))
     if (typeof ctx.ui.slot === 'function') {
       return import('./renderer.ts').then(({ textNode, statusNode, activity }): () => void => {
-        const removeActivity = activity(ctx)
+        const removeActivity = activity(ctx, (width: number): void => { contentWidth = width })
         const dispose = mount(ctx, current, (verb, show, signal) => run(verb, undefined, show, signal), status, panelName,
           rows => textNode(ctx, rows), (placement, rows) => statusNode(ctx, placement, width => rows(width, view.open),
             () => { void run('toggle') }))

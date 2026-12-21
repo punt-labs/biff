@@ -14,7 +14,7 @@ function terminal(connected = true) {
     data: { on: () => () => {} },
     storage: { store: (key: string) => key === 'sidebar' ? [{ open: true }, async () => {}]
       : [connected ? { session1: 'client-key' } : {}] },
-    location: { directory: '/repo' },
+    location: { directory: '/repo' }, renderer: { width: 120 },
     ui: { panel: { open: (name: string) => panels.push(name) },
       router: { current: () => ({ type: 'session', sessionID: state.id }) },
       toast: { show: ({message}: {message:string}) => alerts.push(message) },
@@ -42,7 +42,7 @@ test('slash-only registration and immediate actions including write and read', a
     ['biff.finger', 'biff.mesg', 'biff.plan', 'biff.talk', 'biff.write'])
   await run('read'); await run('who'); await run('write', 'devin:tty3 Ready for review?')
   assert.deepEqual(calls, ['read','who','write'].map(verb => ({action:{sessionID:'session1',verb,
-    ...(verb === 'write' ? {to:'devin:tty3',message:'Ready for review?'} : {})},token:'client-key'})))
+    ...(verb === 'write' ? {to:'devin:tty3',message:'Ready for review?'} : {})},token:'client-key',columns:108})))
   assert.deepEqual(alerts, [])
 })
 
