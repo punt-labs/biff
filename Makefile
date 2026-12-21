@@ -137,7 +137,7 @@ PACKAGE_SRC := packages/punt-biff-claude-code/src packages/punt-biff-cli/src pac
 lint: check-comments check-docstrings check-dead ## Lint and format check (ruff + shellcheck)
 	uv run ruff check .
 	uv run ruff format --check .
-	shellcheck plugin/hooks/*.sh install.sh scripts/*.sh .githooks/*
+	shellcheck plugin/hooks/*.sh install.sh scripts/*.sh devin-plugin/scripts/*.sh .githooks/*
 	uv run python -c 'import json, subprocess; hook = json.load(open("devin-plugin/hooks.json"))["SessionStart"][0]["hooks"][0]["command"]; subprocess.run(["shellcheck", "--shell=sh", "-"], input=hook, text=True, check=True)'
 
 check-comments: ## Reject commented-out code and tracker references in Python prose
