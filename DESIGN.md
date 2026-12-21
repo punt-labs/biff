@@ -12334,3 +12334,29 @@ would enroll unrelated sessions. Sender labels cannot prove trust (DES-094).
 **Evidence.** A private OpenCode 2.6.4 server, scripted model and NATS relay
 exercised directed mail, Talk invitations, Talk lines and wall posts without
 a terminal. The model retrieved content through the normal Biff tools.
+
+## DES-145: Share Biff operations in the OpenCode session
+
+**Decision.** Supersede DES-142 and the result dialog and confirmation
+behavior in DES-140, DES-143 and DES-144. OpenCode uses `/biff/<verb>`.
+Submitting a complete command expresses intent, including toggling wake.
+Keep native permissions and the pairing approval for an agent's mailbox.
+The picker and panel remain available for guided input. Claude Code keeps
+its own command names and behavior.
+
+Record completed manager operations in the paired OpenCode session,
+including mail and Talk. Use a synthetic message with `delivery: steer` and
+`resume: false`. Show the result inline through its description. Keep the
+full result for the model, identify its source and treat it as untrusted
+data. Save a mail batch before confirming receipt. Do not record credentials,
+drafts, unpaired requests or passive refreshes.
+
+**Alternatives.** Queue delivery gave the model a separate request after
+the next question. A context-only hook lost the record on restart. Repeating
+a tool for display can send twice or consume another batch.
+
+**Presentation.** OpenCode 2.6.4 supplies no per-tool transcript renderer.
+Keep the native tool history. Read the session verbosity command title and
+render the current turn's Biff activity above the prompt. Low uses native
+grouping, medium adds summaries and high includes the tool output. Changing
+presentation never calls the daemon or adds another model message.

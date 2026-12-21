@@ -4,9 +4,11 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Plugin } from '@opencode/plugin'
 import { sessions } from './sessions.ts'
-import { serve } from './mcp.ts'
+import { captureActivity, serve } from './mcp.ts'
 import { setupNotices, type WakeKind } from './notices.ts'
 import { Biff } from './rpc.ts'
+import type { Action } from './mail.ts'
+import { managerEntry } from './results.ts'
 
 async function enabled(root: string): Promise<boolean> {
   const file = async (name: string): Promise<boolean> => {
@@ -30,7 +32,7 @@ export default Plugin.define({
     await ctx.permission.hook('evaluate', event => {
       if (event.action === 'biff' && event.resources.includes('pair') && event.effect === 'allow') {
         event.effect = 'ask'
-        event.message = 'Allow this terminal profile to join the existing Biff agent mailbox? Approve only if you just ran /biff connect.'
+        event.message = 'Allow this terminal profile to join the existing Biff agent mailbox? Approve only if you just ran /biff/connect.'
       }
       if (event.action === 'biff' && event.resources.includes('snapshot') && event.effect === 'ask') {
         event.effect = 'deny'
@@ -67,6 +69,13 @@ export default Plugin.define({
     }, stop.signal)
     agent = sessions({
       cwd: directory, user: 'opencode', stop: stop.signal, notices,
+      async record(action: Action, text: string, columns?: number, id?: string): Promise<void> {
+        const { sessionID, verb } = action
+        await verify(sessionID)
+        await ctx.session.synthetic({ sessionID, id, delivery: 'steer', resume: false, ...managerEntry(action, text, columns),
+          metadata: { biff: { verb, actor: 'manager' } },
+        }, { signal: AbortSignal.any([stop.signal, AbortSignal.timeout(10000)]) })
+      },
       get: id => ctx.storage.get(key(id)),
       set: async (id, value) => {
         if (value === null) await ctx.storage.remove(key(id))
@@ -95,6 +104,7 @@ export default Plugin.define({
         await verify(sessionID)
       },
     })
+    const clearActivity = await captureActivity(ctx)
     const socket = await serve(agent.call, stop.signal)
     await ctx.mcp.transform(editor => {
       if (!editor.get('biff')) editor.set('biff', {
@@ -103,8 +113,8 @@ export default Plugin.define({
       })
     })
     const rpc = await ctx.rpc.register(Biff, {
-      run: async ({ action, token }, context) => {
-        const result = await agent.run(action, AbortSignal.any([context.signal, stop.signal]), token)
+      run: async ({ action, token, columns }, context) => {
+        const result = await agent.run(action, AbortSignal.any([context.signal, stop.signal]), token, columns)
         if (action.verb === 'wake' && result.text.startsWith('Automatic wake ')) {
           await rpc.events.emit('changed', { sessionID: action.sessionID })
             .catch(() => console.warn('Biff: wake setting changed but terminal refresh failed'))
@@ -123,7 +133,10 @@ export default Plugin.define({
     })
     void (async () => {
       for await (const event of ctx.event.subscribe({ signal: stop.signal,
-        types: ['session.deleted', 'session.archived', 'session.moved'] })) {
+        types: ['session.deleted', 'session.archived', 'session.moved', 'session.execution.interrupted',
+          'session.execution.failed', 'session.execution.succeeded'] })) {
+        clearActivity(event.data.sessionID)
+        if (event.type.startsWith('session.execution.')) continue
         dirty.delete(event.data.sessionID)
         await agent.remove(event.data.sessionID).catch(() => console.warn('Biff: unable to end session'))
       }

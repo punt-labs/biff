@@ -1,12 +1,32 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { dispatch } from '../src/mcp.ts'
+import { captureActivity, dispatch } from '../src/mcp.ts'
 import { sessions } from '../src/sessions.ts'
 import { randomUUID } from 'node:crypto'
 
 const signal = new AbortController().signal
 const meta = { 'ai.opencode/sessionID': 'ses_alpha' }
 const input = { jsonrpc: '2.0', id: 7, method: 'tools/call' }
+
+test('nested results stay on their own Code Mode message without duplicating tool output', async () => {
+  let after!: (event: object) => void
+  await captureActivity({tool: {hook: (_name: string, handler: typeof after): void => { after = handler }}} as unknown as Parameters<typeof captureActivity>[0])
+  const base = {sessionID:'a',messageID:'m',codemode:true,status:'completed',tool:'biff_who',input:{}, result:{content:'roster'}}
+  after(base)
+  after({ ...base, tool: 'linear_get_issue', result: { content: 'unrelated' } })
+  const output = (sessionID: string): object => {
+    const event = { ...base, sessionID, tool:'execute', codemode:false, result:{content:'script summary',metadata:{toolCalls:[]}} }
+    after(event)
+    return event.result
+  }
+  assert.doesNotMatch(JSON.stringify(output('b')), /roster/)
+  assert.deepEqual(output('a'), {content:'script summary',metadata:{toolCalls:[],biff:[{name:'biff_who',input:{},text:'roster',error:false}]}})
+  assert.doesNotMatch(JSON.stringify(output('a')), /roster/)
+  after(base)
+  const failed = { ...base, codemode: false, tool:'execute', status: 'error', error:{message:'script failed'} }
+  after(failed)
+  assert.match(JSON.stringify(failed.error), /roster/)
+})
 
 test('missing metadata, spoofing and unsupported commands never open an attachment', async () => {
   let calls = 0

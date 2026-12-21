@@ -12,12 +12,16 @@ type Host = {
   get(id: string): Promise<unknown>
   set(id: string, value: Record | null): Promise<void>
   authorize(id: string, verb: string, to: string | undefined, signal: AbortSignal): Promise<void>
+  record?(action: Action, text: string, columns?: number, id?: string): Promise<void>
   stop: AbortSignal
   notices: ReturnType<typeof setupNotices>
   attach?: typeof attach
 }
 
 type Live = { identity: Identity, client: Attachment }
+type Delivery = { paired: boolean, dispatched?: boolean, confirm?: () => Promise<void>, messageID?: string }
+const batch = z.array(z.object({ id: z.uuid() })).min(1)
+type TerminalReply = { text: string, unsaved?: boolean }
 export interface Sessions {
   connection(id: string, generation: string, signal: AbortSignal): Promise<{ port: number, binding: string }>
   current(id: string, generation: string): boolean
@@ -26,7 +30,7 @@ export interface Sessions {
   consent(id: string, generation: string): AbortSignal | undefined
   poll(id: string, generation: string, signal: AbortSignal): Promise<void>
   call(id: string, name: string, args: { [key: string]: unknown }, signal: AbortSignal): Promise<ToolResult>
-  run(action: Action, signal: AbortSignal, token: string): Promise<{ text: string }>
+  run(action: Action, signal: AbortSignal, token: string, columns?: number): Promise<TerminalReply>
   remove(id: string): Promise<void>
 }
 
@@ -84,13 +88,18 @@ export function sessions(host: Host): Sessions {
       return 'Session already ended.'
     } finally { client?.close() }
   }
-  async function terminal(action: Action, signal: AbortSignal, token: string): Promise<string> {
+  async function terminal(action: Action, signal: AbortSignal, token: string, delivery: Delivery): Promise<string> {
     const { sessionID: id, verb } = action
     const owner = createHash('sha256').update(token).digest('hex')
     const prior = await lookup(id)
     if (prior?.owner && prior.owner !== owner) return 'Access denied. Use the original terminal profile.'
-    if (!prior?.owner && verb !== 'connect') return 'Run /biff connect first.'
-    if (verb === 'wake' && !action.enable && revoke(id)) return 'Automatic wake off.'
+    if (!prior?.owner && verb !== 'connect') return 'Run /biff/connect first.'
+    signal.throwIfAborted()
+    delivery.paired = !!prior?.owner
+    if (verb === 'wake' && revoke(id)) {
+      delivery.dispatched = true
+      return 'Automatic wake off.'
+    }
     try {
       signal.throwIfAborted()
       if (verb === 'wake') await host.authorize(id, 'snapshot', 'wake', signal)
@@ -101,7 +110,7 @@ export function sessions(host: Host): Sessions {
     signal.throwIfAborted()
     if (verb === 'snapshot') {
       const current = live.get(id)
-      if (!current || current.identity.id !== prior?.id) return 'Biff unavailable. Run /biff connect.'
+      if (!current || current.identity.id !== prior?.id) return 'Biff unavailable. Run /biff/connect.'
       const data = await current.client.snapshot()
       const permitted = async (scope: string): Promise<boolean> => {
         try { await host.authorize(id, 'snapshot', scope, signal); return true }
@@ -117,31 +126,37 @@ export function sessions(host: Host): Sessions {
     }
     const saved = prior ?? { id: randomUUID(), run: randomUUID(), user: host.user }
     if (!prior?.owner) await host.set(id, { ...saved, owner })
+    delivery.paired = true
     if (verb === 'detach') {
+      signal.throwIfAborted()
+      delivery.dispatched = true
       try { return await end(id, saved) }
       catch {
         return 'Detach uncertain. Notifications are paused. Check biff who before reconnecting or retrying detach.'
       }
     }
     const { client } = await open(id, saved)
+    signal.throwIfAborted()
+    delivery.dispatched = true
     if (verb === 'wake') {
-      if (!action.enable) return 'Confirm automatic wake.'
-      signal.throwIfAborted()
-      if (!waking.has(id)) waking.set(id, new AbortController())
-      return 'Automatic wake on.'
+      waking.set(id, new AbortController())
+      return 'Automatic wake on. Any relay sender can spend model turns until detach or plugin restart. Run /biff/wake to stop.'
     }
     const method = verb === 'connect' ? 'status' : verb === 'inbox' ? 'read' : verb
     const { sessionID: _, verb: __, ...args } = action
     const params = action.verb === 'finger' ? { user: action.to }
       : action.verb === 'mesg' ? { value: action.message } : args
     const result = await client.command(method, params, signal)
-    let warning = ''
     if (verb === 'read' && !result.error) {
-      try { await result.confirm() }
-      catch { warning = 'Read receipt unconfirmed. This batch may appear again.\n' }
+      delivery.confirm = result.confirm
+      const items = batch.safeParse(result.data)
+      if (items.success) {
+        const ids = items.data.map(item => item.id)
+        delivery.messageID = 'msg_' + createHash('sha256').update(JSON.stringify([id, saved.id, ids])).digest('hex')
+      }
     }
     const more = result.more ? `\n${result.more} more unread. Read again for the next batch.` : ''
-    const text = warning + clean(result.text) + more
+    const text = clean(result.text) + more
     if (verb !== 'status') return text
     const status = host.notices.status(id)
     const mode = `automatic wake: ${waking.has(id) ? 'on' : 'off'}`
@@ -203,10 +218,32 @@ export function sessions(host: Host): Sessions {
         return client.call(name, args, signal)
       })
     },
-    async run(action: Action, signal: AbortSignal, token: string): Promise<{ text: string }> {
-      try { return { text: await serialized(action.sessionID, () => terminal(action, signal, token)) } }
-      catch { return { text: ['write', 'talk'].includes(action.verb) ? 'Delivery unknown. Check before retrying.'
-        : 'Biff unavailable. Check the agent identity, biff doctor and daemon status.' } }
+    async run(action: Action, signal: AbortSignal, token: string, columns?: number): Promise<TerminalReply> {
+      return serialized(action.sessionID, async () => {
+        let text: string
+        const delivery: Delivery = { paired: false }
+        try { text = await terminal(action, signal, token, delivery) }
+        catch { text = ['write', 'talk'].includes(action.verb) ? 'Delivery unknown. Check before retrying.'
+          : 'Biff unavailable. Check the agent identity, biff doctor and daemon status.' }
+        if (action.verb === 'snapshot') return { text }
+        if (!delivery.paired || (signal.aborted && !delivery.dispatched)) return { text, unsaved: true }
+        if (host.record) {
+          try { await host.record(action, text, columns, delivery.messageID) }
+          catch { return { text: `${text}\nBiff could not save this result in the session.`, unsaved: true } }
+        }
+        // A consumed batch must be durable in OpenCode before acknowledgement.
+        if (delivery.confirm) {
+          try { await delivery.confirm() }
+          catch {
+            const warning = 'Read receipt unconfirmed. This batch may appear again.'
+            const warningID = delivery.messageID && `${delivery.messageID}_receipt`
+            try { await host.record?.(action, warning, columns, warningID) }
+            catch { return { text: `${warning}\n${text}`, unsaved: true } }
+            return { text: `${warning}\n${text}` }
+          }
+        }
+        return { text }
+      })
     },
     async remove(id: string): Promise<void> {
       revoke(id)

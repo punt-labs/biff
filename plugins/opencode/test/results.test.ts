@@ -1,11 +1,24 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import widthOf from 'string-width'
-import { resultRows } from '../src/results.ts'
+import { agentRows, managerEntry, resultRows } from '../src/results.ts'
 
 const who = `▶  NAME               K    MGR        REPO                 IDLE  S  P  HOST
    opencode:tty1      [A]  jfreeman   punt-labs/biff       0m    +  -  pembroke
    jim:tty2                           punt-labs/vox        2h    -  +  okinos`
+
+test('agent activity follows native verbosity for direct and Code Mode tools', () => {
+  const part = (name: string, text: string, nested?: string) => ({ type: 'tool', name, state: { status: 'completed',
+    content: [{ type: 'text', text }], metadata: { toolCalls: nested ? [{tool:nested}] : [] }, input: {} } })
+  const messages = [{ type:'assistant', content:[part('biff_who',who), part('execute','team message','biff.read_messages'),
+    part('execute','other tool','linear.get_issue')] }]
+  const show = (level: string): string => agentRows(messages, `Verbosity: ${level}`, 100).flat().map(p=>p.text).join('')
+  assert.equal(show('Low'), '')
+  assert.match(show('Medium'), /who.*online/)
+  assert.doesNotMatch(show('Medium'), /team message/)
+  assert.match(show('High'), /opencode:tty1.*team message/)
+  assert.doesNotMatch(show('High'), /other tool/)
+})
 
 function render(verb: string, text: string, width: number): string[] {
   const lines = resultRows(verb, text, width).map(row => row.map(part => part.text).join(''))
@@ -20,6 +33,27 @@ test('wide roster keeps headers aligned, including blank agent and manager field
   assert.ok(rows[0][0].bold && rows[1][0].bold)
   assert.equal(rows[1][1].tone, 'success')
   assert.equal(rows[1].at(-1)?.tone, 'muted')
+})
+
+test('mixed Code Mode activity shows Biff results without displaying unrelated output', () => {
+  const messages = [{ type: 'assistant', content: [{ type: 'tool', name: 'execute', state: {
+    status: 'completed', content: [{ type: 'text', text: 'unrelated output' }], metadata: {
+      toolCalls: [{tool: 'biff.who'}, {tool: 'linear.get_issue'}],
+      biff: [{ name: 'biff_who', input: {}, text: who, error: false }],
+    },
+  } }] }]
+  const high = agentRows(messages, 'Verbosity: High', 100).flat().map(p=>p.text).join('')
+  assert.match(high, /opencode:tty1/)
+  assert.doesNotMatch(high, /unrelated/)
+})
+
+test('manager roster reflows in the transcript while model input keeps the exact snapshot', () => {
+  const action = { sessionID: 'session1', verb: 'who' } as const
+  const entry = managerEntry(action, who, 38)
+  assert.match(entry.description, /Host: pembroke/)
+  assert.ok(entry.text.includes(who))
+  assert.ok(!entry.text.includes(action.sessionID))
+  assert.match(managerEntry(action, who, 110).description, /NAME .*HOST/)
 })
 
 test('small screens retain roster fields and full dates in history', () => {

@@ -32,35 +32,42 @@ call from the same run. Always check delivery before retrying a write.
 
 ## Terminal controls
 
-Type `/biff:` to browse commands or open the command palette and search for
-Biff. `/biff` opens the menu. `/biff who` and `/biff:who` run the same action.
-Commands prompt for any required inputs and use the same permission checks.
+Type `/biff/` to browse commands. `/biff` opens the picker. Submit a complete
+command to execute it once and see the result inline. No shell quoting is
+needed. Missing arguments show usage. The picker and panel offer guided input.
 
-- Session: `/biff:connect`, `/biff:status`, `/biff:wake`, `/biff:detach`
-- Mail: `/biff:inbox`, `/biff:read`, `/biff:write`
-- People: `/biff:who`, `/biff:finger`, `/biff:last`
-- Conversation: `/biff:talk`, `/biff:talk_read`, `/biff:talk_end`
-- Presence and broadcasts: `/biff:plan`, `/biff:mesg`, `/biff:wall`
-- Display: `/biff:panel`, `/biff:toggle`
+```text
+/biff/connect
+/biff/who
+/biff/finger kai:tty2
+/biff/write kai:tty2 Ready for review?
+/biff/inbox
+/biff/read
+/biff/talk kai:tty2
+/biff/talk kai:tty2 Let's review the tests.
+/biff/talk_read
+/biff/talk_end
+/biff/plan Reviewing the installer
+/biff/plan --clear
+/biff/mesg n
+/biff/mesg y
+/biff/last
+/biff/wall
+/biff/status
+```
 
-Roster, history and mail results use wide tables. When a table cannot fit,
-Biff groups fields under each address. Resize the terminal to switch layouts.
-Use ↑/↓, Page Up/Page Down or Home/End to scroll a result dialog. Enter or
-Esc closes it. The keyboard panel uses the same table layout.
-
-1. Run `/biff connect` and confirm. Joining an existing agent mailbox also
+1. Run `/biff/connect`. Joining an existing agent mailbox also
    requires a pairing approval. Approve only a request you just initiated.
    A mailbox from the earlier CLI-based plugin stays a separate human session.
-2. `/biff status` shows your user, terminal name and unread count.
-   `/biff who` lists teammates. Use a full address such as `kai:tty2`.
-3. `/biff write` prompts for the address and message. Check the destination
-   before confirming. On uncertain delivery, check with the recipient before
-   sending again. The Biff CLI takes the message as a process argument.
-4. `/biff panel` opens the keyboard panel. Use `i` to inspect without marking
+2. `/biff/status` shows your user, terminal name and unread count.
+   `/biff/who` lists teammates and supplies recipient choices for the picker.
+3. `/biff/write` requires a full address such as `kai:tty2`. On uncertain
+   delivery, check with the recipient before sending again.
+4. `/biff/panel` opens the keyboard panel. Use `i` to inspect without marking
    mail read, `w` for people, `t` for talk, `a` for wall and `p` for plan.
-   Use arrows to scroll, `f` for full screen and Escape to go back. Explicit
-   read asks before acknowledging the batch. Large results may exceed a dialog.
-5. `/biff detach` ends the agent session. Biff forwards unread mail to the
+   Use arrows to scroll, `f` for full screen and Escape to go back.
+   Explicit read saves the batch in OpenCode before acknowledging it.
+5. `/biff/detach` ends the agent session. Biff forwards unread mail to the
    shared agent account on end or expiry. Check pending mail before detaching.
    Closing a tab keeps the binding.
 
@@ -72,20 +79,34 @@ its digest with the Biff session ID. A session ID alone cannot reopen mail.
 Other profiles cannot reuse the binding. Protect local OpenCode data and use
 an encrypted connection for remote access. An authorized client can claim an
 unbound session, so this package is unsuitable for multi-user servers.
-Terminal controls do not submit model prompts. The sidebar shows the agent
+
+### Shared session history
+
+Manager commands and results, including sent and received messages, become
+part of the OpenCode session. Anyone with access to its history can see them.
+OpenCode shows the result immediately and delivers it to the agent on the
+next model step without starting another turn. Drafts, credentials and
+background status checks stay out of the transcript.
+
+Agent tools use OpenCode's native history. At low verbosity the host groups
+activity. Medium adds a summary of Biff calls above the prompt. High shows
+the current turn's arguments and output there. Use Alt+↑ and Alt+↓ for long
+results. The panel and expanded agent results adapt tables to narrow screens.
+
+The sidebar shows the agent
 address, subscription state, unread count and active talk peer. A green dot
 means the subscription is live. `mesg off` means messaging is disabled.
 The unread count remains visible even when notifications are off.
 The online count excludes this session. The time beside it is the local
-time of the last roster snapshot, taken when attaching or running `/biff who`.
+time of the last roster snapshot, taken when attaching or running `/biff/who`.
 Opening the sidebar does not poll the roster or read private mail.
 
 Click the Biff heading to collapse or expand the section. The keyboard
-equivalents are `/biff toggle` and **Toggle Biff sidebar section** in the
+equivalents are `/biff/toggle` and **Toggle Biff sidebar section** in the
 command palette. The collapsed heading retains the unread count. OpenCode
 remembers this preference across sessions.
 
-An active broadcast has a two-line preview. Use `/biff wall` for the full
+An active broadcast has a two-line preview. Use `/biff/wall` for the full
 announcement. The preview and count respect wall and roster permissions.
 With the sidebar hidden, Biff uses one line above the prompt and shows only
 an indicator for a wall. OpenCode's built-in footer stays intact. The server
@@ -94,9 +115,9 @@ text appears in a status display or reminder.
 
 ### Automatic wake
 
-Wake starts off. In a connected session, run `/biff:wake` or press `b` in
-the panel and confirm. Run the same command again to turn it off immediately.
-Check `/biff:status` or the sidebar. This choice applies to the paired session,
+Wake starts off. In a connected session, run `/biff/wake` or press `b` in
+the panel. Run the same command again to turn it off immediately.
+Check `/biff/status` or the sidebar. This choice applies to the paired session,
 including other terminals viewing it. Detach or plugin restart turns it off.
 
 **Anyone on the relay can spend model turns.** Sender names are unverified.
@@ -108,7 +129,7 @@ work first. Biff does not resume an interrupted session.
 
 If push disconnects, wake pauses. While opted in, Biff checks status at
 most once every 30 seconds during reconnect attempts. Polls cannot start
-turns. `/biff:status` shows delivery and retry times. `/biff:wake` switches
+turns. `/biff/status` shows delivery and retry times. `/biff/wake` switches
 off both automatic turns and fallback polling. Background checks require
 noninteractive permission for `wake`, `snapshot` and `status`.
 
@@ -120,7 +141,7 @@ a mail read. A terminal preview leaves it unread.
 If access is denied, check the session, permission rules and checkout markers.
 Run `biff doctor` and `biff session ls` on the server to diagnose failures.
 Use `biff who` for agent presence and `biff session ls` for CLI sessions.
-After a reload use `/biff connect` or an agent tool to resume the binding.
+After a reload use `/biff/connect` or an agent tool to resume the binding.
 
 ## Evidence and limits
 

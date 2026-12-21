@@ -2,10 +2,62 @@
 import { createElement, insert, setProp } from '@opentui/solid'
 import type { Context } from '@opencode/plugin/tui/context'
 import { createMemo, createSignal, onCleanup, type JSX } from 'solid-js'
-import { resultRows } from './results.ts'
+import { agentRows } from './results.ts'
 import type { Placement, Rows } from './footer.ts'
 
 type Node = ReturnType<typeof createElement>
+
+export function activity(ctx: Context, measured: (width: number) => void): () => void {
+  let warned = false
+  return ctx.ui.slot({ prepend: 'session.composer.top', render: (input): JSX.Element => {
+    let mounted = true
+    const active = (): boolean => {
+      const route = ctx.ui.router.current()
+      return mounted && route.type === 'session' && route.sessionID === input.sessionID
+    }
+    const [width, setWidth] = createSignal(70)
+    const [height, setHeight] = createSignal(ctx.renderer.height)
+    const [offset, setOffset] = createSignal(0)
+    const data = createMemo((): Rows => {
+      const id = input.sessionID
+      if (!active()) return []
+      const level = ctx.keymap.commands().find(c => c.id === 'session.verbosity.cycle')?.title ?? ''
+      if (level && !/^Verbosity: (Low|Medium|High)$/.test(level) && !warned) {
+        warned = true
+        console.warn('Biff: unknown OpenCode verbosity label; using native tool display')
+      }
+      return agentRows(ctx.data.session.message.list(id), level, width())
+    })
+    const page = (): number => Math.max(1, Math.floor(height() / 3))
+    const last = (): number => Math.max(0, data().length - page())
+    const start = (): number => Math.min(offset(), last())
+    const scroll = (delta: number): void => { setOffset(Math.max(0, Math.min(last(), start() + delta))) }
+    // OpenCode disposes layers with their Solid owner. Keep the enable predicate
+    // independent of commands() to avoid recursively evaluating the keymap.
+    ctx.keymap.layer(() => ({ enabled: active, commands: [
+      { bind: 'alt+up', run: (): void | false => last() ? scroll(-page()) : false },
+      { bind: 'alt+down', run: (): void | false => last() ? scroll(page()) : false },
+    ] }))
+    const node = createElement('text')
+    setProp(node, 'width', '100%')
+    setProp(node, 'wrapMode', 'none')
+    paint(ctx, node, (): Rows => {
+      const lines = data().slice(start(), start() + page())
+      if (last()) lines.push([{ text: `${start() + 1}–${start() + lines.length}/${data().length} · alt+↑↓ scroll`, tone: 'muted' }])
+      setProp(node, 'height', lines.length)
+      return lines
+    })
+    function measure(): void {
+      if (node.isDestroyed || !node.width) return
+      measured(node.width)
+      setWidth(Math.max(1, node.width - 1))
+      setHeight(ctx.renderer.height)
+    }
+    ctx.renderer.root.on('layout-changed', measure)
+    onCleanup((): void => { mounted = false; ctx.renderer.root.off('layout-changed', measure) })
+    return node as unknown as JSX.Element
+  } })
+}
 
 export function textNode(ctx: Context, rows: () => Rows): Node {
   const node = createElement('text')
@@ -13,53 +65,6 @@ export function textNode(ctx: Context, rows: () => Rows): Node {
   setProp(node, 'width', '100%')
   paint(ctx, node, rows)
   return node
-}
-
-export function showResult(ctx: Context, verb: string, message: string, active: () => boolean): Promise<void> {
-  const dialog = ctx.ui.dialog
-  const size = ['who', 'last', 'read', 'inbox'].includes(verb) ? 'xlarge' : 'large'
-  return new Promise<void>(resolve => {
-    dialog.show((): JSX.Element => {
-      const inset = '   '
-      const available = (): number => Math.max(1, Math.min(size === 'xlarge' ? 116 : 88, ctx.renderer.width - 2) - 2 * inset.length)
-      const [width, setWidth] = createSignal(available())
-      const [height, setHeight] = createSignal(ctx.renderer.height)
-      const [offset, setOffset] = createSignal(0)
-      const rows = createMemo(() => resultRows(verb, message, width()))
-      const page = (): number => Math.max(1, height() - 8)
-      const end = (): number => Math.max(0, rows().length - page())
-      const start = (): number => Math.min(offset(), end())
-      function scroll(delta: number): void { setOffset(Math.max(0, Math.min(end(), start() + delta))) }
-      const [open, setOpen] = createSignal(true)
-      onCleanup((): void => { setOpen(false) })
-      ctx.keymap.layer(() => ({ mode: 'modal', enabled: open, commands: [
-        { bind: 'return', run: (): void => dialog.clear() },
-        { bind: 'down', run: (): void => scroll(1) }, { bind: 'up', run: (): void => scroll(-1) },
-        { bind: 'pagedown', run: (): void => scroll(page()) }, { bind: 'pageup', run: (): void => scroll(-page()) },
-        { bind: 'home', run: (): void => scroll(-end()) }, { bind: 'end', run: (): void => scroll(end()) },
-      ] }))
-      const node = textNode(ctx, (): Rows => {
-        if (!active()) return [[{ text: '   Session changed' }]]
-        const title = `Biff: ${verb}`.slice(0, Math.max(0, width() - 4))
-        const range = `${start() + 1}–${Math.min(rows().length, start() + page())}/${rows().length}`
-        const hint = end() ? [`${range}  ↑↓ scroll`, `${range}  ↑↓`, '↑↓'].find(s => s.length + 10 <= width()) ?? '' : ''
-        return [
-          [{ text: inset + title, bold: true }, { text: 'esc'.padStart(width() - title.length), tone: 'muted' }], [],
-          ...rows().slice(start(), start() + page()).map(row => [{ text: inset }, ...row]), [],
-          [{ text: inset + hint, tone: 'muted' }, { text: 'ok '.padStart(width() - hint.length - 5), bold: true },
-            { text: 'enter', tone: 'muted' }], [],
-        ]
-      })
-      const measure = (): void => {
-        setWidth(available())
-        setHeight(ctx.renderer.height)
-      }
-      ctx.renderer.on('resize', measure)
-      onCleanup((): void => { ctx.renderer.off('resize', measure) })
-      return node as unknown as JSX.Element
-    }, resolve)
-    dialog.set({ size, centered: true })
-  })
 }
 
 export function statusNode(ctx: Context, placement: Placement, rows: (width: number) => Rows,

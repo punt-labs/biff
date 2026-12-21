@@ -515,17 +515,18 @@ does not run `biff enable` or change repository enablement policy.
 ### OpenCode
 
 The [OpenCode plugin](plugins/opencode/README.md) gives each agent session
-its own Biff address. Type `/biff:` to see all terminal commands, including
-`/biff:who` and `/biff:inbox`. Results use aligned tables on wide terminals
-and labeled fields on narrow ones. The model calls Biff through MCP. The manager can join
-the same mailbox with `/biff connect` and open `/biff panel` to inspect mail,
-people, talk, wall and session settings without spending a model turn.
+its own Biff address. Type `/biff/` to browse commands or `/biff` to open
+the picker. Join the agent's mailbox with `/biff/connect`, run `/biff/who`,
+then send a message with `/biff/write kai:tty2 Ready for review?`.
+Commands run immediately. The manager and agent share the command and
+result in the OpenCode session, including mail and Talk. `/biff/panel`
+opens the keyboard browser. The agent calls Biff through MCP.
 The sidebar shows the agent address, unread total, other sessions online,
 talk activity and a two-line wall preview. When the sidebar is hidden,
 Biff uses a single status line above the prompt. Click the Biff heading or
-use `/biff toggle` to collapse the section to its unread count.
+use `/biff/toggle` to collapse the section to its unread count.
 By default, unread mail is announced on the next model request. Use
-`/biff:wake` to let new mail, Talk invitations, Talk lines and wall posts
+`/biff/wake` to let new mail, Talk invitations, Talk lines and wall posts
 start a turn in this idle session. Any relay sender can spend model turns.
 Run it again to switch off. Detaching or restarting the plugin clears consent.
 
