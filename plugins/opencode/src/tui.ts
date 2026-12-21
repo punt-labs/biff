@@ -87,17 +87,19 @@ export default Plugin.define({
       try {
         if (!tokens[sessionID]) await update((draft): void => { draft[sessionID] ??= crypto.randomUUID() })
         if (current() !== sessionID) return
-        const deadline = AbortSignal.timeout(60000)
-        const signal = cancel ? AbortSignal.any([cancel, deadline]) : deadline
-        const options = { location: ctx.location ?? ctx.data.location.default(), signal }
+        const deadline = (): AbortSignal => {
+          const timeout = AbortSignal.timeout(60000)
+          return cancel ? AbortSignal.any([cancel, timeout]) : timeout
+        }
+        const options = { location: ctx.location ?? ctx.data.location.default(), signal: deadline() }
         const token = tokens[sessionID]
         let { text } = await rpc.run({ action: parsed.data, token }, options)
         if (verb === 'wake' && text === 'Confirm automatic wake.') {
-          if (current() !== sessionID || !inFlight.has(call) || signal.aborted) return
+          if (current() !== sessionID || !inFlight.has(call) || cancel?.aborted) return
           if (!await dialog.confirm({ title: 'Enable automatic wake?', message:
             'Anyone on this relay can spend model turns on mail, Talk or wall activity. Senders are unverified. This grants no permission to act or reply. Enable until detach or plugin restart?' })) return
-          if (current() !== sessionID || !inFlight.has(call) || signal.aborted) return
-          text = (await rpc.run({ action: { sessionID, verb: 'wake', enable: true }, token }, options)).text
+          if (current() !== sessionID || !inFlight.has(call) || cancel?.aborted) return
+          text = (await rpc.run({ action: { sessionID, verb: 'wake', enable: true }, token }, { ...options, signal: deadline() })).text
         }
         if (!inFlight.has(call)) return
         if (current() === sessionID) {

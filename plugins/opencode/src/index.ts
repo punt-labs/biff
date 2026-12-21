@@ -48,6 +48,11 @@ export default Plugin.define({
     const notices = setupNotices(ctx, {
       consent: (id, generation) => agent.consent(id, generation),
       eligible: (id, generation, signal, kind, seq) => agent.eligible(id, generation, signal, kind, seq),
+      async poll(id, generation, signal): Promise<void> {
+        const grant = agent.consent(id, generation)
+        if (!grant) throw Error('Wake disabled')
+        await agent.poll(id, generation, AbortSignal.any([signal, grant]))
+      },
       async connect(id, generation, signal) {
         await verify(id)
         return agent.connection(id, generation, signal)
@@ -100,7 +105,8 @@ export default Plugin.define({
       run: async ({ action, token }, context) => {
         const result = await agent.run(action, AbortSignal.any([context.signal, stop.signal]), token)
         if (action.verb === 'wake' && result.text.startsWith('Automatic wake ')) {
-          await rpc.events.emit('changed', { sessionID: action.sessionID }).catch(() => {})
+          await rpc.events.emit('changed', { sessionID: action.sessionID })
+            .catch(() => console.warn('Biff: wake setting changed but terminal refresh failed'))
         }
         return result
       },

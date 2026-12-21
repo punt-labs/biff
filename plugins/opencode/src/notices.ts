@@ -221,8 +221,10 @@ export function setupNotices(ctx: Plugin.Context, host: NoticeHost, stop: AbortS
         if (signal.aborted) return
         if (Date.now() - start > 30000) backoff = 500
         const wait = Math.floor(backoff * (0.5 + Math.random() / 2))
-        if (host.poll) {
+        let refresh = !status.nextAttempt
+        if (host.poll && (!host.consent || host.consent(sessionID, generation))) {
           if (Date.now() >= pollAfter) {
+            refresh = true
             try {
               await host.poll(sessionID, generation, signal)
               status.lastSuccess = Date.now()
@@ -230,10 +232,10 @@ export function setupNotices(ctx: Plugin.Context, host: NoticeHost, stop: AbortS
             pollAfter = Date.now() + 30000
           }
           status.nextPoll = pollAfter
-        }
+        } else status.nextPoll = undefined
         if (signal.aborted) return
         status.nextAttempt = Date.now() + wait
-        await changed().catch((): void => {})
+        if (refresh) await changed().catch((): void => {})
         await delay(wait, undefined, { signal }).catch((): void => {})
         backoff = Math.min(30000, backoff * 2)
       }

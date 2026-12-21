@@ -109,7 +109,7 @@ export function rows(state: State | string, placement: Placement, width: number,
   const result: Rows = [title, [dot, ...pair({ text: state.address, bold: true }, count, width - 2)]]
   if (!state.enabled) result.push([{ text: '  mesg off', tone: 'muted' }])
   if (state.wake) result.push(pair({ text: state.enabled && live ? '  Wake on' : '  Wake paused', tone: 'warning' }, { text: '/biff:wake', tone: 'muted' }, width))
-  if (!live) result.push([{ text: `  ${state.delivery ?? 'unknown'}`, tone: 'warning' }])
+  if (!live) result.push([{ text: state.wake && state.delivery === 'stale' ? '  stale · polling' : `  ${state.delivery ?? 'unknown'}`, tone: 'warning' }])
   else if (online != null) {
     const stamp = state.observedAt ? new Date(state.observedAt).toTimeString().slice(0, 5) : ''
     const label = `  ${online} session${online === 1 ? '' : 's'} online`

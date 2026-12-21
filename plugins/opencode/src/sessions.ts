@@ -24,6 +24,7 @@ export interface Sessions {
   unread(id: string): Promise<boolean>
   eligible(id: string, generation: string, signal: AbortSignal, kind: WakeKind, seq: number): Promise<string | undefined>
   consent(id: string, generation: string): AbortSignal | undefined
+  poll(id: string, generation: string, signal: AbortSignal): Promise<void>
   call(id: string, name: string, args: { [key: string]: unknown }, signal: AbortSignal): Promise<ToolResult>
   run(action: Action, signal: AbortSignal, token: string): Promise<{ text: string }>
   remove(id: string): Promise<void>
@@ -92,7 +93,8 @@ export function sessions(host: Host): Sessions {
     if (verb === 'wake' && !action.enable && revoke(id)) return 'Automatic wake off.'
     try {
       signal.throwIfAborted()
-      await host.authorize(id, verb, 'to' in action ? action.to : undefined, signal)
+      if (verb === 'wake') await host.authorize(id, 'snapshot', 'wake', signal)
+      else await host.authorize(id, verb, 'to' in action ? action.to : undefined, signal)
       if (prior && !prior.owner) await host.authorize(id, 'pair', undefined, signal)
     }
     catch { return 'Access denied. Check session, Biff activation and permissions.' }
@@ -139,10 +141,25 @@ export function sessions(host: Host): Sessions {
       catch { warning = 'Read receipt unconfirmed. This batch may appear again.\n' }
     }
     const more = result.more ? `\n${result.more} more unread. Read again for the next batch.` : ''
-    const mode = verb === 'status' ? `\nautomatic wake: ${waking.has(id) ? 'on' : 'off'}` : ''
-    return warning + clean(result.text) + more + mode
+    const text = warning + clean(result.text) + more
+    if (verb !== 'status') return text
+    const status = host.notices.status(id)
+    const mode = `automatic wake: ${waking.has(id) ? 'on' : 'off'}`
+    return [text, mode, `delivery: ${status.mode}`,
+      status.lastSuccess && `last success: ${new Date(status.lastSuccess).toISOString()}`,
+      status.nextAttempt && `retry: ${new Date(status.nextAttempt).toISOString()}`,
+      waking.has(id) && status.nextPoll && `poll after: ${new Date(status.nextPoll).toISOString()}`,
+    ].filter(Boolean).join('\n')
   }
   return {
+    async poll(id: string, generation: string, signal: AbortSignal): Promise<void> {
+      await host.authorize(id, 'snapshot', 'wake', signal)
+      const current = live.get(id)
+      if (!current || current.identity.id !== generation || !waking.has(id)) throw Error('Inactive session')
+      signal.throwIfAborted()
+      await current.client.snapshot()
+      signal.throwIfAborted()
+    },
     consent(id: string, generation: string): AbortSignal | undefined {
       return generations.get(id) === generation ? waking.get(id)?.signal : undefined
     },

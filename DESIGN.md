@@ -12314,3 +12314,23 @@ still splits them on narrow terminals. Hiding columns loses information.
 **Outcome.** At 120 columns the installed terminal displays a full roster
 row. At 50 columns the same dialog groups labeled fields by address. The
 operator can scroll long results without running the command again.
+
+## DES-144: Toggle automatic OpenCode turns per session
+
+**Decision.** Amend DES-140. A paired operator may explicitly opt one
+session into turns from any sender on its relay. This accepts the cost of
+turns without establishing authorship or granting reply or action rights.
+Keep consent in the server plugin until the operator turns it off, detaches
+or the plugin stops. Never expose the toggle as an agent tool.
+
+Use the daemon's numbered, rate-limited events and check current arrivals
+on the receiving session's binding. Coalesce pending kinds and submit fixed
+tool reminders with `session.synthetic`, `delivery: queue` and `resume: true`.
+Reserve before submission. An uncertain result must not replay a turn.
+
+**Alternatives.** An unread count misses Talk and wall. A global setting
+would enroll unrelated sessions. Sender labels cannot prove trust (DES-094).
+
+**Evidence.** A private OpenCode 2.6.4 server, scripted model and NATS relay
+exercised directed mail, Talk invitations, Talk lines and wall posts without
+a terminal. The model retrieved content through the normal Biff tools.

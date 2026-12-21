@@ -77,6 +77,12 @@ test('revoking wake permission blocks dispatch but cannot prevent switching off'
   assert.equal(await check(), undefined)
   assert.equal((await run(toggle)).text, 'Automatic wake off.')
 })
+test('wake cannot be enabled if background permission checks would fail', async () => {
+  const { run, host } = fixture()
+  await run(connect)
+  host.authorize = async (_, verb) => { if (verb === 'snapshot') throw Error('no background access') }
+  assert.match((await run({ ...connect, verb: 'wake', enable: true })).text, /denied/i)
+})
 test('a failed acknowledgement displays the batch with a warning without rereading', async () => {
   const { state, run, commands } = fixture()
   await run(connect)
