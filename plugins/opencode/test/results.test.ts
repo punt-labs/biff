@@ -48,3 +48,10 @@ test('long prose and unbroken tokens survive reflow without splitting clusters',
   const wall = 'A release freeze until 5pm ' + '界👩‍💻'.repeat(100)
   assert.equal(render('wall', wall, 29).join(''), wall)
 })
+
+test('daemon code point padding survives grapheme clusters before the next column', () => {
+  const unicode = who.replace('jfreeman', 'kai👍🏽 ')
+  assert.match(render('who', unicode, 42).join('\n'), /Repo: punt-labs\/biff/)
+  const [header, first] = render('who', unicode, 110)
+  assert.equal(widthOf(first.split('punt-labs')[0]), header.indexOf('REPO'))
+})

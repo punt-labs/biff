@@ -29,10 +29,11 @@ function wrap(text: string, width: number): string[] {
 function cells(line: string, starts: number[]): string[] {
   const values = starts.map((): string => '')
   let col = 0, x = 0
-  for (const { segment } of glyphs.segment(line)) {
+  // Match the daemon's per-code-point wcwidth when locating field boundaries.
+  for (const char of line) {
     if (x >= starts[col + 1]) col++
-    values[col] += segment
-    x += widthOf(segment)
+    values[col] += char
+    x += widthOf(char)
   }
   return values
 }
@@ -49,7 +50,7 @@ export function resultRows(verb: string, text: string, width: number): Rows {
   const header = ['who', 'last', 'inbox', 'read'].includes(verb)
     ? lines.findIndex(line => /^(?:▶  |   )(?:NAME  |FROM  )/.test(line)) : -1
   const fields = header < 0 ? [] : [...lines[header].matchAll(/[A-Z]+/g)]
-  const starts = fields.map(field => field.index)
+  const starts = fields.map(field => field.index - 3)
   const compact = fields.length > 0 && lines.slice(header).some(line => widthOf(line.trimEnd()) - 3 > width)
   const rows: Rows = []
   for (const [i, line] of lines.entries()) {
@@ -58,9 +59,12 @@ export function resultRows(verb: string, text: string, width: number): Rows {
     } else if (i === header) {
       if (!compact) rows.push([{ text: line.slice(3).trimEnd(), bold: true }])
     } else {
-      const values = cells(line.slice(3).trimEnd(), starts.map(x => x - 3))
+      const values = cells(line.slice(3).trimEnd(), starts)
       if (!compact) {
-        rows.push(values.map((value, j) => style(fields[j][0], value)))
+        rows.push(values.map((value, j): Segment => {
+          const gap = j + 1 < fields.length ? starts[j + 1] - starts[j] - widthOf(value) : 0
+          return style(fields[j][0], value + ' '.repeat(Math.max(0, gap)))
+        }))
         continue
       }
       if (values[0].trim() && i > header + 1) rows.push([])
