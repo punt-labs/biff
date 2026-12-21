@@ -65,6 +65,13 @@ async function checkTerminal(sessionID) {
   tmux('new-session', '-d', '-x', '120', '-y', '40', 'opencode', '--standalone', '--session', sessionID)
   try {
     await until(() => screen().includes('ctrl+p'))
+    key('/biff:who')
+    await until(() => screen().includes('People online'))
+    key('Enter')
+    await until(() => screen().includes('Run /biff connect first.'))
+    key('Escape')
+    await until(() => !screen().includes('Run /biff connect first.'))
+    console.log('Namespaced slash completion invokes the terminal action')
     key('/biff')
     await until(() => screen().includes('Open Biff'))
     key('Enter')

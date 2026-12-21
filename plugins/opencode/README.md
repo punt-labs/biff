@@ -32,6 +32,17 @@ call from the same run. Always check delivery before retrying a write.
 
 ## Terminal controls
 
+Type `/biff:` to browse commands or open the command palette and search for
+Biff. `/biff` opens the menu. `/biff who` and `/biff:who` run the same action.
+Commands prompt for any required inputs and use the same permission checks.
+
+- Session: `/biff:connect`, `/biff:status`, `/biff:detach`
+- Mail: `/biff:inbox`, `/biff:read`, `/biff:write`
+- People: `/biff:who`, `/biff:finger`, `/biff:last`
+- Conversation: `/biff:talk`, `/biff:talk_read`, `/biff:talk_end`
+- Presence and broadcasts: `/biff:plan`, `/biff:mesg`, `/biff:wall`
+- Display: `/biff:panel`, `/biff:toggle`
+
 1. Run `/biff connect` and confirm. Joining an existing agent mailbox also
    requires a pairing approval. Approve only a request you just initiated.
    A mailbox from the earlier CLI-based plugin stays a separate human session.

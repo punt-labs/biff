@@ -1,12 +1,16 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import tui from '../src/tui.ts'
+import { actions } from '../src/actions.ts'
+
+type Entry = { id: string, palette: boolean, bind?: string, slash?: { name: string, arguments?: boolean }, run(input?: string): Promise<void> }
 
 function terminal(connected = true): {
   run: (input?: string) => Promise<void>
   alerts: string[]
   calls: unknown[][]
   panels: string[]
+  entries: Entry[]
   palette: () => void
   remove: () => void
   state: { id: string, allow: boolean, switchOnReply: boolean }
@@ -14,6 +18,7 @@ function terminal(connected = true): {
   const calls: unknown[][] = []
   const alerts: string[] = []
   const panels: string[] = []
+  const entries: Entry[] = []
   let palette!: () => void
   let remove = () => {}
   let run!: (input?: string) => Promise<void>
@@ -23,7 +28,8 @@ function terminal(connected = true): {
       if (type === 'session.deleted') remove = () => handler({ data: { sessionID: 'session1' } })
       return () => {}
     } },
-    storage: { store: () => [connected ? { session1: 'client-key' } : {}] },
+    storage: { store: (key: string) => key === 'sidebar' ? [{ open: true }, async () => {}]
+      : [connected ? { session1: 'client-key' } : {}] },
     location: { directory: '/repo' },
     ui: {
       panel: { open: (name: string) => panels.push(name) },
@@ -39,8 +45,9 @@ function terminal(connected = true): {
       if (state.switchOnReply) state.id = 'session2'
       return { text: 'private' }
     } }) },
-    keymap: { layer: (factory: () => { bindings?: string[], commands: { id: string, palette: boolean, bind?: string, run: typeof run }[] }) => {
+    keymap: { layer: (factory: () => { bindings?: string[], commands: Entry[] }) => {
       const { commands, bindings } = factory()
+      entries.push(...commands)
       run = commands[0].run
       palette = () => {
         assert.equal(commands.some(c => c.bind), false)
@@ -50,14 +57,39 @@ function terminal(connected = true): {
     } },
   }
   tui.setup(context as unknown as Parameters<typeof tui.setup>[0])
-  return { run, alerts, calls, state, panels, palette, remove }
+  return { run, alerts, calls, state, panels, palette, remove, entries }
 }
+
+test('slash completion and palette expose every existing verb, panel and toggle exactly once', async () => {
+  const { entries, calls, panels, run } = terminal()
+  const expected = ['biff', 'biff:panel', 'biff:toggle', ...actions.map(([, verb]) => `biff:${verb}`)]
+  assert.deepEqual(entries.map(entry => entry.slash?.name).sort(), expected.sort())
+  assert.equal(new Set(entries.map(entry => entry.id)).size, expected.length)
+  assert.ok(entries.every(entry => entry.palette && !entry.bind))
+  assert.deepEqual(entries.filter(entry => entry.slash?.arguments).map(entry => entry.id), ['biff.open'])
+  const select = async (name: string): Promise<void> => entries.find(entry => entry.slash?.name === name)!.run()
+  await select('biff:panel')
+  assert.deepEqual(panels, ['biff.mail'])
+  await select('biff:read')
+  assert.equal(calls.length, 0, 'cancelled read must not reach the server')
+  await select('biff:who')
+  await run('who')
+  assert.deepEqual(calls.map(([call]) => call), Array(2).fill({ action: { sessionID: 'session1', verb: 'who' }, token: 'client-key' }))
+})
 
 test('inspection without a saved token requires explicit connection', async () => {
   const { alerts, calls, run } = terminal(false)
   await run('who')
   assert.match(alerts[0], /\/biff connect/)
   assert.deepEqual(calls, [])
+})
+
+test('the toggle shortcut follows the same session check as the root command', async () => {
+  const { run, entries, state, alerts } = terminal()
+  state.id = ''
+  await run('toggle')
+  await entries.find(entry => entry.slash?.name === 'biff:toggle')!.run()
+  assert.deepEqual(alerts, ['Open an existing session first.', 'Open an existing session first.'])
 })
 
 test('palette and /biff panel open without a default global key, connecting or reading', async () => {
