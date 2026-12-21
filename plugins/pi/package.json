@@ -1,13 +1,23 @@
 {
   "name": "@punt-labs/biff-pi",
-  "version": "1.28.1",
+  "version": "1.29.0",
   "description": "Manual team messaging through a dedicated Biff CLI session in Pi",
   "license": "MIT",
   "type": "module",
-  "keywords": ["pi-package"],
-  "engines": { "node": ">=22.19.0" },
-  "files": ["index.ts"],
-  "pi": { "extensions": ["./index.ts"] },
+  "keywords": [
+    "pi-package"
+  ],
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "files": [
+    "index.ts"
+  ],
+  "pi": {
+    "extensions": [
+      "./index.ts"
+    ]
+  },
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": "*",
     "typebox": "*"
