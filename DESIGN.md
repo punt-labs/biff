@@ -12284,3 +12284,19 @@ and takes the whole screen on narrow ones, so it remains an explicit action.
 the sidebar at 135 columns, above the prompt at 80 and 60, then back in the
 sidebar at 160. A 512-character broadcast including wide glyphs occupied
 two preview lines. The host footer remained intact.
+
+## DES-142: Expose Biff actions in OpenCode slash completion
+
+**Decision.** Register `/biff:<verb>` and a palette command for each native
+terminal action using the same action table as the panel. Include the panel
+and sidebar toggle. Keep `/biff` for the menu and `/biff <verb>` for typed
+input. All forms use the same dialogs, session checks and permissions.
+
+**Alternatives.** A single command with arguments hid every verb from the
+picker. Bare names such as `/plan` risk collisions with host commands.
+A separate list of shortcuts would drift from the panel as actions change.
+
+**Outcome.** The registration test checks all 18 entries. In the installed
+OpenCode 2.6.4 terminal, selecting `/biff:who` invoked the connection check
+without sending a model prompt. Two connected clients also showed the same
+two agent addresses in their respective rosters.
