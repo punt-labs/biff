@@ -120,7 +120,7 @@ export default Plugin.define({
       run: (): Promise<void> => run('panel'),
     }, {
       id: 'biff.toggle', title: 'Toggle Biff sidebar section', group: 'Biff', palette: true,
-      slash: { name: 'biff:toggle' }, run: toggle,
+      slash: { name: 'biff:toggle' }, run: (): Promise<void> => run('toggle'),
     }, ...actions.map(([, verb, title]): KeymapCommand => ({
       id: `biff.${verb}`, title, group: 'Biff', palette: true,
       slash: { name: `biff:${verb}` }, run: (): Promise<void> => run(verb),

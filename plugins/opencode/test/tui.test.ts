@@ -28,7 +28,8 @@ function terminal(connected = true): {
       if (type === 'session.deleted') remove = () => handler({ data: { sessionID: 'session1' } })
       return () => {}
     } },
-    storage: { store: () => [connected ? { session1: 'client-key' } : {}] },
+    storage: { store: (key: string) => key === 'sidebar' ? [{ open: true }, async () => {}]
+      : [connected ? { session1: 'client-key' } : {}] },
     location: { directory: '/repo' },
     ui: {
       panel: { open: (name: string) => panels.push(name) },
@@ -81,6 +82,14 @@ test('inspection without a saved token requires explicit connection', async () =
   await run('who')
   assert.match(alerts[0], /\/biff connect/)
   assert.deepEqual(calls, [])
+})
+
+test('the toggle shortcut follows the same session check as the root command', async () => {
+  const { run, entries, state, alerts } = terminal()
+  state.id = ''
+  await run('toggle')
+  await entries.find(entry => entry.slash?.name === 'biff:toggle')!.run()
+  assert.deepEqual(alerts, ['Open an existing session first.', 'Open an existing session first.'])
 })
 
 test('palette and /biff panel open without a default global key, connecting or reading', async () => {
