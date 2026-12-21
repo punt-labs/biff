@@ -60,7 +60,7 @@ test('footer shows mailbox metadata only, and clears denied or malformed replies
     assert.ok(footer(JSON.stringify({ ...JSON.parse(status), delivery })).includes(delivery))
   }
   assert.equal(footer('Access denied'), 'Biff access denied')
-  assert.equal(footer('Run /biff connect first.'), '/biff connect')
+  assert.equal(footer('Run /biff/connect first.'), '/biff/connect')
   for (const text of ['{}', status.replace('jane', 'bad\\u001b'), status.replace('4', '-2')]) {
     assert.equal(footer(text), 'Biff unavailable')
   }
@@ -132,7 +132,7 @@ test('sidebar shows only session totals, with a single compact fallback', () => 
   const busy = { ...state, unread: 3, talk: true, peer: 'devin:tty4', wall: true, wallText: 'Release freeze until 5pm. '.repeat(19) }
   const active = lines(rows(busy, 'sidebar', 34))
   assert.match(active[3], /Talk +devin:tty4/)
-  assert.match(active[4], /WALL +\/biff wall/)
+  assert.match(active[4], /WALL +\/biff\/wall/)
   assert.equal(active.length, 7)
   assert.match(active[6], /…$/)
   assert.deepEqual(lines(rows(busy, 'compact', 80)), ['• opencode:tty1 · 8 online · 3 unread · TALK · WALL'])

@@ -30,7 +30,7 @@ export type Rows = Segment[][]
 export type Placement = 'sidebar' | 'compact'
 
 function parse(text: string): State | string {
-  if (text === 'Run /biff connect first.' || text === 'Biff unavailable. Run /biff connect.') return '/biff connect'
+  if (text === 'Run /biff/connect first.' || text === 'Biff unavailable. Run /biff/connect.') return '/biff/connect'
   if (text.startsWith('Access denied')) return 'Biff access denied'
   try {
     return snapshot.parse(JSON.parse(text))
@@ -108,7 +108,7 @@ export function rows(state: State | string, placement: Placement, width: number,
   }
   const result: Rows = [title, [dot, ...pair({ text: state.address, bold: true }, count, width - 2)]]
   if (!state.enabled) result.push([{ text: '  mesg off', tone: 'muted' }])
-  if (state.wake) result.push(pair({ text: state.enabled && live ? '  Wake on' : '  Wake paused', tone: 'warning' }, { text: '/biff:wake', tone: 'muted' }, width))
+  if (state.wake) result.push(pair({ text: state.enabled && live ? '  Wake on' : '  Wake paused', tone: 'warning' }, { text: '/biff/wake', tone: 'muted' }, width))
   if (!live) result.push([{ text: state.wake && state.delivery === 'stale' ? '  stale · polling' : `  ${state.delivery ?? 'unknown'}`, tone: 'warning' }])
   else if (online != null) {
     const stamp = state.observedAt ? new Date(state.observedAt).toTimeString().slice(0, 5) : ''
@@ -117,7 +117,7 @@ export function rows(state: State | string, placement: Placement, width: number,
   }
   if (state.talk) result.push(pair({ text: '  Talk', tone: 'warning' }, { text: fit(state.peer ?? 'pending', width - 8) }, width))
   if (wall) {
-    result.push(pair({ text: '  WALL', tone: 'error' }, { text: '/biff wall', tone: 'muted' }, width))
+    result.push(pair({ text: '  WALL', tone: 'error' }, { text: '/biff/wall', tone: 'muted' }, width))
     for (const line of preview(state.wallText ?? '', width - 2)) result.push([{ text: `  ${line}` }])
   }
   return result
@@ -157,7 +157,7 @@ export function observe(identity: () => string | undefined, fetch: () => Promise
   }
   function current(): State | string {
     const key = identity()
-    if (!key) return '/biff connect'
+    if (!key) return '/biff/connect'
     if (denied.has(key)) return 'Biff access denied'
     const value = last()
     return value?.key === key ? value.state : 'Biff …'

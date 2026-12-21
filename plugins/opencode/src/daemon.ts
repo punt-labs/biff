@@ -174,7 +174,7 @@ export async function attach(identity: Identity, stop: AbortSignal, ends = false
       }
       const frame = reply.parse(response.data)
       if (frame.id !== id) throw Error('Mismatched Biff response')
-      // Reuse the registration and explicit /biff who responses. Refreshing the
+      // Reuse the registration and explicit /biff/who responses. Refreshing the
       // UI must never call who itself: the daemon counts that as user activity.
       if (method === 'who' && !frame.result.error) {
         const visible = roster.parse(frame.result.data)

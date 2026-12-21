@@ -48,12 +48,7 @@ export function mount(ctx: Context, current: () => string | undefined,
         try {
           await run(verb, (text): void => {
             if (current() !== id) return
-            if (request !== sequence) {
-              // A confirmed read can already have drained its batch. Keep it
-              // visible to this session even if its panel was closed.
-              if (consumes) void ctx.ui.dialog.alert({ title: `Biff: ${verb}`, message: text })
-              return
-            }
+            if (request !== sequence) return
             setOffset(0)
             setResult({ verb, text })
           }, consumes ? undefined : pending.signal)

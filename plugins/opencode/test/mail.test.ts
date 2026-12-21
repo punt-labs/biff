@@ -49,28 +49,51 @@ function fixture() {
 }
 
 const connect = { sessionID: 'a', verb: 'connect' } as const
-test('wake is off until confirmed, bound to this profile and cleared on detach', async () => {
+test('failed session persistence leaves the batch unread and never retries the operation', async () => {
+  const { run, host, state, commands } = fixture()
+  await run(connect)
+  host.record = async () => { throw Error('unavailable') }
+  const reply = await run({ ...connect, verb: 'read' })
+  assert.match(reply.text, /result.*could not save/s)
+  assert.equal(state.confirmed, 0)
+  assert.equal(commands.filter(([method]) => method === 'read').length, 1)
+})
+
+test('an unpaired caller, failed pairing and passive snapshots cannot add history', async () => {
+  const { run, host, store } = fixture()
+  const recorded: string[] = []
+  host.record = async (_, text) => { recorded.push(text) }
+  store.set('a', { id: randomUUID(), run: randomUUID(), user: 'opencode' })
+  const authorize = host.authorize
+  host.authorize = async () => { throw Error('refused') }
+  await run(connect)
+  assert.deepEqual(recorded, [])
+  host.authorize = authorize
+  await run(connect)
+  await run({ ...connect, verb: 'snapshot' })
+  await run({ ...connect, verb: 'who' }, randomUUID())
+  assert.deepEqual(recorded, ['result'])
+})
+test('wake toggles immediately, is bound to this profile and clears on detach', async () => {
   const { run, service, commands } = fixture()
   await run(connect)
   const toggle = { ...connect, verb: 'wake' } as const
-  const enable = { ...toggle, enable: true } as const
   assert.equal(JSON.parse((await run({ ...connect, verb: 'snapshot' })).text).wake, false)
-  assert.match((await run(toggle)).text, /Confirm/)
-  assert.match((await run(enable, randomUUID())).text, /denied/)
-  assert.equal((await run(enable)).text, 'Automatic wake on.')
+  assert.match((await run(toggle, randomUUID())).text, /denied/)
+  assert.match((await run(toggle)).text, /Automatic wake on.*model turns/s)
   assert.equal(JSON.parse((await run({ ...connect, verb: 'snapshot' })).text).wake, true)
   assert.equal((await run(toggle)).text, 'Automatic wake off.')
   assert.equal(commands.some(([name]) => name === 'wake'), false)
-  await run(enable)
+  await run(toggle)
   await service.remove('a')
   await run(connect)
-  assert.match((await run(toggle)).text, /Confirm/)
+  assert.equal(JSON.parse((await run({ ...connect, verb: 'snapshot' })).text).wake, false)
 })
 test('revoking wake permission blocks dispatch but cannot prevent switching off', async () => {
   const { run, host, service, attached } = fixture()
   await run(connect)
   const toggle = { ...connect, verb: 'wake' } as const
-  await run({ ...toggle, enable: true })
+  await run(toggle)
   const check = () => service.eligible('a', attached[0].id, host.stop, 'mail', 1)
   assert.equal(await check(), 'first')
   host.authorize = async () => { throw Error('revoked') }
@@ -81,7 +104,7 @@ test('wake cannot be enabled if background permission checks would fail', async 
   const { run, host } = fixture()
   await run(connect)
   host.authorize = async (_, verb) => { if (verb === 'snapshot') throw Error('no background access') }
-  assert.match((await run({ ...connect, verb: 'wake', enable: true })).text, /denied/i)
+  assert.match((await run({ ...connect, verb: 'wake' })).text, /denied/i)
 })
 test('a failed acknowledgement displays the batch with a warning without rereading', async () => {
   const { state, run, commands } = fixture()

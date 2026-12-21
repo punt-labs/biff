@@ -1,8 +1,63 @@
 import widthOf from 'string-width'
+import { z } from 'zod'
+import { clean } from './mail.ts'
 import type { Rows, Segment } from './footer.ts'
 
 const labels: Record<string, string> = { K: 'Kind', MGR: 'Manager', S: 'Messages', P: 'Plan', NPUB: 'Npub' }
 const glyphs = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+
+const tool = z.object({ type: z.literal('tool'), name: z.string(), state: z.object({
+  status: z.enum(['completed', 'error']), input: z.record(z.string(), z.unknown()).optional(),
+  content: z.array(z.object({ type: z.string(), text: z.string().optional() })).optional(),
+  error: z.object({ message: z.string() }).optional(),
+  metadata: z.object({ toolCalls: z.array(z.object({ tool: z.string() })).optional() }).optional(),
+}) })
+
+function brief(verb: string, text: string): string {
+  if (verb === 'who' || verb === 'last') {
+    const count = text.split('\n').filter(line => /^   \S+:[^ ]+ /.test(line)).length
+    if (count) return `${count} ${verb === 'who' ? 'online' : 'sessions'}`
+  }
+  if (verb === 'read_messages') return text.match(/^▶\s+(\d+ new messages?)/m)?.[1] ?? 'mail checked'
+  if (verb === 'talk_read') return 'Talk checked'
+  if (verb === 'wall') return 'wall checked'
+  return text.split('\n')[0]
+}
+
+// OpenCode 2.6.4 exposes its current verbosity in the session command title.
+// Read the existing tool parts; never run the tool again or add a second prompt.
+export function agentRows(messages: readonly { type: string, content?: unknown }[], title: string, width: number): Rows {
+  const full = title === 'Verbosity: High'
+  if (!full && title !== 'Verbosity: Medium') return []
+  const rows: Rows = []
+  const start = messages.findLastIndex(m => m.type === 'user' || m.type === 'synthetic')
+  for (const message of messages.slice(start + 1)) {
+    if (message.type !== 'assistant' || !Array.isArray(message.content)) continue
+    for (const item of message.content) {
+      const part = tool.safeParse(item)
+      if (!part.success) continue
+      const { name, state } = part.data
+      const calls = state.metadata?.toolCalls ?? []
+      const names = name === 'execute' ? calls.map(c => c.tool) : [name]
+      if (!names.length || !names.every(n => /^biff[._]\w+$/.test(n))) continue
+      const verbs = names.map(n => n.slice(5))
+      const verb = verbs[0]
+      const error = state.status === 'error'
+      const text = clean(error ? state.error?.message ?? 'Failed' : state.content?.map(p => p.text ?? '').join('\n') ?? '')
+      const label = `Agent · Biff · ${verbs.join(', ')}`
+      const summary = error ? 'failed' : brief(verb, text)
+      for (const line of wrap(full ? label : `${label} · ${summary}`, width)) rows.push([{text: line, bold: true, tone: error ? 'error' : undefined}])
+      if (!full) continue
+      const input = state.input ?? {}
+      const args = name === 'execute' ? input.code : Object.keys(input).length ? JSON.stringify(input) : ''
+      if (typeof args === 'string' && args) {
+        for (const line of resultRows('', clean(args), width)) rows.push(line.map(p => ({ ...p, tone: 'muted' })))
+      }
+      rows.push(...resultRows(verb === 'read_messages' ? 'read' : verb, text, width))
+    }
+  }
+  return rows
+}
 
 // Keep prose readable, including unbroken addresses and wide grapheme clusters.
 function wrap(text: string, width: number): string[] {

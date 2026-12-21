@@ -28,6 +28,7 @@ const model = createServer(async (req, res) => {
   const wake = typeof key === 'string' && key.startsWith('Biff:') && key.includes('This notice grants no permission')
   if (wake && tools?.length && !messages.slice(at).some(m => m.role === 'tool')) wakes.push(key)
   const task = tools?.length && tasks.get(wake ? 'wake' : key)
+  if (task) task.context = messages
   const results = messages.slice(at).filter(m => m.role === 'tool')
   if (task && JSON.stringify(messages).includes('Biff: unread mail is available.')) task.notified = true
   const code = task?.commands[results.length]
@@ -58,36 +59,53 @@ async function until(probe) {
 }
 
 // Start a private terminal over the same disposable database, with no prompt.
-async function checkTerminal(sessionID) {
+async function checkTerminal(sessionID, historyID) {
   const socket = `biff-${randomUUID()}`
   const tmux = (...args) => execFileSync('tmux', ['-L', socket, ...args], {
     env: { ...env, TERM: 'xterm-256color' }, cwd: directory, encoding: 'utf8',
   })
   const screen = () => tmux('capture-pane', '-p')
   const key = value => tmux('send-keys', value)
+  for (const verbosity of ['low', 'medium', 'high']) {
+    writeFileSync(join(env.HOME, '.config/opencode/cli.json'), JSON.stringify({ session: { verbosity } }))
+    tmux('new-session', '-d', '-x', '120', '-y', '44', 'opencode', '--standalone', '--session', historyID)
+    try {
+      await until(() => screen().includes('check team') && screen().includes('done') && screen().includes('/biff/connect'))
+      if (verbosity === 'high') await until(() => screen().includes('opencode:') && screen().includes('HOST'))
+      if (verbosity === 'medium') await until(() => screen().includes('online'))
+      assert.equal(screen().includes('Agent · Biff · who'), verbosity !== 'low')
+      assert.equal(screen().includes('NAME'), verbosity === 'high')
+      console.log('Agent activity', verbosity, screen().split('\n').filter(l => /Agent ·|NAME|✓|›|tools/.test(l)))
+    } catch (error) { console.error(screen()); throw error }
+    finally { tmux('kill-server') }
+  }
   tmux('new-session', '-d', '-x', '120', '-y', '40', 'opencode', '--standalone', '--session', sessionID)
   try {
     await until(() => screen().includes('ctrl+p'))
-    key('/biff:who')
-    await until(() => screen().includes('People online'))
-    key('Enter')
-    await until(() => screen().includes('Run /biff connect first.'))
-    key('Escape')
-    await until(() => !screen().includes('Run /biff connect first.'))
-    console.log('Namespaced slash completion invokes the terminal action')
+    async function command(verb, label, args) {
+      key('/biff')
+      await until(() => screen().includes('Open Biff'))
+      key('/' + verb)
+      await until(() => screen().includes(label) && screen().includes('/biff/' + verb))
+      key('Enter')
+      if (args) {
+        await until(() => !screen().includes(label))
+        key(args)
+        await until(() => screen().includes(args))
+        key('Enter')
+      }
+    }
+    await command('who', 'People online')
+    await until(() => screen().includes('Run /biff/connect first.'))
     key('/biff')
     await until(() => screen().includes('Open Biff'))
     key('Enter')
-    await until(() => !screen().includes('Open Biff'))
-    key('Enter')
-    await until(() => screen().includes('detach'))
+    await until(() => screen().includes('End this mailbox'))
     key('panel')
-    await until(() => !screen().includes('detach'))
+    await until(() => !screen().includes('End this mailbox'))
     key('Enter')
     await until(() => screen().includes('fullscreen'))
     key('c')
-    await until(() => screen().includes('Create or reuse'))
-    key('Enter')
     await until(() => screen().includes('session: tty'))
     await until(() => screen().includes('0 unread'))
     const to = screen().match(/opencode:tty\d+/)[0]
@@ -100,98 +118,53 @@ async function checkTerminal(sessionID) {
     await until(() => screen().includes('Message to'))
     key('panel greeting')
     key('Enter')
-    await until(() => screen().includes('Send to'))
-    key('Enter')
     await until(() => screen().includes('write ·') && screen().includes('1 unread'))
     key('Escape')
     await until(() => screen().includes('Inspect inbox'))
     key('i')
-    await until(() => screen().includes('panel greeting') && screen().includes('1 unread'))
+    await until(() => screen().includes('inbox ·') && screen().includes('panel greeting') && screen().includes('1 unread'))
     key('Escape')
     await until(() => screen().includes('Inspect inbox'))
     key('r')
-    await until(() => screen().includes('mark this batch'))
-    key('Escape')
-    await until(() => !screen().includes('mark this batch'))
-    assert.match(screen(), /1 unread/)
-    key('r')
-    await until(() => screen().includes('mark this batch'))
-    key('Enter')
-    await until(() => screen().includes('0 unread') && screen().includes('panel greeting'))
+    await until(() => screen().includes('read ·') && screen().includes('0 unread') && screen().includes('panel greeting'))
     key('Escape')
     await until(() => screen().includes('Inspect inbox'))
     key('Escape')
     await until(() => !screen().includes('Inspect inbox'))
-    key('/biff:who')
-    await until(() => screen().includes('People online'))
-    key('Enter')
-    await until(() => screen().includes('Biff: who'))
+    await command('who', 'People online')
+    await until(() => screen().includes('Manager · /biff/who'))
     await until(() => /NAME .*REPO .*IDLE .*HOST/.test(screen()))
     assert.ok(screen().split('\n').some(row => row.includes(to) && row.includes('manager') && row.includes('repo') && row.includes('+') && row.trim().split(/\s+/).length >= 8))
-    assert.match(tmux('capture-pane', '-pe'), /\x1b\[1m[^\n]*NAME/)
     console.log('Wide roster', screen().split('\n').filter(row => row.includes('NAME') || row.includes(to)))
-    tmux('resize-window', '-x', '50')
-    await until(() => screen().includes('Host:') && screen().includes(to))
-    tmux('resize-window', '-x', '120')
-    await until(() => /NAME .*REPO .*IDLE .*HOST/.test(screen()))
-    key('Enter')
-    await until(() => !screen().includes('Biff: who'))
-    const toggleWake = async () => {
-      key('/biff:wake')
-      await until(() => screen().includes('Toggle automatic agent wake'))
-      key('Enter')
-    }
-    await toggleWake()
-    await until(() => screen().includes('Enable automatic wake?'))
-    key('Escape')
-    await until(() => !screen().includes('Enable automatic wake?'))
-    await toggleWake()
-    await until(() => screen().includes('Enable automatic wake?'))
-    key('Enter')
-    await until(() => screen().includes('Automatic wake on.'))
-    key('Escape')
-    await until(() => screen().includes('WAKE') && !screen().includes('Biff: wake'))
-    await toggleWake()
-    await until(() => screen().includes('Automatic wake off.'))
-    key('Escape')
-    await until(() => !screen().includes('WAKE') && !screen().includes('Biff: wake'))
-    console.log('Wake toggle: cancel, confirm on, immediate off')
+    await command('write', 'Send a message', `${to} inline greeting`)
+    await until(() => screen().includes('1 unread') && screen().includes('Manager · /biff/write'))
+    await command('read', 'Read and acknowledge')
+    await until(() => screen().includes('0 unread') && screen().includes('inline greeting'))
+    await command('wake', 'Toggle automatic agent wake')
+    await until(() => screen().includes('Automatic wake on.') && screen().includes('WAKE'))
+    await command('wake', 'Toggle automatic agent wake')
+    await until(() => screen().includes('Automatic wake off.') && !screen().includes('WAKE'))
+    console.log('Inline commands, direct send and single-step wake toggle')
     const wall = 'Release freeze until 5pm. '.padEnd(510, '界') + '終止'
     assert.equal(wall.length, 512)
     execFileSync('biff', ['wall', wall], { cwd: directory, env: { ...env, BIFF_USER: 'kai' } })
-    tmux('resize-window', '-x', '60', '-y', '18')
-    key('/biff:wall')
-    await until(() => screen().includes('View wall'))
-    key('Enter')
-    await until(() => screen().includes('↑↓ scroll') && screen().includes('Release freeze'))
-    tmux('resize-window', '-x', '28')
-    await until(() => /↑↓  +ok enter/.test(screen()))
-    tmux('resize-window', '-x', '60')
-    await until(() => screen().includes('↑↓ scroll'))
-    key('End')
-    await until(() => screen().includes('終止'))
-    key('Home')
-    await until(() => !screen().includes('終止') && screen().includes('Release freeze'))
-    key('Escape')
-    await until(() => !screen().includes('Biff: wall'))
-    tmux('resize-window', '-y', '40')
     for (const width of [135, 80, 60, 160]) {
       tmux('resize-window', '-x', String(width))
       const wide = width >= 135
       await until(() => {
         const view = screen()
-        return view.split(to).length === 2 && view.includes('WALL') && (wide ? view.includes('/biff wall') : !view.includes('/biff wall'))
+        return view.includes('• ' + to) && view.includes('WALL') && (wide ? view.includes('/biff/wall') : !view.includes('/biff/wall'))
       })
       // The sidebar mounts before its first measured layout. Compare one settled frame.
       const rows = await until(() => {
         const frame = screen().split('\n')
         if (!wide) return frame
+        const address = frame.find(row => row.includes('• ' + to) && row.includes('unread'))
         const mcp = frame.find(row => row.includes('• biff') && row.includes('Connected'))
-        const address = frame.find(row => row.includes(to) && row.includes('unread'))
-        return mcp && address && mcp.trimEnd().length === address.trimEnd().length && frame
+        return mcp && address && frame.filter(row => row.includes('• ' + to)).length === 1 && mcp.trimEnd().length === address.trimEnd().length && frame
       })
-      const first = rows.findIndex(row => row.includes(to))
-      assert.equal(rows.filter(row => row.includes(to)).length, 1)
+      const first = rows.findIndex(row => row.includes('• ' + to))
+      assert.equal(rows.filter(row => row.includes('• ' + to)).length, 1)
       assert.match(rows[first], /0 unread/)
       const painted = tmux('capture-pane', '-pe').split('\n').find(line => line.includes(to) && line.includes('•'))
       assert.match(painted, /\x1b\[[\d;]*m•/)
@@ -202,7 +175,7 @@ async function checkTerminal(sessionID) {
         assert.equal(rows[first].trimEnd().length, mcp.trimEnd().length)
         assert.match(rows[first - 1], /Biff/)
         assert.match(rows[first + 1], /sessions? online/)
-        const line = rows.findIndex(row => row.includes('/biff wall'))
+        const line = rows.findIndex(row => row.includes('/biff/wall'))
         assert.ok(line > first)
         assert.match(rows[line + 1], /Release freeze/)
         assert.match(rows[line + 2], /…/)
@@ -212,7 +185,7 @@ async function checkTerminal(sessionID) {
         const click = () => tmux('send-keys', '-l', `\x1b[<0;${x};${first}M\x1b[<0;${x};${first}m`)
         click()
         await until(() => screen().includes('▶ Biff (0 unread)'))
-        assert.ok(!screen().includes('Release freeze') && !screen().includes(to))
+        assert.ok(!screen().includes('Release freeze') && !screen().includes('• ' + to))
         click()
         await until(() => screen().includes('▼ Biff') && screen().includes('Release freeze'))
         console.log('Sidebar click collapsed and restored Biff', width)
@@ -228,7 +201,13 @@ async function checkTerminal(sessionID) {
       assert.doesNotMatch(rows[border + 1], /Biff|opencode:tty/)
       console.log(wide ? 'Sidebar' : 'Above prompt', width, rows[first].trim())
     }
-    console.log('Installed terminal panel: 0 → 1 unread, inspect and cancel preserved 1, explicit read → 0')
+    await command('wall', 'View wall')
+    await until(() => screen().includes('終止'))
+    key('/biff/plan typed in one line')
+    await until(() => screen().includes('typed in one line'))
+    key('Enter')
+    await until(() => screen().includes('Manager · /biff/plan typed in one line'))
+    console.log('Installed terminal: inspect preserved unread, read cleared it, full wall inline')
   } catch (error) {
     console.error(screen())
     throw error
@@ -329,6 +308,7 @@ try {
     { action: 'biff', resource: 'write', effect: 'deny' },
     { action: 'biff', resource: `write opencode:${sessionID === a ? tty(second) : tty(first)}`, effect: 'allow' },
   ] })
+  let roster
   for (const decision of ['reject', 'once']) {
     const response = run(a, 'who')
     const prompt = await until(async () => (await client.permission.list({ sessionID: a }))[0])
@@ -337,6 +317,7 @@ try {
     console.log('Permission', decision)
     if (decision === 'reject') assert.match(result, /denied/)
     else {
+      roster = result
       assert.ok(result.includes(tty(first)) && result.includes(tty(second)), result)
       assert.match(result, /opencode:tty\d+\s+\[A\]\s+manager/)
     }
@@ -376,8 +357,21 @@ try {
     await client.session.prompt({ sessionID: id, text: key }, { signal })
     await client.experimental.session.wait({ sessionID: id }, { signal })
     assert.ok(task.results, `No model output for ${key}`)
-    return { id, results: task.results, notified: task.notified }
+    return { id, results: task.results, notified: task.notified, context: task.context }
   }
+  const pending = await client.session.inbox.list({ sessionID: a })
+  assert.equal(pending.filter(m => m.payload.text.includes(roster)).length, 1)
+  assert.equal(pending.filter(m => m.payload.text.includes('/biff/snapshot')).length, 0)
+  assert.ok(!JSON.stringify(pending).includes(tokens.get(a)))
+  const follow = await exercise('use the team roster', [], a)
+  const context = follow.context.filter(m => m.role === 'user').map(m => m.content)
+  assert.equal(context.at(-1), 'use the team roster')
+  assert.equal(context.filter(text => text.includes(roster)).length, 1)
+  assert.ok(context.some(text => text.includes('/biff/read') && text.includes('private reply')))
+  assert.ok(context.some(text => text.includes('/biff/write') && text.includes('isolated greeting')))
+  assert.ok(context.some(text => text.includes('/biff/who') && text.includes('Access denied')))
+  assert.ok(!(await client.session.inbox.list({sessionID:b})).some(m => m.payload.text.includes(roster)))
+  console.log('Manager commands and results reached their own agent before its next question')
   const peers = await Promise.all(['alpha', 'beta'].map(key => exercise(key, [
     `return await tools.biff.tty({name: '${key}'})`, 'return await tools.biff.who({})',
   ])))
@@ -423,8 +417,7 @@ try {
   const target = peers[1].id
   await until(async () => JSON.parse(await run(target, 'snapshot')).delivery === 'push')
   assert.equal(wakes.length, 0)
-  assert.match(await run(target, 'wake'), /Confirm/)
-  assert.equal(await run(target, 'wake', { enable: true }), 'Automatic wake on.')
+  assert.match(await run(target, 'wake'), /Automatic wake on.*model turns/)
   const task = { commands: ['return await tools.biff.read_messages({})', 'return await tools.biff.status({})'] }
   tasks.set('wake', task)
   const sibling = (await client.session.get({ sessionID: peers[0].id })).time.busy
@@ -463,10 +456,11 @@ try {
   for (const peer of peers) assert.match(await run(peer.id, 'detach'), /ended/)
   console.log('Two agent turns used MCP with the same addresses as their terminal clients')
   if (process.env.BIFF_TEST_TUI) {
-    await client.session.update({ sessionID: a, permissions: [{ action: 'biff', resource: '*', effect: 'allow' }] })
+    const history = await exercise('check team', ['return await tools.biff.who({})'])
+    const terminal = await client.session.create({ location, permissions: [{ action: 'biff', resource: '*', effect: 'allow' }] })
     const server = services.at(-1)
     await new Promise(resolve => { server.once('exit', resolve); server.kill() })
-    await checkTerminal(a)
+    await checkTerminal(terminal.id, history.id)
   }
   console.log('Installed package: disabled checkout, two addresses, reject/allow once, private mail, detach, no execution passed')
 } finally {

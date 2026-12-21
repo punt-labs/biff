@@ -52,7 +52,7 @@ test('session slots isolate routes, respect keyboard focus and release resources
     await key('w')
     finish()
     await waiting
-    assert.deepEqual(called, ['talk_read', 'closed', 'first private line\nsecond private line'])
+    assert.deepEqual(called, ['talk_read', 'closed'])
     assert.doesNotMatch(view.text(), /talk_read ·/)
     called.length = 0
     assert.equal(enabled(), true)
