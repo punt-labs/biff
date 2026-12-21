@@ -12258,3 +12258,29 @@ Queued synthetic input with `resume: true` started an idle turn in the
 controlled test. The production adapter supplies no wake grant: the daemon
 does not yet expose a verified sender decision. Direct mutual TLS remains
 unverified. See [test commands and limits](plugins/opencode/README.md).
+
+## DES-141: OpenCode uses the sidebar for Biff status
+
+**Decision.** Append to `sidebar.content`. Use one line in `session.composer.top`
+only when the session's sidebar is absent. Keep the detailed delivery state
+in the panel. The unread total and active broadcast come from `arrivals`.
+Reuse the authorized roster at attachment and explicit `who` commands.
+Count other live sessions and show the observation time. Never run `who`
+on redraw: it would change the agent's apparent activity.
+
+Only a permitted public wall gets a text preview, capped at two terminal
+lines. Private mail and talk bodies stay out of status displays. Denied or
+unavailable roster counts are omitted. The compact fallback has no wall text.
+The heading toggles the section using OpenCode's persistent terminal storage,
+like the built-in MCP section. A collapsed section still shows unread mail.
+Collapsing it never opens a panel or changes the session's permissions.
+
+**Alternatives.** A newline in `prompt.footer.status` competes with the path,
+context and keyboard hints. The two-row composer trial occupied space even
+when idle. Opening `session.panel` hides the normal sidebar on wide displays
+and takes the whole screen on narrow ones, so it remains an explicit action.
+
+**Evidence.** The installed OpenCode 2.6.4 test showed one Biff summary in
+the sidebar at 135 columns, above the prompt at 80 and 60, then back in the
+sidebar at 160. A 512-character broadcast including wide glyphs occupied
+two preview lines. The host footer remained intact.

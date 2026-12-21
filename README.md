@@ -518,7 +518,10 @@ The [OpenCode plugin](plugins/opencode/README.md) gives each agent session
 its own Biff address. The model calls Biff through MCP. The manager can join
 the same mailbox with `/biff connect` and open `/biff panel` to inspect mail,
 people, talk, wall and session settings without spending a model turn.
-The footer shows the agent address, unread count and connection state.
+The sidebar shows the agent address, unread total, other sessions online,
+talk activity and a two-line wall preview. When the sidebar is hidden,
+Biff uses a single status line above the prompt. Click the Biff heading or
+use `/biff toggle` to collapse the section to its unread count.
 Notices reach the model on its next turn. Automatic idle wake is disabled.
 
 ### Other clients

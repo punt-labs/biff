@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { footer, observe, listen } from '../src/footer.ts'
+import { footer, observe, listen, rows } from '../src/footer.ts'
 
 const status = JSON.stringify({ address: 'kai:tty3', unread: 4, talk: true, wall: true,
   enabled: false, manager: 'jane' })
@@ -50,7 +50,9 @@ test('footer shows mailbox metadata only, and clears denied or malformed replies
   for (const delivery of ['offline', 'stale', 'push']) {
     assert.ok(footer(JSON.stringify({ ...JSON.parse(status), delivery })).includes(delivery))
   }
-  for (const text of ['Access denied', '{}', status.replace('jane', 'bad\\u001b'), status.replace('4', '-2')]) {
+  assert.equal(footer('Access denied'), 'Biff access denied')
+  assert.equal(footer('Run /biff connect first.'), '/biff connect')
+  for (const text of ['{}', status.replace('jane', 'bad\\u001b'), status.replace('4', '-2')]) {
     assert.equal(footer(text), 'Biff unavailable')
   }
 })
@@ -78,9 +80,109 @@ test('denied snapshots stop background requests until another explicit action', 
   await watch.refresh()
   await watch.refresh()
   assert.equal(count, 1)
-  assert.equal(watch.text(), 'Biff unavailable')
+  assert.equal(watch.text(), 'Biff access denied')
   await watch.refresh(true)
   assert.match(watch.text(), /4 unread/)
+})
+
+test('a denial while viewing another tab revokes the old preview', async () => {
+  let key = 'a'
+  let deny!: (reply: string) => void
+  let first = true
+  const watch = observe(() => key, async () => {
+    if (!first) return new Promise<string>(resolve => { deny = resolve })
+    first = false
+    return JSON.stringify({ ...JSON.parse(status), wallText: 'Old preview', online: 5, delivery: 'push' })
+  })
+  await watch.refresh()
+  assert.match(JSON.stringify(watch.rows('sidebar', 32)), /Old preview/)
+  const pending = watch.refresh()
+  key = 'b'
+  deny('Access denied')
+  await pending
+  key = 'a'
+  await watch.refresh()
+  assert.equal(watch.text(), 'Biff access denied')
+  assert.doesNotMatch(JSON.stringify(watch.rows('sidebar', 32)), /Old preview|online/)
+})
+
+test('sidebar shows only session totals, with a single compact fallback', () => {
+  const state = { address: 'opencode:tty1', unread: 0, enabled: true, manager: 'jfreeman',
+    talk: false, wall: false, delivery: 'push' as const, online: 8 }
+  const lines = (parts: ReturnType<typeof rows>): string[] => parts.map(line => line.map(part => part.text).join(''))
+  const quiet = lines(rows(state, 'sidebar', 34))
+  assert.equal(quiet.length, 3)
+  assert.match(quiet[0], /Biff/)
+  assert.match(quiet[1], /^• opencode:tty1 +0 unread$/)
+  const [heading, identity] = rows(state, 'sidebar', 34)
+  assert.equal(heading[0].text, '▼ ')
+  assert.equal(heading[1].bold, true)
+  assert.equal(identity[1].bold, true)
+  assert.equal(identity.at(-1)?.tone, 'muted')
+  assert.match(quiet[2], /8 sessions online/)
+  const busy = { ...state, unread: 3, talk: true, peer: 'devin:tty4', wall: true, wallText: 'Release freeze until 5pm. '.repeat(19) }
+  const active = lines(rows(busy, 'sidebar', 34))
+  assert.match(active[3], /Talk +devin:tty4/)
+  assert.match(active[4], /WALL +\/biff wall/)
+  assert.equal(active.length, 7)
+  assert.match(active[6], /…$/)
+  assert.deepEqual(lines(rows(busy, 'compact', 80)), ['• opencode:tty1 · 8 online · 3 unread · TALK · WALL'])
+  assert.match(lines(rows(busy, 'compact', 25))[0], /3 unread/)
+  assert.doesNotMatch(lines(rows({ ...state, online: undefined }, 'sidebar', 34)).join(''), /online/)
+  assert.match(lines(rows({ ...state, delivery: 'offline' }, 'compact', 32))[0], /offline/)
+})
+
+test('the unread count fits even the smallest fallback without wrapping', () => {
+  for (let width = 1; width <= 15; width++) {
+    const [line] = rows({ address: 'opencode:tty1', enabled: true, unread: 3, wall: true, talk: true }, 'compact', width)
+    const text = line.map(part => part.text).join('')
+    assert.ok(text.length <= width, `${text} exceeds ${width}`)
+    assert.match(text, /3/)
+  }
+})
+
+test('collapsed sidebar keeps the unread count without exposing content', () => {
+  const state = { address: 'opencode:tty1', enabled: true, unread: 3, wall: true,
+    wallText: 'Release freeze', talk: true, peer: 'devin:tty4', online: 9 }
+  const folded = rows(state, 'sidebar', 32, false)
+  assert.equal(folded.length, 1)
+  assert.equal(folded[0].map(s => s.text).join(''), '▶ Biff (3 unread)')
+  for (const [placement, open] of [['sidebar', false], ['sidebar', true], ['compact', true]] as const) {
+    const muted = rows({ ...state, enabled: false }, placement, 34, open)
+      .flat().map(segment => segment.text).join('')
+    assert.match(muted, /3 unread/)
+    assert.match(muted, /mesg off/)
+  }
+  assert.deepEqual(rows(state, 'compact', 60, false), rows(state, 'compact', 60, true))
+  assert.equal(rows(state, 'sidebar', 32, true)[0].map(s => s.text).join(''), '▼ Biff')
+})
+
+test('an idle wall expires in the sidebar and panel without fetching or polling', async t => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1000 })
+  let calls = 0
+  const watch = observe(() => 'a', async () => {
+    calls++
+    return JSON.stringify({ ...JSON.parse(status), wallText: 'Short notice', expiresAt: 3000 })
+  })
+  await watch.refresh()
+  assert.match(watch.text(), /wall/)
+  assert.match(JSON.stringify(watch.rows('sidebar', 32)), /Short notice/)
+  t.mock.timers.tick(2001)
+  assert.doesNotMatch(watch.text(), /wall/)
+  assert.doesNotMatch(JSON.stringify(watch.rows('sidebar', 32)), /Short notice|WALL/)
+  assert.equal(calls, 1)
+})
+
+test('wall preview is two terminal lines with no control characters or split emoji', () => {
+  for (const wallText of ['界'.repeat(512), '👩‍💻'.repeat(90), 'one\ntwo\tthree\u001b[31m'.repeat(20)]) {
+    const result = rows({ address: 'a:tty1', enabled: true, talk: false, wall: true, unread: 5, wallText }, 'sidebar', 30)
+    const preview = result.slice(-2).map(line => line.map(part => part.text).join(''))
+    assert.match(preview[1], /…$/)
+    for (const line of preview) {
+      assert.doesNotMatch(line, /[\u0000-\u001f]|\u200d…|👩…/u)
+      if (line.includes('界')) assert.ok(line.match(/界/g)!.length <= 14)
+    }
+  }
 })
 
 test('events during an outstanding snapshot schedule one follow-up for the latest count', async () => {

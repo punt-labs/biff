@@ -90,7 +90,18 @@ export function sessions(host: Host): Sessions {
     if (verb === 'snapshot') {
       const current = live.get(id)
       if (!current || current.identity.id !== prior?.id) return 'Biff unavailable. Run /biff connect.'
-      return JSON.stringify({ ...await current.client.snapshot(), delivery: host.notices.status(id).mode })
+      const data = await current.client.snapshot()
+      const permitted = async (scope: string): Promise<boolean> => {
+        try { await host.authorize(id, 'snapshot', scope, signal); return true }
+        catch { return false }
+      }
+      if (!await permitted('who')) {
+        delete data.online
+        delete data.observedAt
+      }
+      if (data.wall && !await permitted('wall')) delete data.wallText
+      signal.throwIfAborted()
+      return JSON.stringify({ ...data, delivery: host.notices.status(id).mode })
     }
     const saved = prior ?? { id: randomUUID(), run: randomUUID(), user: host.user }
     if (!prior?.owner) await host.set(id, { ...saved, owner })

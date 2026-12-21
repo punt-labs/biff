@@ -13,6 +13,11 @@ export default Plugin.define({
   setup(ctx): Promise<() => void> | void {
     const { dialog, router } = ctx.ui
     const rpc = ctx.client.rpc(Biff)
+    const [view, updateView] = ctx.storage.store('sidebar', { initial: { open: true } })
+    const toggle = (): void => {
+      void updateView((draft): void => { draft.open = !draft.open })
+        .catch(() => ctx.ui.toast.show({ message: 'Could not save Biff sidebar preference.', variant: 'error' }))
+    }
     const [tokens, update] = ctx.storage.store<Record<string, string>>('mailboxes', { initial: {} })
     // Reads may already be consumed on the server. Keep late results only in
     // this terminal until the operator returns to the originating session.
@@ -63,6 +68,7 @@ export default Plugin.define({
             ({ title: value, value, description }))],
       })
       if (!verb || current() !== sessionID) return
+      if (verb === 'toggle') return toggle()
       if (verb === 'panel') {
         ctx.ui.panel.open(panelName)
         return
@@ -111,10 +117,13 @@ export default Plugin.define({
     }, {
       id: 'biff.panel', title: 'Open Biff panel', group: 'Biff', palette: true,
       run: (): Promise<void> => run('panel'),
+    }, {
+      id: 'biff.toggle', title: 'Toggle Biff sidebar section', group: 'Biff', palette: true, run: toggle,
     }] }))
     if (typeof ctx.ui.slot === 'function') {
-      return import('./renderer.ts').then(({ textNode }): () => void => {
-        const dispose = mount(ctx, current, run, status, panelName, textNode)
+      return import('./renderer.ts').then(({ textNode, statusNode }): () => void => {
+        const dispose = mount(ctx, current, run, status, panelName, textNode, (placement, rows) =>
+          statusNode(ctx, placement, width => rows(width, view.open), toggle))
         const events = Object.hasOwn(Biff.events, 'changed') ? rpc.events : undefined
         const unsubscribe = listen(events, current, status.refresh)
         return (): void => {
@@ -123,6 +132,7 @@ export default Plugin.define({
           pending.clear()
           unsubscribe()
           dispose()
+          status.dispose()
         }
       })
     }

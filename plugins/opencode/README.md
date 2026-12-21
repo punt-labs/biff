@@ -56,10 +56,25 @@ its digest with the Biff session ID. A session ID alone cannot reopen mail.
 Other profiles cannot reuse the binding. Protect local OpenCode data and use
 an encrypted connection for remote access. An authorized client can claim an
 unbound session, so this package is unsuitable for multi-user servers.
-Terminal controls do not submit model prompts. The footer shows unread,
-messaging, talk, wall and delivery state. The server subscribes to notices
-and can add a fixed unread reminder to the next model request. It never puts
-message bodies in the footer or reminder. Automatic wake and replies are off.
+Terminal controls do not submit model prompts. The sidebar shows the agent
+address, subscription state, unread count and active talk peer. A green dot
+means the subscription is live. `mesg off` means messaging is disabled.
+The unread count remains visible even when notifications are off.
+The online count excludes this session. The time beside it is the local
+time of the last roster snapshot, taken when attaching or running `/biff who`.
+Opening the sidebar does not poll the roster or read private mail.
+
+Click the Biff heading to collapse or expand the section. The keyboard
+equivalents are `/biff toggle` and **Toggle Biff sidebar section** in the
+command palette. The collapsed heading retains the unread count. OpenCode
+remembers this preference across sessions.
+
+An active broadcast has a two-line preview. Use `/biff wall` for the full
+announcement. The preview and count respect wall and roster permissions.
+With the sidebar hidden, Biff uses one line above the prompt and shows only
+an indicator for a wall. OpenCode's built-in footer stays intact. The server
+can add a fixed unread reminder to the next model request. No private message
+text appears in a status display or reminder. Automatic wake and replies are off.
 
 If access is denied, check the session, permission rules and checkout markers.
 Run `biff doctor` and `biff session ls` on the server to diagnose failures.

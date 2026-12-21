@@ -9,7 +9,7 @@ import test from 'node:test'
 import { WebSocketServer } from 'ws'
 import { attach, type Attachment } from '../src/daemon.ts'
 
-async function fixture(check: (client: Attachment) => Promise<void>, transient = false): Promise<void> {
+async function fixture(check: (client: Attachment) => Promise<void>, transient = false, phase = 'idle'): Promise<void> {
   const original = process.env.HOME
   const home = await mkdtemp(join(tmpdir(), 'biff-daemon-test-'))
   const dir = join(home, '.punt-labs/biff/run')
@@ -23,6 +23,9 @@ async function fixture(check: (client: Attachment) => Promise<void>, transient =
     for await (const part of req) raw += part
     const { method, id } = JSON.parse(raw)
     const result = method === 'who' ? { text: '', data: [{ user: 'opencode', tty: 'a', kind: 'agent', owner_git: 'manager', launched_by: 'tester' }], error: false }
+      : method === 'arrivals' ? { text: '', error: false, data: { phase, user: 'opencode', tty_name: 'tty1',
+          unread: 0, wall: { text: 'Freeze', expires_at: '2099-01-01T00:00:00Z' }, mesg: true, talk_pending: 1, partner: 'jo', partner_tty: 'tty5',
+          invites: [{ from: 'eric', tty: 'tty3' }] } }
       : method === 'read' ? { text: 'hello', data: [], error: false, more: 3 } : null
     res.end(JSON.stringify({ version: 3, type: 'reply', id, needs_ack: method === 'read', result,
       error: result ? null : { code: 'invalid_params', message: 'private diagnostic' } }))
@@ -56,6 +59,20 @@ async function fixture(check: (client: Attachment) => Promise<void>, transient =
     await rm(home, { recursive: true, force: true })
   }
 }
+
+test('active talk takes precedence over a separate pending invitation', () => fixture(async client => {
+  assert.equal((await client.snapshot()).peer, 'jo:tty5')
+}, false, 'connected'))
+
+test('idle talk indicator names the inviting terminal', () => fixture(async client => {
+  assert.equal((await client.snapshot()).peer, 'eric:tty3')
+}))
+
+test('the attachment reuses its roster, excludes itself and exposes the active wall', () => fixture(async client => {
+  const state = await client.snapshot()
+  assert.equal(state.online, 0)
+  assert.equal(state.wallText, 'Freeze')
+}))
 
 test('retry a transient confirmation failure on the original receipt', () => fixture(async client => {
   await (await client.command('read')).confirm()

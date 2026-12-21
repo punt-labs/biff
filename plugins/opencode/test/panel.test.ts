@@ -17,19 +17,24 @@ test('session slots isolate routes, respect keyboard focus and release resources
     } },
     keymap: { layer: (factory: () => KeymapLayer) => { layer = factory() } },
   } as unknown as Context
-  const status = { text: () => 'Biff kai:tty1 · 2 unread', refresh: async () => {} }
+  const status = { text: () => 'Biff kai:tty1 · 2 unread', refresh: async () => {}, dispose: () => {},
+    rows: (placement: string) => [[{ text: `${placement} kai:tty1 · 2 unread` }]] }
   let active = 's1'
   const dispose = mount(ctx, () => active, async (verb, show) => {
     called.push(verb)
     if (verb === 'talk_read') await new Promise<void>(resolve => { finish = resolve })
     show?.('first private line\nsecond private line')
   }, status, 'biff.mail',
-    text => ({ text }))
+    text => ({ text }), (_, rows) => ({ text: () => rows(40).map(line => line.map(part => part.text).join('')).join('\n') }))
   try {
-    const footer = slots.get('prompt.footer.status')!
+    assert.equal(slots.has('prompt.footer.status'), false)
+    assert.ok(slots.has('sidebar.content'))
+    const footer = slots.get('session.composer.top')!
     const panel = slots.get('session.panel')!
     assert.equal(footer({ sessionID: 's2' })(), null)
-    assert.equal(footer({ sessionID: 's1' })()!.text(), 'Biff · 2 unread')
+    assert.equal(footer({ sessionID: 's1' })()!.text(), 'compact kai:tty1 · 2 unread')
+    assert.equal(slots.get('sidebar.content')!({ sessionID: 's1' })()!.text(), 'sidebar kai:tty1 · 2 unread')
+    assert.equal(footer({ sessionID: 's1' })(), null)
     const props = { name: 'biff.mail', sessionID: 's1', focused: false, width: 60,
       close: () => called.push('closed'), toggleFullscreen: () => called.push('fullscreen') }
     assert.equal(panel({ ...props, name: 'other' })(), null)
