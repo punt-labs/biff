@@ -20,7 +20,8 @@ export function showResult(ctx: Context, verb: string, message: string, active: 
   const size = ['who', 'last', 'read', 'inbox'].includes(verb) ? 'xlarge' : 'large'
   return new Promise<void>(resolve => {
     dialog.show((): JSX.Element => {
-      const available = (): number => Math.max(1, Math.min(size === 'xlarge' ? 116 : 88, ctx.renderer.width - 2) - 6)
+      const inset = '   '
+      const available = (): number => Math.max(1, Math.min(size === 'xlarge' ? 116 : 88, ctx.renderer.width - 2) - 2 * inset.length)
       const [width, setWidth] = createSignal(available())
       const [height, setHeight] = createSignal(ctx.renderer.height)
       const [offset, setOffset] = createSignal(0)
@@ -39,12 +40,13 @@ export function showResult(ctx: Context, verb: string, message: string, active: 
       ] }))
       const node = textNode(ctx, (): Rows => {
         if (!active()) return [[{ text: '   Session changed' }]]
-        const title = `Biff: ${verb}`
-        const hint = end() ? `${start() + 1}–${Math.min(rows().length, start() + page())}/${rows().length}  ↑↓ scroll` : ''
+        const title = `Biff: ${verb}`.slice(0, Math.max(0, width() - 4))
+        const range = `${start() + 1}–${Math.min(rows().length, start() + page())}/${rows().length}`
+        const hint = end() ? [`${range}  ↑↓ scroll`, `${range}  ↑↓`, '↑↓'].find(s => s.length + 10 <= width()) ?? '' : ''
         return [
-          [{ text: `   ${title}`, bold: true }, { text: 'esc'.padStart(width() - title.length), tone: 'muted' }], [],
-          ...rows().slice(start(), start() + page()).map(row => [{ text: '   ' }, ...row]), [],
-          [{ text: `   ${hint}`, tone: 'muted' }, { text: 'ok '.padStart(width() - hint.length - 5), bold: true },
+          [{ text: inset + title, bold: true }, { text: 'esc'.padStart(width() - title.length), tone: 'muted' }], [],
+          ...rows().slice(start(), start() + page()).map(row => [{ text: inset }, ...row]), [],
+          [{ text: inset + hint, tone: 'muted' }, { text: 'ok '.padStart(width() - hint.length - 5), bold: true },
             { text: 'enter', tone: 'muted' }], [],
         ]
       })
