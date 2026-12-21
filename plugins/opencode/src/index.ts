@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { Plugin } from '@opencode/plugin'
 import { sessions } from './sessions.ts'
 import { serve } from './mcp.ts'
-import { setupNotices } from './notices.ts'
+import { setupNotices, type WakeKind } from './notices.ts'
 import { Biff } from './rpc.ts'
 
 async function enabled(root: string): Promise<boolean> {
@@ -46,9 +46,10 @@ export default Plugin.define({
     const dirty = new Set<string>()
     let agent: ReturnType<typeof sessions>
     const notices = setupNotices(ctx, {
-      consent: (id, generation) => agent.consent(id, generation),
-      eligible: (id, generation, signal, kind, seq) => agent.eligible(id, generation, signal, kind, seq),
-      async poll(id, generation, signal): Promise<void> {
+      consent: (id: string, generation: string): AbortSignal | undefined => agent.consent(id, generation),
+      eligible: (id: string, generation: string, signal: AbortSignal, kind: WakeKind, seq: number): Promise<string | undefined> =>
+        agent.eligible(id, generation, signal, kind, seq),
+      async poll(id: string, generation: string, signal: AbortSignal): Promise<void> {
         const grant = agent.consent(id, generation)
         if (!grant) throw Error('Wake disabled')
         await agent.poll(id, generation, AbortSignal.any([signal, grant]))

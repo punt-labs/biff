@@ -132,7 +132,7 @@ function wakeQueue(ctx: Plugin.Context, host: NoticeHost, sessionID: string, gen
       // Detach cancels both the burst delay and the deferred wake timer.
     } finally { running = false }
   }
-  return (kind, seq): void => {
+  return (kind: WakeKind, seq: number): void => {
     const grant = host.consent ? host.consent(sessionID, generation) : signal
     if (!grant || grant.aborted || !host.eligible) return
     if (grant !== consent) pending.clear()
