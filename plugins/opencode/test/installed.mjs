@@ -155,7 +155,14 @@ async function checkTerminal(sessionID) {
         const view = screen()
         return view.split(to).length === 2 && view.includes('WALL') && (wide ? view.includes('/biff wall') : !view.includes('/biff wall'))
       })
-      const rows = screen().split('\n')
+      // The sidebar mounts before its first measured layout. Compare one settled frame.
+      const rows = await until(() => {
+        const frame = screen().split('\n')
+        if (!wide) return frame
+        const mcp = frame.find(row => row.includes('• biff') && row.includes('Connected'))
+        const address = frame.find(row => row.includes(to) && row.includes('unread'))
+        return mcp && address && mcp.trimEnd().length === address.trimEnd().length && frame
+      })
       const first = rows.findIndex(row => row.includes(to))
       assert.equal(rows.filter(row => row.includes(to)).length, 1)
       assert.match(rows[first], /0 unread/)

@@ -43,6 +43,11 @@ Commands prompt for any required inputs and use the same permission checks.
 - Presence and broadcasts: `/biff:plan`, `/biff:mesg`, `/biff:wall`
 - Display: `/biff:panel`, `/biff:toggle`
 
+Roster, history and mail results use wide tables. When a table cannot fit,
+Biff groups fields under each address. Resize the terminal to switch layouts.
+Use ↑/↓, Page Up/Page Down or Home/End to scroll a result dialog. Enter or
+Esc closes it. The keyboard panel uses the same table layout.
+
 1. Run `/biff connect` and confirm. Joining an existing agent mailbox also
    requires a pairing approval. Approve only a request you just initiated.
    A mailbox from the earlier CLI-based plugin stays a separate human session.
