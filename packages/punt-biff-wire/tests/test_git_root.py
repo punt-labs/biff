@@ -3,9 +3,13 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import TYPE_CHECKING
 from unittest.mock import patch
 
 from biff.wire.git_root import find_git_root
+
+if TYPE_CHECKING:
+    import pytest
 
 
 class TestFindGitRoot:
@@ -35,4 +39,20 @@ class TestFindGitRoot:
 
     def test_a_linked_worktree_file_marks_a_root_too(self, tmp_path: Path) -> None:
         (tmp_path / ".git").write_text("gitdir: elsewhere\n")
+        assert find_git_root(tmp_path) == tmp_path
+
+    def test_ceiling_stops_the_walk(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        (tmp_path / ".git").mkdir()
+        nested = tmp_path / "a" / "b"
+        nested.mkdir(parents=True)
+        monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path))
+        assert find_git_root(nested) is None
+
+    def test_ceiling_at_start_is_ignored(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        (tmp_path / ".git").mkdir()
+        monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path))
         assert find_git_root(tmp_path) == tmp_path
