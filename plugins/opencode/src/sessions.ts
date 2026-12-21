@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { AlreadyEnded, attach, type Attachment, type Identity, type ToolResult } from './daemon.ts'
 import { clean, type Action } from './mail.ts'
-import type { setupNotices } from './notices.ts'
+import type { setupNotices, WakeKind } from './notices.ts'
 
 const record = z.strictObject({ id: z.uuidv4(), run: z.uuidv4(), user: z.string(), owner: z.string().optional() })
 type Record = z.infer<typeof record>
@@ -22,6 +22,8 @@ export interface Sessions {
   connection(id: string, generation: string, signal: AbortSignal): Promise<{ port: number, binding: string }>
   current(id: string, generation: string): boolean
   unread(id: string): Promise<boolean>
+  eligible(id: string, generation: string, signal: AbortSignal, kind: WakeKind, seq: number): Promise<string | undefined>
+  consent(id: string, generation: string): AbortSignal | undefined
   call(id: string, name: string, args: { [key: string]: unknown }, signal: AbortSignal): Promise<ToolResult>
   run(action: Action, signal: AbortSignal, token: string): Promise<{ text: string }>
   remove(id: string): Promise<void>
@@ -30,6 +32,12 @@ export interface Sessions {
 export function sessions(host: Host): Sessions {
   const live = new Map<string, { identity: Identity, client: Attachment }>()
   const generations = new Map<string, string>()
+  // Consent belongs to one paired session run and never survives server reload.
+  const waking = new Map<string, AbortController>()
+  function revoke(id: string): boolean {
+    waking.get(id)?.abort()
+    return waking.delete(id)
+  }
   const locks = new Map<string, Promise<unknown>>()
   async function serialized<T>(id: string, work: () => Promise<T>): Promise<T> {
     const result = (locks.get(id) ?? Promise.resolve()).then(work, work)
@@ -58,6 +66,7 @@ export function sessions(host: Host): Sessions {
     return saved
   }
   async function end(id: string, saved: Record): Promise<string> {
+    revoke(id)
     host.notices.unwatch(id)
     generations.delete(id)
     let client = live.get(id)?.client
@@ -80,6 +89,7 @@ export function sessions(host: Host): Sessions {
     const prior = await lookup(id)
     if (prior?.owner && prior.owner !== owner) return 'Access denied. Use the original terminal profile.'
     if (!prior?.owner && verb !== 'connect') return 'Run /biff connect first.'
+    if (verb === 'wake' && !action.enable && revoke(id)) return 'Automatic wake off.'
     try {
       signal.throwIfAborted()
       await host.authorize(id, verb, 'to' in action ? action.to : undefined, signal)
@@ -101,7 +111,7 @@ export function sessions(host: Host): Sessions {
       }
       if (data.wall && !await permitted('wall')) delete data.wallText
       signal.throwIfAborted()
-      return JSON.stringify({ ...data, delivery: host.notices.status(id).mode })
+      return JSON.stringify({ ...data, wake: waking.has(id), delivery: host.notices.status(id).mode })
     }
     const saved = prior ?? { id: randomUUID(), run: randomUUID(), user: host.user }
     if (!prior?.owner) await host.set(id, { ...saved, owner })
@@ -112,6 +122,12 @@ export function sessions(host: Host): Sessions {
       }
     }
     const { client } = await open(id, saved)
+    if (verb === 'wake') {
+      if (!action.enable) return 'Confirm automatic wake.'
+      signal.throwIfAborted()
+      if (!waking.has(id)) waking.set(id, new AbortController())
+      return 'Automatic wake on.'
+    }
     const method = verb === 'connect' ? 'status' : verb === 'inbox' ? 'read' : verb
     const { sessionID: _, verb: __, ...args } = action
     const params = action.verb === 'finger' ? { user: action.to }
@@ -123,9 +139,21 @@ export function sessions(host: Host): Sessions {
       catch { warning = 'Read receipt unconfirmed. This batch may appear again.\n' }
     }
     const more = result.more ? `\n${result.more} more unread. Read again for the next batch.` : ''
-    return warning + clean(result.text) + more
+    const mode = verb === 'status' ? `\nautomatic wake: ${waking.has(id) ? 'on' : 'off'}` : ''
+    return warning + clean(result.text) + more + mode
   }
   return {
+    consent(id: string, generation: string): AbortSignal | undefined {
+      return generations.get(id) === generation ? waking.get(id)?.signal : undefined
+    },
+    async eligible(id: string, generation: string, signal: AbortSignal, kind: WakeKind, seq: number): Promise<string | undefined> {
+      const current = live.get(id)
+      const consent = waking.get(id)
+      if (!current || current.identity.id !== generation || !consent) return
+      try { await host.authorize(id, 'snapshot', 'wake', signal) } catch { return }
+      const key = await current.client.pending(kind, seq, signal)
+      if (live.get(id) === current && waking.get(id) === consent && !signal.aborted) return key
+    },
     async connection(id: string, generation: string, signal: AbortSignal): Promise<{ port: number, binding: string }> {
       return serialized(id, async () => {
         const saved = await lookup(id)
@@ -164,6 +192,7 @@ export function sessions(host: Host): Sessions {
         : 'Biff unavailable. Check the agent identity, biff doctor and daemon status.' } }
     },
     async remove(id: string): Promise<void> {
+      revoke(id)
       host.notices.unwatch(id)
       return serialized(id, async () => {
         const saved = await lookup(id)

@@ -6,6 +6,7 @@ export const address = z.string().regex(/^[\w.][\w.-]{0,63}:[\w][\w.-]{0,63}$/)
 const peer = z.union([address, z.string().regex(/^[\w.][\w.-]{0,63}$/)])
 const message = z.string().max(8192).regex(/^[^\0]*$/)
 export const request = z.discriminatedUnion('verb', [
+  z.strictObject({ sessionID, verb: z.literal('wake'), enable: z.literal(true).optional() }),
   z.strictObject({ sessionID, verb: z.enum(['connect', 'who', 'status', 'read', 'detach', 'snapshot',
     'inbox', 'last', 'wall', 'talk_read', 'talk_end']) }),
   z.strictObject({ sessionID, verb: z.literal('finger'), to: peer }),

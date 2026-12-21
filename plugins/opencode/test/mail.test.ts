@@ -29,6 +29,7 @@ function fixture() {
         signal: cancel.signal, close: () => { state.closed++; cancel.abort() }, host: '127.0.0.1:8424', binding: 'local',
         async snapshot() { return { address: 'opencode:tty1', unread: 1, enabled: true, wall: false, talk: false, manager: 'kai' } },
         async call() { return { content: [] } },
+        async pending() { return 'first' },
         async command(method, params = {}) {
           commands.push([method, params])
           if (state.failEnd && method === 'end') throw Error('failed end')
@@ -48,6 +49,34 @@ function fixture() {
 }
 
 const connect = { sessionID: 'a', verb: 'connect' } as const
+test('wake is off until confirmed, bound to this profile and cleared on detach', async () => {
+  const { run, service, commands } = fixture()
+  await run(connect)
+  const toggle = { ...connect, verb: 'wake' } as const
+  const enable = { ...toggle, enable: true } as const
+  assert.equal(JSON.parse((await run({ ...connect, verb: 'snapshot' })).text).wake, false)
+  assert.match((await run(toggle)).text, /Confirm/)
+  assert.match((await run(enable, randomUUID())).text, /denied/)
+  assert.equal((await run(enable)).text, 'Automatic wake on.')
+  assert.equal(JSON.parse((await run({ ...connect, verb: 'snapshot' })).text).wake, true)
+  assert.equal((await run(toggle)).text, 'Automatic wake off.')
+  assert.equal(commands.some(([name]) => name === 'wake'), false)
+  await run(enable)
+  await service.remove('a')
+  await run(connect)
+  assert.match((await run(toggle)).text, /Confirm/)
+})
+test('revoking wake permission blocks dispatch but cannot prevent switching off', async () => {
+  const { run, host, service, attached } = fixture()
+  await run(connect)
+  const toggle = { ...connect, verb: 'wake' } as const
+  await run({ ...toggle, enable: true })
+  const check = () => service.eligible('a', attached[0].id, host.stop, 'mail', 1)
+  assert.equal(await check(), 'first')
+  host.authorize = async () => { throw Error('revoked') }
+  assert.equal(await check(), undefined)
+  assert.equal((await run(toggle)).text, 'Automatic wake off.')
+})
 test('a failed acknowledgement displays the batch with a warning without rereading', async () => {
   const { state, run, commands } = fixture()
   await run(connect)

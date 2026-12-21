@@ -16,7 +16,7 @@ export function listen(events: Changes | undefined, current: () => string | unde
 }
 
 const snapshot = z.object({
-  address, unread: z.int().nonnegative(), enabled: z.boolean(), talk: z.boolean(), wall: z.boolean(),
+  address, unread: z.int().nonnegative(), enabled: z.boolean(), talk: z.boolean(), wall: z.boolean(), wake: z.boolean().optional(),
   manager: z.string().max(129).regex(/^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]*$/u).optional(),
   peer: z.string().regex(/^[\w.][\w.-]{0,63}(?::[\w][\w.-]{0,63})?$/).optional(),
   delivery: z.enum(['push', 'stale', 'offline']).optional(),
@@ -74,7 +74,7 @@ export function rows(state: State | string, placement: Placement, width: number,
   const sidebar = placement === 'sidebar'
   const title: Segment[] = [{ text: open ? '▼ ' : '▶ ' }, { text: 'Biff', bold: true }]
   if (sidebar && !open) {
-    const label = typeof state === 'string' ? state : `${state.unread} unread${state.enabled ? '' : ' · mesg off'}`
+    const label = typeof state === 'string' ? state : `${state.unread} unread${state.enabled ? '' : ' · mesg off'}${state.wake ? ' · wake' : ''}`
     title.push({ text: fit(` (${label})`, width - 6),
       tone: typeof state !== 'string' && state.enabled && state.unread ? 'warning' : 'muted' })
     return [title]
@@ -91,6 +91,7 @@ export function rows(state: State | string, placement: Placement, width: number,
   const wall = state.wall && (state.expiresAt == null || state.expiresAt > Date.now())
   if (!sidebar) {
     const parts: Segment[] = [{ text: state.address }, count]
+    if (state.wake) parts.push({ text: 'WAKE', tone: 'warning' })
     if (!state.enabled) parts.push({ text: 'mesg off', tone: 'muted' })
     if (online != null && live) parts.splice(1, 0, { text: `${online} online`, tone: 'muted' })
     if (!live) parts.push({ text: state.delivery ?? 'unknown', tone: 'warning' })
@@ -107,6 +108,7 @@ export function rows(state: State | string, placement: Placement, width: number,
   }
   const result: Rows = [title, [dot, ...pair({ text: state.address, bold: true }, count, width - 2)]]
   if (!state.enabled) result.push([{ text: '  mesg off', tone: 'muted' }])
+  if (state.wake) result.push(pair({ text: state.enabled && live ? '  Wake on' : '  Wake paused', tone: 'warning' }, { text: '/biff:wake', tone: 'muted' }, width))
   if (!live) result.push([{ text: `  ${state.delivery ?? 'unknown'}`, tone: 'warning' }])
   else if (online != null) {
     const stamp = state.observedAt ? new Date(state.observedAt).toTimeString().slice(0, 5) : ''

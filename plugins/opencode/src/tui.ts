@@ -89,8 +89,16 @@ export default Plugin.define({
         if (current() !== sessionID) return
         const deadline = AbortSignal.timeout(60000)
         const signal = cancel ? AbortSignal.any([cancel, deadline]) : deadline
-        const { text } = await rpc.run({ action: parsed.data, token: tokens[sessionID] },
-          { location: ctx.location ?? ctx.data.location.default(), signal })
+        const options = { location: ctx.location ?? ctx.data.location.default(), signal }
+        const token = tokens[sessionID]
+        let { text } = await rpc.run({ action: parsed.data, token }, options)
+        if (verb === 'wake' && text === 'Confirm automatic wake.') {
+          if (current() !== sessionID || !inFlight.has(call) || signal.aborted) return
+          if (!await dialog.confirm({ title: 'Enable automatic wake?', message:
+            'Anyone on this relay can spend model turns on mail, Talk or wall activity. Senders are unverified. This grants no permission to act or reply. Enable until detach or plugin restart?' })) return
+          if (current() !== sessionID || !inFlight.has(call) || signal.aborted) return
+          text = (await rpc.run({ action: { sessionID, verb: 'wake', enable: true }, token }, options)).text
+        }
         if (!inFlight.has(call)) return
         if (current() === sessionID) {
           if (typeof ctx.ui.slot === 'function') void status.refresh(true)

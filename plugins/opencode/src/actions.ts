@@ -4,6 +4,7 @@ import { address } from './mail.ts'
 export const actions = [
   ['c', 'connect', 'Join this agent’s mailbox'],
   ['s', 'status', 'Mailbox status'],
+  ['b', 'wake', 'Toggle automatic agent wake'],
   ['d', 'detach', 'End this mailbox'],
   ['i', 'inbox', 'Inspect inbox without marking read'],
   ['r', 'read', 'Read and acknowledge one batch'],

@@ -46,6 +46,8 @@ export default Plugin.define({
     const dirty = new Set<string>()
     let agent: ReturnType<typeof sessions>
     const notices = setupNotices(ctx, {
+      consent: (id, generation) => agent.consent(id, generation),
+      eligible: (id, generation, signal, kind, seq) => agent.eligible(id, generation, signal, kind, seq),
       async connect(id, generation, signal) {
         await verify(id)
         return agent.connection(id, generation, signal)
@@ -95,7 +97,13 @@ export default Plugin.define({
       })
     })
     const rpc = await ctx.rpc.register(Biff, {
-      run: ({ action, token }, context) => agent.run(action, AbortSignal.any([context.signal, stop.signal]), token),
+      run: async ({ action, token }, context) => {
+        const result = await agent.run(action, AbortSignal.any([context.signal, stop.signal]), token)
+        if (action.verb === 'wake' && result.text.startsWith('Automatic wake ')) {
+          await rpc.events.emit('changed', { sessionID: action.sessionID }).catch(() => {})
+        }
+        return result
+      },
     })
     await ctx.session.hook('context', async event => {
       const id = event.sessionID
