@@ -70,7 +70,7 @@ function pair(left: Segment, right: Segment, width: number): Segment[] {
     { ...right, text: tail }]
 }
 
-export function rows(state: State | string, placement: Placement, width: number, open = true): Rows {
+export function rows(state: State | string, placement: Placement, width: number, open: boolean = true): Rows {
   const sidebar = placement === 'sidebar'
   const title: Segment[] = [{ text: open ? '▼ Biff' : '▶ Biff', bold: true }]
   if (sidebar && !open) {
@@ -167,7 +167,7 @@ export function observe(identity: () => string | undefined, fetch: () => Promise
       setLast(undefined)
     },
     text: (): string => detail(current()),
-    rows: (placement, width, open): Rows => rows(current(), placement, width, open),
+    rows: (placement: Placement, width: number, open?: boolean): Rows => rows(current(), placement, width, open),
     async refresh(explicit = false): Promise<void> {
       const key = identity()
       if (!key || (!explicit && denied.has(key))) return
