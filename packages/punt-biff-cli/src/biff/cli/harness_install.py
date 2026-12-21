@@ -94,7 +94,8 @@ class _Pi:
 class _Native:
     """One user-scoped package, independent of the shared service."""
 
-    __slots__ = ("_executable", "_name", "_receipt", "_target")
+    __slots__ = ("_asset", "_executable", "_name", "_receipt", "_target")
+    _asset: NativePackage | None
     _name: str
     _executable: str
     _target: str
@@ -104,7 +105,12 @@ class _Native:
         self = super().__new__(cls)
         self._name = name
         self._executable = executable
-        self._target = target
+        self._asset = (
+            NativePackage.release(target.rsplit("@", 1)[1])
+            if name == "opencode"
+            else None
+        )
+        self._target = self._asset.target if self._asset else target
         self._receipt = HarnessReceipt(name)
         return self
 
@@ -150,44 +156,6 @@ class _Native:
         except PermissionError as exc:
             raise _HostUnavailableError(str(exc)) from exc
 
-    @staticmethod
-    def _check_legacy(mcp: JsonValue) -> None:
-        servers = mcp.get("servers", mcp) if isinstance(mcp, dict) else None
-        entry = servers.get("biff") if isinstance(servers, dict) else None
-        if isinstance(entry, dict) and not entry.get("disabled"):
-            raise RuntimeError(
-                "OpenCode: check legacy fixed-user mcp.biff; "
-                "disable the old server before installing the plugin"
-            )
-
-    @staticmethod
-    def _specs(plugins: JsonValue) -> list[str]:
-        specs: list[str] = []
-        if isinstance(plugins, list):
-            for item in plugins:
-                spec = item[0] if isinstance(item, list) and item else item
-                if isinstance(spec, str):
-                    specs.append(spec)
-        return specs
-
-    def _opencode(self, *, preflight: bool) -> str:
-        # The host normalizes both JSONC and JSON to the V2 servers table.
-        raw = self.run("debug", "config", "--standalone")
-        try:
-            sources = TypeAdapter(list[dict[str, JsonValue]]).validate_json(raw)
-        except ValueError:
-            # Validation errors contain excerpts of the host's private config.
-            raise RuntimeError("Invalid OpenCode configuration") from None
-        configured: list[str] = []
-        for source in sources:
-            info = source.get("info")
-            if not isinstance(info, dict):
-                continue
-            configured.extend(self._specs(info.get("plugins")))
-            if preflight:
-                self._check_legacy(info.get("mcp"))
-        return self._pin("\n".join(configured))
-
     def current(self, *, preflight: bool = False, rollback: bool = False) -> str:
         """Read the host inventory; match whole package names and exact pins."""
         if self._name == "claude":
@@ -200,14 +168,27 @@ class _Native:
                 line for line in text.splitlines() if not line.startswith("    ")
             )
             return self._pin(text, preflight=preflight)
-        configured = self._opencode(preflight=preflight)
-        listed = self._pin(self.run("plugin", "list", "--standalone"))
+        return self._inventory(preflight=preflight, rollback=rollback)
+
+    def _inventory(self, *, preflight: bool, rollback: bool) -> str:
+        raw = self.run("debug", "config", "--standalone")
+        configured = self._pin(NativePackage.configured(raw, preflight=preflight))
+        inventory = self.run("plugin", "list", "--standalone")
+        listed = self._pin(inventory)
+        if self._asset:
+            if configured or listed:
+                raise RuntimeError("OpenCode: preserve user installation of Biff")
+            return self._asset.current(inventory, rollback=rollback)
         return NativePackage.opencode_pin(
             configured, listed, self._target, rollback=rollback
         )
 
     def _pin(self, text: str, *, preflight: bool = False) -> str:
-        package = self._target.rsplit("@", 1)[0]
+        package = (
+            "@punt-labs/biff-opencode"
+            if self._asset
+            else self._target.rsplit("@", 1)[0]
+        )
         for line in text.splitlines():
             source = line.strip().removesuffix(" (filtered)")
             name = NativePackage.name(source)
@@ -217,6 +198,9 @@ class _Native:
                 )
             if preflight:
                 _Pi().check_bridge(source, name)
+        return self._exact_pin(text, package)
+
+    def _exact_pin(self, text: str, package: str) -> str:
         hits: list[str] = re.findall(
             rf"(?<![\w/]){re.escape(package)}(?![\w.-])[^\r\n]*", text
         )
@@ -240,6 +224,10 @@ class _Native:
 
     def add(self, target: str) -> None:
         """Let each host edit its own settings, including comments and MCP entries."""
+        if self._asset:
+            self._receipt.check_scope()
+            self._asset.activate(target)
+            return
         commands = {
             "claude": ("plugin", "install", _CLAUDE, "--scope", "user"),
             "devin": (
@@ -256,6 +244,10 @@ class _Native:
 
     def discard(self, target: str) -> None:
         """Unregister only Biff; retain shared resources and Claude data."""
+        if self._asset:
+            self._receipt.check_scope()
+            self._asset.discard(target)
+            return
         claude = ("plugin", "uninstall", _CLAUDE, "--scope", "user", "--keep-data")
         commands = {
             "claude": claude,

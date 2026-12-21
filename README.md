@@ -535,7 +535,9 @@ enablement policy.
 
 ### OpenCode
 
-The [OpenCode plugin](plugins/opencode/README.md) gives each agent session
+Install the [OpenCode plugin](plugins/opencode/README.md) with
+`biff install --plugins opencode`. The release CLI verifies a versioned
+GitHub download with bundled dependencies. The plugin gives each agent session
 its own Biff address. Type `/biff/` to browse commands or `/biff` to open
 the picker. Join the agent's mailbox with `/biff/connect`, run `/biff/who`,
 then send a message with `/biff/write kai:tty2 Ready for review?`.
