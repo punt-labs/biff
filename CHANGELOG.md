@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [1.30.0] - 2026-12-22
+
 ### Changed
 
 - `biff doctor` summarizes local health, managed integrations and channel
