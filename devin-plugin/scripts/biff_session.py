@@ -68,14 +68,20 @@ def enabled(root: Path) -> None:
     raise RefusedError("select a checkout and run biff enable --scope local")
 
 
-def private_dir(home: Path, *parts: str) -> Path:
+def private_dir(home: Path, *parts: str, create: bool = False) -> Path:
     path = home
     for part in parts:
         path /= part
-        path.mkdir(mode=0o700, exist_ok=True)
+        if create:
+            path.mkdir(mode=0o700, exist_ok=True)
         info = path.lstat()
-        if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid():
-            raise RefusedError("unsafe Biff home directory; check ownership and links")
+        forbidden = 0o077 if part == "devin" else 0o022
+        if (
+            not stat.S_ISDIR(info.st_mode)
+            or info.st_uid != os.getuid()
+            or info.st_mode & forbidden
+        ):
+            raise RefusedError("unsafe Biff home; check permissions and links")
     return path
 
 
@@ -119,8 +125,7 @@ def state(home: Path) -> Path:
 
 
 def check_record(path: Path, root: Path) -> str:
-    if path.parent.resolve() != path.parent:
-        raise RefusedError("unsafe session directory; check Biff home")
+    private_dir(Path.home(), ".punt-labs", "biff", "devin")
     content = json.loads(read_private(path), object_pairs_hook=unique)
     if not isinstance(content, dict) or content.get("root") != str(root):
         raise RefusedError("session checkout mismatch; restart Devin")
@@ -133,6 +138,7 @@ def check_record(path: Path, root: Path) -> str:
 
 
 def check_profile(profile: Path) -> None:
+    private_dir(Path.home(), ".punt-labs", "mcp-proxy")
     if profile.resolve() != profile or read_private(profile) != PROFILE.read_bytes():
         raise RefusedError("unexpected devin.toml; check biff doctor")
 
@@ -175,9 +181,9 @@ def relay(event: str, home: Path, root: Path, path: Path, proxy: str) -> None:
     if not isinstance(sid, str) or not SESSION.fullmatch(sid):
         raise RefusedError("invalid session id; restart Devin")
     if event == "session-start":
-        directory = private_dir(home, ".punt-labs", "mcp-proxy")
+        directory = private_dir(home, ".punt-labs", "mcp-proxy", create=True)
+        private_dir(home, ".punt-labs", "biff", "devin", create=True)
         publish(directory / "devin.toml", PROFILE.read_bytes())
-        private_dir(home, ".punt-labs", "biff", "devin")
         record = {"root": str(root), "session_id": sid}
         publish(path, json.dumps(record).encode())
     if check_record(path, root) != sid:

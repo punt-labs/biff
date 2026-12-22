@@ -223,6 +223,18 @@ def test_retire_after_disable_without_relay(proxy: Path) -> None:
     assert not record.exists()
 
 
+@pytest.mark.parametrize(
+    "folder", [_SESSIONS, ".punt-labs/biff", ".punt-labs/mcp-proxy"]
+)
+def test_untrusted_state_directory_after_start(proxy: Path, folder: str) -> None:
+    root = _enabled(proxy / "repo")
+    assert _run_hook(proxy, root).stdout
+    (proxy / folder).chmod(0o777)
+    assert _stdio(proxy, root).returncode != 0
+    assert not _run_hook(proxy, root, event="UserPromptSubmit").stdout
+    assert not _run_hook(proxy, root).stdout
+
+
 def test_profile_conflict_after_start_blocks_hooks(proxy: Path) -> None:
     root = _enabled(proxy / "repo")
     assert _run_hook(proxy, root).stdout
@@ -253,7 +265,8 @@ def test_interrupted_profile_and_linked_marker(proxy: Path) -> None:
     marker.unlink()
     marker.touch()
     partial = (proxy / _PROFILE).with_suffix(".tmp")
-    partial.parent.mkdir(parents=True)
+    partial.parent.parent.mkdir(mode=0o700)
+    partial.parent.mkdir(mode=0o700)
     partial.write_text("partial")
     assert _run_hook(proxy, root).stdout
     assert partial.read_text() == "partial"
