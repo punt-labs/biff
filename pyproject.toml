@@ -59,11 +59,12 @@ dev = [
 [dependency-groups]
 dev = [
     "punt-oo-ratchet==0.11.1",
-    "pydoclint==0.12.0",
-    "docstring-parser-fork==0.0.16",
+    "docstring-parser==0.17.0",
     "markdown==3.11.3",
     "types-markdown>=3.10,<4",
 ]
+# The fork owns the same Python package as FastMCP's parser. Run it via uv tool.
+doclint = ["pydoclint==0.12.0", "docstring-parser-fork==0.0.16"]
 docs = ["mkdocs>=1.6.1", "mkdocstrings[python]>=1.0.8"]
 
 # Keep this group's pin equal to build-system.requires. The runtime builder

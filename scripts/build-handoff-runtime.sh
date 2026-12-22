@@ -96,11 +96,18 @@ if set(project["build-system"]["requires"]) != set(project["dependency-groups"][
 
 # Warm uv's tool-resolution cache for tools/check_python_docs.py, which invokes
 # `uv tool run --from pydoclint==... --with docstring-parser-fork==...`.
-pydoclint_version=$("${isolated[@]}" "$work/venv/bin/python" -c 'from importlib.metadata import version; print(version("pydoclint"))')
-docstring_parser_fork_version=$("${isolated[@]}" "$work/venv/bin/python" -c 'from importlib.metadata import version; print(version("docstring-parser-fork"))')
+doclint_pin() {
+    "${isolated[@]}" "$work/venv/bin/python" -I -c '
+import sys, tomllib
+with open(sys.argv[1], "rb") as config:
+    print(tomllib.load(config)["dependency-groups"]["doclint"][int(sys.argv[2])])
+' "$repo/pyproject.toml" "$1"
+}
+pydoclint=$(doclint_pin 0)
+parser=$(doclint_pin 1)
 "${uv_env[@]}" uv tool run --quiet \
-    --from "pydoclint==$pydoclint_version" \
-    --with "docstring-parser-fork==$docstring_parser_fork_version" \
+    --from "$pydoclint" \
+    --with "$parser" \
     pydoclint --version >&2
 # Drop ephemeral tool venvs created by `uv tool run`: their bin/python symlink
 # points to the build temp dir, which ethos's archive extractor rejects. The

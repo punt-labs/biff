@@ -6,6 +6,7 @@ import io
 import shutil
 import subprocess
 import sys
+import tomllib
 import zlib
 from contextlib import chdir, redirect_stderr
 from dataclasses import dataclass
@@ -433,9 +434,14 @@ def test_doclint_uses_isolated_pinned_dependencies(
     path.write_text('"""Example module."""\n', encoding="utf-8")
     runner = Mock(return_value=subprocess.CompletedProcess([], returncode, output))
     monkeypatch.setattr(subprocess, "run", runner)
-    monkeypatch.setattr(
-        "tools.check_python_docs.version",
-        {"pydoclint": "1.2.3", "docstring-parser-fork": "4.5.6"}.__getitem__,
+    groups = tomllib.loads((_ROOT / "pyproject.toml").read_text())["dependency-groups"]
+    assert not any(
+        item.startswith(("pydoclint", "docstring-parser-fork"))
+        for item in groups["dev"]
+    )
+    linter, parser = groups["doclint"]
+    assert linter.startswith("pydoclint==") and parser.startswith(
+        "docstring-parser-fork=="
     )
     monkeypatch.setattr(sys, "argv", [str(_TOOL), "docstrings", str(path)])
 
@@ -446,9 +452,9 @@ def test_doclint_uses_isolated_pinned_dependencies(
         "run",
         "--quiet",
         "--from",
-        "pydoclint==1.2.3",
+        linter,
         "--with",
-        "docstring-parser-fork==4.5.6",
+        parser,
         "pydoclint",
     ]
     assert runner.call_args.args[0][-1] == str(path.resolve())

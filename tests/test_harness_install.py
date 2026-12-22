@@ -223,8 +223,9 @@ def test_pi_preserves_npm_when_rollback_would_require_network(
     before = hosts.mutations.copy()
     source = tmp_path / "bundle"
     source.mkdir()
+    manifest = {"name": "@punt-labs/biff-pi", "version": "1.2.3"}
     for name in PiBundle.FILES:
-        (source / name).write_text('{"name":"@punt-labs/biff-pi","version":"1.2.3"}')
+        (source / name).write_text(json.dumps(manifest))
     monkeypatch.setattr(PiBundle, "SOURCE", source)
     assert "npm" in installer("pi").preflight(automatic=True)
     with pytest.raises(RuntimeError, match="npm"):
@@ -756,7 +757,7 @@ def test_pi_relative_checkout_preserves_resolved_source(
 ) -> None:
     manual = tmp_path / "personal plugin"
     manual.mkdir()
-    (manual / "package.json").write_text('{"name":"@punt-labs/biff-pi"}')
+    (manual / "package.json").write_text(json.dumps({"name": "@punt-labs/biff-pi"}))
     hosts.installed["pi"] = f"../../personal plugin\n    {manual}"
     change = installer("pi")
     assert "preserve user installation" in change.preflight(automatic=True)
