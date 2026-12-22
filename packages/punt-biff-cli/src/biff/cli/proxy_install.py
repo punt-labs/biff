@@ -183,7 +183,24 @@ class ProxyInstaller:
     def verify_directory(parent: Path) -> None:
         """Require a user-owned directory that others cannot modify."""
         info = parent.lstat()
-        private = info.st_uid == os.getuid() and not info.st_mode & 0o022
-        if not all((stat.S_ISDIR(info.st_mode), private)):
+        owned = stat.S_ISDIR(info.st_mode) and info.st_uid == os.getuid()
+        if not owned or (
+            info.st_mode & 0o022 and not ProxyInstaller._private_proxy(parent, info)
+        ):
             msg = f"unsafe configuration directory: {parent}"
             raise ValueError(msg)
+
+    @staticmethod
+    def _private_proxy(path: Path, info: os.stat_result) -> bool:
+        """Allow group writes only where a private parent prevents traversal."""
+        if path != Path.home() / ".punt-labs/mcp-proxy":
+            return False
+        root = path.parent.lstat()
+        return all(
+            (
+                stat.S_IMODE(info.st_mode) == 0o775,
+                stat.S_ISDIR(root.st_mode),
+                root.st_uid == os.getuid(),
+                stat.S_IMODE(root.st_mode) == 0o700,
+            )
+        )
