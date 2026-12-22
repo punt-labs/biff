@@ -225,6 +225,28 @@ def test_devin_normalized_source_requires_local_receipt(hosts: Hosts) -> None:
     assert not hosts.mutations
 
 
+def test_devin_rollback_after_local_registration(
+    hosts: Hosts, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    original = hosts.mutate
+
+    def fail_after_write(argv: tuple[str, ...]) -> str:
+        result = original(argv)
+        if argv[1:3] == ("plugins", "install"):
+            assert argv[-2:] == ("--local", "--yes")
+            hosts.installed["devin"] = (
+                "  biff  unversioned  https://github.com/punt-labs/biff#devin-plugin"
+            )
+            raise RuntimeError("failed after registration")
+        return result
+
+    monkeypatch.setattr(hosts, "mutate", fail_after_write)
+    with pytest.raises(RuntimeError, match="failed after registration"):
+        installer("devin").install()
+    assert hosts.mutations[-1] == "devin plugins remove biff --local"
+    assert not hosts.installed
+
+
 @pytest.mark.parametrize(
     "step",
     [

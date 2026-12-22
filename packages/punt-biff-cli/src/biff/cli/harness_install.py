@@ -237,10 +237,13 @@ class _Native:
             "pi": ("install", target, "--no-approve"),
             "opencode": ("plugin", "add", target),
         }
-        self.run(*commands[self._package.name])
+        # A native command can register the plugin and then return an error.
+        # Rollback still requires the exact source and uses only --local.
+        self._receipt.check_scope()
         self._local_added = (
             self._package.name == "devin" and target == DevinRegistration.SOURCE
         )
+        self.run(*commands[self._package.name])
 
     def discard(self, target: str) -> None:
         """Unregister only Biff; retain shared resources and Claude data."""

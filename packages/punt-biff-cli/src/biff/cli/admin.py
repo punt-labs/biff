@@ -147,7 +147,7 @@ class _BiffInstall:
             self._verify(native)
             # Install checks the machine. Running doctor in the caller's checkout
             # would write a relay probe there, even without repository activation.
-            with chdir(Path.home().anchor):
+            with chdir(Path.home().anchor), self.plan.output().diagnostics():
                 AdminCommands.diagnose(None, claude=claude)
             self._finish(failed=failed)
             record.commit()

@@ -4,13 +4,12 @@ from __future__ import annotations
 
 import io
 import sys
-from typing import TYPE_CHECKING
+
+import pytest
+import typer
 
 from biff.cli.install import Host, InstallPlan
 from biff.cli.install_output import InstallOutput
-
-if TYPE_CHECKING:
-    import pytest
 
 
 class Terminal(io.StringIO):
@@ -46,3 +45,19 @@ def test_plain_output_retains_host_reasons(capsys: pytest.CaptureFixture[str]) -
     output = capsys.readouterr().out
     assert "Selected plugins: none\npi: unsupported" in output
     assert "Verified" not in output
+
+
+def test_interactive_diagnostics_show_failure_detail(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    stream = Terminal()
+    monkeypatch.setattr(sys, "stdout", stream)
+    view = InstallOutput(InstallPlan((), explicit=False))
+    with view.diagnostics():
+        typer.echo("long machine report")
+    assert "long machine report" not in stream.getvalue()
+    assert "biff doctor" in stream.getvalue()
+    with pytest.raises(RuntimeError), view.diagnostics():
+        typer.echo("daemon version mismatch")
+        raise RuntimeError("doctor failed")
+    assert "daemon version mismatch" in stream.getvalue()

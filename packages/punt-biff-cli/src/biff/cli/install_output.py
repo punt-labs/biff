@@ -5,8 +5,10 @@ from __future__ import annotations
 import os
 import shutil
 import sys
+from contextlib import contextmanager, redirect_stdout
 from dataclasses import dataclass
 from importlib.metadata import version
+from io import StringIO
 from typing import TYPE_CHECKING, ClassVar
 
 import typer
@@ -15,6 +17,8 @@ from rich.table import Table
 from rich.text import Text
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
+
     from biff.cli.install import Host, InstallPlan
 
 
@@ -85,6 +89,22 @@ class InstallOutput:
         if reason.startswith("skipped ("):
             reason = reason[9:-1]
         return Text(reason.removeprefix(host.name.capitalize() + ": "), style="yellow")
+
+    @staticmethod
+    @contextmanager
+    def diagnostics() -> Iterator[None]:
+        """Keep diagnostic details in logs and display them on terminal failures."""
+        if not sys.stdout.isatty():
+            yield
+            return
+        report = StringIO()
+        try:
+            with redirect_stdout(report):
+                yield
+        except BaseException:
+            typer.echo(report.getvalue(), nl=False)
+            raise
+        typer.echo("✓ Health checks passed. Details: biff doctor")
 
     def complete(self) -> None:
         """Print success only after the installation transaction commits."""
