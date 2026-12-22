@@ -62,11 +62,22 @@ class DevinRegistration:
     @classmethod
     def _entry(cls, inventory: str) -> str:
         """Decline changes before a version-only manager can lose provenance."""
-        if re.search(r"(?im)^\s*Installed plugins\s*$", inventory):
+        line = HarnessReceipt.devin_entry(inventory, cls.SOURCE)
+        if cls._version_only(inventory, line):
             raise PermissionError(
                 "Devin: plugin list omits sources. Run devin update, then retry."
             )
-        return HarnessReceipt.devin_entry(inventory, cls.SOURCE)
+        return line
+
+    @staticmethod
+    def _version_only(inventory: str, line: str) -> bool:
+        row = re.compile(r"\s*•\s+\S+\s+(?:unversioned|v?\d[\w.-]*)\s*")
+        if line:
+            return bool(row.fullmatch(line))
+        heading, _, body = inventory.strip().partition("\n")
+        if heading.strip().lower() != "installed plugins":
+            return False
+        return all(row.fullmatch(item) for item in body.splitlines() if item.strip())
 
     def current(self, run: Callable[..., str], *, preview: bool) -> str:
         """Report inactive registrations in previews and reject them on install."""

@@ -123,9 +123,23 @@ class _HealthSummary:
         return not check.required and not check.passed and check.name != "Channel"
 
     def _note(self, check: CheckResult) -> str:
-        if check.name.startswith("biffd ") and self._unsupervised():
+        if self._service_note(check) and self._unsupervised():
             return "Daemon service not installed. See biff daemon status."
         return self._detail(check)
+
+    @staticmethod
+    def _service_note(check: CheckResult) -> bool:
+        if check.name == "biffd port":
+            return "is free, so biffd is not listening" in check.message
+        if check.name == "biffd token":
+            return check.message.startswith("missing at ")
+        return check.name in {
+            "biffd unit",
+            "biffd running",
+            "biffd health",
+            "biffd relay",
+            "biffd version",
+        }
 
     def _unsupervised(self) -> bool:
         return any(c.name == "biffd checks" for c in self.checks)

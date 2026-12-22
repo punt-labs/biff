@@ -798,3 +798,13 @@ Automatic discovery skips this inventory before any native change. Explicit
 requests stop with an update hint. A rollback failure keeps the original
 error visible. Doctor checks the configuration and target in each receipt
 before labeling a plugin as managed.
+
+## INS-020: Summarize doctor results without dropping failures
+
+Doctor streams required failures and key health results as they arrive.
+It groups optional channel confirmations and repeated service reminders.
+Port conflicts and relay configuration warnings retain their remedies.
+Printing every successful probe and every session by default made local
+errors hard to find. Buffering the entire report delayed useful results
+until the last channel replied. `biff doctor --verbose` retains the full
+report, and both modes use the same checks and exit status.

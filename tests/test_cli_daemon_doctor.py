@@ -109,6 +109,27 @@ def test_summary_streams_and_keeps_relay_guidance(
     assert "sessions are kept dormant" in text
 
 
+def test_summary_retains_port_conflicts_without_a_service(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def checks(_self: object) -> Iterator[CheckResult]:
+        yield CheckResult(
+            "biffd checks", passed=True, message="no installed unit", required=False
+        )
+        yield CheckResult(
+            "biffd port",
+            passed=False,
+            message="8424 is held by another program; inspect with lsof",
+            required=False,
+        )
+
+    monkeypatch.setattr(DaemonDiagnostics, "_checks", checks)
+    assert DaemonDiagnostics(deployed_registry()).summary() == 0
+    assert (
+        "8424 is held by another program; inspect with lsof" in capsys.readouterr().out
+    )
+
+
 CLIENT_VERSION: Final = "9.9.9"
 NAMES: Final = (
     "biffd unit",
