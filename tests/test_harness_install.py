@@ -108,7 +108,7 @@ class Hosts:
         cmd = " ".join(argv)
         self.mutations.append(cmd)
         if "marketplace" in cmd:
-            self.market = "add" in argv
+            self.market = "add" in argv or (self.market and "update" in argv)
         elif "remove" in argv or "uninstall" in argv:
             del self.installed[host]
             if host == "pi":
@@ -556,6 +556,52 @@ def test_foreign_spec_after_install(hosts: Hosts) -> None:
         installer("pi").remove()
     assert not hosts.mutations
     assert (Path.home() / ".punt-labs/biff/plugins/pi.json").exists()
+
+
+def test_native_claude_upgrade(hosts: Hosts) -> None:
+    hosts.market = True
+    hosts.installed["claude"] = "4.5.2"
+    receipt = HarnessReceipt("claude")
+    receipt.record("4.5.2")
+    plan = installer("claude")
+    prompts: list[str] = []
+
+    def accept(prompt: str) -> bool:
+        prompts.append(prompt)
+        return True
+
+    assert "would" in plan.upgrade(accept, dry_run=True)
+    assert not prompts and not hosts.mutations
+    assert "declined" in plan.upgrade(lambda _: False, dry_run=False)
+    assert not hosts.mutations
+    assert not plan.upgrade(accept, dry_run=False)
+    plan.rollback()
+    plan.verify(managed=True)
+    assert not plan.upgrade(accept, dry_run=False)
+    assert len(prompts) == 1 and "rollback" in prompts[0]
+    assert hosts.mutations == [
+        "claude plugin marketplace update punt-labs",
+        "claude plugin update biff@punt-labs --scope user",
+    ]
+
+
+@pytest.mark.parametrize("version", ["4.5.10", "4.5.6", "4.5.5-rc1"])
+def test_claude_no_downgrade_or_guess(hosts: Hosts, version: str) -> None:
+    hosts.market = True
+    hosts.installed["claude"] = version
+    installer("claude").upgrade(lambda _: pytest.fail("unexpected"), dry_run=False)
+    assert not hosts.mutations
+
+
+def test_claude_refresh_requires_verified_market_and_release(hosts: Hosts) -> None:
+    hosts.installed["claude"] = "4.5.2"
+    plan = installer("claude")
+    assert plan.upgrade(bool, dry_run=False)
+    assert not hosts.mutations
+    hosts.market = True
+    hosts.claude_version = "4.5.3"
+    assert "4.5.3" in plan.upgrade(bool, dry_run=False)
+    assert not HarnessReceipt("claude").owned()
 
 
 def test_claude_upgrade_is_rejected_before_any_mutation(hosts: Hosts) -> None:

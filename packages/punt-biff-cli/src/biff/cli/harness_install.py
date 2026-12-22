@@ -15,6 +15,7 @@ from pydantic import TypeAdapter
 from biff.cli.devin_install import DevinRegistration
 from biff.cli.harness_receipt import HarnessReceipt
 from biff.cli.native_package import NativePackage
+from biff.cli.native_upgrade import NativeUpgrade, UpgradeDecisionError
 from biff.cli.pi_bundle import PiBundle, PiInstallation
 from biff.wire.process_run import ProcessRun
 from biff.wire.supervision.runner import Supervisor
@@ -61,10 +62,7 @@ class _Package:
                 "Pi: kept npm installation; inspect pi list before switching sources"
             )
         if self.name == "claude" and current and current != self.target:
-            raise _HostUnavailableError(
-                f"Claude: kept {current} (no pinned rollback). "
-                "Update: claude plugin update biff@punt-labs"
-            )
+            raise _HostUnavailableError(f"Claude: kept {current} (no pinned rollback)")
 
     def pin(self, text: str, *, preflight: bool = False) -> str:
         """Check for manual packages before matching the manager pin."""
@@ -161,15 +159,49 @@ class _Native:
         )
 
     def _claude(self) -> str:
-        for row in self._list("plugin", "list", "--json"):
-            if row.get("id") == _CLAUDE:
-                if row.get("scope") != "user" or row.get("enabled") is not True:
-                    raise _HostUnavailableError("Claude: disabled or managed scope")
-                version = str(row.get("version"))
-                if not re.fullmatch(_VERSION, version):
-                    raise RuntimeError(f"{self._package.name}: invalid plugin version")
-                return version
-        return ""
+        rows = self._list("plugin", "list", "--json")
+        matches = [row for row in rows if str(row.get("id")).split("@")[0] == "biff"]
+        if not matches:
+            return ""
+        if len(matches) != 1 or matches[0].get("id") != _CLAUDE:
+            raise _HostUnavailableError("Claude: ambiguous or unofficial Biff source")
+        row = matches[0]
+        if row.get("scope") != "user" or row.get("enabled") is not True:
+            raise _HostUnavailableError("Claude: disabled or managed scope")
+        version = str(row.get("version"))
+        if not re.fullmatch(_VERSION, version):
+            raise RuntimeError(f"{self._package.name}: invalid plugin version")
+        return version
+
+    def upgrade(self, request: NativeUpgrade) -> None:
+        """Refresh an official plugin before starting the rollback journal."""
+        if self._package.name != "claude":
+            return
+        current = self._claude()
+        target = self._package.target
+        if not request.stale(current, target):
+            return
+        owned = self._receipt.owned()
+        if owned and owned != current:
+            raise PermissionError("Claude: plugin differs from installation receipt")
+        if not self.marketplace():
+            raise PermissionError("Claude: missing punt-labs marketplace")
+        request.authorize(
+            f"refresh the punt-labs marketplace and update user {_CLAUDE} "
+            f"from {current} to the latest release (expected {target})"
+        )
+        self._check_claude_source(current)
+        self.run("plugin", "marketplace", "update", "punt-labs")
+        self._check_claude_source(current)
+        self.run("plugin", "update", _CLAUDE, "--scope", "user")
+        self._check_claude_source(target)
+        if owned:
+            self._receipt.record(target)
+
+    def _check_claude_source(self, expected: str) -> None:
+        if not self.marketplace():
+            raise PermissionError("Claude: missing punt-labs marketplace")
+        self.check(expected)
 
     def _devin(self, *, preflight: bool) -> str:
         try:
@@ -427,6 +459,19 @@ class HarnessInstall:
         """Return whether removal of a pre-receipt user plugin failed."""
         args = (executable, "plugin", "uninstall", _CLAUDE, "--scope", "user")
         return Supervisor.run_visible(*args) != 0
+
+    def upgrade(self, confirm: Callable[[str], bool], *, dry_run: bool) -> str:
+        """Return the skip reason, or an empty string to continue to preflight."""
+        (host,) = self._hosts
+        try:
+            host.upgrade(NativeUpgrade(confirm, dry_run))
+        except UpgradeDecisionError as exc:
+            return str(exc)
+        except (OSError, RuntimeError, ValueError) as exc:
+            if dry_run:
+                return ""
+            return str(exc) or "native upgrade failed"
+        return ""
 
     def preflight(self, *, automatic: bool = False, dry_run: bool = False) -> str:
         """Report login and policy exclusions only for automatic selection."""
