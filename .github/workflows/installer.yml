@@ -44,5 +44,9 @@ jobs:
           command -v strace || sudo apt-get install -y strace
           uv sync --frozen --extra dev
           uv build --all-packages --wheel
+          # A frozen sync downloads locked wheels without populating the
+          # registry metadata used by a fresh offline uv tool install.
+          uv venv --python 3.13 .tmp/cache-seed
+          uv pip install --python .tmp/cache-seed/bin/python dist/*.whl
       - name: Verify fresh bootstrap, host selection and rollback
         run: make test-installer-core test-installer-acceptance PUNT_KIT="$GITHUB_WORKSPACE/.tmp/punt-kit"
