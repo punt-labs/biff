@@ -496,6 +496,9 @@ async def test_the_sweep_waits_for_a_session_with_a_read_in_flight(
     daemon, store, _ = sweeping
     stale = _stored(store, "busy", "dormant", timedelta(minutes=1))
     await daemon.start()
+    # Only the explicit sweep below should queue behind this read. A periodic
+    # sweep can otherwise add a third waiter before we observe the second.
+    await daemon._sweeper.stop()
     client = await DaemonClient.connect(
         run_dir=run_dir,
         port=daemon.port,

@@ -17,7 +17,7 @@ Biff gives a software team, and the coding agents working with it, the Unix comm
 ## Quick Start
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/punt-labs/biff/87d8ef3c/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/punt-labs/biff/08ab42ab/install.sh | sh
 ```
 
 The installer checks Claude Code, Devin, Pi and OpenCode on this machine.
@@ -44,13 +44,13 @@ for prerequisites and release limitations.
 To install the biff CLI and MCP server without the Claude Code plugin (for another AI coding tool such as Codex or Cursor, a plain terminal, or an organization that blocks plugins), pass `--no-plugin`:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/punt-labs/biff/87d8ef3c/install.sh | sh -s -- --no-plugin
+curl -fsSL https://raw.githubusercontent.com/punt-labs/biff/08ab42ab/install.sh | sh -s -- --no-plugin
 ```
 
 The `BIFF_NO_PLUGIN=1` environment variable does the same, for contexts that cannot pass arguments through the pipe:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/punt-labs/biff/87d8ef3c/install.sh | BIFF_NO_PLUGIN=1 sh
+curl -fsSL https://raw.githubusercontent.com/punt-labs/biff/08ab42ab/install.sh | BIFF_NO_PLUGIN=1 sh
 ```
 
 The installer also skips the plugin when `claude` or `git` is missing. Without the plugin it still installs the `biff` command, adds it to your PATH and runs the health check. To add the plugin later, run these two commands:
@@ -105,7 +105,7 @@ biff doctor
 <summary>Verify before running</summary>
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/punt-labs/biff/87d8ef3c/install.sh -o install.sh
+curl -fsSL https://raw.githubusercontent.com/punt-labs/biff/08ab42ab/install.sh -o install.sh
 ```
 
 ```bash
@@ -513,36 +513,35 @@ configuration, change Git exclusions or scan other checkouts.
 The start hook records the physical checkout and session ID under
 `~/.punt-labs/biff/devin/`. The launcher uses the session segment of
 `DEVIN_TRACEPARENT` to find its record and runs `mcp-proxy --config devin`.
-It rejects missing, conflicting or unsafe state. The end hook removes the
-matching record. Records older than 24 hours cannot authorize a new
-connection. A separate record does not separate mailboxes: Devin can
+It rejects missing, conflicting or unsafe state. The end hook removes a
+matching, unexpired record. Records expire after 24 hours.
+A separate record does not separate mailboxes: Devin can
 still register as Claude. Check the account before reading mail.
 
-The plugin provides who/read/write/wall skills and an always-on
-five-minute mail polling rule; Devin surfaces no push channel events, so
-incoming mail arrives through `read_messages` polling. Once a poll
-interval is set, a `UserPromptSubmit` hook also nudges the agent when the
-unread count changes, and `SessionStart`/`SessionEnd` hooks register and
-release the session on the roster.
+Check `devin plugins list` for the source and version. A local folder
+or moving Git source can differ from the release tag. The
+[v1.29.0 tag](https://github.com/punt-labs/biff/tree/v1.29.0/devin-plugin)
+contains the proxy and hooks, not the experimental wake watcher.
 
-An opt-in wake watcher can start a turn when mail arrives. Touch
-`.punt-labs/biff/wake` in the checkout and the SessionStart hook spawns
-`scripts/biff-wake.ts` (Node type-stripping, no build step), a detached
-process that polls the session's unread file and resume-injects a nudge:
-`devin -p -r` for a detached local session, `devin --cloud -p -r` for a
-cloud session. A live local session holds an exclusive lock, so the
-watcher leaves it alone — the prompt-time nudge covers that case. The
-watcher keeps watching after an injection: once the inbox drains, a
-later arrival earns another nudge; an unchanged count does not. It
-lives at most eight hours, and a pid file keeps one watcher per
-session. Waking spends unattended model turns; it defaults to off.
+Use `who`, `read`, `write` and `wall` during a turn. Check the mailbox
+identity before reading. A polling rule does not schedule a turn.
+With Devin CLI 3000.17.20, a real message was available through
+`read_messages` but triggered neither a watcher nor a prompt reminder.
+Desktop and Cloud delivery are unverified.
+
+Startup ignores `.punt-labs/biff/wake`. The experimental Node helper
+in [v1.29.1](https://github.com/punt-labs/biff/tree/v1.29.1/devin-plugin)
+can spend unattended turns. Removing the marker does not stop a running
+watcher from that version.
+The [client evidence](DESIGN.md#des-148-devin-wake--a-plugin-side-watcher-resumes-detached-and-cloud-sessions)
+distinguishes shared sessions from automatic delivery.
 
 Devin has no operator-facing output channel — no `updatedMCPToolOutput`,
 no status line — and its tool card shows only the first line of a result,
 so the agent's verbatim emission is the whole display path. A
 `PostToolUse` hook matching `mcp__biff__` re-injects multi-line tool
 output into the agent's context with the emit-verbatim instruction,
-guaranteeing formatted tables reach the operator.
+but the agent's reply still determines what the operator sees.
 
 ### OpenCode
 
