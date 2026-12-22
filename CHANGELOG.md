@@ -17,9 +17,9 @@
   project version and checks the standalone plugin archive. A local or
   moving Git source can differ from the tag with the same version.
 
-### Experimental
+### Added
 
-- Devin's opt-in watcher can request a paid turn from a synthetic unread
+- Devin's experimental watcher can request a paid turn from a synthetic unread
   count. Real mail did not trigger a reminder in the CLI test. Removing
   the checkout marker did not stop a running watcher. Leave wake off.
 
