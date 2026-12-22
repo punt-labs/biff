@@ -27,7 +27,7 @@ async function cli(cwd: string, args: string[], signal?: AbortSignal): Promise<s
     signal?.throwIfAborted();
     // Node's execFile error includes the entire command, potentially private mail.
     if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-      throw new MissingCli("Biff unavailable. Check the working directory and install biff 1.28.1 on PATH.");
+      throw new MissingCli("Biff unavailable. Check the working directory, install Biff and make sure `biff` is on PATH.");
     }
     throw new Error("Biff command failed. Check biff doctor and biff session ls before retrying.");
   }

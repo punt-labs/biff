@@ -99,7 +99,7 @@ test("a missing Biff binary reports the setup requirement without binding", asyn
   process.env.PATH = cwd;
   const a = session("a");
   await a.command("connect");
-  assert.match(notices.at(-1).message, /install biff 1.28.1 on PATH/);
+  assert.match(notices.at(-1).message, /install Biff and make sure `biff` is on PATH/);
   await assert.rejects(a.who(), /connect/);
 });
 

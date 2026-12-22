@@ -717,6 +717,10 @@ eligible hosts. Explicit lists limit one invocation; `BIFF_PLUGINS` supplies
 a persistent selection. The legacy exclusion record scopes diagnostics only.
 A receipt keeps an installed integration visible to doctor after exclusion.
 
+Remembering a subset as the default made a one-time repair hide other
+installed tools on every later run. An explicit environment setting lets
+people keep a preference without making a repair change future discovery.
+
 Directory discovery alone mistakes leftover settings for an installed host.
 Editing shared settings directly can discard comments or unrelated plugins.
 The installer uses native inventory and package operations instead. Explicit
@@ -761,3 +765,16 @@ JSONC would create unnecessary conflicts with other plugins.
 The tag workflow verifies the public prerelease asset before publishing
 the Python packages. Production smoke checks gate promotion. Punt Kit's
 GitHub release phase recognizes the release created by CI.
+
+## INS-017: Register a bundled extension with Pi
+
+The public npm registry has no Biff Pi package. The CLI release wheel
+includes the Pi manifest, extension and license. Biff stages them in a
+versioned directory, checks the content digest and calls `pi install` on
+that directory. Pi owns its settings. A verified prior directory supports
+rollback. Automatic discovery leaves manual Devin checkouts alone.
+
+Universal Agent Plugins 0.1.123 can deliver shared skills and MCP servers.
+Its OpenCode adapter cannot deliver Biff's terminal and RPC components.
+The installer therefore delegates registration to each supported native
+manager and keeps the verified OpenCode archive.

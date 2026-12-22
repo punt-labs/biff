@@ -105,7 +105,7 @@ class _BiffInstall:
         if self.plan.explicit:
             native.preflight(dry_run=dry_run)
         if dry_run:
-            typer.echo("No changes made. Run without --dry-run to install.")
+            typer.echo("No changes made. Omit --dry-run to apply.")
             return
         if bridges.bridges:
             MachineScope.ensure_proxy()

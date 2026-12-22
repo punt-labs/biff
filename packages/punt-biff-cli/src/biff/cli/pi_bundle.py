@@ -101,6 +101,7 @@ class PiInstallation:
     _root: Path
 
     def __new__(cls) -> Self:
+        """Locate the global Pi profile selected by the current environment."""
         self = super().__new__(cls)
         root = Path(os.getenv("PI_CODING_AGENT_DIR", ".pi/agent"))
         self._root = Path.home() / root.expanduser()

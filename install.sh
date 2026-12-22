@@ -119,7 +119,6 @@ PLUGIN_NAME="biff"
 PACKAGE="punt-biff"
 BINARY="biff"
 
-info "Biff $VERSION · CLI and daemon · plugins: ${PLUGINS:-all detected}"
 set --
 if [ -n "$PLUGINS" ]; then set -- "$@" --plugins "$PLUGINS"; fi
 if [ -n "$DEVIN_SCOPE" ]; then set -- "$@" --devin-scope "$DEVIN_SCOPE"; fi
@@ -132,6 +131,7 @@ if [ "$DRY_RUN" = 1 ]; then
       esac ;;
     esac
   fi
+  info "Biff $VERSION · plugins: ${PLUGINS:-all detected}"
   info 'Dry run: no changes. Host eligibility requires a compatible installed CLI.'
   exit 0
 fi
@@ -141,7 +141,7 @@ fi
 
 # --- Step 2: uv ---
 
-info "Checking uv..."
+info "Biff $VERSION · CLI and daemon"
 
 if command -v uv >/dev/null 2>&1; then
   ok "uv already installed"

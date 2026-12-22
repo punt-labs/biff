@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+import shutil
 import sys
 from dataclasses import dataclass
 from importlib.metadata import version
@@ -38,8 +40,24 @@ class InstallOutput:
         if not sys.stdout.isatty():
             self._plain(action)
             return
-        console = Console(highlight=False, markup=False)
+        size = shutil.get_terminal_size()
+        console = Console(
+            highlight=False,
+            markup=False,
+            color_system=None if os.getenv("NO_COLOR") else "auto",
+            width=size.columns,
+            height=size.lines,
+        )
         console.print(f"Biff {version('punt-biff')}  ·  {action}", style="bold cyan")
+        self._table(console)
+
+    def _table(self, console: Console) -> None:
+        if console.width < 60:
+            for host in self.plan.hosts:
+                label = f"{self.LABELS[host.name]} {host.version}".rstrip()
+                console.print(Text(label, style="bold"))
+                console.print("  ", self._status(host), sep="")
+            return
         table = Table.grid(padding=(0, 2))
         table.add_column(style="bold", no_wrap=True)
         table.add_column(style="dim", no_wrap=True)

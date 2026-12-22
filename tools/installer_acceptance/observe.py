@@ -52,16 +52,14 @@ def skipped(output: str, case: Case) -> dict[str, str]:
     return found
 
 
-def allowed(
-    case: Case, argv: list[str], env: dict[str, str], saved: set[str]
-) -> set[str]:
+def allowed(case: Case, argv: list[str], env: dict[str, str]) -> set[str]:
     selection = env.get("BIFF_PLUGINS")
     if "--plugins" in argv:
         selection = [*argv, ""][argv.index("--plugins") + 1]
     if "--no-plugin" in argv or env.get("BIFF_NO_PLUGIN") == "1":
         selection = "none"
     if selection is None:
-        selected = (set(case.path) | case.override.keys()) - saved
+        selected = set(case.path) | case.override.keys()
         selected -= {name for name, state in case.hosts.items() if state != "verified"}
     else:
         selected = set(selection.split(",")) & set(HOSTS)
@@ -100,8 +98,7 @@ def transport(box: Sandbox, output: str, selected: list[str]) -> Report:
             proxyVersion=binary.read_text() if binary.exists() else None,
         )
     if isinstance(case.minimum, dict) or (
-        len(selected) == 1
-        and "proxy" in allowed(case, case.argv, case.env, set(case.excluded))
+        len(selected) == 1 and "proxy" in allowed(case, case.argv, case.env)
     ):
         result["attributed"] = session_ok
     return result

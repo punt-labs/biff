@@ -108,7 +108,7 @@ installer-wheels: ## Build and install the acceptance CLI once (warm uv cache re
 	uv pip check --offline --python $(INSTALLER_ENV)/bin/python
 
 test-installer-acceptance: installer-wheels ## Run Punt Kit installer fixtures on Linux with strace
-	$(INSTALLER_ENV)/bin/python "$(PUNT_KIT)/tools/check_installer.py" -- $(INSTALLER_ENV)/bin/python tools/installer_acceptance/adapter.py
+	$(INSTALLER_ENV)/bin/python "$(PUNT_KIT)/tools/check_installer.py" --rediscover -- $(INSTALLER_ENV)/bin/python tools/installer_acceptance/adapter.py
 
 test-installer-core: installer-wheels ## Bootstrap with real offline uv and probe a private biffd on Linux
 	$(INSTALLER_ENV)/bin/python -I -B tests/installer_core_smoke.py

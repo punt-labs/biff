@@ -49,13 +49,12 @@ def measure(
     box: Sandbox,
     argv: list[str],
     env: dict[str, str],
-    saved: set[str],
     *,
     repeat: bool = False,
 ) -> Report:
     reset_logs(box.root)
     before = snapshot(box.home)
-    permitted = allowed(box.case, argv, env, saved)
+    permitted = allowed(box.case, argv, env)
     proc = box.install(argv, env)
     output = proc.stdout
     trace = (box.root / "trace").read_text()
@@ -97,15 +96,12 @@ def execute(case: Case) -> Report:
         argv = case.argv.copy()
         if "devin" in case.scope:
             argv.extend(["--devin-scope", case.scope["devin"]])
-        saved = set(case.excluded)
-        report = measure(box, argv, case.env, saved)
+        report = measure(box, argv, case.env)
         if case.next_argv is not None:
-            selected = allowed(case, argv, case.env, saved)
-            report["next"] = measure(box, case.next_argv, {}, set(case.path) - selected)
+            report["next"] = measure(box, case.next_argv, {})
         if case.repeat:
             report["repeats"] = [
-                measure(box, argv, case.env, saved, repeat=True)
-                for _ in range(case.repeat)
+                measure(box, argv, case.env, repeat=True) for _ in range(case.repeat)
             ]
         report.update(
             protected_changes=box.audit.protected,
