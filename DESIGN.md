@@ -12451,7 +12451,24 @@ agent's verbatim emission is the whole display path.
 ## DES-148: Devin wake — a plugin-side watcher resumes detached and cloud sessions
 
 **Date:** 2026-12-21
-**Status:** SETTLED
+**Status:** Experimental, not in v1.29.0. The observations below supersede
+the original assumptions about local locks and delivery.
+
+**Client evidence (2026-12-22).** At `1ae76fe7` on CLI 3000.17.20, both
+clients explicitly using `--process-model=daemon` shared a live session
+and saw the same reply. In-process clients and the unflagged watcher
+hit `session_locked`. Real mail reached the mailbox but both counts
+stayed at zero for 34 seconds. Neither the watcher nor the prompt hook
+reacted. A synthetic count triggered an attempt after marker removal.
+The session end hook removed the unread file. Prompt injection alone
+proves neither authorized delivery nor a read in Desktop or Cloud.
+
+Keep scheduling in the plugin, not the daemon. Do not enable the
+experiment for unattended use. Require a real arrival, revocable permission
+for the intended session and a confirmed read before claiming wake.
+
+### Original experiment
+
 **Topic:** Whether Biff can start a turn in a Devin session when mail
 arrives — and where the mechanism lives.
 

@@ -746,8 +746,9 @@ Native package and service changes still require inspection after a crash.
 The packaged policy permits local Devin installs and blocks cloud scope.
 For Claude, checking only the proxy version cannot detect swapped callers.
 Biff checks profile compatibility and probes two simultaneous sessions before
-native registration. Devin and OpenCode use direct connections in production.
-The acceptance suite uses controlled proxy commands for their fallback cases.
+native registration. OpenCode connects directly. Devin uses its own
+`devin` proxy profile, even without Claude. The installer policy still
+skips that dependency on a Devin-only installation.
 
 ## INS-016: Install OpenCode from a verified GitHub asset
 
@@ -778,3 +779,12 @@ Universal Agent Plugins 0.1.123 can deliver shared skills and MCP servers.
 Its OpenCode adapter cannot deliver Biff's terminal and RPC components.
 The installer therefore delegates registration to each supported native
 manager and keeps the verified OpenCode archive.
+
+## INS-018: Stamp and validate the standalone Devin archive
+
+Use the same project version for Devin, Claude and the native packages.
+Validate the tracked Devin manifest before editing any package. Include it
+in the release commit and rollback, but not the Claude-only name restore.
+Inferring a missing version from the tag hides an unversioned installation.
+Compare the actual archive and its manifest with the project version.
+A version does not identify a moving Git source or certify delivery.
