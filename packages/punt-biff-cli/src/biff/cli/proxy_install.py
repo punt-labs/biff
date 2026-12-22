@@ -204,3 +204,23 @@ class ProxyInstaller:
                 stat.S_IMODE(root.st_mode) == 0o700,
             )
         )
+
+    @staticmethod
+    def validate(name: str) -> None:
+        """Check the selected profile with the installed executable."""
+        argv = (
+            "mcp-proxy",
+            "--config",
+            name,
+            "--profile-version",
+            "1",
+            "--check-config",
+        )
+        if ProcessRun(argv, timeout=5).capture_text().returncode:
+            repair = (
+                "install --plugins devin"
+                if name == "devin"
+                else "proxy-profile install"
+            )
+            msg = f"mcp-proxy rejected the profile; run biff {repair}"
+            raise ValueError(msg)

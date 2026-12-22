@@ -132,14 +132,18 @@ def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return tmp_path
 
 
-def test_recover_mid_commit_and_repeat(home: Path) -> None:
-    record = InstallRecovery.prepare(NEW, b"claude")
+@pytest.mark.parametrize("devin", [False, True])
+def test_recover_mid_commit_and_repeat(home: Path, *, devin: bool) -> None:
+    record = InstallRecovery.prepare(NEW, b"claude", devin=devin)
     record.publish_profile()
     record.publish_backup()
+    extra = (home / PROFILE).with_name("devin.toml")
+    assert extra.exists() is devin
     saved = home / SAVED
     saved.write_bytes(b"claude")
     saved.chmod(0o600)
     assert InstallRecovery.recover()
+    assert not extra.exists()
     assert (home / PROFILE).read_bytes() == OLD
     assert (home / PROFILE).with_suffix(".previous").read_bytes() == BACKUP
     assert saved.read_bytes() == b"pi"

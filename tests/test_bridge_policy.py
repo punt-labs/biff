@@ -15,7 +15,7 @@ from biff.cli.bridge_policy import BridgePlan
 @pytest.fixture
 def private(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     source = Path(bridge_policy.__file__)
-    for name in ("bridge_policy.json", "biff.toml"):
+    for name in ("bridge_policy.json", "biff.toml", "devin.toml"):
         (tmp_path / name).write_bytes(source.with_name(name).read_bytes())
     monkeypatch.setattr(bridge_policy, "__file__", str(tmp_path / source.name))
     monkeypatch.setenv("PATH", str(tmp_path))
@@ -57,15 +57,27 @@ print(json.dumps(dict(hookSpecificOutput=dict(updatedInput=dict(_caller={reply})
 
 def test_default_selection(private: Path) -> None:
     plan = BridgePlan.resolve(("pi", "claude", "devin", "opencode"))
-    assert plan.bridges == ("claude",)
+    assert plan.bridges == ("claude", "devin")
     assert not plan.devin_cloud
-    direct = BridgePlan.resolve(("pi", "devin", "opencode"))
+    direct = BridgePlan.resolve(("pi", "opencode"))
     direct.preflight()
     direct.verify()
     configure(private, direct=["claude"], devin_cloud=True)
     mandatory = BridgePlan.resolve(("claude", "pi"))
     assert mandatory.bridges == ("claude",)
     assert mandatory.devin_cloud
+
+
+def test_devin_offline_needs_bridge(private: Path) -> None:
+    configure(private, offline=True)
+    with pytest.raises(ValueError, match="no-bridge"):
+        BridgePlan.resolve(("devin", "opencode")).preflight()
+
+
+def test_devin_profile_matches_launcher() -> None:
+    source = Path(bridge_policy.__file__).with_name("devin.toml")
+    plugin = Path(__file__).parents[1] / "devin-plugin/profile/devin.toml"
+    assert source.read_bytes() == plugin.read_bytes()
 
 
 def test_development_proxy_only_satisfies_default_floor(private: Path) -> None:
