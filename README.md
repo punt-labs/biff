@@ -513,31 +513,28 @@ its own session and launches `mcp-proxy --config devin` with that ID.
 Sessions currently register under the proxy profile's Claude identity and
 share its mailbox until the daemon accepts a declared user header.
 
-The plugin provides who/read/write/wall skills and an always-on
-five-minute mail polling rule; Devin surfaces no push channel events, so
-incoming mail arrives through `read_messages` polling. Once a poll
-interval is set, a `UserPromptSubmit` hook also nudges the agent when the
-unread count changes, and `SessionStart`/`SessionEnd` hooks register and
-release the session on the roster.
+Check `devin plugins list` for the source and version. A local folder
+or moving Git source can differ from the release tag. The
+[v1.29.0 tag](https://github.com/punt-labs/biff/tree/v1.29.0/devin-plugin)
+contains the proxy and hooks, not the experimental wake watcher.
 
-An opt-in wake watcher can start a turn when mail arrives. Touch
-`.punt-labs/biff/wake` in the checkout and the SessionStart hook spawns
-`scripts/biff-wake.ts` (Node type-stripping, no build step), a detached
-process that polls the session's unread file and resume-injects a nudge:
-`devin -p -r` for a detached local session, `devin --cloud -p -r` for a
-cloud session. A live local session holds an exclusive lock, so the
-watcher leaves it alone — the prompt-time nudge covers that case. The
-watcher keeps watching after an injection: once the inbox drains, a
-later arrival earns another nudge; an unchanged count does not. It
-lives at most eight hours, and a pid file keeps one watcher per
-session. Waking spends unattended model turns; it defaults to off.
+Use `who`, `read`, `write` and `wall` during a turn. Check the mailbox
+identity before reading. A polling rule does not schedule a turn.
+With Devin CLI 3000.17.20, a real message was available through
+`read_messages` but triggered neither a watcher nor a prompt reminder.
+Desktop and Cloud delivery are unverified.
+
+**Leave experimental wake off.** Its Node helper can spend unattended
+turns. Removing the checkout marker did not stop an active watcher.
+The [client evidence](DESIGN.md#des-148-devin-wake--a-plugin-side-watcher-resumes-detached-and-cloud-sessions)
+distinguishes shared sessions from automatic delivery.
 
 Devin has no operator-facing output channel — no `updatedMCPToolOutput`,
 no status line — and its tool card shows only the first line of a result,
 so the agent's verbatim emission is the whole display path. A
 `PostToolUse` hook matching `mcp__biff__` re-injects multi-line tool
 output into the agent's context with the emit-verbatim instruction,
-guaranteeing formatted tables reach the operator.
+but the agent's reply still determines what the operator sees.
 
 Its self-contained
 SessionStart command is inline in `hooks.json`, requiring no plugin-root

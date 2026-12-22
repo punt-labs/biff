@@ -1,0 +1,87 @@
+"""Exercise the recording fixture as an installed command, without a client."""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+PROBE = Path(__file__).parent / "fixtures/devin_probe.py"
+
+
+def _run(home: Path, *args: str, data: str = "") -> str:
+    return subprocess.run(  # noqa: S603
+        [sys.executable, "-I", str(PROBE), *args],
+        env={"HOME": str(home), "PATH": os.environ["PATH"]},
+        input=data,
+        text=True,
+        capture_output=True,
+        check=True,
+        timeout=5,
+    ).stdout
+
+
+@pytest.mark.parametrize("tool", ["mcp__biffprobe__echo", "mcp_call_tool"])
+def test_receiver_distinguishes_original_and_rewritten_input(
+    tmp_path: Path, tool: str
+) -> None:
+    _run(tmp_path, "install", str(tmp_path / "fixture"))
+    hooks = json.loads((tmp_path / "fixture/hooks.json").read_text())
+    assert "PreToolUse" in hooks and "PostCompaction" in hooks
+    original = {"marker": "before"}
+    wrapped = {
+        "server_name": "biffprobe",
+        "tool_name": "echo",
+        "arguments": original,
+    }
+    hook = {
+        "hook_event_name": "PreToolUse",
+        "session_id": "private-session",
+        "tool_name": tool,
+        "tool_input": wrapped if tool == "mcp_call_tool" else original,
+        "prompt": "private-text",
+    }
+    reply = json.loads(_run(tmp_path, "hook", data=json.dumps(hook)))
+    updated = reply["hookSpecificOutput"]["updatedInput"]
+    received = updated.get("arguments", updated)
+    requests: list[dict[str, object]] = [
+        {"id": 1, "method": "initialize", "params": {"protocolVersion": "2025-11-25"}},
+        {"method": "notifications/initialized"},
+        {"id": 2, "method": "tools/list"},
+        *[
+            {
+                "id": index,
+                "method": "tools/call",
+                "params": {"name": "echo", "arguments": arguments},
+            }
+            for index, arguments in enumerate((original, received), start=3)
+        ],
+    ]
+    data = "".join(json.dumps({"jsonrpc": "2.0", **r}) + "\n" for r in requests)
+    records = [json.loads(s) for s in _run(tmp_path, "serve", data=data).splitlines()]
+    assert [item["id"] for item in records] == [1, 2, 3, 4]
+    assert records[1]["result"]["tools"][0]["name"] == "echo"
+    replies = [item["result"]["content"][0]["text"] for item in records[2:]]
+    assert replies == ["before", "after"]
+    path = tmp_path / ".biff-probe.jsonl"
+    assert path.stat().st_mode & 0o777 == 0o600
+    log = path.read_text()
+    assert "private-" not in log and str(tmp_path) not in log
+    assert "before" in log and "after" in log
+
+
+def test_ignores_other_servers(tmp_path: Path) -> None:
+    payload = {
+        "hook_event_name": "PreToolUse",
+        "tool_name": "mcp_call_tool",
+        "tool_input": {
+            "server_name": "other",
+            "tool_name": "echo",
+            "arguments": {"marker": "before"},
+        },
+    }
+    assert not _run(tmp_path, "hook", data=json.dumps(payload))
