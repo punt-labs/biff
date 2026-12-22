@@ -15,7 +15,7 @@ from pathlib import Path
 
 PROFILE = Path(__file__).resolve().parents[1] / "profile/devin.toml"
 TRACE = re.compile(r"00-([0-9a-f]{32})-([0-9a-f]{16})-[0-9a-f]{2}")
-SESSION = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}")
+SESSION = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}")
 MAX_AGE = 24 * 3600
 
 
@@ -68,14 +68,20 @@ def enabled(root: Path) -> None:
     raise RefusedError("select a checkout and run biff enable --scope local")
 
 
-def private_dir(home: Path, *parts: str) -> Path:
+def private_dir(home: Path, *parts: str, create: bool = False) -> Path:
     path = home
     for part in parts:
         path /= part
-        path.mkdir(mode=0o700, exist_ok=True)
+        if create:
+            path.mkdir(mode=0o700, exist_ok=True)
         info = path.lstat()
-        if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid():
-            raise RefusedError("unsafe Biff home directory; check ownership and links")
+        forbidden = 0o077 if part == "devin" else 0o022
+        if (
+            not stat.S_ISDIR(info.st_mode)
+            or info.st_uid != os.getuid()
+            or info.st_mode & forbidden
+        ):
+            raise RefusedError("unsafe Biff home; check permissions and links")
     return path
 
 
@@ -119,8 +125,7 @@ def state(home: Path) -> Path:
 
 
 def check_record(path: Path, root: Path) -> str:
-    if path.parent.resolve() != path.parent:
-        raise RefusedError("unsafe session directory; check Biff home")
+    private_dir(Path.home(), ".punt-labs", "biff", "devin")
     content = json.loads(read_private(path), object_pairs_hook=unique)
     if not isinstance(content, dict) or content.get("root") != str(root):
         raise RefusedError("session checkout mismatch; restart Devin")
@@ -133,6 +138,7 @@ def check_record(path: Path, root: Path) -> str:
 
 
 def check_profile(profile: Path) -> None:
+    private_dir(Path.home(), ".punt-labs", "mcp-proxy")
     if profile.resolve() != profile or read_private(profile) != PROFILE.read_bytes():
         raise RefusedError("unexpected devin.toml; check biff doctor")
 
@@ -164,7 +170,14 @@ def proxy_env(sid: str) -> dict[str, str]:
     return env
 
 
-def relay(event: str, home: Path, root: Path, path: Path, proxy: str) -> None:
+def proxy_command() -> str:
+    proxy = shutil.which("mcp-proxy")
+    if not proxy or not Path(proxy).is_absolute():
+        raise RefusedError("install mcp-proxy on PATH and restart Devin")
+    return proxy
+
+
+def relay(event: str, home: Path, root: Path, path: Path) -> None:
     project = Path(os.getenv("DEVIN_PROJECT_DIR", ""))
     data = json.load(sys.stdin, object_pairs_hook=unique)
     if not isinstance(data, dict) or checkout(project) != root:
@@ -174,10 +187,11 @@ def relay(event: str, home: Path, root: Path, path: Path, proxy: str) -> None:
     sid = data.get("session_id")
     if not isinstance(sid, str) or not SESSION.fullmatch(sid):
         raise RefusedError("invalid session id; restart Devin")
+    proxy = None if event == "session-end" else proxy_command()
     if event == "session-start":
-        directory = private_dir(home, ".punt-labs", "mcp-proxy")
+        directory = private_dir(home, ".punt-labs", "mcp-proxy", create=True)
+        private_dir(home, ".punt-labs", "biff", "devin", create=True)
         publish(directory / "devin.toml", PROFILE.read_bytes())
-        private_dir(home, ".punt-labs", "biff", "devin")
         record = {"root": str(root), "session_id": sid}
         publish(path, json.dumps(record).encode())
     if check_record(path, root) != sid:
@@ -188,7 +202,7 @@ def relay(event: str, home: Path, root: Path, path: Path, proxy: str) -> None:
         enabled(root)
         check_profile(home / ".punt-labs/mcp-proxy/devin.toml")
         subprocess.run(  # noqa: S603
-            [proxy, "--config", "devin", "--hook", event],
+            [proxy or proxy_command(), "--config", "devin", "--hook", event],
             input=json.dumps(body).encode(),
             cwd=root,
             env=proxy_env(sid),
@@ -204,19 +218,19 @@ def run(event: str) -> None:
     home = Path(os.getenv("HOME", ""))
     if not home.is_absolute() or home.resolve(strict=True) != home:
         raise RefusedError("set HOME to a private physical directory")
+    info = home.stat()
+    if info.st_uid != os.getuid() or info.st_mode & 0o022:
+        raise RefusedError("unsafe HOME; check ownership and permissions")
     root = checkout(Path.cwd())
     if home.is_relative_to(root) or root.is_relative_to(home / ".punt-labs"):
         raise RefusedError("launch Devin inside a project, not the home directory")
     if event != "session-end":
         enabled(root)
     path = state(home)
-    proxy = shutil.which("mcp-proxy")
-    if not proxy or not Path(proxy).is_absolute():
-        raise RefusedError("install mcp-proxy on PATH and restart Devin")
     if event == "mcp":
-        connect(home / ".punt-labs/mcp-proxy/devin.toml", path, root, proxy)
+        connect(home / ".punt-labs/mcp-proxy/devin.toml", path, root, proxy_command())
     elif event in ("session-start", "session-end", "unread-nudge"):
-        relay(event, home, root, path, proxy)
+        relay(event, home, root, path)
     else:
         raise RefusedError("unknown hook event")
 

@@ -454,7 +454,7 @@ def _devin(root: Path, version: str) -> None:
     consumer = root.parent / "consumer"
     consumer.mkdir()
     home = root.parent / "home"
-    home.mkdir()
+    home.mkdir(mode=0o700)
     proxy = home / "mcp-proxy"
     proxy.write_text(
         '#!/bin/sh\n[ "$1 $2 $3 $4" = "--config devin --hook session-start" ] && cat\n'

@@ -14,7 +14,7 @@ in scope.
 The `biff` server connects through `mcp-proxy`, which authenticates to the
 local biff daemon with a challenge-response binding and relays over
 WebSocket. Your SessionStart hook records this session's id under
-`.punt-labs/biff/sessions/` in the checkout so the proxy can declare it;
+`~/.punt-labs/biff/devin/` for this enabled checkout;
 concurrent sessions each get their own entry. If the server fails to
 connect, report the error — it means the daemon is down, the proxy profile
 `~/.punt-labs/mcp-proxy/devin.toml` is missing, or the session record was

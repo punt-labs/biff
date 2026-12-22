@@ -505,13 +505,18 @@ Proxy 0.7.0 or newer. The plugin ships its own `devin` profile, which the
 SessionStart hook installs to `~/.punt-labs/mcp-proxy/devin.toml` with
 mode `0600`, separate from the `biff` profile other harnesses manage.
 
-Session attribution is automatic and needs no operator-supplied values.
-The SessionStart hook records Devin's session ID in a file under
-`.punt-labs/biff/sessions/` keyed by the per-session segment of
-`DEVIN_TRACEPARENT`; the plugin's stdio wrapper reads back the file for
-its own session and launches `mcp-proxy --config devin` with that ID.
-Sessions currently register under the proxy profile's Claude identity and
-share its mailbox until the daemon accepts a declared user header.
+Open Devin in an enabled Git checkout. To opt in privately, run
+`biff enable --scope local` there and restart Devin. The plugin needs
+`git` and `python3` (3.9 or later) on PATH. Startup does not create team
+configuration, change Git exclusions or scan other checkouts.
+
+The start hook records the physical checkout and session ID under
+`~/.punt-labs/biff/devin/`. The launcher uses the session segment of
+`DEVIN_TRACEPARENT` to find its record and runs `mcp-proxy --config devin`.
+It rejects missing, conflicting or unsafe state. The end hook removes the
+matching record. Records older than 24 hours cannot authorize a new
+connection. A separate record does not separate mailboxes: Devin can
+still register as Claude. Check the account before reading mail.
 
 The plugin provides who/read/write/wall skills and an always-on
 five-minute mail polling rule; Devin surfaces no push channel events, so
@@ -538,14 +543,6 @@ so the agent's verbatim emission is the whole display path. A
 `PostToolUse` hook matching `mcp__biff__` re-injects multi-line tool
 output into the agent's context with the emit-verbatim instruction,
 guaranteeing formatted tables reach the operator.
-
-Its self-contained
-SessionStart command is inline in `hooks.json`, requiring no plugin-root
-variable. It creates missing local team configuration and Devin identity
-records in `DEVIN_PROJECT_DIR` and repositories under `~/repos/`,
-excluding newly created files from Git without overwriting existing
-configuration. It does not run `biff enable` or change repository
-enablement policy.
 
 ### OpenCode
 
