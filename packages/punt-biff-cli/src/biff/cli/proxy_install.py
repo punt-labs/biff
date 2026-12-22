@@ -28,6 +28,7 @@ _LINUX_SHA256 = {
     "arm64": "09fc38785c1b0ae016c751e18ca0642e5530fc3203342cb56b77cff21103e43d",
 }
 _CHECKSUMS = {"linux": _LINUX_SHA256, "darwin": _DARWIN_SHA256}
+_VERSION = re.compile(r"mcp-proxy v?(\d+)\.(\d+)\.(\d+)")
 
 
 @final
@@ -47,15 +48,17 @@ class ProxyInstaller:
         """Check availability or a safe installation destination without writing."""
         if cls.available() or shutil.which("brew"):
             return
-        cls._check_download()
+        cls._destination(create=False)
 
     @classmethod
-    def _check_download(cls) -> None:
+    def download_target(cls, *, create: bool = False) -> Path:
+        """Check prerequisites, optionally creating the executable directory."""
         cls._asset()
-        target = cls._destination(create=False)
+        target = cls._bin_directory(create=create) / "mcp-proxy"
         if not shutil.which("curl"):
             msg = f"curl required to install {target}"
             raise ValueError(msg)
+        return target
 
     @classmethod
     def install(cls) -> None:
@@ -63,13 +66,18 @@ class ProxyInstaller:
         if brew := shutil.which("brew"):
             cls._brew(brew)
             return
-        asset, digest = cls._asset()
         target = cls._destination()
         with TemporaryDirectory(dir=target.parent) as folder:
-            staged = Path(folder) / "mcp-proxy"
-            cls._download(staged, asset)
-            cls._verify(staged, digest)
-            cls._publish(staged, target)
+            cls._publish(cls.stage_release(Path(folder)), target)
+
+    @classmethod
+    def stage_release(cls, folder: Path) -> Path:
+        """Verify a release in a private temporary directory before publication."""
+        asset, digest = cls._asset()
+        staged = folder / "mcp-proxy"
+        cls._download(staged, asset)
+        cls._verify(staged, digest)
+        return staged
 
     @staticmethod
     def _brew(brew: str) -> None:
@@ -111,7 +119,7 @@ class ProxyInstaller:
 
     @classmethod
     def _destination(cls, *, create: bool = True) -> Path:
-        target = cls._bin_directory(create=create) / "mcp-proxy"
+        target = cls.download_target(create=create)
         if os.path.lexists(target):
             msg = f"refusing to overwrite {target}"
             raise ValueError(msg)
@@ -156,14 +164,15 @@ class ProxyInstaller:
     def _publish(cls, staged: Path, target: Path) -> None:
         target.hardlink_to(staged)
         try:
-            cls._check_path(target)
+            cls.check_path(target)
         except (OSError, ValueError, subprocess.TimeoutExpired):
             if os.path.samestat(target.lstat(), staged.stat()):
                 target.unlink()
             raise
 
     @staticmethod
-    def _check_path(target: Path) -> None:
+    def check_path(target: Path) -> None:
+        """Re-probe through PATH after publishing a local executable."""
         if shutil.which("mcp-proxy") != str(target):
             msg = f"PATH does not select {target}; rolled back installation"
             raise ValueError(msg)
@@ -172,16 +181,36 @@ class ProxyInstaller:
     @staticmethod
     def require_proxy() -> None:
         """Require a proxy supporting version one profiles."""
-        result = ProcessRun(("mcp-proxy", "--version"), timeout=5).capture_text()
-        if result.returncode or not ProxyInstaller._compatible(result.stdout.strip()):
+        if ProxyInstaller.outdated_version():
             msg = "requires mcp-proxy >= 0.7.0 with profile version 1"
             raise ValueError(msg)
+
+    @staticmethod
+    def outdated_version() -> str:
+        """Return the identified old release, empty for usable, or reject unknowns."""
+        version = ProxyInstaller._probe()
+        if ProxyInstaller._compatible(version):
+            return ""
+        if not _VERSION.fullmatch(version):
+            msg = "unrecognized mcp-proxy version"
+            raise ValueError(msg)
+        return version
+
+    @staticmethod
+    def _probe() -> str:
+        result = ProcessRun(
+            ("mcp-proxy", "--version"), timeout=5, stdin=""
+        ).capture_text()
+        if result.returncode:
+            msg = "mcp-proxy --version failed"
+            raise ValueError(msg)
+        return result.stdout.strip()
 
     @staticmethod
     def _compatible(version: str) -> bool:
         if version == "mcp-proxy dev":
             return True
-        match = re.fullmatch(r"mcp-proxy v?(\d+)\.(\d+)\.(\d+)", version)
+        match = _VERSION.fullmatch(version)
         return match is not None and tuple(map(int, match.groups())) >= (0, 7, 0)
 
     @staticmethod

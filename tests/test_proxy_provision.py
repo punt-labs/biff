@@ -12,6 +12,7 @@ import typer
 
 from biff.cli import proxy_install
 from biff.cli.install import Host, MachineScope
+from biff.cli.proxy_upgrade import ProxyUpgrade
 
 _BINARY = b"#!/bin/sh\necho mcp-proxy 0.7.0\n"
 
@@ -194,3 +195,135 @@ def test_missing_bin_path(
         MachineScope.ensure_proxy()
     assert not release.exists()
     assert not (tmp_path / "log").exists()
+
+
+def _unexpected(prompt: str) -> bool:
+    pytest.fail(f"unexpected prompt: {prompt}")
+
+
+@pytest.fixture
+def old(release: Path) -> Path:
+    release.parent.parent.mkdir(mode=0o700)
+    release.parent.mkdir(mode=0o700)
+    _command(release, "echo mcp-proxy 0.6.0")
+    return release
+
+
+def test_missing_then_current(release: Path) -> None:
+    assert ProxyUpgrade.prepare(_unexpected, dry_run=False) == ""
+    assert not release.parent.exists()
+    MachineScope.ensure_proxy()
+    assert ProxyUpgrade.prepare(_unexpected, dry_run=False) == ""
+
+
+def test_preview_and_decline(old: Path, tmp_path: Path) -> None:
+    before = old.stat()
+    assert "would upgrade" in ProxyUpgrade.prepare(_unexpected, dry_run=True)
+    assert "declined" in ProxyUpgrade.prepare(lambda _: False, dry_run=False)
+    assert old.stat().st_ctime_ns == before.st_ctime_ns
+    assert not (tmp_path / "log").exists()
+
+
+def test_upgrade_local_even_with_brew(old: Path, tmp_path: Path) -> None:
+    _command(tmp_path / "brew", "exit 1")
+    assert ProxyUpgrade.prepare(lambda prompt: "0.6.0" in prompt, dry_run=False) == ""
+    assert old.read_bytes() == _BINARY
+    assert MachineScope.proxy_check(Host("claude")) == ""
+
+
+@pytest.mark.parametrize("failure", ["digest", "probe", "path"])
+def test_upgrade_rollback(
+    old: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: str
+) -> None:
+    profile = tmp_path / ".punt-labs/mcp-proxy/biff.toml"
+    profile.parent.mkdir(parents=True)
+    profile.write_text("user settings")
+    before = old.stat()
+    binary = b"#!/bin/sh\necho mcp-proxy 0.6.0\n"
+    if failure == "path":
+        binary = _BINARY + b'[ "$0" != "$HOME/.local/bin/mcp-proxy" ]\n'
+    (tmp_path / "asset").write_bytes(binary)
+    if failure != "digest":
+        monkeypatch.setitem(
+            proxy_install._LINUX_SHA256, "amd64", sha256(binary).hexdigest()
+        )
+    assert ProxyUpgrade.prepare(lambda _: True, dry_run=False)
+    assert (tmp_path / "log").exists()
+    assert old.stat().st_ino == before.st_ino
+    assert "0.6.0" in old.read_text()
+    assert list(old.parent.iterdir()) == [old]
+    assert profile.read_text() == "user settings"
+
+
+@pytest.mark.parametrize(
+    "kind", ["foreign", "symlink", "unrecognized", "writable", "hardlink"]
+)
+def test_keep_unsafe_proxy(old: Path, tmp_path: Path, kind: str) -> None:
+    other = tmp_path / "original"
+    if kind == "foreign":
+        old.rename(tmp_path / "mcp-proxy")
+    elif kind == "symlink":
+        old.rename(other)
+        old.symlink_to(other)
+    elif kind == "unrecognized":
+        _command(old, "echo another-proxy 0.1.0")
+    elif kind == "writable":
+        old.chmod(0o777)
+    else:
+        other.hardlink_to(old)
+    assert ProxyUpgrade.prepare(_unexpected, dry_run=False)
+    assert not (tmp_path / "log").exists()
+    assert old.is_symlink() == (kind == "symlink")
+
+
+def test_target_changed_during_confirmation(old: Path) -> None:
+    def replace(_: str) -> bool:
+        old.unlink()
+        _command(old, "echo another-proxy 0.1.0")
+        return True
+
+    assert ProxyUpgrade.prepare(replace, dry_run=False)
+    assert "another-proxy" in old.read_text()
+
+
+def test_directory_changed_during_confirmation(old: Path, tmp_path: Path) -> None:
+    def make_unsafe(_: str) -> bool:
+        old.parent.chmod(0o777)
+        return True
+
+    assert ProxyUpgrade.prepare(make_unsafe, dry_run=False)
+    assert "0.6.0" in old.read_text()
+    assert not (tmp_path / "log").exists()
+
+
+@pytest.mark.parametrize("outcome", ["success", "stale", "failed", "foreign"])
+def test_upgrade_brew(
+    proxy: Path, tmp_path: Path, outcome: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = tmp_path / "bin"
+    folder.mkdir()
+    monkeypatch.setenv("PATH", str(folder))
+    keg = tmp_path / "Cellar/mcp-proxy/0.6.0"
+    binary = keg / "bin/mcp-proxy"
+    binary.parent.mkdir(parents=True)
+    _command(binary, "echo mcp-proxy 0.6.0")
+    tap = "foreign/tap" if outcome == "foreign" else "punt-labs/tap"
+    (keg / "INSTALL_RECEIPT.json").write_text('{"source":{"tap":"' + tap + '"}}')
+    (folder / "mcp-proxy").symlink_to(binary)
+    action = {"success": f'/bin/cp "$HOME/asset" "{binary}"', "failed": "exit 1"}
+    _command(tmp_path / "asset", "echo mcp-proxy 0.7.2")
+    _command(
+        folder / "brew", 'echo "$*" > "$HOME/log"\n' + action.get(outcome, "exit 0")
+    )
+    if outcome == "foreign":
+        assert ProxyUpgrade.prepare(_unexpected, dry_run=False)
+        assert not (tmp_path / "log").exists()
+        return
+    assert "brew" in ProxyUpgrade.prepare(_unexpected, dry_run=True)
+    assert not (tmp_path / "log").exists()
+    assert (ProxyUpgrade.prepare(lambda _: True, dry_run=False) == "") == (
+        outcome == "success"
+    )
+    assert (tmp_path / "log").read_text() == "upgrade punt-labs/tap/mcp-proxy\n"
+    assert (folder / "mcp-proxy").is_symlink()
+    assert not proxy.exists()
