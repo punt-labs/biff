@@ -76,7 +76,7 @@ biff uninstall --plugins pi,opencode
 ```
 
 1. Biff verifies host identities, versions and native inventories. With no
-   list it detects eligible tools and honors saved exclusions. The explicit
+   list it checks every supported host on each run. The explicit
    flag overrides `BIFF_PLUGINS`. `--no-plugin` and the bootstrap's
    `BIFF_NO_PLUGIN=1` remain transition aliases for `--plugins none`.
 2. The installer previews the selection. The shell bootstrap's `--dry-run`
@@ -88,9 +88,10 @@ biff uninstall --plugins pi,opencode
    Homebrew, from a checksum-pinned release into `~/.local/bin` on PATH.
    An incompatible independent proxy requires manual upgrade. Devin requires
    sign-in and an allowed local plugin. Pi and OpenCode use native packages.
-4. Biff verifies the selected integrations and runs doctor. It saves omitted
-   hosts in `~/.punt-labs/biff/excluded-plugins` after a successful explicit
-   selection. Exclusion leaves existing integrations installed. `biff doctor`
+4. Biff verifies the selected integrations and runs doctor. A selection limits
+   only the current command. A later plain install can reinstall a removed
+   integration. Set `BIFF_PLUGINS` in your shell for a lasting choice.
+   Omitting a host leaves existing integrations installed. `biff doctor`
    still checks managed installations and requires an exact CLI/daemon version.
 
 Remove disabled Devin registrations through Devin itself. Biff refuses to

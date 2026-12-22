@@ -67,6 +67,11 @@ jobs:
         run: |
           npm ci --prefix plugins/opencode --omit=dev --ignore-scripts --no-bin-links --no-audit --no-fund
           python tools/opencode_release.py "${GITHUB_REF_NAME#v}"
+      - name: Bundle the Pi extension with the CLI
+        run: |
+          dest=packages/punt-biff-cli/src/biff/cli/pi
+          mkdir "$dest"
+          cp plugins/pi/{LICENSE,index.ts,package.json} "$dest/"
       - run: uv build --all-packages
       - name: Verify the wheel contains the pin for this exact ZIP
         run: |
@@ -76,6 +81,9 @@ jobs:
           asset = pathlib.Path(f'.tmp/biff-opencode-{version}.zip')
           with zipfile.ZipFile(next(pathlib.Path('dist').glob('punt_biff_cli-*.whl'))) as wheel:
               pin = json.loads(wheel.read('biff/cli/opencode.json'))
+              for name in ('LICENSE', 'index.ts', 'package.json'):
+                  assert wheel.read('biff/cli/pi/' + name) == (pathlib.Path('plugins/pi') / name).read_bytes()
+              assert json.loads(wheel.read('biff/cli/pi/package.json'))['version'] == version
           if pin['version'] != version or pin['sha256'] != hashlib.sha256(asset.read_bytes()).hexdigest():
               raise SystemExit('OpenCode asset does not match CLI wheel')
           PY

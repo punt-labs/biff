@@ -99,11 +99,13 @@ class _BiffInstall:
         return host
 
     def _apply(self, *, dry_run: bool) -> None:
-        self._preview("provision Biff home and biffd service; install plugins")
+        self._preview(self.plan.output().heading(dry_run=dry_run))
         bridges = self._proxy_check()
         native = self._native()
-        native.preflight(dry_run=dry_run)
+        if self.plan.explicit:
+            native.preflight(dry_run=dry_run)
         if dry_run:
+            typer.echo("No changes made. Run without --dry-run to install.")
             return
         if bridges.bridges:
             MachineScope.ensure_proxy()
@@ -150,8 +152,7 @@ class _BiffInstall:
             self._finish(failed=failed)
             record.commit()
             undo.pop_all()
-        if claude:
-            typer.echo("Installed. Restart Claude Code to activate.")
+        self.plan.output().complete()
 
     @staticmethod
     def _verify_routing(bridges: BridgePlan) -> None:
@@ -170,17 +171,9 @@ class _BiffInstall:
             raise typer.Exit(code=1)
 
     def _preview(self, action: str) -> None:
-        names = ",".join(self.plan.executables()) or "none"
-        typer.echo(f"Plan: {action}.\nSelected plugins: {names}")
-        self._show_hosts()
+        self.plan.output().show(action)
         if self.plan.unavailable():
             raise RuntimeError("Requested plugin host unavailable")
-
-    def _show_hosts(self) -> None:
-        for host in self.plan.hosts:
-            typer.echo(
-                f"{host.name}: {host.reason or 'selected'} {host.version}".rstrip()
-            )
 
     def remove(self, *, selective: bool) -> None:
         """Remove only receipted resources and remember deliberate opt-outs."""

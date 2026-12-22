@@ -1769,6 +1769,7 @@ dependencies = [
     { name = "punt-observe" },
     { name = "pydantic" },
     { name = "pyyaml" },
+    { name = "rich" },
     { name = "typer" },
 ]
 
@@ -1785,6 +1786,7 @@ requires-dist = [
     { name = "punt-observe", specifier = "==0.1.1" },
     { name = "pydantic", specifier = ">=2.0.0,<3" },
     { name = "pyyaml", specifier = ">=6.0,<7" },
+    { name = "rich", specifier = ">=13,<16" },
     { name = "typer", specifier = ">=0.15.0,<1" },
 ]
 

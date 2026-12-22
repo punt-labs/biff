@@ -20,19 +20,21 @@ Biff gives a software team, and the coding agents working with it, the Unix comm
 curl -fsSL https://raw.githubusercontent.com/punt-labs/biff/87d8ef3c/install.sh | sh
 ```
 
-Restart Claude Code twice. Biff is off in every repo until you turn it on, so in your repo run:
+The installer checks Claude Code, Devin, Pi and OpenCode on this machine.
+Restart Claude Code if you use it. Enable Biff once in each trusted repository:
 
 ```text
-/biff enable
+biff enable
 ```
 
-Then type `/who` to see your team.
+Run `biff who` to see your team. In OpenCode, use `/biff/connect` and `/biff/who`.
 
 ### Choosing integrations
 
-The installer pilot supports `biff install --plugins claude,devin,pi,opencode`
-and any subset. Use `--plugins none` for core only. `BIFF_PLUGINS` supplies
-the same list when the flag is absent. Preview with `biff install --dry-run`.
+Run `biff install` to discover all eligible hosts again, or preview with
+`biff install --dry-run`. Use `--plugins claude,pi,opencode` for a subset,
+`--plugins devin` for a local Devin installation, or `--plugins none` for core
+only. Each flag applies once. Set `BIFF_PLUGINS` to choose a persistent default.
 Use `biff uninstall --plugins pi` to remove just the managed Pi integration.
 See [installation and recovery](docs/guides/INSTALLING.md#what-biff-install-does)
 for prerequisites and release limitations.
@@ -462,7 +464,7 @@ What the two setup commands change:
 
 - **`biff install`** (once per machine) provisions Biff and biffd without enabling any repo. With no eligible hosts, it installs the CLI and service only. The Claude Code plugin provides the MCP server, slash commands and Claude Code hooks for your user account.
   - Run `biff install --dry-run` to see detected hosts, versions and prerequisites. Biff checks executables on `PATH`. Set `BIFF_CLAUDE_BIN`, `BIFF_DEVIN_BIN`, `BIFF_PI_BIN` or `BIFF_OPENCODE_BIN` to override a path. Overrides still undergo identity and version checks.
-  - Choose a comma-separated subset of `claude,devin,pi,opencode` with `--plugins`, or use `--plugins none` (legacy alias: `--no-plugin`). A successful explicit install saves omitted hosts in `~/.punt-labs/biff/excluded-plugins`. The next automatic install skips them. Selecting a new list replaces those preferences without removing installed plugins.
+  - Choose a comma-separated subset of `claude,devin,pi,opencode` with `--plugins`, or use `--plugins none` (legacy alias: `--no-plugin`). Omitting a host leaves it installed. A later plain install detects all eligible hosts again, including those removed with a selective uninstall.
   - An unavailable explicit request stops installation before service or plugin changes. Automatic discovery skips unavailable binaries, signed-out Devin and disabled or managed integrations. A conflicting installation requires manual reconciliation.
   - Devin uses `--devin-scope local` by default. The shipped policy blocks `--devin-scope cloud`.
   - After an interruption, run `biff install --recover`. Inspect native packages and the user service separately. See [recovery instructions](docs/guides/INSTALLING.md).

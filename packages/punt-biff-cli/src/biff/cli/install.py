@@ -18,6 +18,7 @@ from typing import Self, final
 
 import typer
 
+from biff.cli.install_output import InstallOutput
 from biff.cli.install_recovery import InstallRecovery
 from biff.cli.proxy_install import ProxyInstaller
 from biff.wire.lifecycle import BiffdService, Outcome
@@ -155,6 +156,10 @@ class InstallPlan:
     def executables(self) -> dict[str, str]:
         """Return verified host paths in stable order."""
         return {h.name: h.executable for h in self.hosts if not h.reason}
+
+    def output(self) -> InstallOutput:
+        """Present this selection with its eligibility decisions intact."""
+        return InstallOutput(self)
 
     def unavailable(self) -> bool:
         """Reject any explicit request that discovery could not satisfy."""

@@ -712,9 +712,10 @@ rollback. Uninstall leaves foreign files and the shared executable alone.
 
 The installer validates executable identity and version, reports the plan,
 then asks each host to manage its own packages. Biff stores ownership receipts
-bound to the configuration directory. It records exclusions separately so a
-later upgrade cannot silently undo a deliberate opt-out. A receipt keeps an
-installed integration visible to doctor even after exclusion.
+bound to the configuration directory. Each default install discovers all
+eligible hosts. Explicit lists limit one invocation; `BIFF_PLUGINS` supplies
+a persistent selection. The legacy exclusion record scopes diagnostics only.
+A receipt keeps an installed integration visible to doctor after exclusion.
 
 Directory discovery alone mistakes leftover settings for an installed host.
 Editing shared settings directly can discard comments or unrelated plugins.

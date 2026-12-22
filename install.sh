@@ -10,13 +10,13 @@ usage() {
 install.sh — install Biff and selected local integrations
 
 Usage:
-  curl -fsSL .../install.sh | sh                    # install CLI and plugin
+  curl -fsSL .../install.sh | sh                    # install for every detected host
   curl -fsSL .../install.sh | sh -s -- --no-plugin  # install CLI only
   curl -fsSL .../install.sh | BIFF_NO_PLUGIN=1 sh   # install CLI only (env)
 
 Options:
   --plugins LIST      Comma-separated claude,devin,pi,opencode or none.
-                      Omit for automatic selection by the installed CLI.
+                      Omit to detect all eligible hosts on each run.
   --no-plugin         Legacy spelling for --plugins none.
   --devin-scope NAME  Local by default. Cloud requires explicit policy approval.
   --dry-run           Show the bootstrap plan without installing anything.
@@ -101,7 +101,7 @@ fi
 if [ -n "$DEVIN_SCOPE" ]; then
   case ",$PLUGINS," in *,devin,*) ;; *) invalid 'Select devin explicitly to set its scope' ;; esac
 fi
-if [ -t 1 ]; then
+if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then
   BOLD='\033[1m' GREEN='\033[32m' YELLOW='\033[33m' NC='\033[0m'
 else
   BOLD='' GREEN='' YELLOW='' NC=''
@@ -119,7 +119,7 @@ PLUGIN_NAME="biff"
 PACKAGE="punt-biff"
 BINARY="biff"
 
-info "Plan: install $PACKAGE==$VERSION and the user service; plugins: ${PLUGINS:-automatic}; verify with biff doctor."
+info "Biff $VERSION · CLI and daemon · plugins: ${PLUGINS:-all detected}"
 set --
 if [ -n "$PLUGINS" ]; then set -- "$@" --plugins "$PLUGINS"; fi
 if [ -n "$DEVIN_SCOPE" ]; then set -- "$@" --devin-scope "$DEVIN_SCOPE"; fi

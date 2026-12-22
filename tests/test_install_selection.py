@@ -155,6 +155,24 @@ def test_dry_run_reports_unmet_request(home: Path) -> None:
     assert not list(home.iterdir())
 
 
+def test_preview_explains_what_will_change(home: Path, managers: Hosts) -> None:
+    binary(home / "pi", VERSIONS["pi"], "pi - AI coding assistant")
+    binary(home / "devin", VERSIONS["devin"])
+    managers.installed["devin"] = "biff unversioned /home/example/devin-plugin"
+    preview = CliRunner().invoke(app, ["install", "--dry-run"])
+    assert preview.exit_code == 0, preview.output
+    assert "Preview" in preview.output
+    assert "No changes made" in preview.output
+    assert "preserved local checkout" in preview.output
+    assert "pi: selected 1.9.0" in preview.output
+    assert "\x1b[" not in preview.output
+    assert not managers.mutations
+    result = CliRunner().invoke(app, ["install"])
+    assert result.exit_code == 0, result.output
+    assert "Verified: Pi" in result.output
+    assert "Verified: Devin" not in result.output
+
+
 def test_selected_claude_provisions_missing_proxy(home: Path, managers: Hosts) -> None:
     binary(home / "claude", VERSIONS["claude"])
     brew = home / "brew"
