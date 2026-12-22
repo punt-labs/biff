@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [1.29.1] - 2026-12-21
+
 ### Changed
 
 - A plain `biff install` checks every supported host each time. A previous
