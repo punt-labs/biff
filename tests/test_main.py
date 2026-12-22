@@ -970,6 +970,13 @@ class TestUninstallRemovesGitHooks:
 class TestUninstallResilient:
     """`biff uninstall` finishes its other steps when the plugin step fails."""
 
+    @pytest.fixture(autouse=True)
+    def _isolated_uninstall(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv("HOME", str(tmp_path))
+        monkeypatch.chdir(tmp_path)
+
     def test_a_failed_plugin_uninstall_is_surfaced_in_the_exit_code(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:

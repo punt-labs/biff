@@ -246,6 +246,14 @@ class NativePackage:
             "-fsSL",
             "--proto",
             "=https",
+            "--connect-timeout",
+            "15",
+            "--retry",
+            "2",
+            "--retry-max-time",
+            "45",
+            "--max-time",
+            "300",
             "--max-filesize",
             "67108864",
             "--output",
@@ -253,7 +261,7 @@ class NativePackage:
             url,
         )
         try:
-            ProcessRun(command, timeout=120, stdin="").require_text()
+            ProcessRun(command, timeout=360, stdin="").require_text()
         except (OSError, subprocess.SubprocessError) as exc:
             msg = f"OpenCode: could not download {url}"
             raise RuntimeError(msg) from exc

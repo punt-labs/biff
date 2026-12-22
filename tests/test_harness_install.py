@@ -216,6 +216,22 @@ def test_bundled_pi_install_upgrade_and_rollback(
     assert hosts.installed["pi"] == str(old)
 
 
+def test_pi_preserves_npm_when_rollback_would_require_network(
+    hosts: Hosts, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    installer("pi").install()
+    before = hosts.mutations.copy()
+    source = tmp_path / "bundle"
+    source.mkdir()
+    for name in PiBundle.FILES:
+        (source / name).write_text('{"name":"@punt-labs/biff-pi","version":"1.2.3"}')
+    monkeypatch.setattr(PiBundle, "SOURCE", source)
+    assert "npm" in installer("pi").preflight(automatic=True)
+    with pytest.raises(RuntimeError, match="npm"):
+        installer("pi").install()
+    assert hosts.mutations == before
+
+
 def test_devin_normalized_source_requires_local_receipt(hosts: Hosts) -> None:
     hosts.installed["devin"] = (
         "  biff   unversioned  https://github.com/punt-labs/biff#devin-plugin"

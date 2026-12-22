@@ -46,6 +46,9 @@ def profile(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
     def run(process: ProcessRun) -> str:
         if process._argv[0] == "curl":
+            assert "--retry" in process._argv
+            assert "--connect-timeout" in process._argv
+            assert process._timeout is not None and 120 < process._timeout <= 360
             name = process._argv[-1].split("/")[-1]
             shutil.copyfile(tmp_path / name, process._argv[-2])
             return ""

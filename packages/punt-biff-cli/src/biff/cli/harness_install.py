@@ -55,7 +55,11 @@ class _Package:
         return self.name == "pi" and not PiInstallation().available(self.target)
 
     def check_upgrade(self, current: str) -> None:
-        """Claude's manager cannot restore a specific previous release."""
+        """Avoid replacing registrations that cannot be restored locally."""
+        if self.bundle and current.startswith("npm:"):
+            raise _HostUnavailableError(
+                "Pi: kept npm installation; inspect pi list before switching sources"
+            )
         if self.name == "claude" and current and current != self.target:
             raise _HostUnavailableError(
                 f"Claude: kept {current} (no pinned rollback). "
