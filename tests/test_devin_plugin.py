@@ -336,9 +336,14 @@ def test_watcher_reinjects_after_the_inbox_drains(tmp_path: Path) -> None:
         while time.time() < deadline and not calls.exists():
             time.sleep(0.05)
         assert calls.exists()
-        unread.write_text(json.dumps({"count": 0}))
+        # The watcher treats partial JSON as the end of the session. Publish
+        # complete snapshots so a poll can never observe a truncated file.
+        staged = unread.with_suffix(".tmp")
+        staged.write_text(json.dumps({"count": 0}))
+        staged.replace(unread)
         time.sleep(0.3)  # the watcher must observe the drain first
-        unread.write_text(json.dumps({"count": 1}))
+        staged.write_text(json.dumps({"count": 1}))
+        staged.replace(unread)
         deadline = time.time() + 10
         while (
             time.time() < deadline and len(calls.read_text().strip().splitlines()) < 2
