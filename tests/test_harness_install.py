@@ -244,7 +244,7 @@ def test_devin_normalized_source_requires_local_receipt(
         f"  biff   {version}  https://github.com/punt-labs/biff#devin-plugin"
     )
     change = installer("devin")
-    with pytest.raises(RuntimeError, match=r"local.*devin plugins update biff"):
+    with pytest.raises(RuntimeError, match=r"local.*stays unmanaged"):
         change.install()
     HarnessReceipt("devin").record("punt-labs/biff#devin-plugin")
     change.verify()

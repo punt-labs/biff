@@ -808,3 +808,20 @@ Printing every successful probe and every session by default made local
 errors hard to find. Buffering the entire report delayed useful results
 until the last channel replied. `biff doctor --verbose` retains the full
 report, and both modes use the same checks and exit status.
+
+## INS-021: Check access to the shared proxy directory
+
+Quarry and Biff share `~/.punt-labs/mcp-proxy`. A group-writable directory
+with mode `0775` is usable when its parent has mode `0700`. Only the owner
+can traverse that parent. Both directories must belong to the current user
+and neither can be a symlink. Keep the usual group-write restriction for
+all other paths and reject world-writable directories. Changing permissions
+on a shared directory would change settings chosen by another installer.
+
+## INS-022: Keep unscoped Devin registrations unmanaged
+
+Devin 3000.18.2 reports a GitHub source without identifying the installation
+as local or personal. `devin plugins update biff` changes the version but
+does not establish local ownership. Preserve the registration unless Biff
+can verify its local installation receipt. A matching release version alone
+cannot authorize a later removal.
