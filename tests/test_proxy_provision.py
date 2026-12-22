@@ -41,7 +41,7 @@ def test_plan_does_not_install(proxy: Path, tmp_path: Path) -> None:
 def test_plan_rejects_unusable_destination(
     proxy: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(platform, "system", lambda: "Darwin")
+    monkeypatch.setattr(platform, "system", lambda: "FreeBSD")
     assert "Homebrew" in MachineScope.proxy_check(Host("claude"))
     monkeypatch.setattr(platform, "system", lambda: "Linux")
     monkeypatch.setenv("PATH", str(Path.home()))
@@ -111,6 +111,23 @@ def test_verified_release(release: Path, tmp_path: Path) -> None:
     log = (tmp_path / "log").read_text().splitlines()
     assert len(log) == 1
     assert "releases/download/v0.7.0/mcp-proxy-linux-amd64" in log[0]
+
+
+@pytest.mark.parametrize(("machine", "arch"), [("x86_64", "amd64"), ("arm64", "arm64")])
+def test_darwin_release(
+    release: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    machine: str,
+    arch: str,
+) -> None:
+    monkeypatch.setattr(platform, "system", lambda: "Darwin")
+    monkeypatch.setattr(platform, "machine", lambda: machine)
+    assert MachineScope.proxy_check(Host("claude")) == ""
+    monkeypatch.setitem(proxy_install._DARWIN_SHA256, arch, sha256(_BINARY).hexdigest())
+    MachineScope.ensure_proxy()
+    assert release.read_bytes() == _BINARY
+    assert f"mcp-proxy-darwin-{arch}" in (tmp_path / "log").read_text()
 
 
 @pytest.mark.parametrize("failure", ["offline", "malformed", "tampered", "version"])

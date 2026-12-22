@@ -17,13 +17,17 @@ from biff.wire.process_run import ProcessRun
 
 __all__ = ["ProxyInstaller"]
 
-# Release assets used by punt-labs/mcp-proxy install.sh at
-# af23cdbd48d27297d8170b29dd803823db5278c1. Pin the checksums locally so
-# verification precedes execution and publish without the script's replacing mv.
+# https://github.com/punt-labs/mcp-proxy/releases/download/v0.7.0/checksums.txt
+# Pin the checksums locally so verification precedes execution.
+_DARWIN_SHA256 = {
+    "amd64": "97a378de08b4c1d4982359bd4f407a1deee3e0d63f40970c44e27f5a508193bf",
+    "arm64": "aa0778a77c2afa5a50f9c4ed13edcd4e5b5d63f9a7e461162c319d8fc9dbae3a",
+}
 _LINUX_SHA256 = {
     "amd64": "f32f1fb992efab342290e9337c637a1abd5800f1633927ab567b7d6c62569971",
     "arm64": "09fc38785c1b0ae016c751e18ca0642e5530fc3203342cb56b77cff21103e43d",
 }
+_CHECKSUMS = {"linux": _LINUX_SHA256, "darwin": _DARWIN_SHA256}
 
 
 @final
@@ -47,7 +51,7 @@ class ProxyInstaller:
 
     @classmethod
     def _check_download(cls) -> None:
-        cls._architecture()
+        cls._asset()
         target = cls._destination(create=False)
         if not shutil.which("curl"):
             msg = f"curl required to install {target}"
@@ -59,12 +63,12 @@ class ProxyInstaller:
         if brew := shutil.which("brew"):
             cls._brew(brew)
             return
-        arch = cls._architecture()
+        asset, digest = cls._asset()
         target = cls._destination()
         with TemporaryDirectory(dir=target.parent) as folder:
             staged = Path(folder) / "mcp-proxy"
-            cls._download(staged, arch)
-            cls._verify(staged, arch)
+            cls._download(staged, asset)
+            cls._verify(staged, digest)
             cls._publish(staged, target)
 
     @staticmethod
@@ -78,13 +82,14 @@ class ProxyInstaller:
         ProxyInstaller.require_proxy()
 
     @staticmethod
-    def _architecture() -> str:
+    def _asset() -> tuple[str, str]:
         aliases = {"x86_64": "amd64", "aarch64": "arm64", "arm64": "arm64"}
         arch = aliases.get(platform.machine())
-        if platform.system() != "Linux" or arch is None:
+        system = platform.system().lower()
+        if system not in _CHECKSUMS or arch is None:
             msg = "install mcp-proxy >= 0.7.0 manually or install Homebrew"
             raise ValueError(msg)
-        return arch
+        return f"mcp-proxy-{system}-{arch}", _CHECKSUMS[system][arch]
 
     @staticmethod
     def _bin_directory(*, create: bool) -> Path:
@@ -113,7 +118,7 @@ class ProxyInstaller:
         return target
 
     @staticmethod
-    def _download(staged: Path, arch: str) -> None:
+    def _download(staged: Path, asset: str) -> None:
         base = "https://github.com/punt-labs/mcp-proxy/releases/download/v0.7.0"
         command = (
             "curl",
@@ -125,16 +130,16 @@ class ProxyInstaller:
             "67108864",
             "--output",
             str(staged),
-            f"{base}/mcp-proxy-linux-{arch}",
+            f"{base}/{asset}",
         )
         if ProcessRun(command, timeout=120, stdin="").exit_status():
             msg = "download failed; check network access to GitHub and retry"
             raise ValueError(msg)
 
     @staticmethod
-    def _verify(staged: Path, arch: str) -> None:
+    def _verify(staged: Path, digest: str) -> None:
         with staged.open("rb") as data:
-            if file_digest(data, "sha256").hexdigest() != _LINUX_SHA256[arch]:
+            if file_digest(data, "sha256").hexdigest() != digest:
                 msg = "mcp-proxy SHA256 mismatch; discarded download"
                 raise ValueError(msg)
         staged.chmod(0o755)
