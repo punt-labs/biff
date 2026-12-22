@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Changed
+
+- A plain `biff install` checks every supported host each time. A previous
+  `--plugins` selection no longer hides other integrations on the next run.
+  Use `--dry-run` for a preview and `BIFF_PLUGINS` for a lasting preference.
+- The installer recognizes Claude Code's GitHub marketplace shorthand and
+  preserves a local Devin checkout. The release CLI bundles the Pi extension
+  so Pi can install it without a separate npm download.
+
 ## [1.29.0] - 2026-12-21
 
 ### Added

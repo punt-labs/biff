@@ -37,4 +37,4 @@ def test_core_evidence(tmp_path: Path, defect: str) -> None:
         logs.rmdir()
     if defect == "symlink":
         logs.symlink_to(data / "active")
-    assert measure(box, box.case.argv, {}, set())["core"] is (defect == "ok")
+    assert measure(box, box.case.argv, {})["core"] is (defect == "ok")

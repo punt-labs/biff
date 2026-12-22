@@ -25,6 +25,9 @@ __all__ = ["NativePackage"]
 class NativePackage:
     """Activate a verified package through OpenCode's global discovery directory."""
 
+    class UserInstallationError(RuntimeError):
+        """Leave an externally managed registration intact during discovery."""
+
     PIN: ClassVar[Path] = Path(__file__).with_name("opencode.json")
     version: str
     digest: str
@@ -71,7 +74,7 @@ class NativePackage:
         ):
             return configured
         if configured not in ("", listed):
-            raise RuntimeError(
+            raise cls.UserInstallationError(
                 "opencode: preserve user installation; inventory differs"
             )
         return listed
@@ -200,7 +203,7 @@ class NativePackage:
             return ""
         if not self.link.is_symlink() or not self._managed(self.link.readlink()):
             msg = f"OpenCode: preserve user installation at {self.link}"
-            raise RuntimeError(msg)
+            raise self.UserInstallationError(msg)
         path = self.link.readlink()
         if not rollback:
             if not any(
@@ -246,6 +249,14 @@ class NativePackage:
             "-fsSL",
             "--proto",
             "=https",
+            "--connect-timeout",
+            "15",
+            "--retry",
+            "2",
+            "--retry-max-time",
+            "45",
+            "--max-time",
+            "300",
             "--max-filesize",
             "67108864",
             "--output",
@@ -253,7 +264,7 @@ class NativePackage:
             url,
         )
         try:
-            ProcessRun(command, timeout=120, stdin="").require_text()
+            ProcessRun(command, timeout=360, stdin="").require_text()
         except (OSError, subprocess.SubprocessError) as exc:
             msg = f"OpenCode: could not download {url}"
             raise RuntimeError(msg) from exc

@@ -10,6 +10,8 @@ from pathlib import Path
 import pytest
 
 from biff.cli.harness_install import HarnessInstall
+from biff.cli.harness_receipt import HarnessReceipt
+from biff.cli.pi_bundle import PiBundle
 from biff.wire.process_run import ProcessRun
 
 HOSTS = ("claude", "devin", "pi", "opencode")
@@ -116,7 +118,9 @@ class Hosts:
         elif host == "devin":
             self.installed[host] = "biff (local) punt-labs/biff#devin-plugin"
         else:
-            self.installed[host] = next(arg for arg in argv if "@punt-labs/" in arg)
+            self.installed[host] = argv[2] if host == "pi" else argv[3]
+            if host == "pi" and Path(argv[2]).is_absolute():
+                return ""
             if host == "pi":
                 self.package.parent.mkdir(parents=True, exist_ok=True)
                 version = self.installed[host].rsplit("@", 1)[1]
@@ -180,6 +184,90 @@ def test_local_and_pinned(hosts: Hosts) -> None:
     )
     assert f"pi install {PI} --no-approve" in hosts.mutations
     assert f"opencode plugin add {OC}" in hosts.mutations
+
+
+def test_bundled_pi_install_upgrade_and_rollback(
+    hosts: Hosts, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    package = tmp_path / "pi-source"
+    package.mkdir()
+    monkeypatch.setattr(PiBundle, "SOURCE", package)
+    for version in ("1.2.3", "1.2.4"):
+        manifest = {"name": "@punt-labs/biff-pi", "version": version}
+        (package / "package.json").write_text(json.dumps(manifest))
+        (package / "index.ts").write_text(version)
+        (package / "LICENSE").write_text("MIT")
+        selection = HarnessInstall(("pi",), version=version, claude_version="4.5.6")
+        selection.install()
+        target = Path(hosts.installed["pi"])
+        assert target.is_absolute() and (target / "index.ts").read_text() == version
+        assert PiBundle(target.parent, str(target)).registered(
+            f"    {target} (filtered)"
+        ) == str(target)
+        before = hosts.mutations.copy()
+        HarnessInstall(("pi",), version=version, claude_version="4.5.6").install()
+        assert before == hosts.mutations
+    target.rename(tmp_path / "missing")
+    HarnessInstall(("pi",), version="1.2.4", claude_version="4.5.6").install()
+    assert (target / "index.ts").read_text() == "1.2.4"
+    selection.rollback()
+    old = Path(hosts.installed["pi"])
+    assert (old / "index.ts").read_text() == "1.2.3"
+    (old / "index.ts").write_text("edited")
+    with pytest.raises(RuntimeError, match="integrity"):
+        selection.remove()
+    assert hosts.installed["pi"] == str(old)
+
+
+def test_pi_preserves_npm_when_rollback_would_require_network(
+    hosts: Hosts, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    installer("pi").install()
+    before = hosts.mutations.copy()
+    source = tmp_path / "bundle"
+    source.mkdir()
+    manifest = {"name": "@punt-labs/biff-pi", "version": "1.2.3"}
+    for name in PiBundle.FILES:
+        (source / name).write_text(json.dumps(manifest))
+    monkeypatch.setattr(PiBundle, "SOURCE", source)
+    assert "npm" in installer("pi").preflight(automatic=True)
+    with pytest.raises(RuntimeError, match="npm"):
+        installer("pi").install()
+    assert hosts.mutations == before
+
+
+def test_devin_normalized_source_requires_local_receipt(hosts: Hosts) -> None:
+    hosts.installed["devin"] = (
+        "  biff   unversioned  https://github.com/punt-labs/biff#devin-plugin"
+    )
+    change = installer("devin")
+    with pytest.raises(RuntimeError, match="local"):
+        change.install()
+    HarnessReceipt("devin").record("punt-labs/biff#devin-plugin")
+    change.verify()
+    assert not hosts.mutations
+
+
+def test_devin_rollback_after_local_registration(
+    hosts: Hosts, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    original = hosts.mutate
+
+    def fail_after_write(argv: tuple[str, ...]) -> str:
+        result = original(argv)
+        if argv[1:3] == ("plugins", "install"):
+            assert argv[-2:] == ("--local", "--yes")
+            hosts.installed["devin"] = (
+                "  biff  unversioned  https://github.com/punt-labs/biff#devin-plugin"
+            )
+            raise RuntimeError("failed after registration")
+        return result
+
+    monkeypatch.setattr(hosts, "mutate", fail_after_write)
+    with pytest.raises(RuntimeError, match="failed after registration"):
+        installer("devin").install()
+    assert hosts.mutations[-1] == "devin plugins remove biff --local"
+    assert not hosts.installed
 
 
 @pytest.mark.parametrize(
@@ -664,6 +752,20 @@ def test_pi_resolved_path_is_not_a_second_source(hosts: Hosts) -> None:
     hosts.installed["pi"] = f"{PI}\n    {hosts.package.parent}"
     hosts.mutations.clear()
     installer("pi").install()
+    assert not hosts.mutations
+
+
+def test_pi_relative_checkout_preserves_resolved_source(
+    hosts: Hosts, tmp_path: Path
+) -> None:
+    manual = tmp_path / "personal plugin"
+    manual.mkdir()
+    (manual / "package.json").write_text(json.dumps({"name": "@punt-labs/biff-pi"}))
+    hosts.installed["pi"] = f"../../personal plugin\n    {manual}"
+    change = installer("pi")
+    assert "preserve user installation" in change.preflight(automatic=True)
+    with pytest.raises(RuntimeError, match="preserve user installation"):
+        change.install()
     assert not hosts.mutations
 
 

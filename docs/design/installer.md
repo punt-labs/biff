@@ -712,9 +712,14 @@ rollback. Uninstall leaves foreign files and the shared executable alone.
 
 The installer validates executable identity and version, reports the plan,
 then asks each host to manage its own packages. Biff stores ownership receipts
-bound to the configuration directory. It records exclusions separately so a
-later upgrade cannot silently undo a deliberate opt-out. A receipt keeps an
-installed integration visible to doctor even after exclusion.
+bound to the configuration directory. Each default install discovers all
+eligible hosts. Explicit lists limit one invocation; `BIFF_PLUGINS` supplies
+a persistent selection. The legacy exclusion record scopes diagnostics only.
+A receipt keeps an installed integration visible to doctor after exclusion.
+
+Remembering a subset as the default made a one-time repair hide other
+installed tools on every later run. An explicit environment setting lets
+people keep a preference without making a repair change future discovery.
 
 Directory discovery alone mistakes leftover settings for an installed host.
 Editing shared settings directly can discard comments or unrelated plugins.
@@ -760,3 +765,16 @@ JSONC would create unnecessary conflicts with other plugins.
 The tag workflow verifies the public prerelease asset before publishing
 the Python packages. Production smoke checks gate promotion. Punt Kit's
 GitHub release phase recognizes the release created by CI.
+
+## INS-017: Register a bundled extension with Pi
+
+The public npm registry has no Biff Pi package. The CLI release wheel
+includes the Pi manifest, extension and license. Biff stages them in a
+versioned directory, checks the content digest and calls `pi install` on
+that directory. Pi owns its settings. A verified prior directory supports
+rollback. Automatic discovery leaves manual Devin checkouts alone.
+
+Universal Agent Plugins 0.1.123 can deliver shared skills and MCP servers.
+Its OpenCode adapter cannot deliver Biff's terminal and RPC components.
+The installer therefore delegates registration to each supported native
+manager and keeps the verified OpenCode archive.

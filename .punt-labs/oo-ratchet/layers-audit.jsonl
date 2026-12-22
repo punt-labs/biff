@@ -267,3 +267,4 @@
 {"ts":"2026-12-17T02:16:36Z","commit":"ed1a6ac3","source":null,"modules_scanned":454,"violations":0,"verdict":"adopt","added":[],"removed":[],"moved":{"biff.cli.admin":[null,"cli_entry"],"biff.cli.global_options":[null,"cli_entry"]}}
 {"ts":"2026-12-17T20:35:57Z","commit":"b1e56137","source":null,"modules_scanned":455,"violations":0,"verdict":"adopt","added":[],"removed":[]}
 {"ts":"2026-12-17T20:46:36Z","commit":"cfc9fa35","source":null,"modules_scanned":455,"violations":0,"verdict":"adopt","added":[],"removed":[]}
+{"ts":"2026-12-22T01:08:58Z","commit":"0fb6df65","source":"PL-2377","modules_scanned":493,"violations":0,"verdict":"adopt","added":[],"removed":[],"config_change":true,"base":"1ae76fe795cdb405690ee8f8e5a6cb6ae68d2e28","moved":{"biff.cli.install_output":[null,"cli_entry"],"biff.cli.pi_bundle":[null,"cli_entry"]}}

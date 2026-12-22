@@ -1,7 +1,8 @@
 # Biff for Pi
 
-Installer pilot for Pi 1.9.0, Node 22.19+ and Biff 1.28.1 on PATH.
-Install the extracted package with `pi install /absolute/path/to/package`.
+Use Pi 1.9.0, Node 22.19+ and Biff on PATH. The release installer includes
+Pi when detected. For Pi alone, use `biff install --plugins pi`.
+For local development, install the extracted package with `pi install /absolute/path/to/package`.
 Use `-l` for project scope. Run `biff doctor` to check the daemon.
 
 Run `/biff connect` in each Pi session. This creates a fresh Biff session

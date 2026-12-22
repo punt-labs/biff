@@ -18,6 +18,7 @@ from typing import Self, final
 
 import typer
 
+from biff.cli.install_output import InstallOutput
 from biff.cli.install_recovery import InstallRecovery
 from biff.cli.proxy_install import ProxyInstaller
 from biff.wire.lifecycle import BiffdService, Outcome
@@ -107,12 +108,9 @@ class InstallPlan:
 
     @classmethod
     def select(cls, plugins: str | None, saved: Path) -> Self:
-        """Select named hosts, or discover hosts outside the saved exclusions."""
-        if plugins is None:
-            names = _HOSTS.keys() - cls.excluded(saved)
-        else:
-            names = cls._parse(plugins)
-            cls._check_path(saved)
+        """Discover every host on each run. A list limits only this invocation."""
+        names = set(_HOSTS) if plugins is None else cls._parse(plugins)
+        cls._check_path(saved)
         return cls(cls._discover(names), plugins is not None)
 
     @staticmethod
@@ -141,7 +139,7 @@ class InstallPlan:
 
     @classmethod
     def excluded(cls, saved: Path) -> set[str]:
-        """Read only durable exclusions, independent of the current shell."""
+        """Read the legacy diagnostic scope, never the next installation plan."""
         cls._check_path(saved)
         try:
             return cls._parse(saved.read_text().strip())
@@ -158,6 +156,10 @@ class InstallPlan:
     def executables(self) -> dict[str, str]:
         """Return verified host paths in stable order."""
         return {h.name: h.executable for h in self.hosts if not h.reason}
+
+    def output(self) -> InstallOutput:
+        """Present this selection with its eligibility decisions intact."""
+        return InstallOutput(self)
 
     def unavailable(self) -> bool:
         """Reject any explicit request that discovery could not satisfy."""
@@ -176,7 +178,7 @@ class InstallPlan:
         return {name for name in _HOSTS if (folder / f"{name}.json").exists()}
 
     def preferences(self) -> bytes | None:
-        """Encode deliberate exclusions; discovery leaves preferences alone."""
+        """Keep legacy doctor aware of CLI-only and partial installations."""
         if not self.explicit:
             return None
         return (self._exclusions() or "none").encode()

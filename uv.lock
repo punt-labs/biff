@@ -1664,11 +1664,14 @@ dev = [
 
 [package.dev-dependencies]
 dev = [
-    { name = "docstring-parser-fork" },
+    { name = "docstring-parser" },
     { name = "markdown" },
     { name = "punt-oo-ratchet" },
-    { name = "pydoclint" },
     { name = "types-markdown" },
+]
+doclint = [
+    { name = "docstring-parser-fork" },
+    { name = "pydoclint" },
 ]
 docs = [
     { name = "mkdocs" },
@@ -1716,11 +1719,14 @@ provides-extras = ["dev"]
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "docstring-parser-fork", specifier = "==0.0.16" },
+    { name = "docstring-parser", specifier = "==0.17.0" },
     { name = "markdown", specifier = "==3.11.3" },
     { name = "punt-oo-ratchet", specifier = "==0.11.1" },
-    { name = "pydoclint", specifier = "==0.12.0" },
     { name = "types-markdown", specifier = ">=3.10,<4" },
+]
+doclint = [
+    { name = "docstring-parser-fork", specifier = "==0.0.16" },
+    { name = "pydoclint", specifier = "==0.12.0" },
 ]
 docs = [
     { name = "mkdocs", specifier = ">=1.6.1" },
@@ -1769,6 +1775,7 @@ dependencies = [
     { name = "punt-observe" },
     { name = "pydantic" },
     { name = "pyyaml" },
+    { name = "rich" },
     { name = "typer" },
 ]
 
@@ -1785,6 +1792,7 @@ requires-dist = [
     { name = "punt-observe", specifier = "==0.1.1" },
     { name = "pydantic", specifier = ">=2.0.0,<3" },
     { name = "pyyaml", specifier = ">=6.0,<7" },
+    { name = "rich", specifier = ">=13,<16" },
     { name = "typer", specifier = ">=0.15.0,<1" },
 ]
 

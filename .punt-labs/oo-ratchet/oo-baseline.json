@@ -481,10 +481,10 @@
   },
   "packages/punt-biff-cli/src/biff/cli/admin.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.21,
+    "avg_params": 1.24,
     "max_complexity": 4.0,
-    "avg_complexity": 2.55,
-    "module_size": 344.0,
+    "avg_complexity": 2.51,
+    "module_size": 338.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -531,10 +531,10 @@
   },
   "packages/punt-biff-cli/src/biff/cli/devin_install.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.12,
+    "avg_params": 1.1,
     "max_complexity": 6.0,
-    "avg_complexity": 3.62,
-    "module_size": 72.0,
+    "avg_complexity": 3.7,
+    "module_size": 92.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -571,10 +571,10 @@
   },
   "packages/punt-biff-cli/src/biff/cli/harness_install.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.16,
+    "avg_params": 1.14,
     "max_complexity": 8.0,
-    "avg_complexity": 3.84,
-    "module_size": 370.0,
+    "avg_complexity": 3.95,
+    "module_size": 392.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -591,10 +591,20 @@
   },
   "packages/punt-biff-cli/src/biff/cli/install.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.92,
+    "avg_params": 0.91,
     "max_complexity": 3.0,
-    "avg_complexity": 2.33,
+    "avg_complexity": 2.3,
     "module_size": 395.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
+  "packages/punt-biff-cli/src/biff/cli/install_output.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 0.78,
+    "max_complexity": 4.0,
+    "avg_complexity": 3.33,
+    "module_size": 110.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -634,7 +644,17 @@
     "avg_params": 1.29,
     "max_complexity": 7.0,
     "avg_complexity": 4.33,
-    "module_size": 271.0,
+    "module_size": 280.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
+  "packages/punt-biff-cli/src/biff/cli/pi_bundle.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 1.31,
+    "max_complexity": 7.0,
+    "avg_complexity": 4.54,
+    "module_size": 145.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

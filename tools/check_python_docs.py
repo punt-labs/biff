@@ -10,8 +10,8 @@ import re
 import shutil
 import sys
 import tokenize
+import tomllib
 import zlib
-from importlib.metadata import version
 from pathlib import Path
 
 from docstring_parser import DocstringStyle, ParseError, parse
@@ -248,11 +248,25 @@ def _sources_with_files(sources: list[Path]) -> tuple[list[Path], list[str]]:
     return sorted({path for files in found.values() for path in files}), empty
 
 
+def _doclint_pins() -> tuple[str, str]:
+    """Read the standalone linter requirements without importing its parser."""
+    with (
+        Path(__file__)
+        .resolve()
+        .parents[1]
+        .joinpath("pyproject.toml")
+        .open("rb") as config
+    ):
+        linter, parser = tomllib.load(config)["dependency-groups"]["doclint"]
+    return linter, parser
+
+
 def _check_docstrings(sources: list[Path]) -> list[str]:
     files, empty = _sources_with_files(sources)
     if empty:
         return empty
     # FastMCP's parser and pydoclint's fork share the docstring_parser namespace.
+    linter, parser = _doclint_pins()
     result = ProcessRun(
         [
             _executable("uv"),
@@ -260,9 +274,9 @@ def _check_docstrings(sources: list[Path]) -> list[str]:
             "run",
             "--quiet",
             "--from",
-            f"pydoclint=={version('pydoclint')}",
+            linter,
             "--with",
-            f"docstring-parser-fork=={version('docstring-parser-fork')}",
+            parser,
             "pydoclint",
             "--config",
             "pyproject.toml",

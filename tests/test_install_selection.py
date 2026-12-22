@@ -123,12 +123,12 @@ def test_apply_selected_adapters(home: Path, managers: Hosts, mask: int) -> None
     for name, version in VERSIONS.items():
         binary(home / name, version, "pi - AI coding assistant")
     selection = ",".join(names) or "none"
-    for flags in (["--plugins", selection], []):
+    for attempt, flags in enumerate((["--plugins", selection], [], [])):
         previous = managers.mutations.copy()
         result = CliRunner().invoke(app, ["install", "--non-interactive", *flags])
         assert result.exit_code == 0, result.output
-        assert list(managers.installed) == names
-        if not flags:
+        assert set(managers.installed) == set(names if flags else VERSIONS)
+        if attempt == 2:
             assert managers.mutations == previous
 
 
@@ -153,6 +153,24 @@ def test_dry_run_reports_unmet_request(home: Path) -> None:
     assert result.exit_code == 1
     assert "pi: missing" in result.output
     assert not list(home.iterdir())
+
+
+def test_preview_explains_what_will_change(home: Path, managers: Hosts) -> None:
+    binary(home / "pi", VERSIONS["pi"], "pi - AI coding assistant")
+    binary(home / "devin", VERSIONS["devin"])
+    managers.installed["devin"] = "biff unversioned /home/example/devin-plugin"
+    preview = CliRunner().invoke(app, ["install", "--dry-run"])
+    assert preview.exit_code == 0, preview.output
+    assert "Preview" in preview.output
+    assert "No changes made" in preview.output
+    assert "preserved local checkout" in preview.output
+    assert "pi: selected 1.9.0" in preview.output
+    assert "\x1b[" not in preview.output
+    assert not managers.mutations
+    result = CliRunner().invoke(app, ["install"])
+    assert result.exit_code == 0, result.output
+    assert "Verified: Pi" in result.output
+    assert "Verified: Devin" not in result.output
 
 
 def test_selected_claude_provisions_missing_proxy(home: Path, managers: Hosts) -> None:
@@ -243,7 +261,20 @@ def test_logged_out_host_stops_before_claude(home: Path, managers: Hosts) -> Non
     assert not (home / "actions").exists()
 
 
-def test_override_and_saved_exclusions(
+def test_automatic_install_skips_foreign_opencode(home: Path, managers: Hosts) -> None:
+    binary(home / "pi", VERSIONS["pi"], "pi - AI coding assistant")
+    binary(home / "opencode", VERSIONS["opencode"])
+    managers.configured = ["@punt-labs/biff-opencode@1.0.0"]
+    result = CliRunner().invoke(app, ["install"])
+    assert result.exit_code == 0, result.output
+    assert "preserve user installation" in result.output
+    assert "Verified: Pi" in result.output
+    assert set(managers.installed) == {"pi"}
+    assert managers.configured == ["@punt-labs/biff-opencode@1.0.0"]
+    assert not (home / ".punt-labs/biff/plugins/opencode.json").exists()
+
+
+def test_override_and_prior_cli_only_install(
     home: Path, monkeypatch: pytest.MonkeyPatch, managers: Hosts
 ) -> None:
     binary(home / "claude", "unrelated")
@@ -253,9 +284,11 @@ def test_override_and_saved_exclusions(
     runner = CliRunner()
     assert runner.invoke(app, ["install", "--plugins", "none"]).exit_code == 0
     result = runner.invoke(app, ["install"])
-    assert "Installed (CLI-only)" in result.output
-    assert "claude: skipped" in result.output
-    assert not (home / "actions").exists()
+    assert result.exit_code == 0, result.output
+    assert "Selected plugins: claude" in result.output
+    assert set((home / "actions").read_text().splitlines()) == {
+        "--config biff --profile-version 1 --check-config"
+    }
     result = runner.invoke(app, ["install", "--plugins", "claude", "--non-interactive"])
     assert result.exit_code == 0, result.output
     assert "claude plugin install biff@punt-labs --scope user" in managers.mutations

@@ -58,6 +58,8 @@ biff.cli.global_options,cli,entry,punt-biff-cli,cli,,no,
 biff.cli.devin_install,cli,entry,punt-biff-cli,cli,,yes,"validate native Devin scope and activation state"
 biff.cli.harness_install,cli,entry,punt-biff-cli,cli,,yes,"install and verify selected plugins through native host commands"
 biff.cli.install_recovery,cli,entry,punt-biff-cli,cli,,yes,"journal managed profile and preference changes"
+biff.cli.install_output,cli,entry,punt-biff-cli,cli,,yes,"render the installation preview and verification results"
+biff.cli.pi_bundle,cli,entry,punt-biff-cli,cli,,yes,"stage and verify local Pi extension packages"
 biff.cli.harness_receipt,cli,entry,punt-biff-cli,cli,,yes,"store native host ownership receipts"
 biff.cli.install,cli,entry,punt-biff-cli,cli,,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
 biff.cli.key,cli,entry,punt-biff-cli,cli,,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"

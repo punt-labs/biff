@@ -21,6 +21,7 @@ class DevinRegistration:
     SOURCE: ClassVar[str] = "punt-labs/biff#devin-plugin"
     _INACTIVE: ClassVar[re.Pattern[str]] = re.compile(r"(?i)\b(disabled|inactive)\b")
     target: str
+    installed_local: bool = False
 
     @classmethod
     def select(cls, scope: str) -> str:
@@ -76,11 +77,33 @@ class DevinRegistration:
     def _verify(self, line: str) -> None:
         if re.search(r"(?i)blocked|forbidden|managed|personal|org\b", line):
             raise PermissionError("Devin: blocked or managed Biff plugin")
+        if re.match(r"^\s*biff\s+\S+\s+/", line):
+            raise PermissionError(
+                "Devin: preserved local checkout; run devin plugins info biff"
+            )
+        self._verify_source(line)
+
+    def _verify_source(self, line: str) -> None:
         scopes = re.findall(r"(?i)\b(local|cloud)\b", line.lower())
+        if not scopes and self.target == self.SOURCE:
+            self._verify_unscoped(line)
+            return
         if scopes != [self.flag().removeprefix("--")]:
             raise RuntimeError(f"Devin: cannot confirm {self.flag()[2:]} Biff scope")
         if self.SOURCE not in line.split():
             raise RuntimeError("Devin: cannot confirm Biff source")
+
+    def _verify_unscoped(self, line: str) -> None:
+        """Accept Devin's normalized URL only after our own local registration."""
+        source = re.escape(f"https://github.com/{self.SOURCE}")
+        if not re.fullmatch(
+            rf"\s*biff\s+(?:unversioned|v?\d[\w.-]*)\s+{source}\s*", line
+        ):
+            raise RuntimeError("Devin: cannot confirm local Biff scope")
+        if not self.installed_local and HarnessReceipt("devin").owned() != self.target:
+            raise PermissionError(
+                "Devin: preserved Biff registration with unknown local scope"
+            )
 
     def _describe(self, line: str) -> None:
         installed = str(bool(line)).lower()

@@ -6,6 +6,7 @@
     ".punt-labs/quarry/captures/",
     ".tmp/",
     ".venv/",
+    "**/node_modules/**",
     "**/*.local.md"
   ]
 }
