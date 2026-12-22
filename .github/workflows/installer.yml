@@ -1,0 +1,48 @@
+name: Installer
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/installer.yml
+      - install.sh
+      - packages/punt-biff-cli/src/biff/cli/*install*.py
+      - packages/punt-biff-cli/src/biff/cli/admin.py
+      - packages/punt-biff-cli/src/biff/cli/bridge_policy.*
+      - packages/punt-biff-cli/src/biff/cli/harness_receipt.py
+      - packages/punt-biff-cli/src/biff/cli/native_package.py
+      - packages/punt-biff-cli/src/biff/cli/pi_bundle.py
+      - tools/installer_acceptance/**
+      - tests/installer_core_smoke.py
+
+permissions:
+  contents: read
+
+jobs:
+  installer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
+        with:
+          repository: punt-labs/punt-kit
+          ref: 41dc0bffad0bedf6ec375734494a164f7b6f4496 # Installer rediscovery contract
+          path: .tmp/punt-kit
+          persist-credentials: false
+          sparse-checkout: |
+            tools
+            tests/fixtures
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Prepare the offline wheel cache
+        run: |
+          command -v strace || sudo apt-get install -y strace
+          uv sync --frozen --extra dev
+          uv build --all-packages --wheel
+      - name: Verify fresh bootstrap, host selection and rollback
+        run: make test-installer-core test-installer-acceptance PUNT_KIT="$GITHUB_WORKSPACE/.tmp/punt-kit"

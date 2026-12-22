@@ -55,9 +55,20 @@ def test_interactive_diagnostics_show_failure_detail(
     view = InstallOutput(InstallPlan((), explicit=False))
     with view.diagnostics():
         typer.echo("long machine report")
+        typer.echo("  ○ gh CLI: not authenticated (run: gh auth login)")
     assert "long machine report" not in stream.getvalue()
+    assert "Required checks passed" in stream.getvalue()
+    assert "gh auth login" in stream.getvalue()
     assert "biff doctor" in stream.getvalue()
     with pytest.raises(RuntimeError), view.diagnostics():
         typer.echo("daemon version mismatch")
         raise RuntimeError("doctor failed")
     assert "daemon version mismatch" in stream.getvalue()
+
+
+def test_no_color_success(monkeypatch: pytest.MonkeyPatch) -> None:
+    stream = Terminal()
+    monkeypatch.setattr(sys, "stdout", stream)
+    monkeypatch.setenv("NO_COLOR", "1")
+    InstallOutput(InstallPlan((Host("pi"),), explicit=False)).complete()
+    assert stream.getvalue() == "✓ Verified: Pi\n"

@@ -104,12 +104,30 @@ class InstallOutput:
         except BaseException:
             typer.echo(report.getvalue(), nl=False)
             raise
-        typer.echo("✓ Health checks passed. Details: biff doctor")
+        InstallOutput._summary(report.getvalue())
+
+    @staticmethod
+    def _summary(report: str) -> None:
+        notes = report.count("  ○ ")
+        for line in report.splitlines():
+            if line.startswith("  ○ gh CLI:"):
+                typer.echo(line)
+        suffix = f" {notes} advisory checks." if notes else ""
+        typer.echo(f"✓ Required checks passed.{suffix} Details: biff doctor")
 
     def complete(self) -> None:
         """Print success only after the installation transaction commits."""
         names = ", ".join(self.LABELS[n] for n in self.plan.executables())
         if names:
-            typer.secho(f"✓ Verified: {names}", fg="green", bold=True)
+            self._verified(names)
         if "claude" in self.plan.executables():
             typer.echo("Restart Claude Code to activate Biff.")
+
+    @staticmethod
+    def _verified(names: str) -> None:
+        typer.secho(
+            f"✓ Verified: {names}",
+            fg="green",
+            bold=True,
+            color=False if os.getenv("NO_COLOR") else None,
+        )
