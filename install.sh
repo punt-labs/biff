@@ -136,54 +136,40 @@ if [ "$DRY_RUN" = 1 ]; then
   info 'Dry run: no changes. Host eligibility requires a compatible installed CLI.'
   exit 0
 fi
-if [ "$NONINTERACTIVE" = 1 ]; then
-  export GIT_TERMINAL_PROMPT=0 UV_NO_PROGRESS=1
-fi
+if [ "$NONINTERACTIVE" = 1 ]; then export GIT_TERMINAL_PROMPT=0; fi
+export UV_NO_PROGRESS=1
 
 # --- Step 2: uv ---
 
 info "Biff $VERSION · CLI and daemon"
 
-if command -v uv >/dev/null 2>&1; then
-  ok "uv already installed"
-else
-  info "Installing uv..."
-  curl -LsSf https://astral.sh/uv/install.sh | sh
-  if [ -f "$HOME/.local/bin/env" ]; then
-    # shellcheck source=/dev/null
-    . "$HOME/.local/bin/env"
-  elif [ -f "$HOME/.cargo/env" ]; then
-    # shellcheck source=/dev/null
-    . "$HOME/.cargo/env"
-  fi
-  export PATH="$HOME/.local/bin:$PATH"
-  if ! command -v uv >/dev/null 2>&1; then
-    fail "uv install succeeded but 'uv' not found on PATH. Restart your shell and re-run."
-  fi
-  ok "uv installed"
+quiet() {
+  log=$("$@" </dev/null 2>&1) || {
+    printf '%s\n' "$log" | tail -n 8 >&2
+    return 1
+  }
+}
+
+# Never evaluate a downloaded fragment or source a user bin directory's env file.
+case "${HOME:-}" in /*) ;; *) fail 'Expected an absolute home directory' ;; esac
+UV=$(command -v uv || :)
+if [ -z "$UV" ]; then
+  for dir in "${UV_INSTALL_DIR:-}" "${XDG_BIN_HOME:-}" "$HOME/.local/bin" "$HOME/.cargo/bin"; do
+    case "$dir" in /*) ;; *) continue ;; esac
+    if [ -f "$dir/uv" ] && [ -x "$dir/uv" ]; then UV=$dir/uv; break; fi
+  done
 fi
-
-# --- Step 3: Python 3.13+ ---
-
-info "Checking Python..."
-
-PYTHON_FLAG=""
-HAVE_PYTHON=0
-if command -v python3 >/dev/null 2>&1; then
-  PY_MAJOR=$(python3 -c 'import sys; print(sys.version_info.major)')
-  PY_MINOR=$(python3 -c 'import sys; print(sys.version_info.minor)')
-  if [ "$PY_MAJOR" -gt 3 ] || { [ "$PY_MAJOR" -eq 3 ] && [ "$PY_MINOR" -ge 13 ]; }; then
-    ok "Python ${PY_MAJOR}.${PY_MINOR}"
-    HAVE_PYTHON=1
-  fi
+if [ -z "$UV" ]; then
+  info 'Installing uv...'
+  installer=$(curl -fsSL https://astral.sh/uv/install.sh </dev/null) || fail 'Cannot download uv installer'
+  UV=$HOME/.local/bin/uv
+  UV_UNMANAGED_INSTALL=${UV%/*} UV_NO_MODIFY_PATH=1 quiet sh -c "$installer" || fail 'Failed to install uv'
+  unset installer
 fi
+case "$UV" in /*) ;; *) fail 'Expected an absolute path to uv' ;; esac
+[ -x "$UV" ] || fail "No executable at $UV"
 
-if [ "$HAVE_PYTHON" = "0" ]; then
-  info "Installing Python 3.13 via uv..."
-  uv python install 3.13 || fail "Failed to install Python 3.13"
-  ok "Python 3.13 (uv-managed)"
-  PYTHON_FLAG="--python 3.13"
-fi
+uv() { "$UV" "$@" </dev/null; }
 
 # --- Step 4: Install biff CLI ---
 
@@ -193,13 +179,52 @@ BINARY=$BIN_DIR/biff
 if [ -x "$BINARY" ] && uv tool list </dev/null | grep -Fxq "$PACKAGE v$VERSION"; then
   ok "$PACKAGE==$VERSION already installed"
 else
+  # uv finds or downloads the requested interpreter, even without system Python.
+  PYTHON_FLAG=''
+  if ! python3 -I -c 'import sys; sys.exit(sys.version_info < (3, 13))' </dev/null 2>/dev/null; then
+    PYTHON_FLAG='--python 3.13'
+  fi
   info "Installing $PACKAGE..."
   # shellcheck disable=SC2086
-  uv tool install --force $PYTHON_FLAG "$PACKAGE==$VERSION" || fail "Failed to install $PACKAGE==$VERSION"
+  quiet uv tool install --force $PYTHON_FLAG "$PACKAGE==$VERSION" || fail "Failed to install $PACKAGE==$VERSION"
   ok "$PACKAGE installed"
 fi
 [ -x "$BINARY" ] || fail "No executable at $BINARY"
-info "Using $BINARY"
+# Append only: never replace the caller's git, shell or plugin hosts. Keep the
+# same ordering in future shells, including when this script runs twice.
+add_profile() {
+  if [ -L "$1" ] || { [ -e "$1" ] && [ ! -f "$1" ]; }; then
+    warn "Skipping non-regular shell profile: $1"
+  elif ! grep -Fqx "$2" "$1" 2>/dev/null; then
+    printf '\n%s\n' "$2" >> "$1" || fail "Cannot update $1"
+  fi
+}
+
+add_bin() {
+  case ":$PATH:" in *":$1:"*) return ;; esac
+  case "$1" in *:*|*"'"*|*\\*|*/../*|*/..|*'
+'*) fail "Unsafe executable directory: $1" ;; esac
+  export PATH="${PATH:+$PATH:}$1"
+  # Only persist user-local directories. Quote the literal path in startup files.
+  case "$1" in "$HOME"/*) ;; *) warn "Outside home; leaving shell profiles unchanged for $1"; return ;; esac
+  line="case \":\$PATH:\" in *':$1:'*) ;; *) export PATH=\"\${PATH:+\$PATH:}\"'$1' ;; esac"
+  case "${SHELL##*/}" in
+    bash)
+      add_profile "$HOME/.bashrc" "$line"
+      for profile in .bash_profile .bash_login .profile; do
+        if [ -f "$HOME/$profile" ]; then add_profile "$HOME/$profile" "$line"; return; fi
+      done
+      add_profile "$HOME/.profile" "$line" ;;
+    zsh) add_profile "$HOME/.zshrc" "$line" ;;
+    fish)
+      mkdir -p "$HOME/.config/fish/conf.d"
+      add_profile "$HOME/.config/fish/conf.d/biff.fish" "fish_add_path --append --path '$1'" ;;
+    *) add_profile "$HOME/.profile" "$line" ;;
+  esac
+}
+SHELL=${SHELL:-/bin/sh}
+add_bin "${UV%/*}"
+add_bin "$BIN_DIR"
 HELP=$(NO_COLOR=1 "$BINARY" install --help </dev/null) || fail 'The installed CLI could not start'
 case "$HELP" in
   *--plugins*)

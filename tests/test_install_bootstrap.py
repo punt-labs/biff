@@ -49,6 +49,68 @@ def bootstrap(*args: str) -> tuple[int, str]:
     return done.returncode, done.stdout + done.stderr
 
 
+@pytest.mark.parametrize("fresh", [0, 1])
+def test_piped_minimal_shell(
+    home: Path, monkeypatch: pytest.MonkeyPatch, fresh: int
+) -> None:
+    tools = home / "tools"
+    local = home / ".local/bin"
+    local.mkdir(parents=True)
+    (local / "env").write_text("exit 88\n")
+    (local / "git").symlink_to("/bin/false")
+    for name in ("sh", "grep", "mkdir", "tail", "cp"):
+        (tools / name).symlink_to(f"/bin/{name}")
+    monkeypatch.setenv("PATH", str(tools))
+    monkeypatch.setenv("SHELL", "/bin/bash")
+    uv = tools / "uv"
+    uv.write_text(
+        '#!/bin/sh\necho "uv $*" >> "$HOME/events"\n'
+        'case "$*" in\n'
+        '"tool dir --bin") echo "$HOME/.local/bin";;\n'
+        '"tool install"*) cp "$HOME/tools/cli" "$HOME/.local/bin/biff";;\n'
+        'esac\nif [ "$2" = install ]; then echo "verbose install log" >&2; fi\n'
+    )
+    uv.rename(tools / "download" if fresh else local / "uv")
+    curl = tools / "curl"
+    curl.write_text(
+        '#!/bin/sh\necho curl >> "$HOME/events"\n'
+        'echo \'cp "$HOME/tools/download" "$HOME/.local/bin/uv"\'\n'
+    )
+    curl.chmod(0o700)
+    cli = (tools / "biff").rename(tools / "cli")
+    cli.write_text(
+        "#!/bin/sh\nread -r line && exit 99\n"
+        '[ "$(command -v git)" = "$HOME/tools/git" ] || exit 98\n'
+        "command -v uv && command -v biff || exit 97\n" + cli.read_text()
+    )
+    for _ in range(2):
+        status, output = bootstrap()
+        assert status == 0, output
+        assert "verbose install log" not in output
+    events = (home / "events").read_text()
+    assert events.count("curl") == fresh
+    assert "--python 3.13" in events
+    assert events.endswith("biff install\n")
+    shell = ProcessRun(
+        ["/bin/bash", "-c", '. "$HOME/.bashrc"; echo "$PATH"'],
+        env=dict(os.environ),
+        cwd=home,
+        timeout=5,
+    ).require_text()
+    assert shell.strip() == f"{tools}:{local}"
+
+
+def test_partial_download_never_executes(
+    home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PATH", str(home / "tools"))
+    curl = (home / "tools/uv").rename(home / "tools/curl")
+    curl.write_text("#!/bin/sh\necho '> partial'\nexit 22\n")
+    status, output = bootstrap()
+    assert status != 0 and "download uv" in output
+    assert not (home / "partial").exists()
+
+
 @pytest.mark.parametrize("selection", ["none", "pi,devin", "claude,opencode"])
 def test_dry_run_writes_nothing(home: Path, selection: str) -> None:
     (home / "tools/biff").unlink()
