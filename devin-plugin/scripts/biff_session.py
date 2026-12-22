@@ -170,7 +170,14 @@ def proxy_env(sid: str) -> dict[str, str]:
     return env
 
 
-def relay(event: str, home: Path, root: Path, path: Path, proxy: str) -> None:
+def proxy_command() -> str:
+    proxy = shutil.which("mcp-proxy")
+    if not proxy or not Path(proxy).is_absolute():
+        raise RefusedError("install mcp-proxy on PATH and restart Devin")
+    return proxy
+
+
+def relay(event: str, home: Path, root: Path, path: Path) -> None:
     project = Path(os.getenv("DEVIN_PROJECT_DIR", ""))
     data = json.load(sys.stdin, object_pairs_hook=unique)
     if not isinstance(data, dict) or checkout(project) != root:
@@ -180,6 +187,7 @@ def relay(event: str, home: Path, root: Path, path: Path, proxy: str) -> None:
     sid = data.get("session_id")
     if not isinstance(sid, str) or not SESSION.fullmatch(sid):
         raise RefusedError("invalid session id; restart Devin")
+    proxy = None if event == "session-end" else proxy_command()
     if event == "session-start":
         directory = private_dir(home, ".punt-labs", "mcp-proxy", create=True)
         private_dir(home, ".punt-labs", "biff", "devin", create=True)
@@ -194,7 +202,7 @@ def relay(event: str, home: Path, root: Path, path: Path, proxy: str) -> None:
         enabled(root)
         check_profile(home / ".punt-labs/mcp-proxy/devin.toml")
         subprocess.run(  # noqa: S603
-            [proxy, "--config", "devin", "--hook", event],
+            [proxy or proxy_command(), "--config", "devin", "--hook", event],
             input=json.dumps(body).encode(),
             cwd=root,
             env=proxy_env(sid),
@@ -210,19 +218,19 @@ def run(event: str) -> None:
     home = Path(os.getenv("HOME", ""))
     if not home.is_absolute() or home.resolve(strict=True) != home:
         raise RefusedError("set HOME to a private physical directory")
+    info = home.stat()
+    if info.st_uid != os.getuid() or info.st_mode & 0o022:
+        raise RefusedError("unsafe HOME; check ownership and permissions")
     root = checkout(Path.cwd())
     if home.is_relative_to(root) or root.is_relative_to(home / ".punt-labs"):
         raise RefusedError("launch Devin inside a project, not the home directory")
     if event != "session-end":
         enabled(root)
     path = state(home)
-    proxy = shutil.which("mcp-proxy")
-    if not proxy or not Path(proxy).is_absolute():
-        raise RefusedError("install mcp-proxy on PATH and restart Devin")
     if event == "mcp":
-        connect(home / ".punt-labs/mcp-proxy/devin.toml", path, root, proxy)
+        connect(home / ".punt-labs/mcp-proxy/devin.toml", path, root, proxy_command())
     elif event in ("session-start", "session-end", "unread-nudge"):
-        relay(event, home, root, path, proxy)
+        relay(event, home, root, path)
     else:
         raise RefusedError("unknown hook event")
 

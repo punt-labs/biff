@@ -223,6 +223,32 @@ def test_retire_after_disable_without_relay(proxy: Path) -> None:
     assert not record.exists()
 
 
+def _without_proxy(proxy: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    tools = proxy / "without-proxy"
+    tools.mkdir()
+    for name in ("git", "python3"):
+        binary = shutil.which(name)
+        assert binary
+        (tools / name).symlink_to(binary)
+    monkeypatch.setenv("PATH", str(tools))
+
+
+def test_retire_without_proxy(proxy: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    root = _enabled(proxy / "repo")
+    assert _run_hook(proxy, root).stdout
+    _without_proxy(proxy, monkeypatch)
+    result = _run_hook(proxy, root, event="SessionEnd")
+    assert not (proxy / _SESSIONS / _SEGMENT).exists()
+    assert result.stderr
+
+
+def test_writable_home_cannot_supply_state(proxy: Path) -> None:
+    root = _enabled(proxy / "repo")
+    proxy.chmod(0o777)
+    assert not _run_hook(proxy, root).stdout
+    assert not (proxy / _PROFILE).exists()
+
+
 @pytest.mark.parametrize(
     "folder", [_SESSIONS, ".punt-labs/biff", ".punt-labs/mcp-proxy"]
 )
@@ -382,13 +408,7 @@ def test_home_missing_tools_and_symlinked_checkout(
     assert not _run_hook(proxy, alias).stdout
     assert not _run_hook(proxy, root, no_home=True).stdout
     assert not _run_hook(proxy, proxy).stdout
-    directory = proxy / "only"
-    directory.mkdir()
-    for name in ("git", "python3"):
-        binary = shutil.which(name)
-        assert binary
-        (directory / name).symlink_to(binary)
-    monkeypatch.setenv("PATH", str(directory))
+    _without_proxy(proxy, monkeypatch)
     assert "install mcp-proxy" in _run_hook(proxy, root).stderr
     assert not (proxy / _PROFILE).exists()
 
