@@ -121,9 +121,7 @@ class DevinRegistration:
         ):
             raise RuntimeError("Devin: cannot confirm local Biff scope")
         if not self.installed_local and HarnessReceipt("devin").owned() != self.target:
-            raise PermissionError(
-                "Devin: preserved Biff registration with unknown local scope"
-            )
+            raise PermissionError("Devin: local scope unverified; Biff stays unmanaged")
 
     def _describe(self, line: str) -> None:
         installed = str(bool(line)).lower()

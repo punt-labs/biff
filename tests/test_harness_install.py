@@ -236,12 +236,15 @@ def test_pi_preserves_npm_when_rollback_would_require_network(
     assert hosts.mutations == before
 
 
-def test_devin_normalized_source_requires_local_receipt(hosts: Hosts) -> None:
+@pytest.mark.parametrize("version", ["unversioned", "v1.29.1"])
+def test_devin_normalized_source_requires_local_receipt(
+    hosts: Hosts, version: str
+) -> None:
     hosts.installed["devin"] = (
-        "  biff   unversioned  https://github.com/punt-labs/biff#devin-plugin"
+        f"  biff   {version}  https://github.com/punt-labs/biff#devin-plugin"
     )
     change = installer("devin")
-    with pytest.raises(RuntimeError, match="local"):
+    with pytest.raises(RuntimeError, match=r"local.*stays unmanaged"):
         change.install()
     HarnessReceipt("devin").record("punt-labs/biff#devin-plugin")
     change.verify()
