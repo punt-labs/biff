@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+
+export function launcher(plugin: string) {
+  const manifest = (file: string) => JSON.parse(readFileSync(join(plugin, file), 'utf8'))
+  const server = manifest('.mcp.json').mcpServers?.biff
+  assert.ok(server && typeof server.command === 'string' && Array.isArray(server.args),
+    'Expected the Devin plugin to declare a stdio MCP launcher')
+  const hooks = manifest('hooks.json')
+  const hook = (event: string): string => {
+    const command = hooks[event]?.[0]?.hooks?.[0]?.command
+    assert.equal(typeof command, 'string', `Missing Devin ${event} command`)
+    return command
+  }
+  const args = server.args.map((arg: string) => arg.replaceAll('${CLAUDE_PLUGIN_ROOT}', plugin))
+  return { command: server.command, args, start: hook('SessionStart'), end: hook('SessionEnd') }
+}

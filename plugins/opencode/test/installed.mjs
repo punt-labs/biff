@@ -9,6 +9,7 @@ import { once } from 'node:events'
 import { setTimeout as delay } from 'node:timers/promises'
 import { OpenCode } from '@opencode/client'
 import { Biff } from '../src/rpc.ts'
+import { withDevin } from './devin-peer.mjs'
 
 const root = mkdtempSync(join(tmpdir(), 'biff-opencode-'))
 const repo = join(root, 'repo')
@@ -258,7 +259,7 @@ try {
     writeFileSync(join(repo, '.punt-labs/biff/config.local.yaml'), `relay:\n  type: nats\n  url: nats://127.0.0.1:${port}\n  auth:\n    token: "${secret}"\n`, { mode: 0o600 })
   }
   start('biffd', ['--port', '0'])
-  const port = await until(() => {
+  await until(() => {
     try { return Number(readFileSync(join(env.HOME, '.punt-labs/biff/run/serve.port'))) }
     catch { return false }
   })
@@ -390,34 +391,27 @@ try {
     assert.match(await joinMailbox, new RegExp(`session: ${name} `))
   }
   if (process.env.BIFF_TEST_PEER) {
-    // Exercise the Devin package's real per-request header script against the private daemon.
-    const config = JSON.parse(readFileSync(new URL('../../../devin-plugin/.mcp.json', import.meta.url))).mcpServers.biff
-    const script = config.headerScript.replaceAll('8424', String(port))
-    const peer = async (name, args = {}) => {
-      const headers = JSON.parse(execFileSync('sh', ['-c', script], { cwd: directory, timeout: 10000,
-        env: { ...env, MCP_BIFF_CWD: directory, MCP_BIFF_SESSION: 'peer', MCP_BIFF_RUN: 'local' } }))
-      const res = await fetch(`http://127.0.0.1:${port}/mcp`, { method: 'POST', redirect: 'error',
-        headers: { ...headers, Accept: 'application/json, text/event-stream', 'Content-Type': 'application/json' },
-        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }) })
-      assert.equal(res.status, 200)
-      const { result } = await res.json()
-      assert.ok(!result.isError)
-      return result.content[0].text
-    }
-    await peer('tty', { name: 'peer' })
-    assert.match(await peer('who'), /devin:peer\s+\[A\]\s+manager/)
-    await peer('write', { to: 'opencode:alpha', message: 'peer greeting' })
-    await until(async () => JSON.parse(await run(peers[0].id, 'snapshot')).unread === 1)
-    assert.equal(JSON.parse(await run(peers[1].id, 'snapshot')).unread, 0)
-    assert.match(await run(peers[0].id, 'inbox'), /peer greeting/)
-    await delay(2000)
-    const next = await exercise('agent-mail', ['return await tools.biff.read_messages({})',
-      `return await tools.biff.write({to: 'devin:peer', message: 'agent reply'})`], peers[0].id)
-    assert.ok(next.notified, 'no content-free model notice')
-    assert.match(next.results[0], /peer greeting/)
-    assert.match(await peer('read_messages'), /agent reply/)
-    assert.equal(JSON.parse(await run(peers[0].id, 'snapshot')).unread, 0)
-    console.log('Devin header script → OpenCode next-turn notice, MCP read and reply → Devin inbox')
+    await withDevin({ root, repo, directory, env }, async peer => {
+      await peer('tty', { name: 'peer' })
+      assert.match(await peer('who'), /devin:peer\s+\[A\]\s+manager/)
+      await peer('write', { to: 'opencode:alpha', message: 'peer greeting' })
+      await until(async () => JSON.parse(await run(peers[0].id, 'snapshot')).unread === 1)
+      assert.equal(JSON.parse(await run(peers[1].id, 'snapshot')).unread, 0)
+      assert.match(await run(peers[0].id, 'inbox'), /peer greeting/)
+      await delay(2000)
+      const next = await exercise('agent-mail', ['return await tools.biff.read_messages({})',
+        `return await tools.biff.write({to: 'devin:peer', message: 'agent reply'})`], peers[0].id)
+      assert.ok(next.notified, 'no content-free model notice')
+      assert.match(next.results[0], /peer greeting/)
+      await withDevin({ root, repo, directory, env }, async sibling => {
+        await sibling('tty', { name: 'other' })
+        assert.match(await sibling('who'), /devin:other\s+\[A\]\s+manager/)
+        assert.doesNotMatch(await sibling('read_messages'), /agent reply/)
+        assert.match(await peer('read_messages'), /agent reply/)
+      })
+      assert.equal(JSON.parse(await run(peers[0].id, 'snapshot')).unread, 0)
+    })
+    console.log('Devin stdio proxy → OpenCode next-turn notice, MCP read and reply → Devin inbox')
   }
   const target = peers[1].id
   await until(async () => JSON.parse(await run(target, 'snapshot')).delivery === 'push')
@@ -426,7 +420,14 @@ try {
   const task = { commands: ['return await tools.biff.read_messages({})', 'return await tools.biff.status({})'] }
   tasks.set('wake', task)
   const sibling = (await client.session.get({ sessionID: peers[0].id })).time.busy
-  assert.match(await run(peers[0].id, 'write', { to: 'opencode:beta', message: 'private wake test' }), /sent|delivered/i)
+  const directed = { to: 'opencode:beta', message: 'private wake test' }
+  if (process.env.BIFF_TEST_PEER) {
+    await withDevin({ root, repo, directory, env }, async peer => {
+      assert.match(await peer('write', directed), /sent|delivered/i)
+    })
+  } else {
+    assert.match(await run(peers[0].id, 'write', directed), /sent|delivered/i)
+  }
   await until(() => task.results)
   assert.match(task.results[0], /private wake test/)
   assert.equal(wakes.length, 1)

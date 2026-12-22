@@ -175,8 +175,13 @@ It requires Git, npm registry access and the host binaries on PATH.
 Set `BIFF_TEST_TUI=1` to exercise `/biff` in a private tmux terminal too.
 Set `BIFF_TEST_NATS=1` with `nats-server` on PATH to exercise Talk turns
 using a private loopback relay with disposable credentials.
-Set `BIFF_TEST_PEER=1` to exercise the Devin package's header script against
-the same private daemon. Run `node test/probe.mjs` for per-call routing and
+Set `BIFF_TEST_PEER=1` to run the packaged Devin hooks and stdio launcher
+against the same private daemon. This also requires `sh`, `python3` and
+`mcp-proxy` 0.7.0 or newer on PATH. The fixture simulates Devin's lifecycle
+events in a checkout configured for the `devin` account. It checks two-way
+mail, sibling isolation, an OpenCode next-turn notice and OpenCode wake.
+It does not run a signed-in Devin client or prove isolation from Claude.
+Run `node test/probe.mjs` for per-call routing and
 `node test/notice-host.mjs` for controlled wake and interruption cases.
 
 ## Dependency advisory
