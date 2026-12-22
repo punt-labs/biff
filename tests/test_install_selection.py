@@ -248,6 +248,31 @@ def test_automatic_selection_skips_signed_out_host(home: Path, managers: Hosts) 
     assert not (home / ".punt-labs/biff/excluded-plugins").exists()
 
 
+@pytest.mark.parametrize("row", ["", "  • biff v1.29.1"])
+def test_devin_version_only_inventory_is_read_only(
+    home: Path, managers: Hosts, row: str
+) -> None:
+    binary(home / "devin", "devin 3000.14.30821")
+    binary(home / "pi", VERSIONS["pi"], "pi - AI coding assistant")
+    binary(home / "opencode", "opencode v2.6.6")
+    inventory = (
+        "Installed plugins\n\n  • devin-playbooks v0.1.0\n"
+        "  • linear unversioned\n  • slack-remote unversioned\n" + row
+    )
+    managers.installed["devin"] = inventory
+    runner = CliRunner()
+    for args in (["--dry-run"], [], []):
+        result = runner.invoke(app, ["install", *args])
+        assert result.exit_code == 0, result.output
+        assert "Selected plugins: pi,opencode" in result.output
+        assert "devin update" in result.output
+        assert managers.installed["devin"] == inventory
+    assert not any(cmd.startswith("devin ") for cmd in managers.mutations)
+    assert not (home / ".punt-labs/biff/plugins/devin.json").exists()
+    assert runner.invoke(app, ["install", "--plugins", "devin"]).exit_code == 1
+    assert managers.installed["devin"] == inventory
+
+
 def test_logged_out_host_stops_before_claude(home: Path, managers: Hosts) -> None:
     managers.auth = "Not logged in"
     binary(home / "claude", VERSIONS["claude"])

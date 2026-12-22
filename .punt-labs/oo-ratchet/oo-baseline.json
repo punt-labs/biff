@@ -531,10 +531,10 @@
   },
   "packages/punt-biff-cli/src/biff/cli/devin_install.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.1,
+    "avg_params": 1.09,
     "max_complexity": 6.0,
-    "avg_complexity": 3.7,
-    "module_size": 92.0,
+    "avg_complexity": 3.55,
+    "module_size": 99.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -573,8 +573,8 @@
     "encapsulation_ratio": 1.0,
     "avg_params": 1.14,
     "max_complexity": 8.0,
-    "avg_complexity": 3.95,
-    "module_size": 392.0,
+    "avg_complexity": 3.97,
+    "module_size": 395.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

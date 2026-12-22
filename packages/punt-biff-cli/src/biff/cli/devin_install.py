@@ -54,10 +54,19 @@ class DevinRegistration:
             raise PermissionError("Devin unauthenticated: run devin auth login")
         if self.flag() == "--cloud":
             self._check_cloud(run)
-        line = HarnessReceipt.devin_entry(run("plugins", "list"), self.SOURCE)
+        line = self._entry(run("plugins", "list"))
         if line:
             self._verify(line)
         return line
+
+    @classmethod
+    def _entry(cls, inventory: str) -> str:
+        """Decline changes before a version-only manager can lose provenance."""
+        if re.search(r"(?im)^\s*Installed plugins\s*$", inventory):
+            raise PermissionError(
+                "Devin: plugin list omits sources. Run devin update, then retry."
+            )
+        return HarnessReceipt.devin_entry(inventory, cls.SOURCE)
 
     def current(self, run: Callable[..., str], *, preview: bool) -> str:
         """Report inactive registrations in previews and reject them on install."""

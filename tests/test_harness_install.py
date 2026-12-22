@@ -248,6 +248,21 @@ def test_devin_normalized_source_requires_local_receipt(hosts: Hosts) -> None:
     assert not hosts.mutations
 
 
+def test_devin_rollback_keeps_original_failure(
+    hosts: Hosts, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fail(_argv: tuple[str, ...]) -> str:
+        hosts.installed["devin"] = "Installed plugins\n\n  • biff v1.29.1"
+        raise RuntimeError("native write failed")
+
+    monkeypatch.setattr(hosts, "mutate", fail)
+    with pytest.raises(RuntimeError) as error:
+        installer("devin").install()
+    assert "native write failed" in str(error.value)
+    assert "Rollback incomplete" in str(error.value)
+    assert "devin update" in str(error.value)
+
+
 def test_devin_rollback_after_local_registration(
     hosts: Hosts, monkeypatch: pytest.MonkeyPatch
 ) -> None:

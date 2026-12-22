@@ -461,7 +461,10 @@ class HarnessInstall:
                 else:
                     host.install(self._undo)
         except (RuntimeError, OSError, ValueError, KeyError, KeyboardInterrupt) as exc:
-            self.rollback()
+            try:
+                self.rollback()
+            except RuntimeError as rollback:
+                raise RuntimeError(f"{exc}\n{rollback}") from exc
             if isinstance(exc, KeyboardInterrupt):
                 raise
             raise RuntimeError(str(exc)) from exc
