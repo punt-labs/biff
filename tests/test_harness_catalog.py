@@ -398,7 +398,19 @@ def _claude(root: Path, version: str) -> None:
 
 def _devin(root: Path, version: str) -> None:
     manifest = ".devin-plugin/plugin.json"
-    skills = ["who", "read", "write", "wall"]
+    skills = [
+        "who",
+        "read",
+        "write",
+        "wall",
+        "finger",
+        "last",
+        "plan",
+        "tty",
+        "mesg",
+        "status",
+        "talk",
+    ]
     _inventory(
         root,
         {

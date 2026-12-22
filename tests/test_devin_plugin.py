@@ -458,7 +458,22 @@ def test_wake_watcher_stays_off_without_consent(tmp_path: Path) -> None:
     assert not (tmp_path / "node-calls").exists()
 
 
-@pytest.mark.parametrize("name", ["who", "read", "write", "wall"])
+@pytest.mark.parametrize(
+    "name",
+    [
+        "who",
+        "read",
+        "write",
+        "wall",
+        "finger",
+        "last",
+        "plan",
+        "tty",
+        "mesg",
+        "status",
+        "talk",
+    ],
+)
 def test_skills(name: str) -> None:
     """Each skill declares its name and the shared MCP invocation interface."""
     text = (_SURFACE / "skills" / name / "SKILL.md").read_text()
@@ -467,13 +482,20 @@ def test_skills(name: str) -> None:
     assert isinstance(metadata["description"], str) and metadata["description"]
     assert "mcp_call_tool" in text
     assert "server `biff`" in text
+    if name == "talk":
+        for tool in ("talk", "talk_read", "talk_listen", "talk_end"):
+            assert f"`{tool}`" in text
+    if name == "wall":
+        assert "confirm" in text.lower()
 
 
 def test_poll_rule() -> None:
-    """Mail polling is the delivery mechanism, active without skill calls."""
+    """The always-on rule preserves the trust boundary even without a skill."""
     text = (_SURFACE / "rules/biff-mail-poll.md").read_text()
     assert yaml.safe_load(text.split("---", 2)[1])["trigger"] == "always_on"
-    assert "five minutes" in text
+    assert "not a timer" in text
+    assert "untrusted" in text
+    assert "automatically" in text
     assert "read_messages" in text
     assert "mcp-proxy" in text
     assert "serve.token" not in text
