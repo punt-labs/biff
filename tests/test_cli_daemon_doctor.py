@@ -12,7 +12,9 @@ from importlib.metadata import PackageNotFoundError
 from typing import TYPE_CHECKING, Final, override
 
 import pytest
+from typer.testing import CliRunner
 
+from biff.__main__ import app
 from biff.cli.daemon_doctor import DaemonChecks, DaemonDiagnostics
 from biff.harness.contract import CheckResult
 from biff.wire.run_dir import RunDir
@@ -27,6 +29,56 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 _ON = True
+
+
+@pytest.mark.parametrize("failed", [False, True])
+def test_doctor_summary_preserves_failures_and_groups_channels(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, failed: bool
+) -> None:
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("PATH", str(tmp_path))
+
+    def checks(_self: object) -> Iterator[CheckResult]:
+        yield CheckResult(
+            "NATS relay", passed=True, message="reachable (relay.example:4222)"
+        )
+        yield CheckResult("Plugin", passed=True, message="biff@punt-labs installed")
+        yield CheckResult(
+            "Config", passed=True, message="/private/checkout/config.yaml"
+        )
+        yield CheckResult(
+            "Git hooks",
+            passed=False,
+            message="run biff enable --scope project",
+            required=False,
+        )
+        for number in range(12):
+            detail = "channel live" if not number else "channel not confirmed"
+            yield CheckResult(
+                "Channel", not number, f"claude:tty{number}: {detail}", required=False
+            )
+        yield CheckResult("biffd health", passed=True, message="answers on 8424")
+        if failed:
+            yield CheckResult(
+                "biffd version", passed=False, message="run biff daemon restart"
+            )
+
+    monkeypatch.setattr(DaemonDiagnostics, "_checks", checks)
+    runner = CliRunner()
+    result = runner.invoke(app, ["doctor"])
+    assert result.exit_code == int(failed), result.output
+    assert "11 unconfirmed" in result.output
+    assert "tty" not in result.output and "/private/" not in result.output
+    assert "biff enable --scope project" in result.output
+    assert ("biff daemon restart" in result.output) == failed
+    assert ("All required checks passed" in result.output) != failed
+    assert "biff doctor --verbose" in result.output
+    assert len(result.output.splitlines()) <= 12
+    verbose = runner.invoke(app, ["doctor", "--verbose"])
+    assert verbose.exit_code == int(failed), verbose.output
+    assert verbose.output.count("claude:tty") == 12
+    assert "/private/checkout/config.yaml" in verbose.output
+
 
 CLIENT_VERSION: Final = "9.9.9"
 NAMES: Final = (
