@@ -12,7 +12,9 @@ from importlib.metadata import PackageNotFoundError
 from typing import TYPE_CHECKING, Final, override
 
 import pytest
+from typer.testing import CliRunner
 
+from biff.__main__ import app
 from biff.cli.daemon_doctor import DaemonChecks, DaemonDiagnostics
 from biff.harness.contract import CheckResult
 from biff.wire.run_dir import RunDir
@@ -27,6 +29,106 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 _ON = True
+
+
+@pytest.mark.parametrize("failed", [False, True])
+def test_doctor_summary_preserves_failures_and_groups_channels(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, failed: bool
+) -> None:
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("PATH", str(tmp_path))
+
+    def checks(_self: object) -> Iterator[CheckResult]:
+        yield CheckResult(
+            "NATS relay", passed=True, message="reachable (relay.example:4222)"
+        )
+        yield CheckResult("Plugin", passed=True, message="biff@punt-labs installed")
+        yield CheckResult(
+            "Config", passed=True, message="/private/checkout/config.yaml"
+        )
+        yield CheckResult(
+            "Git hooks",
+            passed=False,
+            message="run biff enable --scope project",
+            required=False,
+        )
+        for number in range(12):
+            detail = "channel live" if not number else "channel not confirmed"
+            yield CheckResult(
+                "Channel", not number, f"claude:tty{number}: {detail}", required=False
+            )
+        yield CheckResult("biffd health", passed=True, message="answers on 8424")
+        if failed:
+            yield CheckResult(
+                "biffd version", passed=False, message="run biff daemon restart"
+            )
+
+    monkeypatch.setattr(DaemonDiagnostics, "_checks", checks)
+    runner = CliRunner()
+    result = runner.invoke(app, ["doctor"])
+    assert result.exit_code == int(failed), result.output
+    assert "11 unconfirmed" in result.output
+    assert "tty" not in result.output and "/private/" not in result.output
+    assert "biff enable --scope project" in result.output
+    assert ("biff daemon restart" in result.output) == failed
+    assert ("All required checks passed" in result.output) != failed
+    assert "biff doctor --verbose" in result.output
+    assert len(result.output.splitlines()) <= 12
+    verbose = runner.invoke(app, ["doctor", "--verbose"])
+    assert verbose.exit_code == int(failed), verbose.output
+    assert verbose.output.count("claude:tty") == 12
+    assert "/private/checkout/config.yaml" in verbose.output
+
+
+def test_summary_streams_and_keeps_relay_guidance(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def checks(_self: object) -> Iterator[CheckResult]:
+        yield CheckResult("Relay", passed=True, message="reachable")
+        assert "Relay: reachable" in capsys.readouterr().out
+        yield CheckResult(
+            "Channel", passed=True, message="kai:tty1: channel live", required=False
+        )
+        yield CheckResult(
+            "CI workflow",
+            passed=False,
+            message="set BIFF_RELAY_URL and relay.allow_env_override: true",
+            required=False,
+        )
+        yield CheckResult(
+            "biffd relay",
+            passed=True,
+            message="not reported; WARNING relay changed: sessions are kept dormant",
+            required=False,
+        )
+
+    monkeypatch.setattr(DaemonDiagnostics, "_checks", checks)
+    assert DaemonDiagnostics(deployed_registry()).summary() == 0
+    text = capsys.readouterr().out
+    assert "relay.allow_env_override: true" in text
+    assert "sessions are kept dormant" in text
+
+
+def test_summary_retains_port_conflicts_without_a_service(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def checks(_self: object) -> Iterator[CheckResult]:
+        yield CheckResult(
+            "biffd checks", passed=True, message="no installed unit", required=False
+        )
+        yield CheckResult(
+            "biffd port",
+            passed=False,
+            message="8424 is held by another program; inspect with lsof",
+            required=False,
+        )
+
+    monkeypatch.setattr(DaemonDiagnostics, "_checks", checks)
+    assert DaemonDiagnostics(deployed_registry()).summary() == 0
+    assert (
+        "8424 is held by another program; inspect with lsof" in capsys.readouterr().out
+    )
+
 
 CLIENT_VERSION: Final = "9.9.9"
 NAMES: Final = (

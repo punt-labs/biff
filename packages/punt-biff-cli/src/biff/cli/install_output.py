@@ -115,6 +115,11 @@ class InstallOutput:
         suffix = f" {notes} advisory checks." if notes else ""
         typer.echo(f"✓ Required checks passed.{suffix} Details: biff doctor")
 
+    def managed(self) -> None:
+        """List only the integrations verified against installation receipts."""
+        names = ", ".join(self.LABELS[n] for n in self.plan.executables())
+        typer.echo(f"  ✓ Managed plugins: {names}")
+
     def complete(self) -> None:
         """Print success only after the installation transaction commits."""
         names = ", ".join(self.LABELS[n] for n in self.plan.executables())

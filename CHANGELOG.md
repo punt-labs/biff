@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Changed
+
+- `biff doctor` summarizes local health, managed integrations and channel
+  confirmations. Use `biff doctor --verbose` for every check and session.
+
 ### Added
 
 - Devin skills for `finger`, `last`, `plan`, `tty`, `mesg`, `status` and
@@ -9,6 +14,10 @@
   and no longer asks the agent to act on messages automatically.
 
 ### Fixed
+
+- Automatic installation skips Devin managers that only list plugin names
+  and versions. Biff leaves those registrations alone and continues with
+  other eligible hosts. If rollback fails, the original error stays visible.
 
 - Devin now reports a plugin version. Release preparation stamps the
   project version and checks the standalone plugin archive. A local or

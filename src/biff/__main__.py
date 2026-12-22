@@ -529,10 +529,14 @@ def _plugin_list(choices: list[str], fallback: str | None = None) -> str | None:
     return next(iter(choices), fallback)
 
 
+_Detail = Annotated[bool, typer.Option("--verbose", "-v", help="Show all checks.")]
+
+
 @app.command()
-def doctor(ctx: typer.Context) -> None:
-    """Check biff installation health."""
-    AdminCommands.doctor(GlobalOptions.from_context(ctx).user)
+def doctor(ctx: typer.Context, *, verbose: _Detail = False) -> None:
+    """Check Biff health and show what needs attention."""
+    options = GlobalOptions.from_context(ctx)
+    AdminCommands.doctor(options.user, verbose=verbose or options.verbose)
 
 
 @app.command("uninstall")
