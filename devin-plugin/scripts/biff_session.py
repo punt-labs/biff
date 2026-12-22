@@ -1,0 +1,235 @@
+"""Join Devin's hooks and stdio server without writing into a checkout."""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+PROFILE = Path(__file__).resolve().parents[1] / "profile/devin.toml"
+TRACE = re.compile(r"00-([0-9a-f]{32})-([0-9a-f]{16})-[0-9a-f]{2}")
+SESSION = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}")
+MAX_AGE = 24 * 3600
+
+
+class RefusedError(Exception):
+    """An error whose message is safe to display to the operator."""
+
+
+def unique(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    data = dict(pairs)
+    if len(data) != len(pairs):
+        raise RefusedError("duplicate hook field; restart Devin")
+    return data
+
+
+def checkout(start: Path) -> Path:
+    if not start.is_absolute() or start.resolve(strict=True) != start:
+        raise RefusedError("open the physical path to one enabled Git checkout")
+    git = shutil.which("git")
+    if not git:
+        raise RefusedError("install Git and restart Devin")
+    result = subprocess.run(  # noqa: S603
+        [git, "-C", str(start), "rev-parse", "--show-toplevel"],
+        capture_output=True,
+        timeout=3,
+        env={
+            k: v
+            for k, v in os.environ.items()
+            if k in ("HOME", "PATH", "GIT_CEILING_DIRECTORIES")
+        },
+        check=False,
+    )
+    root = Path(os.fsdecode(result.stdout.removesuffix(b"\n")))
+    if result.returncode or not root.is_absolute() or not start.is_relative_to(root):
+        raise RefusedError("open a Git checkout and run biff enable --scope local")
+    return root
+
+
+def enabled(root: Path) -> None:
+    shared = root / ".punt-labs/biff"
+    local = root / ".punt-labs/local/biff"
+    for path in (shared, local):
+        if path.resolve() != path:
+            raise RefusedError("unsafe Biff marker path; check .punt-labs")
+    for marker in (shared / "opt-out", local / "disabled"):
+        if marker.is_symlink() or marker.exists():
+            raise RefusedError("Biff is disabled in this checkout; check biff status")
+    for marker in (shared / "enabled", local / "enabled"):
+        if not marker.is_symlink() and marker.is_file():
+            return
+    raise RefusedError("select a checkout and run biff enable --scope local")
+
+
+def private_dir(home: Path, *parts: str) -> Path:
+    path = home
+    for part in parts:
+        path /= part
+        path.mkdir(mode=0o700, exist_ok=True)
+        info = path.lstat()
+        if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid():
+            raise RefusedError("unsafe Biff home directory; check ownership and links")
+    return path
+
+
+def read_private(path: Path) -> bytes:
+    flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+    with os.fdopen(os.open(path, flags), "rb") as stream:
+        info = os.fstat(stream.fileno())
+        if (
+            not stat.S_ISREG(info.st_mode)
+            or info.st_uid != os.getuid()
+            or info.st_mode & 0o077
+            or info.st_nlink != 1
+            or info.st_size > 16384
+        ):
+            raise RefusedError("unsafe private state; check Biff file permissions")
+        return stream.read()
+
+
+def publish(path: Path, content: bytes) -> None:
+    # Bind the final name only after writing. Never replace another session
+    # or a manually installed profile, even if two starts race.
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as stream:
+        tmp = Path(stream.name)
+        try:
+            stream.write(content)
+            stream.flush()
+            os.link(tmp, path)
+        except FileExistsError:
+            pass
+        finally:
+            tmp.unlink()
+    if read_private(path) != content:
+        raise RefusedError(f"conflicting {path.parent.name} file; check biff doctor")
+
+
+def state(home: Path) -> Path:
+    trace = TRACE.fullmatch(os.getenv("DEVIN_TRACEPARENT", ""))
+    if not trace or not int(trace[1], 16) or not int(trace[2], 16):
+        raise RefusedError("missing or invalid Devin trace; restart Devin")
+    return home / ".punt-labs/biff/devin" / trace[2]
+
+
+def check_record(path: Path, root: Path) -> str:
+    if path.parent.resolve() != path.parent:
+        raise RefusedError("unsafe session directory; check Biff home")
+    content = json.loads(read_private(path), object_pairs_hook=unique)
+    if not isinstance(content, dict) or content.get("root") != str(root):
+        raise RefusedError("session checkout mismatch; restart Devin")
+    sid = content.get("session_id")
+    if not isinstance(sid, str) or not SESSION.fullmatch(sid):
+        raise RefusedError("invalid session record; restart Devin")
+    if not 0 <= time.time() - path.lstat().st_mtime < MAX_AGE:
+        raise RefusedError("expired session; restart Devin")
+    return sid
+
+
+def check_profile(profile: Path) -> None:
+    if profile.resolve() != profile or read_private(profile) != PROFILE.read_bytes():
+        raise RefusedError("unexpected devin.toml; check biff doctor")
+
+
+def connect(profile: Path, path: Path, root: Path, proxy: str) -> None:
+    # Stdio can start before the hook. Only absence, never a conflict, is retryable.
+    deadline = time.monotonic() + 10
+    while True:
+        try:
+            sid = check_record(path, root)
+            check_profile(profile)
+            break
+        except FileNotFoundError:
+            if time.monotonic() >= deadline:
+                raise RefusedError(
+                    "missing SessionStart record or devin.toml; restart Devin"
+                ) from None
+            time.sleep(0.1)
+    enabled(root)
+    os.chdir(root)
+    os.execve(proxy, [proxy, "--config", "devin"], proxy_env(sid))  # noqa: S606
+
+
+def proxy_env(sid: str) -> dict[str, str]:
+    env = {
+        key: value for key, value in os.environ.items() if not key.startswith("CLAUDE_")
+    }
+    env["CLAUDE_CODE_SESSION_ID"] = sid
+    return env
+
+
+def relay(event: str, home: Path, root: Path, path: Path, proxy: str) -> None:
+    project = Path(os.getenv("DEVIN_PROJECT_DIR", ""))
+    data = json.load(sys.stdin, object_pairs_hook=unique)
+    if not isinstance(data, dict) or checkout(project) != root:
+        raise RefusedError("open Devin in one enabled Git checkout")
+    if "cwd" in data and checkout(Path(data["cwd"])) != root:
+        raise RefusedError("hook directory mismatch; reopen the intended checkout")
+    sid = data.get("session_id")
+    if not isinstance(sid, str) or not SESSION.fullmatch(sid):
+        raise RefusedError("invalid session id; restart Devin")
+    if event == "session-start":
+        directory = private_dir(home, ".punt-labs", "mcp-proxy")
+        publish(directory / "devin.toml", PROFILE.read_bytes())
+        private_dir(home, ".punt-labs", "biff", "devin")
+        record = {"root": str(root), "session_id": sid}
+        publish(path, json.dumps(record).encode())
+    if check_record(path, root) != sid:
+        raise RefusedError("session id mismatch; restart Devin")
+    # Never forward prompt text, tool arguments or client-supplied account fields.
+    body = {"session_id": sid, "cwd": str(root)}
+    try:
+        enabled(root)
+        check_profile(home / ".punt-labs/mcp-proxy/devin.toml")
+        subprocess.run(  # noqa: S603
+            [proxy, "--config", "devin", "--hook", event],
+            input=json.dumps(body).encode(),
+            cwd=root,
+            env=proxy_env(sid),
+            check=True,
+            timeout=12,
+        )
+    finally:
+        if event == "session-end":
+            path.unlink(missing_ok=True)
+
+
+def run(event: str) -> None:
+    home = Path(os.getenv("HOME", ""))
+    if not home.is_absolute() or home.resolve(strict=True) != home:
+        raise RefusedError("set HOME to a private physical directory")
+    root = checkout(Path.cwd())
+    if home.is_relative_to(root) or root.is_relative_to(home / ".punt-labs"):
+        raise RefusedError("launch Devin inside a project, not the home directory")
+    if event != "session-end":
+        enabled(root)
+    path = state(home)
+    proxy = shutil.which("mcp-proxy")
+    if not proxy or not Path(proxy).is_absolute():
+        raise RefusedError("install mcp-proxy on PATH and restart Devin")
+    if event == "mcp":
+        connect(home / ".punt-labs/mcp-proxy/devin.toml", path, root, proxy)
+    elif event in ("session-start", "session-end", "unread-nudge"):
+        relay(event, home, root, path, proxy)
+    else:
+        raise RefusedError("unknown hook event")
+
+
+if __name__ == "__main__":
+    action = sys.argv[1]
+    try:
+        run(action)
+    except RefusedError as exc:
+        sys.stderr.write(f"biff: {exc}\n")
+        sys.exit(int(action == "mcp"))
+    except (ValueError, OSError, RuntimeError, TypeError, subprocess.SubprocessError):
+        sys.stderr.write(
+            "biff: cannot attach session; check biff doctor and restart Devin\n"
+        )
+        sys.exit(int(action == "mcp"))

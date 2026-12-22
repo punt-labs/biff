@@ -407,7 +407,7 @@ def _devin(root: Path, version: str) -> None:
             "hooks.json",
             "profile/devin.toml",
             "rules/biff-mail-poll.md",
-            "scripts/biff-hook.sh",
+            "scripts/biff_session.py",
             "scripts/biff-tool-output.sh",
             "scripts/biff-wake.ts",
             *(f"skills/{name}/SKILL.md" for name in skills),
@@ -428,11 +428,13 @@ def _devin(root: Path, version: str) -> None:
     assert set(servers) == {"biff"}
     server = servers["biff"]
     assert set(server) == {"command", "args"}
-    assert server["command"] == "sh"
-    wrapper = server["args"][-1]
-    assert "mcp-proxy --config devin" in wrapper
-    assert "DEVIN_TRACEPARENT" in wrapper
-    assert "CLAUDE_CODE_SESSION_ID" in wrapper
+    assert server["command"] == "python3"
+    assert server["args"] == [
+        "-I",
+        "-S",
+        "${CLAUDE_PLUGIN_ROOT}/scripts/biff_session.py",
+        "mcp",
+    ]
     assert "url" not in server and "headerScript" not in server
     profile = tomllib.loads(_text(root / "profile/devin.toml"))["devin"]
     assert profile["transport"] == "websocket" and profile["url"] == "/mcp"
@@ -442,7 +444,7 @@ def _devin(root: Path, version: str) -> None:
         for name, entries in events.items()
         for entry in entries
         for hook in entry["hooks"]
-        if "biff-hook.sh" in hook["command"]
+        if "biff_session.py" in hook["command"]
     } == {
         "SessionStart": "session-start",
         "UserPromptSubmit": "unread-nudge",
@@ -451,15 +453,25 @@ def _devin(root: Path, version: str) -> None:
     command = events["SessionStart"][0]["hooks"][0]["command"]
     consumer = root.parent / "consumer"
     consumer.mkdir()
+    home = root.parent / "home"
+    home.mkdir()
+    proxy = home / "mcp-proxy"
+    proxy.write_text(
+        '#!/bin/sh\n[ "$1 $2 $3 $4" = "--config devin --hook session-start" ] && cat\n'
+    )
+    proxy.chmod(0o700)
     _run(consumer, "git", "init", "-q")
-    subprocess.run(  # noqa: S603
+    enabled = consumer / ".punt-labs/biff/enabled"
+    enabled.parent.mkdir(parents=True)
+    enabled.touch()
+    result = subprocess.run(  # noqa: S603
         ["/bin/sh", "-ec", command],
         cwd=consumer,
         check=True,
         timeout=30,
         env={
-            "PATH": os.environ["PATH"],
-            "HOME": str(consumer),
+            "PATH": f"{home}:{os.environ['PATH']}",
+            "HOME": str(home),
             "GIT_CONFIG_NOSYSTEM": "1",
             "GIT_CONFIG_GLOBAL": os.devnull,
             "DEVIN_PROJECT_DIR": str(consumer),
@@ -474,11 +486,16 @@ def _devin(root: Path, version: str) -> None:
         capture_output=True,
         text=True,
     )
-    assert (consumer / ".punt-labs/biff/config.local.yaml").is_file()
-    assert (consumer / ".punt-labs/ethos/identities/devin.yaml").is_file()
-    recorded = consumer / ".punt-labs/biff/sessions/00f067aa0ba902b7"
-    assert recorded.read_text().strip() == "release-check"
-    installed = consumer / ".punt-labs/mcp-proxy/devin.toml"
+    assert not result.stderr
+    assert json.loads(result.stdout) == {
+        "session_id": "release-check",
+        "cwd": str(consumer),
+    }
+    assert not (consumer / ".punt-labs/biff/config.local.yaml").exists()
+    assert not (consumer / ".punt-labs/ethos/identities/devin.yaml").exists()
+    recorded = home / ".punt-labs/biff/devin/00f067aa0ba902b7"
+    assert json.loads(recorded.read_text())["session_id"] == "release-check"
+    installed = home / ".punt-labs/mcp-proxy/devin.toml"
     assert installed.read_bytes() == (root / "profile/devin.toml").read_bytes()
     assert installed.stat().st_mode & 0o777 == 0o600
 
