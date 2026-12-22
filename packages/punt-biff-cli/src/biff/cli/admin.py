@@ -74,7 +74,7 @@ class _BiffInstall:
     def _check_recorded(self, *, verbose: bool) -> None:
         if verbose or self.plan.unavailable():
             self._preview("verify managed plugins")
-        self._verify(self._native(recorded=True))
+        self._verify(self._native(recorded=True), managed=True)
         if not verbose:
             self.plan.output().managed()
 
@@ -82,8 +82,8 @@ class _BiffInstall:
     def _legacy_checks(excluded: set[str]) -> bool:
         return "claude" not in excluded and not Host.detect("claude").reason
 
-    def _verify(self, native: HarnessInstall) -> None:
-        native.verify()
+    def _verify(self, native: HarnessInstall, *, managed: bool = False) -> None:
+        native.verify(managed=managed)
         if BridgePlan.resolve(tuple(self.plan.executables())).bridges:
             MachineScope.profile("check")
 

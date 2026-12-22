@@ -247,6 +247,17 @@ def test_doctor_names_verified_hosts_without_an_install_plan(native: Path) -> No
     assert "biffd token:" in cli("doctor", "--verbose")
 
 
+def test_doctor_rejects_receipt_for_another_configuration(native: Path) -> None:
+    cli("install", "--plugins", "pi")
+    receipt = native / ".punt-labs/biff/plugins/pi.json"
+    data = json.loads(receipt.read_text())
+    data["configuration"] = "another profile"
+    receipt.write_text(json.dumps(data))
+    output = cli("doctor", code=1)
+    assert "invalid receipt" in output
+    assert "Managed plugins" not in output
+
+
 def test_repeat_selection_preserves_preferences(native: Path) -> None:
     cli("install", "--plugins", "pi")
     saved = native / ".punt-labs/biff/excluded-plugins"

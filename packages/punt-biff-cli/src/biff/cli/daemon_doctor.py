@@ -48,7 +48,7 @@ class DaemonDiagnostics(Diagnostics):
 
     def summary(self) -> int:
         """Show host health once and keep the same required checks as verbose mode."""
-        return _HealthSummary(tuple(self._checks())).show()
+        return _HealthSummary.collect(self._checks()).show()
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,12 +57,18 @@ class _HealthSummary:
 
     checks: tuple[CheckResult, ...]
 
+    @classmethod
+    def collect(cls, checks: Iterator[CheckResult]) -> Self:
+        """Print completed health checks while the remaining probes run."""
+        results: list[CheckResult] = []
+        for check in checks:
+            cls._status(check)
+            results.append(check)
+        return cls(tuple(results))
+
     def show(self) -> int:
         """Preserve the exit status and the details of every required failure."""
         failed = self._failures()
-        for check in failed:
-            typer.echo(f"  ✗ {check.name}: {check.message}")
-        self._healthy()
         self._channels()
         self._advice()
         status = (
@@ -76,12 +82,15 @@ class _HealthSummary:
     def _failures(self) -> list[CheckResult]:
         return [c for c in self.checks if c.required and not c.passed]
 
-    def _healthy(self) -> None:
+    @staticmethod
+    def _status(check: CheckResult) -> None:
         visible = {"Plugin", "Relay", "NATS relay", "biffd health"}
-        for check in self.checks:
-            if check.passed and check.name in visible:
-                label = "Daemon" if check.name == "biffd health" else check.name
-                typer.echo(f"  ✓ {label}: {check.message}")
+        if not check.passed:
+            if check.required:
+                typer.echo(f"  ✗ {check.name}: {check.message}")
+        elif check.name in visible:
+            label = "Daemon" if check.name == "biffd health" else check.name
+            typer.echo(f"  ✓ {label}: {check.message}")
 
     def _channels(self) -> None:
         sessions = [c for c in self.checks if c.name == "Channel" and not c.required]
@@ -104,9 +113,14 @@ class _HealthSummary:
 
     def _notes(self) -> Iterator[str]:
         for check in self.checks:
-            if check.required or check.passed or check.name == "Channel":
-                continue
-            yield self._note(check)
+            if check.name == "biffd relay" and "WARNING " in check.message:
+                yield "Relay: " + check.message.partition("WARNING ")[2]
+            elif self._advisory(check):
+                yield self._note(check)
+
+    @staticmethod
+    def _advisory(check: CheckResult) -> bool:
+        return not check.required and not check.passed and check.name != "Channel"
 
     def _note(self, check: CheckResult) -> str:
         if check.name.startswith("biffd ") and self._unsupervised():
@@ -121,8 +135,14 @@ class _HealthSummary:
         if check.message.startswith("not in a git repo"):
             return "Run inside a Git checkout to check repository settings."
         if check.name == "CI workflow" and "BIFF_RELAY_URL" in check.message:
-            return "CI: confirm BIFF_RELAY_URL or configure a network relay."
+            return _HealthSummary._ci_hint(check.message)
         return f"{check.name}: {check.message}"
+
+    @staticmethod
+    def _ci_hint(message: str) -> str:
+        override = "relay.allow_env_override: true"
+        suffix = f" and {override}" if override in message else ""
+        return f"CI: configure a network relay or set BIFF_RELAY_URL{suffix}."
 
 
 @final

@@ -80,6 +80,35 @@ def test_doctor_summary_preserves_failures_and_groups_channels(
     assert "/private/checkout/config.yaml" in verbose.output
 
 
+def test_summary_streams_and_keeps_relay_guidance(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def checks(_self: object) -> Iterator[CheckResult]:
+        yield CheckResult("Relay", passed=True, message="reachable")
+        assert "Relay: reachable" in capsys.readouterr().out
+        yield CheckResult(
+            "Channel", passed=True, message="kai:tty1: channel live", required=False
+        )
+        yield CheckResult(
+            "CI workflow",
+            passed=False,
+            message="set BIFF_RELAY_URL and relay.allow_env_override: true",
+            required=False,
+        )
+        yield CheckResult(
+            "biffd relay",
+            passed=True,
+            message="not reported; WARNING relay changed: sessions are kept dormant",
+            required=False,
+        )
+
+    monkeypatch.setattr(DaemonDiagnostics, "_checks", checks)
+    assert DaemonDiagnostics(deployed_registry()).summary() == 0
+    text = capsys.readouterr().out
+    assert "relay.allow_env_override: true" in text
+    assert "sessions are kept dormant" in text
+
+
 CLIENT_VERSION: Final = "9.9.9"
 NAMES: Final = (
     "biffd unit",

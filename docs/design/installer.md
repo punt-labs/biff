@@ -788,3 +788,13 @@ in the release commit and rollback, but not the Claude-only name restore.
 Inferring a missing version from the tag hides an unversioned installation.
 Compare the actual archive and its manifest with the project version.
 A version does not identify a moving Git source or certify delivery.
+
+## INS-019: Preserve Devin registrations without source information
+
+Devin 3000.14.30821 prints an `Installed plugins` list with names and
+versions alone. Installing first and checking afterward leaves no reliable
+way to tell a local registration from a personal one during rollback.
+Automatic discovery skips this inventory before any native change. Explicit
+requests stop with an update hint. A rollback failure keeps the original
+error visible. Doctor checks the configuration and target in each receipt
+before labeling a plugin as managed.
