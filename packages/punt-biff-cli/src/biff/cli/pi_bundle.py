@@ -83,17 +83,24 @@ class PiBundle:
 
     def registered(self, inventory: str) -> str:
         """Pi lists the resolved local directory beneath its relative source."""
-        paths = [
-            Path(line.strip().removesuffix(" (filtered)"))
-            for line in inventory.splitlines()
-        ]
-        matches = [p for p in paths if p.parent == self.store]
+        matches = self._paths(inventory)
         if not matches:
             return ""
         if len(matches) != 1 or "@punt-labs/biff-pi@" in inventory:
             raise RuntimeError("Pi: multiple Biff registrations; inspect pi list")
-        self.verify(matches[0])
-        return str(matches[0])
+        path = matches[0]
+        # A missing current directory can be restaged from this wheel. Keep
+        # the registration visible so the installer still checks its receipt.
+        if str(path) != self.target or os.path.lexists(path):
+            self.verify(path)
+        return str(path)
+
+    def _paths(self, inventory: str) -> list[Path]:
+        paths = (
+            Path(line.strip().removesuffix(" (filtered)"))
+            for line in inventory.splitlines()
+        )
+        return [path for path in paths if path.parent == self.store]
 
 
 @final

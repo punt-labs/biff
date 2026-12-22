@@ -207,6 +207,9 @@ def test_bundled_pi_install_upgrade_and_rollback(
         before = hosts.mutations.copy()
         HarnessInstall(("pi",), version=version, claude_version="4.5.6").install()
         assert before == hosts.mutations
+    target.rename(tmp_path / "missing")
+    HarnessInstall(("pi",), version="1.2.4", claude_version="4.5.6").install()
+    assert (target / "index.ts").read_text() == "1.2.4"
     selection.rollback()
     old = Path(hosts.installed["pi"])
     assert (old / "index.ts").read_text() == "1.2.3"
