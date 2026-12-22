@@ -142,6 +142,28 @@ def test_subsets(native: Path, mask: int) -> None:
     assert (native / ".punt-labs/mcp-proxy/biff.toml").exists() == (
         "claude" in selected
     )
+    assert (native / ".punt-labs/mcp-proxy/devin.toml").exists() == (
+        "devin" in selected
+    )
+
+
+def test_devin_only_preserves_claude_and_verifies_profile(native: Path) -> None:
+    folder = native / ".punt-labs/mcp-proxy"
+    folder.parent.mkdir(mode=0o700)
+    folder.mkdir(mode=0o700)
+    claude = folder / "biff.toml"
+    claude.write_text("manual\n")
+    plugin = Path(__file__).parents[1] / "devin-plugin/profile/devin.toml"
+    devin = folder / "devin.toml"
+    for _ in range(2):
+        result = cli("install", "--plugins", "devin", "--non-interactive")
+        assert "Verified bridges: devin" in result
+        assert devin.read_bytes() == plugin.read_bytes()
+        assert devin.stat().st_mode & 0o777 == 0o600
+    devin.write_text("manual edit\n")
+    assert "devin.toml" in cli("install", "--plugins", "devin", code=1)
+    assert devin.read_text() == "manual edit\n"
+    assert claude.read_text() == "manual\n"
 
 
 def test_inactive_devin_is_installed_but_not_active(native: Path) -> None:
@@ -181,6 +203,7 @@ def test_inactive_devin_after_install_rolls_back(native: Path) -> None:
     assert "inactive" in cli("install", "--plugins", "devin", code=1).lower()
     assert not (native / "devin").exists()
     assert not (native / ".punt-labs/biff/plugins/devin.json").exists()
+    assert not (native / ".punt-labs/mcp-proxy/devin.toml").exists()
 
 
 @pytest.mark.parametrize("command", ["doctor", "uninstall"])
@@ -433,6 +456,25 @@ def test_doctor_checks_managed_proxy(native: Path) -> None:
     cli("install", "--plugins", "claude")
     (native / ".punt-labs/mcp-proxy/biff.toml").unlink()
     assert "proxy profile" in cli("doctor", code=1)
+
+
+def test_devin_repair_and_selective_removal(native: Path) -> None:
+    cli("install", "--plugins", "claude,devin")
+    folder = native / ".punt-labs/mcp-proxy"
+    claude = folder / "biff.toml"
+    devin = folder / "devin.toml"
+    command = native / "bin/mcp-proxy"
+    original = claude.read_bytes(), command.read_bytes()
+    devin.chmod(0o644)
+    assert "devin.toml" in cli("doctor", code=1)
+    cli("install", "--plugins", "devin")
+    assert devin.stat().st_mode & 0o777 == 0o600
+    devin.write_text("operator edits")
+    cli("uninstall", "--plugins", "devin")
+    assert not (native / "devin").exists()
+    assert devin.read_text() == "operator edits"
+    assert (claude.read_bytes(), command.read_bytes()) == original
+    assert (native / "claude").exists()
 
 
 def test_preflight_protects_existing_profile(native: Path) -> None:

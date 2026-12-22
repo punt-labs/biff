@@ -744,10 +744,14 @@ the same lock. Recovery preserves conflicting user edits for inspection.
 Native package and service changes still require inspection after a crash.
 
 The packaged policy permits local Devin installs and blocks cloud scope.
-For Claude, checking only the proxy version cannot detect swapped callers.
-Biff checks profile compatibility and probes two simultaneous sessions before
-native registration. Devin and OpenCode use direct connections in production.
-The acceptance suite uses controlled proxy commands for their fallback cases.
+Checking only the proxy version cannot detect swapped callers. For Claude
+and Devin, Biff validates each selected profile and probes two simultaneous
+callers before native registration. OpenCode uses a direct connection.
+The CLI wheel and standalone Devin plugin supply identical `devin.toml`
+files. Biff journals permission repairs and new files alongside the Claude
+profile, without assuming ownership of different content. Selective removal
+retains the profile because an independent Devin install can still use it.
+The probe verifies routing, not the signed-in agent's mailbox or permissions.
 
 ## INS-016: Install OpenCode from a verified GitHub asset
 

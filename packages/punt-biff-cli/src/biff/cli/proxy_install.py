@@ -187,3 +187,23 @@ class ProxyInstaller:
         if not all((stat.S_ISDIR(info.st_mode), private)):
             msg = f"unsafe configuration directory: {parent}"
             raise ValueError(msg)
+
+    @staticmethod
+    def validate(name: str) -> None:
+        """Check the selected profile with the installed executable."""
+        argv = (
+            "mcp-proxy",
+            "--config",
+            name,
+            "--profile-version",
+            "1",
+            "--check-config",
+        )
+        if ProcessRun(argv, timeout=5).capture_text().returncode:
+            repair = (
+                "install --plugins devin"
+                if name == "devin"
+                else "proxy-profile install"
+            )
+            msg = f"mcp-proxy rejected the profile; run biff {repair}"
+            raise ValueError(msg)

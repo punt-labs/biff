@@ -483,8 +483,8 @@
     "encapsulation_ratio": 1.0,
     "avg_params": 1.24,
     "max_complexity": 4.0,
-    "avg_complexity": 2.51,
-    "module_size": 338.0,
+    "avg_complexity": 2.54,
+    "module_size": 341.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -501,10 +501,10 @@
   },
   "packages/punt-biff-cli/src/biff/cli/bridge_policy.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.7,
+    "avg_params": 0.91,
     "max_complexity": 6.0,
-    "avg_complexity": 3.5,
-    "module_size": 157.0,
+    "avg_complexity": 3.64,
+    "module_size": 161.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -591,10 +591,10 @@
   },
   "packages/punt-biff-cli/src/biff/cli/install.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.91,
+    "avg_params": 0.9,
     "max_complexity": 3.0,
-    "avg_complexity": 2.3,
-    "module_size": 395.0,
+    "avg_complexity": 2.35,
+    "module_size": 377.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -611,10 +611,10 @@
   },
   "packages/punt-biff-cli/src/biff/cli/install_recovery.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.77,
+    "avg_params": 0.8,
     "max_complexity": 6.0,
-    "avg_complexity": 2.68,
-    "module_size": 285.0,
+    "avg_complexity": 2.97,
+    "module_size": 342.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -661,10 +661,10 @@
   },
   "packages/punt-biff-cli/src/biff/cli/proxy_install.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.88,
+    "avg_params": 0.89,
     "max_complexity": 3.0,
-    "avg_complexity": 2.53,
-    "module_size": 154.0,
+    "avg_complexity": 2.56,
+    "module_size": 172.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

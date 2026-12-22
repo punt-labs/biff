@@ -501,9 +501,12 @@ connects to biffd through `mcp-proxy` over WebSocket, the same transport
 Claude Code uses; the Devin CLI does not run HTTP header scripts, so the
 plugin declares a stdio server instead. Run biffd on the session machine.
 A cloud worker's loopback address belongs to that worker. Install MCP
-Proxy 0.7.0 or newer. The plugin ships its own `devin` profile, which the
-SessionStart hook installs to `~/.punt-labs/mcp-proxy/devin.toml` with
-mode `0600`, separate from the `biff` profile other harnesses manage.
+Proxy 0.7.0 or newer. `biff install --plugins devin` provisions a missing
+proxy and checks two callers through the separate `devin` profile at
+`~/.punt-labs/mcp-proxy/devin.toml` (mode `0600`). Run it again to repair
+permissions. A conflicting file stops installation. Check `mcp-proxy
+--config devin --profile-version 1 --check-config` in the environment
+that launches Devin. A different PATH can hide the executable.
 
 Session attribution is automatic and needs no operator-supplied values.
 The SessionStart hook records Devin's session ID in a file under

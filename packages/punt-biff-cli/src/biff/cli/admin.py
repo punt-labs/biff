@@ -78,7 +78,10 @@ class _BiffInstall:
 
     def _verify(self, native: HarnessInstall) -> None:
         native.verify()
-        if BridgePlan.resolve(tuple(self.plan.executables())).bridges:
+        bridges = BridgePlan.resolve(tuple(self.plan.executables())).bridges
+        if "devin" in bridges:
+            MachineScope.profile("check-devin")
+        if set(bridges) - {"devin"}:
             MachineScope.profile("check")
 
     def apply(self, *, dry_run: bool) -> None:
@@ -100,10 +103,10 @@ class _BiffInstall:
 
     def _apply(self, *, dry_run: bool) -> None:
         self._preview(self.plan.output().heading(dry_run=dry_run))
-        bridges = self._proxy_check()
         native = self._native()
         if self.plan.explicit:
             native.preflight(dry_run=dry_run)
+        bridges = self._proxy_check()
         if dry_run:
             typer.echo("No changes made. Omit --dry-run to apply.")
             return
@@ -137,7 +140,7 @@ class _BiffInstall:
         claude = "claude" in self.plan.executables()
         with ExitStack() as undo:
             failed = MachineScope.provision(undo)
-            record = MachineScope.prepare(self.plan, undo, bridge=bool(bridges.bridges))
+            record = MachineScope.prepare(self.plan, undo, bridges=bridges.bridges)
             undo.callback(native.rollback)
             undo.callback(
                 typer.echo, "Installation failed; starting rollback.", err=True

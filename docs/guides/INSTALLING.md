@@ -87,7 +87,9 @@ biff uninstall --plugins pi,opencode
    profile. An absent proxy is installed with Homebrew or, on Linux without
    Homebrew, from a checksum-pinned release into `~/.local/bin` on PATH.
    An incompatible independent proxy requires manual upgrade. Devin requires
-   sign-in and an allowed local plugin. Pi and OpenCode use native packages.
+   sign-in and an allowed local plugin. It also requires MCP Proxy 0.7.0 or
+   newer, even without Claude. The installer checks the separate `devin`
+   profile. Keep the proxy on Devin's PATH. Pi and OpenCode use native packages.
 4. Biff verifies the selected integrations and runs doctor. A selection limits
    only the current command. A later plain install can reinstall a removed
    integration. Set `BIFF_PLUGINS` in your shell for a lasting choice.

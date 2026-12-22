@@ -6,7 +6,7 @@ import fcntl
 import os
 import stat
 from collections.abc import Generator, Iterator
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from typing import Literal, Self
@@ -18,6 +18,7 @@ from biff.wire import _stdlib
 
 _PROFILE = Path("mcp-proxy/biff.toml")
 _BACKUP = _PROFILE.with_suffix(".previous")
+_DEVIN = Path("mcp-proxy/devin.toml")
 _PREFERENCES = Path("biff/excluded-plugins")
 _JOURNAL = Path("biff/install-recovery.json")
 _HEADER = b"# Managed by biff proxy-profile\n"
@@ -113,6 +114,19 @@ class _Change(_Record):
         else:
             _File.require(path, None)
 
+    def validate_profile(self) -> None:
+        for state in (self.prior, self.expected):
+            if state and not state.content.startswith(_HEADER):
+                msg = "refusing to change unmanaged proxy profile"
+                raise ValueError(msg)
+
+    def validate_devin(self) -> None:
+        template = Path(__file__).with_name("devin.toml").read_bytes()
+        if self.expected != _File(content=template):
+            raise ValueError
+        if self.prior and self.prior.content != template:
+            raise ValueError
+
     def restore(self, path: Path) -> None:
         if _File.read(path) == self.prior:
             return
@@ -129,6 +143,22 @@ class InstallRecovery(_Record):
     profile: _Change | None
     backup: _Change | None
     preferences: _Change | None
+    devin: _Change | None = None
+
+    @classmethod
+    def check_devin(cls, *, required: bool) -> bytes:
+        """Accept only the exact profile the standalone plugin will use."""
+        template = Path(__file__).with_name("devin.toml").read_bytes()
+        current = _File.read(cls._path(_DEVIN))
+        if current is not None and current.content != template:
+            msg = (
+                "unexpected devin.toml; preserve it and check the Devin plugin version"
+            )
+            raise ValueError(msg)
+        if required and (not current or current.mode != 0o600):
+            msg = "missing or unsafe devin.toml; run biff install --plugins devin"
+            raise ValueError(msg)
+        return template
 
     @staticmethod
     def _path(relative: Path) -> Path:
@@ -189,12 +219,45 @@ class InstallRecovery(_Record):
             os.close(fd)
 
     @classmethod
-    def prepare(cls, candidate: bytes | None, preferences: bytes | None) -> Self:
+    def install(
+        cls, preferences: bytes | None, undo: ExitStack, bridges: tuple[str, ...]
+    ) -> InstallRecovery:
+        """Keep the journal until all selected hosts pass verification."""
+        candidate = (
+            Path(__file__).with_name("biff.toml").read_bytes()
+            if set(bridges) - {"devin"}
+            else None
+        )
+        record = cls.prepare(candidate, preferences, devin="devin" in bridges)
+        undo.callback(record.recover)
+        if bridges:
+            record._install_profiles()
+        return record
+
+    def _install_profiles(self) -> None:
+        try:
+            ProxyInstaller.require_proxy()
+            self.publish_profile()
+            if self.profile:
+                ProxyInstaller.validate("biff")
+            if self.devin:
+                ProxyInstaller.validate("devin")
+            self.publish_backup()
+        except ValueError as exc:
+            raise RuntimeError(str(exc)) from exc
+
+    @classmethod
+    def prepare(
+        cls, candidate: bytes | None, preferences: bytes | None, *, devin: bool = False
+    ) -> Self:
         """Persist all prior and intended states before publishing any file."""
         saved = cls._change(_PREFERENCES, preferences)
         profile = cls._change(_PROFILE, candidate)
         backup = cls._backup(profile)
-        record = cls(version=1, profile=profile, backup=backup, preferences=saved)
+        extra = cls._change(_DEVIN, cls.check_devin(required=False)) if devin else None
+        record = cls(
+            version=1, profile=profile, backup=backup, preferences=saved, devin=extra
+        )
         record._validate()
         if record._changed():
             path = cls._path(_JOURNAL)
@@ -229,23 +292,19 @@ class InstallRecovery(_Record):
         return _Change(prior=prior, expected=expected)
 
     def _validate(self) -> None:
+        if self.devin:
+            self.devin.validate_devin()
         if (self.profile is None) != (self.backup is None):
             raise ValueError
         for change in (self.profile, self.backup):
             if change is not None:
-                self._managed(change)
-
-    @staticmethod
-    def _managed(change: _Change) -> None:
-        for state in (change.prior, change.expected):
-            if state and not state.content.startswith(_HEADER):
-                msg = "refusing to change unmanaged proxy profile"
-                raise ValueError(msg)
+                change.validate_profile()
 
     def _entries(self) -> Iterator[tuple[Path, _Change]]:
         for name, change in (
             (_PROFILE, self.profile),
             (_BACKUP, self.backup),
+            (_DEVIN, self.devin),
             (_PREFERENCES, self.preferences),
         ):
             if change is not None:
@@ -255,7 +314,9 @@ class InstallRecovery(_Record):
         return any(c.prior != c.expected for _, c in self._entries())
 
     def _encoded(self) -> _File:
-        return _File(content=self.model_dump_json().encode())
+        # Journals made before Devin support must still compare byte-for-byte.
+        omit: set[str] = {"devin"} if self.devin is None else set()
+        return _File(content=self.model_dump_json(exclude=omit).encode())
 
     def _require_journal(self) -> None:
         if self._changed():
@@ -266,6 +327,8 @@ class InstallRecovery(_Record):
         self._require_journal()
         if self.profile:
             self.profile.apply(self._path(_PROFILE))
+        if self.devin:
+            self.devin.apply(self._path(_DEVIN))
 
     def publish_backup(self) -> None:
         """Rotate the backup only after the proxy accepts the new profile."""
@@ -315,7 +378,8 @@ class InstallRecovery(_Record):
         except (OSError, ValueError) as exc:
             msg = (
                 f"Recovery conflict ({exc}). Back up {cls._path(_PROFILE)}, "
-                f"biff.previous and excluded-plugins separately. Inspect {path} "
+                "biff.previous, devin.toml and excluded-plugins separately. "
+                f"Inspect {path} "
                 "(URL-safe base64 content, decimal mode). Restore the conflicting "
                 "file to its prior or expected bytes and mode, or move it aside "
                 "if prior is null. Run biff install --recover, then reapply edits."

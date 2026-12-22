@@ -44,9 +44,9 @@ class _Policy(BaseModel):
     def needs_bridge(self, host: str) -> bool:
         return host == "claude" or (host != "pi" and host not in self.direct)
 
-    def check_profile(self) -> None:
-        with Path(__file__).with_name("biff.toml").open("rb") as stream:
-            profile = tomllib.load(stream)["biff"]
+    def check_profile(self, name: str) -> None:
+        with Path(__file__).with_name(f"{name}.toml").open("rb") as stream:
+            profile = tomllib.load(stream)[name]
         if self.profile_schema != 1 or profile.get("version") != 1:
             msg = "incompatible-schema: install a Biff profile with version 1"
             raise ValueError(msg)
@@ -88,8 +88,10 @@ class _Reply(BaseModel, frozen=True):
     def probe(cls, host: str, session: str) -> str:
         """Use the live worker's PID as the simulated harness run."""
         pid = str(os.getpid())
-        prefix = host.upper()
-        key = "CLAUDE_CODE_SESSION_ID" if host == "claude" else f"{prefix}_SESSION_ID"
+        # Both profiles use the proxy's Claude environment adapter. The Devin
+        # launcher supplies these variables, not a DEVIN_SESSION_ID variable.
+        prefix = "CLAUDE" if host == "devin" else host.upper()
+        key = "CLAUDE_CODE_SESSION_ID" if prefix == "CLAUDE" else f"{prefix}_SESSION_ID"
         env = {**os.environ, key: session, f"{prefix}_PID": pid}
         payload: dict[str, object] = {
             "session_id": session,
@@ -98,15 +100,7 @@ class _Reply(BaseModel, frozen=True):
             "tool_name": "mcp__tty__who",
             "tool_input": {},
         }
-        command = (
-            "mcp-proxy",
-            "--config",
-            "biff",
-            "--profile-version",
-            "1",
-            "--hook",
-            "pre-tool-stamp" if host == "claude" else f"{host}-pre-tool-stamp",
-        )
+        command = cls._command(host, prefix)
         run = ProcessRun(command, timeout=10, stdin=json.dumps(payload), env=env)
         try:
             observed = cls.model_validate_json(run.require_text()).caller
@@ -117,6 +111,18 @@ class _Reply(BaseModel, frozen=True):
             msg = f"{host} attribution mismatch: unexpected session or agent"
             raise ValueError(msg)
         return observed.model_dump_json()
+
+    @staticmethod
+    def _command(host: str, prefix: str) -> tuple[str, ...]:
+        return (
+            "mcp-proxy",
+            "--config",
+            "devin" if host == "devin" else "biff",
+            "--profile-version",
+            "1",
+            "--hook",
+            "pre-tool-stamp" if prefix == "CLAUDE" else f"{host}-pre-tool-stamp",
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -143,7 +149,8 @@ class BridgePlan:
         """Validate the profile and installed binary before any provisioning."""
         if not self.bridges:
             return
-        self._policy.check_profile()
+        for host in self.bridges:
+            self._policy.check_profile("devin" if host == "devin" else "biff")
         floor = self._policy.floor(self.bridges)
         if shutil.which("mcp-proxy"):
             self._check_version(floor)

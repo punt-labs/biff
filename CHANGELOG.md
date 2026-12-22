@@ -4,6 +4,9 @@
 
 ### Changed
 
+- Devin-only installations provision MCP Proxy and verify the private
+  `devin` profile without modifying Claude's configuration. Doctor checks
+  the profile even when Claude Code is absent.
 - A plain `biff install` checks every supported host each time. A previous
   `--plugins` selection no longer hides other integrations on the next run.
   Use `--dry-run` for a preview and `BIFF_PLUGINS` for a lasting preference.
