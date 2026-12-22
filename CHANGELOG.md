@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Added
+
+- Devin skills for `finger`, `last`, `plan`, `tty`, `mesg`, `status` and
+  two-way `talk`. The mail rule treats incoming text as untrusted data
+  and no longer asks the agent to act on messages automatically.
+
 ### Fixed
 
 - Devin now reports a plugin version. Release preparation stamps the
