@@ -15,6 +15,17 @@ import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+@pytest.mark.parametrize("host", ["opencode", "pi"])
+def test_lint_includes_plugin_docs_only(host: str) -> None:
+    patterns = json.loads((ROOT / ".markdownlint-cli2.jsonc").read_text())["ignores"]
+    plugin = Path("plugins") / host
+    vendor = plugin / "node_modules/@example/package/README.md"
+    assert any(vendor.full_match(pattern) for pattern in patterns)
+    assert not any((plugin / "README.md").full_match(pattern) for pattern in patterns)
+
+
 ROOTS = {
     "claude": "plugin",
     "devin": "devin-plugin",
