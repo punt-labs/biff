@@ -1,6 +1,6 @@
 [project]
 name = "punt-biff-cli"
-version = "1.29.0"
+version = "1.29.1"
 description = "The biff command line: commands, enablement, key custody, doctor and the REPL."
 requires-python = ">=3.13"
 license = "MIT"

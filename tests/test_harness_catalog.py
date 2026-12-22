@@ -118,6 +118,7 @@ def test_catalog(host: str) -> None:
     native = host in {"pi", "opencode"}
     assert set(entry) == {
         *(["host_target", "node_minimum"] if native else []),
+        *(["optional_runtimes"] if host == "devin" else []),
         "source",
         "published_root",
         "install",
@@ -155,7 +156,7 @@ def test_catalog(host: str) -> None:
                 "session-attribution",
                 "lifecycle-hooks",
                 "output-carry",
-                "wake",
+                "synthetic-wake",
             ]
         )
         assert (ROOT / entry["published_root"] / "LICENSE").read_bytes() == (
@@ -195,6 +196,7 @@ def test_product_profile() -> None:
             "distribution": "devin-plugin",
             "resource": "devin-plugin/profile/devin.toml",
             "schema_versions": [1],
+            "minimum_proxy_version": "0.7.0",
         },
     }
     for transport, extra in [
@@ -396,6 +398,16 @@ def _claude(root: Path, version: str) -> None:
     assert output.strip() == b"--config biff-dev-test --profile-version 1"
 
 
+def test_devin_wake_runtime() -> None:
+    entry = json.loads(_text(ROOT / "plugins/catalog.json"))["harnesses"]["devin"]
+    assert "node" not in entry["dependencies"]
+    runtime = entry["optional_runtimes"]["experimental-wake"]
+    _version(runtime["node_minimum"])
+    assert runtime["flags"] == ["--experimental-strip-types"]
+    launcher = _text(ROOT / "devin-plugin/scripts/biff-hook.sh")
+    assert f"node {runtime['flags'][0]}" in launcher
+
+
 def _devin(root: Path, version: str) -> None:
     manifest = ".devin-plugin/plugin.json"
     skills = [
@@ -425,9 +437,9 @@ def _devin(root: Path, version: str) -> None:
             *(f"skills/{name}/SKILL.md" for name in skills),
         },
     )
-    plugin = json.loads(_text(root / manifest))
-    assert set(plugin) - {"version"} == {"name", "description", "author"}
-    assert plugin["name"] == "biff" and plugin.get("version", version) == version
+    plugin = json.loads(_text(root / manifest), object_pairs_hook=_unique)
+    assert set(plugin) == {"name", "description", "author", "version"}
+    assert plugin["name"] == "biff" and plugin["version"] == version
     prefix, meta, body = _text(root / "rules/biff-mail-poll.md").split("---", 2)
     assert (
         not prefix and body.strip() and yaml.safe_load(meta)["trigger"] == "always_on"
@@ -614,6 +626,7 @@ def bumped_repo(release: Path, tmp_path: Path) -> Path:
         "plugin/commands/ignored [local]-dev.md",
         "pyproject.toml",
         "plugin/.claude-plugin/plugin.json",
+        "devin-plugin/.devin-plugin/plugin.json",
         "plugins/pi/package.json",
         "plugins/pi/package-lock.json",
         "plugins/opencode/package.json",
@@ -695,6 +708,7 @@ echo untouched > scratch
         "plugins/pi/package-lock.json",
         "plugins/opencode/package.json",
         "plugin/.claude-plugin/plugin.json",
+        "devin-plugin/.devin-plugin/plugin.json",
     )
 
 
@@ -702,6 +716,10 @@ def test_release_updates_native_versions(release: Path, bumped_repo: Path) -> No
     repo = bumped_repo
     future = tomllib.loads((repo / "pyproject.toml").read_text())["project"]["version"]
     _run(repo, "scripts/release-plugin.sh")
+    path = "devin-plugin/.devin-plugin/plugin.json"
+    previous_plugin = json.loads(_text(release / path))
+    previous_plugin["version"] = future
+    assert json.loads(_run(repo, "git", "show", f"HEAD:{path}")) == previous_plugin
     for host in ("pi", "opencode"):
         directory = ROOTS[host]
         manifest = json.loads(
@@ -719,6 +737,25 @@ def test_release_updates_native_versions(release: Path, bumped_repo: Path) -> No
         previous = json.loads((release / directory / "package-lock.json").read_text())
         previous["version"] = previous["packages"][""]["version"] = future
         assert lock == previous
+
+
+@pytest.mark.parametrize("bad", ["invalid", "9999.0.0", None])
+def test_invalid_devin_version_stops_release(
+    bumped_repo: Path, bad: str | None
+) -> None:
+    path = bumped_repo / "devin-plugin/.devin-plugin/plugin.json"
+    plugin = json.loads(_text(path))
+    if bad is None:
+        plugin.pop("version", None)
+    else:
+        plugin["version"] = bad
+    path.write_text(json.dumps(plugin))
+    _run(bumped_repo, "git", "commit", "-qam", "invalid Devin release input")
+    before = _run(bumped_repo, "git", "rev-parse", "HEAD")
+    with pytest.raises(subprocess.CalledProcessError):
+        _run(bumped_repo, "scripts/release-plugin.sh")
+    assert _run(bumped_repo, "git", "rev-parse", "HEAD") == before
+    assert not _run(bumped_repo, "git", "status", "--porcelain")
 
 
 @pytest.mark.parametrize("value", ["dev", "1.0", "1.2.03", "1.2.3\n", "v1.2.3", 1])
@@ -760,5 +797,24 @@ def test_invalid_artifact(
         (root / file).unlink()
     else:
         (root / file).write_text(replacement)
+    version = tomllib.loads(_text(release / "pyproject.toml"))["project"]["version"]
     with pytest.raises((AssertionError, ValueError)):
-        _devin(root, "1.0.0")
+        _devin(root, version)
+
+
+@pytest.mark.parametrize("wrong", [None, "9999.0.0"])
+def test_devin_archive_requires_project_version(
+    release: Path, tmp_path: Path, wrong: str | None
+) -> None:
+    root = tmp_path / "broken"
+    _extract(_run(release, "git", "archive", "HEAD:devin-plugin"), root)
+    path = root / ".devin-plugin/plugin.json"
+    plugin = json.loads(_text(path))
+    if wrong is None:
+        plugin.pop("version", None)
+    else:
+        plugin["version"] = wrong
+    path.write_text(json.dumps(plugin))
+    version = tomllib.loads(_text(release / "pyproject.toml"))["project"]["version"]
+    with pytest.raises(AssertionError):
+        _devin(root, version)
