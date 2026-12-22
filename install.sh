@@ -150,8 +150,16 @@ quiet() {
   }
 }
 
+check_dir() {
+  case "$1" in
+    *:*|*/../*|*/..|*[[:cntrl:]]*) fail 'Unsafe executable directory' ;;
+    /*) ;;
+    *) fail 'Expected an absolute directory' ;;
+  esac
+}
+
 # Never evaluate a downloaded fragment or source a user bin directory's env file.
-case "${HOME:-}" in /*) ;; *) fail 'Expected an absolute home directory' ;; esac
+check_dir "${HOME:-}"
 UV=$(command -v uv || :)
 if [ -z "$UV" ]; then
   for dir in "${UV_INSTALL_DIR:-}" "${XDG_BIN_HOME:-}" "$HOME/.local/bin" "$HOME/.cargo/bin"; do
@@ -166,7 +174,7 @@ if [ -z "$UV" ]; then
   UV_UNMANAGED_INSTALL=${UV%/*} UV_NO_MODIFY_PATH=1 quiet sh -c "$installer" || fail 'Failed to install uv'
   unset installer
 fi
-case "$UV" in /*) ;; *) fail 'Expected an absolute path to uv' ;; esac
+check_dir "${UV%/*}"
 [ -x "$UV" ] || fail "No executable at $UV"
 
 uv() { "$UV" "$@" </dev/null; }
@@ -174,7 +182,7 @@ uv() { "$UV" "$@" </dev/null; }
 # --- Step 4: Install biff CLI ---
 
 BIN_DIR=$(uv tool dir --bin) || fail 'Cannot locate uv tool executables'
-case "$BIN_DIR" in /*) ;; *) fail 'Expected an absolute uv tool directory' ;; esac
+check_dir "$BIN_DIR"
 BINARY=$BIN_DIR/biff
 if [ -x "$BINARY" ] && uv tool list </dev/null | grep -Fxq "$PACKAGE v$VERSION"; then
   ok "$PACKAGE==$VERSION already installed"
@@ -200,13 +208,10 @@ add_profile() {
   fi
 }
 
-add_bin() {
-  case ":$PATH:" in *":$1:"*) return ;; esac
-  case "$1" in *:*|*"'"*|*\\*|*/../*|*/..|*'
-'*) fail "Unsafe executable directory: $1" ;; esac
-  export PATH="${PATH:+$PATH:}$1"
+persist_bin() {
   # Only persist user-local directories. Quote the literal path in startup files.
   case "$1" in "$HOME"/*) ;; *) warn "Outside home; leaving shell profiles unchanged for $1"; return ;; esac
+  case "$1" in *"'"*|*\\*) warn "Cannot quote $1 in shell profiles"; return ;; esac
   line="case \":\$PATH:\" in *':$1:'*) ;; *) export PATH=\"\${PATH:+\$PATH:}\"'$1' ;; esac"
   case "${SHELL##*/}" in
     bash)
@@ -222,15 +227,38 @@ add_bin() {
     *) add_profile "$HOME/.profile" "$line" ;;
   esac
 }
+add_bin() {
+  case ":$PATH:" in *":$1:"*) return ;; esac
+  persist_bin "$1"
+  export PATH="${PATH:+$PATH:}$1"
+}
 SHELL=${SHELL:-/bin/sh}
 add_bin "${UV%/*}"
 add_bin "$BIN_DIR"
+# The Linux proxy installer uses ~/.local/bin independently of uv's tool bin.
+# Make it available during discovery, but only save it if a proxy is installed.
+proxy_bin=$HOME/.local/bin
+save_proxy_path=0
+case ":$PATH:" in
+  *":$proxy_bin:"*) ;;
+  *)
+    if [ "$PLUGINS" != none ] && ! command -v mcp-proxy >/dev/null 2>&1; then
+      export PATH="$PATH:$proxy_bin"
+      save_proxy_path=1
+    fi ;;
+esac
+save_proxy_bin() {
+  if [ "$save_proxy_path" = 1 ] && [ -x "$proxy_bin/mcp-proxy" ]; then
+    persist_bin "$proxy_bin"
+  fi
+}
 HELP=$(NO_COLOR=1 "$BINARY" install --help </dev/null) || fail 'The installed CLI could not start'
 case "$HELP" in
   *--plugins*)
     # The CLI runs doctor inside the transaction, before it commits. A second
     # invocation would test the caller's repository and already excluded hosts.
     "$BINARY" install "$@" </dev/null || fail 'Biff installation failed; see the preceding diagnostic.'
+    save_proxy_bin
     ok 'Biff installation verified.'
     exit 0 ;;
 esac
@@ -348,6 +376,7 @@ esac
 
 # --- Done ---
 
+save_proxy_bin
 if [ "$SKIP_PLUGIN" = "1" ]; then
   printf '%b%bbiff CLI is ready!%b\n\n' "$GREEN" "$BOLD" "$NC"
   printf 'The biff CLI and MCP server are installed. Next steps:\n'

@@ -35,6 +35,8 @@ def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setenv("PATH", f"{tools}:/usr/bin:/bin")
     monkeypatch.delenv("BIFF_NO_PLUGIN", raising=False)
     monkeypatch.delenv("BIFF_PLUGINS", raising=False)
+    monkeypatch.delenv("UV_INSTALL_DIR", raising=False)
+    monkeypatch.delenv("XDG_BIN_HOME", raising=False)
     return tmp_path
 
 
@@ -109,6 +111,40 @@ def test_partial_download_never_executes(
     status, output = bootstrap()
     assert status != 0 and "download uv" in output
     assert not (home / "partial").exists()
+
+
+def test_proxy_path_independent_of_uv_tools(
+    home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("SHELL", "/bin/zsh")
+    local = home / ".local/bin"
+    local.mkdir(parents=True)
+    (local / "mcp-proxy").symlink_to("/bin/true")
+    cli = home / "tools/biff"
+    cli.write_text(cli.read_text() + "command -v mcp-proxy || exit 91\n")
+    status, output = bootstrap("--plugins", "claude")
+    assert status == 0, output
+    assert str(local) in (home / ".zshrc").read_text()
+
+
+def test_uv_failure_is_bounded_and_keeps_cause(home: Path) -> None:
+    uv = home / "tools/uv"
+    uv.write_text(
+        uv.read_text()
+        + 'if [ "$2" = install ]; then seq 100 >&2; echo "offline" >&2; exit 9; fi\n'
+    )
+    status, output = bootstrap()
+    assert status != 0 and "offline" in output
+    assert len(output.splitlines()) < 15
+    assert "biff install" not in (home / "events").read_text()
+
+
+def test_invalid_bin_rejected_before_install(home: Path) -> None:
+    uv = home / "tools/uv"
+    uv.write_text(uv.read_text().replace("$HOME/tools", "$HOME/bin:./untrusted"))
+    status, output = bootstrap()
+    assert status != 0, output
+    assert "uv tool install" not in (home / "events").read_text()
 
 
 @pytest.mark.parametrize("selection", ["none", "pi,devin", "claude,opencode"])
