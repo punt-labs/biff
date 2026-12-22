@@ -13,6 +13,48 @@ Every tier above unit/integration has its own pytest marker, and no
 marker is shared between two different tiers — `pytest -m <marker>`
 always selects exactly one tier, never a superset.
 
+## Devin host probe
+
+Use a signed-in disposable account home, a short data directory for the
+daemon socket, and an empty Git checkout. Check that `devin plugins list`
+shows no Biff registration. Run from the Biff repository:
+
+```sh
+python3 -I tests/fixtures/devin_probe.py install "$HOME/probe"
+devin plugins install --local "$HOME/probe"
+devin plugins info biffprobe
+```
+
+In the empty checkout run `devin --process-model=in-process`. Trust only
+that checkout. Ask for `/biffprobe:marker`, the rule and hook markers,
+and one `biffprobe` echo of `before` through `mcp_call_tool`. Confirm
+only that call. Run `/compact`, exit and resume with the same process
+model. Repeat with `--process-model=daemon` and a fresh session. Deny a
+call before repeating with approval. Do not enable broad permissions.
+
+Compare `~/.biff-probe.jsonl` with the displayed reply, not just the hook
+exit status. The recorder stores opaque path, session and trace digests,
+event names and synthetic markers. Keep it private. Remove the fixture
+with `devin plugins remove biffprobe --local`. Do not sync the fixture.
+
+Linux CLI 3000.17.20, machine-local probe 0.1.0:
+
+| Client | Observation | Limit |
+| --- | --- | --- |
+| In-process | Trust refusal before startup. After trust: rule, skill, start, prompt and post-tool markers reached the reply. The receiver got `after`. | A headless confirmation request stopped before the receiver. |
+| Shared daemon | Rule, skill, start and prompt markers, tool listing, permission request, stop and end recorded. | Headless echo denied. No successful receiver call tested here. |
+| Desktop | Not tested. | Sharing a daemon does not test the Desktop client. |
+| Cloud | Biff installer blocked by policy. | Worker access untested. No documented `SessionEnd`. |
+
+The in-process request appeared as `mcp__biffprobe__echo` at `PreToolUse`.
+`PermissionRequest` displayed the rewritten input before the receiver
+recorded it. `PostToolUse` and `Stop` followed. Compaction emitted
+`PreCompact` and `PostCompaction`. Exit emitted `SessionEnd`. Resume kept
+the session identifier and changed the trace segment. Hooks received
+`DEVIN_PLUGIN_ROOT`; the stdio launcher expanded `${CLAUDE_PLUGIN_ROOT}`
+but not `${DEVIN_PLUGIN_ROOT}`. Recheck on each build. These observations
+do not verify installed Biff access, identity or delivery.
+
 ## Trigger map (TST-1, TST-3)
 
 | Trigger | Entry point and runner | Budget target | Result |

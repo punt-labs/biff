@@ -47,7 +47,7 @@ class PickyRelay(ConsumingRelay):
 
     poison = ""
     crash = ""
-    pace = 0.0
+    stall = ""
 
     async def deliver(
         self,
@@ -62,7 +62,8 @@ class PickyRelay(ConsumingRelay):
         if type(self).crash and message.body == type(self).crash:
             msg = "a bug in the relay, not an error it reports"
             raise ValueError(msg)
-        await asyncio.sleep(type(self).pace)
+        if type(self).stall and message.body == type(self).stall:
+            await asyncio.Event().wait()
         await super().deliver(message, sender_key=sender_key, target_repo=target_repo)
 
 
@@ -307,7 +308,7 @@ async def test_filing_back_is_bounded_in_total_and_keeps_what_it_did_not_reach(
 ) -> None:
     await _session(harness)
     monkeypatch.setattr(Spill, "REFILE_SECONDS", 0.2)
-    monkeypatch.setattr(PickyRelay, "pace", 0.15)
+    monkeypatch.setattr(PickyRelay, "stall", "m2")
     _seed(tmp_path, _spilled("s-1", "m1"), _spilled("s-2", "m2"), _spilled("s-3", "m3"))
 
     spill = _spill(tmp_path)
@@ -1088,7 +1089,7 @@ async def test_a_budget_that_ends_a_session_midway_records_what_it_filed(
 ) -> None:
     await _session(harness)
     monkeypatch.setattr(Spill, "REFILE_SECONDS", 0.2)
-    monkeypatch.setattr(PickyRelay, "pace", 0.15)  # m1 is filed, m2 is cut off
+    monkeypatch.setattr(PickyRelay, "stall", "m2")
     _seed(tmp_path, _spilled("s-one", "m1", "m2"))
 
     spill = _spill(tmp_path)
@@ -1451,7 +1452,7 @@ async def test_a_try_is_counted_only_for_messages_that_were_tried(
 ) -> None:
     await _session(harness)
     monkeypatch.setattr(Spill, "REFILE_SECONDS", 0.2)
-    monkeypatch.setattr(PickyRelay, "pace", 0.15)  # m1 filed, m2 cut off, m3 not tried
+    monkeypatch.setattr(PickyRelay, "stall", "m2")
     _seed(tmp_path, _spilled("s-one", "m1", "m2", "m3"))
 
     spill = _spill(tmp_path)

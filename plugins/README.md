@@ -3,13 +3,16 @@
 [catalog.json](catalog.json) is the product inventory. Schema 1 keys entries
 by harness. `source` and `published_root` are repository-relative directories.
 `version_source` names the authoritative file and field: project versions are
-relative to the repository, npm versions to the package. Devin follows the
-release tag without a separate manifest version. `host_minimum` lists required
+relative to the repository, npm versions to the package. The Devin manifest
+records the project version, not a source revision. `host_minimum` lists required
 host capabilities. `host_target` identifies the native SDK version and
 `node_minimum` the Node version used as the lower bound for that package.
 
-`profiles` points to the CLI distribution's managed resource. Only Claude
-requires MCP Proxy. Devin authenticates directly on the session machine.
+`profiles` points to each distribution's profile. Claude and Devin require
+MCP Proxy 0.7.0 or later, with separate `biff` and `devin` profiles.
+Devin's `optional_runtimes` lists the Node baseline and flag for experimental
+wake only. `synthetic-wake` means a test supplied the count, not that mail
+woke a session. The v1.29.0 tag contains no watcher.
 `required_capabilities` lists the minimum for each transport. `auth` describes
 daemon authentication. [Pi](pi/README.md) delegates it to the native CLI.
 [OpenCode](opencode/README.md) registers an MCP server for agent tools and
@@ -43,10 +46,18 @@ in each package separately on Node 22.23.2. Installed-host tests remain manual.
 ## Release and rollback
 
 `punt release run` bumps `pyproject.toml` in phase 2. During phase 4,
-`scripts/release-plugin.sh` copies that version to both npm manifests and
+`scripts/release-plugin.sh` copies that version to the Devin manifest,
+both npm manifests and
 both root version fields in each independent lockfile. It commits these with
 the Claude production manifest. Restoring development commands keeps those
 versions. This step never publishes to npm.
+
+For a local candidate, compare the source and version in `devin plugins list`
+with the extracted archive. After `devin plugins update biff`, compare the
+installed directory against the trusted extraction with `diff -qr`. A version
+alone cannot distinguish stale scripts from the tagged files. If the source
+differs, inspect `devin plugins info biff` before changing the registration.
+Check `biff doctor` for a daemon version mismatch.
 
 Ship the compatible daemon, CLI and profile first. Keep the Claude marketplace
 on `plugin/` and the [Devin URL](https://github.com/punt-labs/biff/tree/main/devin-plugin)

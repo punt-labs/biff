@@ -782,3 +782,12 @@ Universal Agent Plugins 0.1.123 can deliver shared skills and MCP servers.
 Its OpenCode adapter cannot deliver Biff's terminal and RPC components.
 The installer therefore delegates registration to each supported native
 manager and keeps the verified OpenCode archive.
+
+## INS-018: Stamp and validate the standalone Devin archive
+
+Use the same project version for Devin, Claude and the native packages.
+Validate the tracked Devin manifest before editing any package. Include it
+in the release commit and rollback, but not the Claude-only name restore.
+Inferring a missing version from the tag hides an unversioned installation.
+Compare the actual archive and its manifest with the project version.
+A version does not identify a moving Git source or certify delivery.
