@@ -201,6 +201,9 @@ def test_bundled_pi_install_upgrade_and_rollback(
         selection.install()
         target = Path(hosts.installed["pi"])
         assert target.is_absolute() and (target / "index.ts").read_text() == version
+        assert PiBundle(target.parent, str(target)).registered(
+            f"    {target} (filtered)"
+        ) == str(target)
         before = hosts.mutations.copy()
         HarnessInstall(("pi",), version=version, claude_version="4.5.6").install()
         assert before == hosts.mutations
@@ -729,6 +732,20 @@ def test_pi_resolved_path_is_not_a_second_source(hosts: Hosts) -> None:
     hosts.installed["pi"] = f"{PI}\n    {hosts.package.parent}"
     hosts.mutations.clear()
     installer("pi").install()
+    assert not hosts.mutations
+
+
+def test_pi_relative_checkout_preserves_resolved_source(
+    hosts: Hosts, tmp_path: Path
+) -> None:
+    manual = tmp_path / "personal plugin"
+    manual.mkdir()
+    (manual / "package.json").write_text('{"name":"@punt-labs/biff-pi"}')
+    hosts.installed["pi"] = f"../../personal plugin\n    {manual}"
+    change = installer("pi")
+    assert "preserve user installation" in change.preflight(automatic=True)
+    with pytest.raises(RuntimeError, match="preserve user installation"):
+        change.install()
     assert not hosts.mutations
 
 

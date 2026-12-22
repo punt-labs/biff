@@ -73,7 +73,7 @@ class _Package:
             source = line.strip().removesuffix(" (filtered)")
             name = NativePackage.name(source)
             if name == package.removeprefix("npm:"):
-                raise RuntimeError(
+                raise _HostUnavailableError(
                     f"{self.name}: preserve user installation of local {name}"
                 )
             if preflight:
@@ -186,11 +186,7 @@ class _Native:
     def _pi(self, *, preflight: bool) -> str:
         text = self.run("list", "--no-approve").split("Project packages:")[0]
         local = self._package.bundle.registered(text) if self._package.bundle else ""
-        text = "\n".join(
-            line
-            for line in text.splitlines()
-            if not line.startswith("    ") and line.strip() != local
-        )
+        text = PiInstallation.sources(text, local)
         return self._package.pin(text, preflight=preflight) or local
 
     def _inventory(self, *, preflight: bool, rollback: bool) -> str:

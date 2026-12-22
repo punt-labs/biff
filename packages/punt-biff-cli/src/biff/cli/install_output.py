@@ -17,7 +17,7 @@ from rich.table import Table
 from rich.text import Text
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Generator
 
     from biff.cli.install import Host, InstallPlan
 
@@ -92,7 +92,7 @@ class InstallOutput:
 
     @staticmethod
     @contextmanager
-    def diagnostics() -> Iterator[None]:
+    def diagnostics() -> Generator[None]:
         """Keep diagnostic details in logs and display them on terminal failures."""
         if not sys.stdout.isatty():
             yield

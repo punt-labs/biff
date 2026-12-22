@@ -83,7 +83,10 @@ class PiBundle:
 
     def registered(self, inventory: str) -> str:
         """Pi lists the resolved local directory beneath its relative source."""
-        paths = [Path(line.strip()) for line in inventory.splitlines()]
+        paths = [
+            Path(line.strip().removesuffix(" (filtered)"))
+            for line in inventory.splitlines()
+        ]
         matches = [p for p in paths if p.parent == self.store]
         if not matches:
             return ""
@@ -113,6 +116,22 @@ class PiInstallation:
             return (Path(target) / "index.ts").is_file()
         path = self._root / "npm/node_modules/@punt-labs/biff-pi/package.json"
         return NativePackage.metadata(path).get("version") == target.rsplit("@", 1)[1]
+
+    @staticmethod
+    def sources(inventory: str, managed: str) -> str:
+        """Include the resolved path of relative local packages, once per source."""
+        sources: list[str] = []
+        relative = False
+        for line in inventory.splitlines():
+            source = line.strip().removesuffix(" (filtered)")
+            if line.startswith("    "):
+                if not relative:
+                    continue
+            else:
+                relative = source.startswith(("./", "../", "~/"))
+            if source != managed:
+                sources.append(source)
+        return "\n".join(sources)
 
     def migrate(self, undo: list[Callable[[], None]], *, restore: bool) -> None:
         """Move only pi-tools Biff symlinks, keeping relative links intact."""
