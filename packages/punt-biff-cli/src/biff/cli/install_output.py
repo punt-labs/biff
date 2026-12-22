@@ -9,6 +9,7 @@ from contextlib import contextmanager, redirect_stdout
 from dataclasses import dataclass
 from importlib.metadata import version
 from io import StringIO
+from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar
 
 import typer
@@ -18,8 +19,34 @@ from rich.text import Text
 
 if TYPE_CHECKING:
     from collections.abc import Generator
+    from typing import TextIO
 
     from biff.cli.install import Host, InstallPlan
+
+
+@dataclass(frozen=True, slots=True)
+class InstallConsent:
+    """Read an explicit yes from the foreground terminal, never the script pipe."""
+
+    interactive: bool
+
+    @staticmethod
+    def _terminal() -> TextIO:
+        if os.tcgetpgrp(sys.stderr.fileno()) != os.getpgrp():
+            raise OSError("background installation")
+        return Path("/dev/tty").open(encoding="utf-8")
+
+    def confirm(self, question: str) -> bool:
+        """Decline on EOF, redirection, disabled prompts or no controlling terminal."""
+        if not self.interactive or not sys.stderr.isatty():
+            return False
+        try:
+            with self._terminal() as terminal:
+                message = "".join(c if c.isprintable() else " " for c in question)
+                typer.echo(f"{message} [y/N] ", err=True, nl=False)
+                return terminal.readline().strip().casefold() in {"yes", "y"}
+        except (OSError, UnicodeError):
+            return False
 
 
 @dataclass(frozen=True, slots=True)
@@ -111,8 +138,8 @@ class InstallOutput:
         notes = report.count("  ○ ")
         for line in report.splitlines():
             if line.startswith("  ○ gh CLI:"):
-                typer.echo(line)
-        suffix = f" {notes} advisory checks." if notes else ""
+                typer.echo("  ○ GitHub identity unavailable (optional).")
+        suffix = f" Advisories: {notes}." if notes else ""
         typer.echo(f"✓ Required checks passed.{suffix} Details: biff doctor")
 
     def managed(self) -> None:
@@ -126,7 +153,7 @@ class InstallOutput:
         if names:
             self._verified(names)
         if "claude" in self.plan.executables():
-            typer.echo("Restart Claude Code to activate Biff.")
+            typer.echo("Biff will load in your next Claude Code session.")
 
     @staticmethod
     def _verified(names: str) -> None:
