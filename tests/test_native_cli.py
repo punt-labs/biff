@@ -40,6 +40,9 @@ value = installed.read_text() if installed.exists() else ""
 if args[:2] == ["plugin", "marketplace"]:
     if args[2] == "list":
         row = dict(name="punt-labs", url=market.read_text()) if market.exists() else {}
+        if market.exists() and market.read_text() == "github":
+            row = dict(name="punt-labs", source="github",
+                       repo="punt-labs/claude-plugins")
         print(json.dumps([row] if row else []))
     elif args[2] == "add":
         market.write_text(args[3])
@@ -217,6 +220,23 @@ def test_misrouted_second_session_prevents_commit(native: Path) -> None:
     assert not (native / ".punt-labs/mcp-proxy/biff.toml").exists()
 
 
+def test_automatic_install_preserves_devin_checkout(native: Path) -> None:
+    registration = "  biff   unversioned  /home/example/biff/devin-plugin"
+    (native / "devin").write_text(registration)
+    output = cli("install")
+    assert "Selected plugins: claude,pi,opencode" in output
+    assert "preserv" in output.lower()
+    assert (native / "devin").read_text() == registration
+    assert not (native / ".punt-labs/biff/plugins/devin.json").exists()
+
+
+def test_github_marketplace(native: Path) -> None:
+    (native / "market").write_text("github")
+    cli("install", "--plugins", "claude")
+    assert (native / "market").read_text() == "github"
+    assert (native / "claude").is_file()
+
+
 def test_repeat_selection_preserves_preferences(native: Path) -> None:
     cli("install", "--plugins", "pi")
     saved = native / ".punt-labs/biff/excluded-plugins"
@@ -285,8 +305,8 @@ def test_selective_removal(native: Path) -> None:
         "opencode",
     }
     cli("install")
-    assert [n for n in VERSIONS if (native / n).exists()] == ["pi"]
-    assert "Plugin:" not in cli("doctor")
+    assert [n for n in VERSIONS if (native / n).exists()] == list(VERSIONS)
+    assert "Plugin:" in cli("doctor")
 
 
 def test_preflight_all(native: Path) -> None:

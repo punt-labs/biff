@@ -470,7 +470,7 @@ def install_cmd(
     no_plugin: _NoPlugin = False,
     **options: bool,
 ) -> None:
-    """Install core and detected plugins. Explicit lists replace saved exclusions."""
+    """Install Biff for all detected hosts. Use --plugins to limit this run."""
     choices = (["none"] if no_plugin else []) + (plugins or [])
     if recover:
         _check_recovery(choices, dry_run=dry_run)

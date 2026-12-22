@@ -133,14 +133,26 @@ class _Native:
 
     def marketplace(self) -> bool:
         """Refuse to redirect a named marketplace to a different source."""
-        for row in self._list("plugin", "marketplace", "list", "--json"):
-            if row.get("name") == "punt-labs":
-                if row.get("url") != _MARKET:
-                    raise RuntimeError(
-                        f"Check punt-labs marketplace: expected {_MARKET}"
-                    )
-                return True
-        return False
+        rows = self._list("plugin", "marketplace", "list", "--json")
+        matches = [row for row in rows if row.get("name") == "punt-labs"]
+        if not matches:
+            return False
+        if len(matches) != 1 or not self._trusted_market(matches[0]):
+            raise RuntimeError(f"Check punt-labs marketplace: expected {_MARKET}")
+        return True
+
+    @staticmethod
+    def _trusted_market(row: dict[str, object]) -> bool:
+        if row.get("source") == "github":
+            return (
+                row.get("repo") == "punt-labs/claude-plugins"
+                and row.get("url", _MARKET) == _MARKET
+            )
+        return (
+            row.get("source", "git") == "git"
+            and row.get("url") == _MARKET
+            and "repo" not in row
+        )
 
     def _claude(self) -> str:
         for row in self._list("plugin", "list", "--json"):
@@ -298,7 +310,9 @@ class _Native:
 
     def _check_upgrade(self, current: str) -> None:
         if self._name == "claude" and current and current != self._target:
-            raise RuntimeError("Claude: cannot change versions without pinned rollback")
+            raise _HostUnavailableError(
+                f"Claude: preserved {current}; run claude plugin update biff@punt-labs"
+            )
 
     def verify(self) -> None:
         """Check the selected release."""

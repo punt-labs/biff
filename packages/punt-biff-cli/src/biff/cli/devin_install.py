@@ -76,6 +76,10 @@ class DevinRegistration:
     def _verify(self, line: str) -> None:
         if re.search(r"(?i)blocked|forbidden|managed|personal|org\b", line):
             raise PermissionError("Devin: blocked or managed Biff plugin")
+        if re.match(r"^\s*biff\s+\S+\s+/", line):
+            raise PermissionError(
+                "Devin: preserved local checkout; run devin plugins info biff"
+            )
         scopes = re.findall(r"(?i)\b(local|cloud)\b", line.lower())
         if scopes != [self.flag().removeprefix("--")]:
             raise RuntimeError(f"Devin: cannot confirm {self.flag()[2:]} Biff scope")
