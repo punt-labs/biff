@@ -261,6 +261,19 @@ def test_logged_out_host_stops_before_claude(home: Path, managers: Hosts) -> Non
     assert not (home / "actions").exists()
 
 
+def test_automatic_install_skips_foreign_opencode(home: Path, managers: Hosts) -> None:
+    binary(home / "pi", VERSIONS["pi"], "pi - AI coding assistant")
+    binary(home / "opencode", VERSIONS["opencode"])
+    managers.configured = ["@punt-labs/biff-opencode@1.0.0"]
+    result = CliRunner().invoke(app, ["install"])
+    assert result.exit_code == 0, result.output
+    assert "preserve user installation" in result.output
+    assert "Verified: Pi" in result.output
+    assert set(managers.installed) == {"pi"}
+    assert managers.configured == ["@punt-labs/biff-opencode@1.0.0"]
+    assert not (home / ".punt-labs/biff/plugins/opencode.json").exists()
+
+
 def test_override_and_prior_cli_only_install(
     home: Path, monkeypatch: pytest.MonkeyPatch, managers: Hosts
 ) -> None:

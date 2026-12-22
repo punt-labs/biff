@@ -94,7 +94,9 @@ class _Package:
             return ""
         pin = hits[0].strip()
         if not re.fullmatch(rf"{re.escape(package)}@{_VERSION}", pin):
-            raise RuntimeError(f"{self.name}: preserve user installation of {package}")
+            raise NativePackage.UserInstallationError(
+                f"{self.name}: preserve user installation of {package}"
+            )
         return pin
 
 
@@ -202,7 +204,9 @@ class _Native:
         listed = self._package.pin(inventory)
         if self._package.asset:
             if configured or listed:
-                raise RuntimeError("OpenCode: preserve user installation of Biff")
+                raise NativePackage.UserInstallationError(
+                    "OpenCode: preserve user installation of Biff"
+                )
             return self._package.asset.current(inventory, rollback=rollback)
         return NativePackage.opencode_pin(
             configured, listed, self._package.target, rollback=rollback
@@ -306,7 +310,7 @@ class _Native:
         current = self.current(preflight=dry_run or self._package.name != "devin")
         self._package.check_upgrade(current)
         if current and current not in (self._package.target, owned):
-            raise RuntimeError(
+            raise NativePackage.UserInstallationError(
                 f"{self._package.name}: preserve user installation {current}"
             )
 
@@ -425,7 +429,7 @@ class HarnessInstall:
         try:
             for host in self._hosts:
                 host.preflight(dry_run=dry_run)
-        except _HostUnavailableError as exc:
+        except (_HostUnavailableError, NativePackage.UserInstallationError) as exc:
             if automatic:
                 return str(exc)
             raise

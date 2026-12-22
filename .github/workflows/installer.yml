@@ -5,6 +5,11 @@ on:
   pull_request:
     paths:
       - .github/workflows/installer.yml
+      - Makefile
+      - pyproject.toml
+      - packages/*/pyproject.toml
+      - uv.lock
+      - src/biff/__main__.py
       - install.sh
       - packages/punt-biff-cli/src/biff/cli/*install*.py
       - packages/punt-biff-cli/src/biff/cli/admin.py
