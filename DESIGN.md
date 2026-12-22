@@ -12518,3 +12518,18 @@ two cases that matter — resurrect a detached session to handle its mail,
 and poke a live cloud session mid-turn. The live-local case remains a
 capability gap needing a Devin feature (injected prompt or channel
 events); until then the `unread-nudge` hook is the delivery mechanism.
+
+## DES-149: Check live arrivals at prompt submission
+
+**Decision.** A prompt hook with polling enabled checks `arrivals` for
+the recorded session and run. It uses only the unread count, inbox mark
+and message setting. No message, sender, plan or wall text enters the
+notice. A notice grants no tool permission. The plugin supplies the
+event name, not the prompt or any other caller-supplied fields.
+
+**Evidence.** Session startup wrote a zero count. A real message stayed
+available to `read` but the prompt hook returned nothing. The display
+file is not an arrival source. Reading the inbox would consume mail.
+The existing `arrivals` operation preserves the read invariant in
+`docs/specs/notification-mail-event.tex` and distinguishes consecutive
+deliveries with the same count. A prompt hook cannot wake an idle client.

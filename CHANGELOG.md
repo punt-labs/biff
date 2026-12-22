@@ -4,6 +4,8 @@
 
 ### Fixed
 
+- With polling enabled, Devin's prompt hook checks the session's live
+  unread count without reading messages. It does not start new turns.
 - Devin now reports a plugin version. Release preparation stamps the
   project version and checks the standalone plugin archive. A local or
   moving Git source can differ from the tag with the same version.
