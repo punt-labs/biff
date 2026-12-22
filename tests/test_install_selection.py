@@ -299,6 +299,30 @@ def test_automatic_install_skips_foreign_opencode(home: Path, managers: Hosts) -
     assert not (home / ".punt-labs/biff/plugins/opencode.json").exists()
 
 
+def test_pi_tools_does_not_block_opencode(home: Path, managers: Hosts) -> None:
+    binary(home / "pi", VERSIONS["pi"], "pi - AI coding assistant")
+    binary(home / "opencode", VERSIONS["opencode"])
+    managers.installed["pi"] = "npm:@punt-labs/pi-tools"
+    result = CliRunner().invoke(app, ["install", "--non-interactive"])
+    assert result.exit_code == 0, result.output
+    assert "biff-bridge" in result.output
+    assert "Verified: OpenCode" in result.output
+    assert managers.installed["pi"] == "npm:@punt-labs/pi-tools"
+
+
+def test_legacy_opencode_does_not_block_pi(home: Path, managers: Hosts) -> None:
+    binary(home / "pi", VERSIONS["pi"], "pi - AI coding assistant")
+    binary(home / "opencode", VERSIONS["opencode"])
+    managers.mcp = {"biff": {"command": ["biff", "mcp", "--user", "old"]}}
+    result = CliRunner().invoke(app, ["install", "--non-interactive"])
+    assert result.exit_code == 0, result.output
+    assert "fixed-user" in result.output
+    assert "Verified: Pi" in result.output
+    assert set(managers.installed) == {"pi"}
+    assert "disable the old server" not in result.output
+    assert CliRunner().invoke(app, ["install", "--plugins", "opencode"]).exit_code == 1
+
+
 def test_override_and_prior_cli_only_install(
     home: Path, monkeypatch: pytest.MonkeyPatch, managers: Hosts
 ) -> None:
