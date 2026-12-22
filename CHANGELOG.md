@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Devin now reports a plugin version. Release preparation stamps the
+  project version and checks the standalone plugin archive. A local or
+  moving Git source can differ from the tag with the same version.
+
 ## [1.29.1] - 2026-12-21
 
 ### Changed
@@ -12,12 +18,6 @@
 - The installer recognizes Claude Code's GitHub marketplace shorthand and
   preserves a local Devin checkout. The release CLI bundles the Pi extension
   so Pi can install it without a separate npm download.
-
-### Fixed
-
-- Devin now reports a plugin version. Release preparation stamps the
-  project version and checks the standalone plugin archive. A local or
-  moving Git source can differ from the tag with the same version.
 
 ### Added
 

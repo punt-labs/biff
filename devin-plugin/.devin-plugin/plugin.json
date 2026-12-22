@@ -1,6 +1,6 @@
 {
   "name": "biff",
-  "version": "1.29.0",
+  "version": "1.29.1",
   "description": "UNIX-style team communication for Devin: who, read, write, wall",
   "author": {
     "name": "Punt Labs",
