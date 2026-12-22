@@ -12,7 +12,7 @@ from typing import Self, final
 
 from pydantic import TypeAdapter
 
-from biff.cli.devin_install import DevinRegistration
+from biff.cli.devin_install import DevinRegistration, DevinUpgrade
 from biff.cli.harness_receipt import HarnessReceipt
 from biff.cli.native_package import NativePackage
 from biff.cli.native_upgrade import NativeUpgrade, UpgradeDecisionError
@@ -123,6 +123,13 @@ class _Native:
                 argv, timeout=120, cwd=Path.home(), stdin=""
             ).require_text()
         except (OSError, subprocess.SubprocessError) as exc:
+            if (
+                self._package.name == "devin"
+                and args == ("auth", "status")
+                and isinstance(exc, subprocess.CalledProcessError)
+                and DevinUpgrade.signed_out(f"{exc.stdout}\n{exc.stderr}")
+            ):
+                return "Not logged in"
             raise RuntimeError(
                 f"{self._package.name}: failed {' '.join(argv)}: {exc}"
             ) from exc
@@ -173,10 +180,23 @@ class _Native:
             raise RuntimeError(f"{self._package.name}: invalid plugin version")
         return version
 
-    def upgrade(self, request: NativeUpgrade) -> None:
+    def upgrade(self, request: NativeUpgrade, release: str) -> str:
         """Refresh an official plugin before starting the rollback journal."""
-        if self._package.name != "claude":
-            return
+        if self._package.name == "devin":
+            return DevinUpgrade(self.run, self._login, request, release).apply(
+                self._package.target, self._receipt.owned()
+            )
+        if self._package.name == "claude":
+            self._upgrade_claude(request)
+        return ""
+
+    def _login(self) -> None:
+        self._receipt.check_scope()
+        argv = (self._package.executable, "auth", "login")
+        if ProcessRun(argv, timeout=None, cwd=Path.home()).exit_status():
+            raise PermissionError("Devin: auth login failed")
+
+    def _upgrade_claude(self, request: NativeUpgrade) -> None:
         current = self._claude()
         target = self._package.target
         if not request.stale(current, target):
@@ -184,24 +204,25 @@ class _Native:
         owned = self._receipt.owned()
         if owned and owned != current:
             raise PermissionError("Claude: plugin differs from installation receipt")
-        if not self.marketplace():
-            raise PermissionError("Claude: missing punt-labs marketplace")
+        self._require_market()
         request.authorize(
             f"refresh the punt-labs marketplace and update user {_CLAUDE} "
             f"from {current} to the latest release (expected {target})"
         )
-        self._check_claude_source(current)
+        self._require_market()
+        self.check(current)
         self.run("plugin", "marketplace", "update", "punt-labs")
-        self._check_claude_source(current)
-        self.run("plugin", "update", _CLAUDE, "--scope", "user")
-        self._check_claude_source(target)
+        self._require_market()
+        if self._claude() == current:
+            self.run("plugin", "update", _CLAUDE, "--scope", "user")
+            self._require_market()
+        self.check(target)
         if owned:
             self._receipt.record(target)
 
-    def _check_claude_source(self, expected: str) -> None:
+    def _require_market(self) -> None:
         if not self.marketplace():
             raise PermissionError("Claude: missing punt-labs marketplace")
-        self.check(expected)
 
     def _devin(self, *, preflight: bool) -> str:
         try:
@@ -421,9 +442,10 @@ class _Native:
 class HarnessInstall:
     """Apply a validated selection and retain undo actions for the caller's doctor."""
 
-    __slots__ = ("_hosts", "_undo")
+    __slots__ = ("_hosts", "_release", "_undo")
 
     _hosts: tuple[_Native, ...]
+    _release: str
     _undo: list[Callable[[], None]]
 
     def __new__(
@@ -451,6 +473,7 @@ class HarnessInstall:
         self = super().__new__(cls)
         paths = {n: n for n in selected} if executables is None else executables
         self._hosts = tuple(_Native(n, targets[n], paths[n]) for n in selected)
+        self._release = version
         self._undo = []
         return self
 
@@ -464,14 +487,13 @@ class HarnessInstall:
         """Return the skip reason, or an empty string to continue to preflight."""
         (host,) = self._hosts
         try:
-            host.upgrade(NativeUpgrade(confirm, dry_run))
+            return host.upgrade(NativeUpgrade(confirm, dry_run), self._release)
         except UpgradeDecisionError as exc:
             return str(exc)
         except (OSError, RuntimeError, ValueError) as exc:
             if dry_run:
                 return ""
             return str(exc) or "native upgrade failed"
-        return ""
 
     def preflight(self, *, automatic: bool = False, dry_run: bool = False) -> str:
         """Report login and policy exclusions only for automatic selection."""
