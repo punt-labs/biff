@@ -11,17 +11,21 @@
   preserves a local Devin checkout. The release CLI bundles the Pi extension
   so Pi can install it without a separate npm download.
 
+### Fixed
+
+- Devin now reports a plugin version. Release preparation stamps the
+  project version and checks the standalone plugin archive. A local or
+  moving Git source can differ from the tag with the same version.
+
+### Experimental
+
+- Devin's opt-in watcher can request a paid turn from a synthetic unread
+  count. Real mail did not trigger a reminder in the CLI test. Removing
+  the checkout marker did not stop a running watcher. Leave wake off.
+
 ## [1.29.0] - 2026-12-21
 
 ### Added
-
-- The Devin plugin can wake a session when mail arrives. Touch
-  `.punt-labs/biff/wake` in the checkout and `SessionStart` spawns a
-  detached watcher that polls the session's unread file and injects a
-  nudge through `devin -r` — locally for a detached session, against
-  Devin Cloud for a cloud one. A live local session is locked and left
-  alone; the prompt-time nudge covers it. Waking spends unattended
-  turns and defaults to off.
 
 - Preview machine installation with `biff install --dry-run`. Select Claude,
   Devin, Pi or OpenCode with `--plugins`, or choose `none`. Selective removal
