@@ -5,10 +5,11 @@ import { once } from 'node:events'
 import { cpSync, existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
+import { attach } from '../src/daemon.ts'
 import { launcher } from './devin-launcher.ts'
 
-// Run the distributed commands outside the source tree. The host supplies the
-// hook payload and trace, never a proxy ticket, run directory or account.
+// Simulate a host that has already attached the account, not one that
+// passes a user to the launcher. Check what both proxy paths actually join.
 export async function withDevin({ root, repo, directory, env }, exercise) {
   const plugin = join(root, `Devin plugin ${randomUUID()}`)
   cpSync(new URL('../../../devin-plugin/', import.meta.url), plugin, { recursive: true })
@@ -22,8 +23,14 @@ export async function withDevin({ root, repo, directory, env }, exercise) {
     ...options, timeout: 15000, input: JSON.stringify({ hook_event_name: event, cwd: directory, session_id }),
   })
   const record = join(env.HOME, '.punt-labs/biff/devin', span)
-  hook('SessionStart', start)
+  assert.equal(process.env.HOME, env.HOME)
+  const ctrl = new AbortController()
+  const owner = await attach({ id: session_id, user: 'devin', run: '', cwd: repo }, ctrl.signal)
   try {
+    assert.match((await owner.snapshot()).address, /^devin:/)
+    hook('SessionStart', start)
+    const handle = join(env.HOME, '.punt-labs/biff/sessions', session_id, 'handle')
+    assert.match(readFileSync(handle, 'utf8'), /^devin:/)
     assert.equal(JSON.parse(readFileSync(record, 'utf8')).session_id, session_id)
     const child = spawn(command, args, { ...options, stdio: ['pipe', 'pipe', 'inherit'] })
     await once(child, 'spawn')
@@ -56,7 +63,7 @@ export async function withDevin({ root, repo, directory, env }, exercise) {
       await exercise(async (name, args = {}) => {
         const result = await request('tools/call', { name, arguments: args })
         return result.content[0].text
-      })
+      }, owner)
     } finally {
       child.stdin.end()
       const timeout = setTimeout(() => child.kill('SIGKILL'), 3000)
@@ -64,7 +71,11 @@ export async function withDevin({ root, repo, directory, env }, exercise) {
       clearTimeout(timeout)
     }
   } finally {
-    hook('SessionEnd', end)
-    assert.ok(!existsSync(record), 'Devin SessionEnd did not clean up')
+    try {
+      hook('SessionEnd', end)
+      assert.ok(!existsSync(record), 'Devin SessionEnd did not clean up')
+    } finally {
+      ctrl.abort()
+    }
   }
 }

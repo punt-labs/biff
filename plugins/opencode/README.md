@@ -177,10 +177,13 @@ Set `BIFF_TEST_NATS=1` with `nats-server` on PATH to exercise Talk turns
 using a private loopback relay with disposable credentials.
 Set `BIFF_TEST_PEER=1` to run the packaged Devin hooks and stdio launcher
 against the same private daemon. This also requires `sh`, `python3` and
-`mcp-proxy` 0.7.0 or newer on PATH. The fixture simulates Devin's lifecycle
-events in a checkout configured for the `devin` account. It checks two-way
-mail, sibling isolation, an OpenCode next-turn notice and OpenCode wake.
-It does not run a signed-in Devin client or prove isolation from Claude.
+`mcp-proxy` 0.7.0 or newer on PATH. The checkout defaults to Claude.
+The fixture opens an authenticated session for `devin` before simulating
+Devin's lifecycle events. It checks the hook's handle, the MCP roster,
+two-way mail, an OpenCode next-turn notice and OpenCode wake. Reads by
+Claude and a second Devin session must leave the directed reply unread.
+This tests routing after attachment, not account authorization. A
+signed-in Devin client still needs to establish its own attachment.
 Run `node test/probe.mjs` for per-call routing and
 `node test/notice-host.mjs` for controlled wake and interruption cases.
 
