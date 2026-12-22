@@ -15,7 +15,7 @@ from pathlib import Path
 
 PROFILE = Path(__file__).resolve().parents[1] / "profile/devin.toml"
 TRACE = re.compile(r"00-([0-9a-f]{32})-([0-9a-f]{16})-[0-9a-f]{2}")
-SESSION = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}")
+SESSION = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}")
 MAX_AGE = 24 * 3600
 
 

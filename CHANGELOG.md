@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Security
+
+- Devin starts Biff only in the enabled Git checkout. It keeps session
+  records under the user's home, rejects redirected or writable state
+  and ignores checkout requests to start unattended turns. Startup needs
+  Git and Python 3.9 or later.
+
 ### Changed
 
 - A plain `biff install` checks every supported host each time. A previous

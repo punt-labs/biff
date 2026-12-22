@@ -305,6 +305,7 @@ def test_interrupted_profile_and_linked_marker(proxy: Path) -> None:
         '{"session_id":"one","session_id":"two"}',
         '{"session_id":"one","cwd":"x","cwd":"y"}',
         '{"session_id":"../../outside"}',
+        '{"session_id":"invalid.for.routing"}',
         '{"session_id":"${SESSION}"}',
         "not json",
     ],

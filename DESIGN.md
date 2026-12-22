@@ -12367,6 +12367,23 @@ presentation never calls the daemon or adds another model message.
 **Status:** SETTLED
 **Topic:** The Devin plugin's transport and session attribution.
 
+**Revision (2026-12-22).** The launcher and hooks share one isolated
+Python script. A checkout may enable Biff but cannot supply a session
+record, install an identity, or authorize a paid turn. Keep the trace
+segment under `~/.punt-labs/biff/devin/` instead of the repository.
+Bind the record to the physical worktree and the host session ID.
+Wait briefly for a racing start, never for a conflicting record.
+Refuse a writable parent, a redirected path or a foreign profile.
+Session end removes only a matching record even if the proxy is gone.
+After 24 hours a record cannot establish a new connection.
+
+The plugin relies on the host for workspace trust. It does not enumerate
+repositories or write configuration into them. A shared account is not
+proof of mailbox isolation, and a checkout marker is not owner consent.
+The experimental watcher in DES-148 is not launched by these hooks.
+
+### Original transport decision
+
 **Decision.** Devin CLI declares a stdio MCP server whose wrapper launches
 `mcp-proxy --config devin`; the proxy carries the authenticated WebSocket to
 biffd, the same transport Claude Code uses with its own profile. Attribution
