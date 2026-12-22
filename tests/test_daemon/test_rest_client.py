@@ -286,12 +286,36 @@ async def test_invalid_request(bound: tuple[DaemonClient, Script]) -> None:
     assert not script.calls
 
 
-async def test_job_deadline(bound: tuple[DaemonClient, Script]) -> None:
+async def test_short_deadline_includes_connection_setup(
+    bound: tuple[DaemonClient, Script],
+) -> None:
+    """A short deadline can expire before the first loopback request arrives."""
     client, script = bound
     script.responses = [JSONResponse({"job_id": "wait", "request_id": 1}, 202)] * 100
     with pytest.raises(RequestTimeoutError):
         await client.request_within(0.15, "wait")
+
+
+async def test_job_deadline(
+    bound: tuple[DaemonClient, Script], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Advance the deadline clock only once the daemon observes the first poll."""
+    client, script = bound
+    script.responses = [JSONResponse({"job_id": "wait", "request_id": 1}, 202)] * 100
+    loop = asyncio.get_running_loop()
+    now = loop.time
+    deadline = 3.0
+
+    def clock() -> float:
+        return now() + (deadline if len(script.calls) >= 2 else 0.0)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(loop, "time", clock)
+        with pytest.raises(RequestTimeoutError):
+            await client.request_within(deadline, "wait")
     assert len(script.calls) >= 2
+    assert script.calls[0].url.path == "/commands/wait"
+    assert script.calls[1].url.path == "/jobs/wait"
 
 
 async def test_ack_deadline(bound: tuple[DaemonClient, Script]) -> None:
