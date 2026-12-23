@@ -238,6 +238,30 @@ async def test_running_mcp_channel_survives_daemon_upgrade(harness: Harness) -> 
         assert "across the upgrade" not in str((await _reply(ws, 5)).result)
 
 
+async def test_root_read_id_cannot_replace_an_outstanding_receipt(
+    harness: Harness,
+) -> None:
+    opened = await _open(harness)
+    ws = opened.ws
+    async with ws:
+        hello = opened.hello(harness.run_dir.read_token(), client="mcp")
+        await ws.send(Frames.encode(hello))
+        assert (await _reply(ws, 0)).error is None
+        sender = await harness.connect("s-eric", "eric")
+        await sender.request("write", to="kai", message="first batch")
+        request = Frames.encode(Request(id=1, method="read"))
+        await ws.send(request)
+        assert (await _reply(ws, 1)).needs_ack
+        await sender.request("write", to="kai", message="still unseen")
+        await ws.send(request)
+        refused = await _reply(ws, 1)
+        assert refused.error and refused.error.code == ErrorCode.INVALID_PARAMS
+        await ws.send(Frames.encode(Ack(id=1)))
+        await ws.send(Frames.encode(Request(id=2, method="read")))
+        data = str((await _reply(ws, 2)).result)
+        assert "still unseen" in data and "first batch" not in data
+
+
 async def test_root_cannot_change_state_without_idempotency_key(
     harness: Harness,
 ) -> None:

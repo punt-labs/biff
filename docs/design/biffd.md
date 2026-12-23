@@ -94,7 +94,8 @@ Keep `/session` restricted to subscriptions after hello. On `/`, allow
 queries only on an authenticated MCP connection with a non-ending hello.
 Use the caller's attachment and the same query list as HTTP. Handle a read
 receipt before the next query and keep WebSocket receipt IDs separate from
-HTTP IDs. A command requiring an idempotency key gets an error reply on `/`;
+HTTP IDs. Query IDs must increase on each root connection so that a late
+receipt cannot confirm another batch. A command requiring an idempotency key gets an error reply on `/`;
 the daemon keeps the socket open and never dispatches the command. Restart
 the host session to use the current client for writes.
 
