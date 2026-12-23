@@ -12433,6 +12433,22 @@ the local run and handle. An earlier handle survived a failed start in
 the same run. Treat missing confirmation as unavailable. Never forward
 the response; older versions can include sender-controlled text.
 
+**Launch check (PL-2362, PL-2264).** A launcher started after a failed
+repeat registration even though the startup reminder reported failure.
+The host can also skip `PreToolUse`. Require a separate private
+`.registration` file before starting the proxy, forwarding a prompt
+check or allowing a mailbox tool. Bind success to the session ID,
+inode and modification time of the checkout record. An empty result
+means refusal. Only absence during startup is worth waiting for.
+Recheck the handle and run at launch rather than trusting a past match.
+
+Keep the original record for matching exit hooks even after failure.
+Lock that record while withdrawing the old confirmation, registering
+and publishing the result. A simultaneous end waits for the start
+instead of leaving a late confirmation behind. Sibling records do not
+share this lock. The launcher cannot revoke a running connection or
+authorize a mailbox on behalf of the owner.
+
 ### Original transport decision
 
 **Decision.** Devin CLI declares a stdio MCP server whose wrapper launches

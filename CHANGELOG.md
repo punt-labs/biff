@@ -4,6 +4,9 @@
 
 ### Fixed
 
+- Devin's Biff launcher waits for the current startup check. If the
+  check fails, the launcher stays disconnected and the next prompt
+  cannot claim a notice using an earlier registration.
 - Devin prompt checks report a mailbox mismatch instead of showing
   another account's unread count or claiming its notices.
 - Devin startup no longer includes wall text or Claude's instructions
