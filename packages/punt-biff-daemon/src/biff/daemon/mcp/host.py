@@ -128,7 +128,7 @@ class _Binding:
             core = host.core
             async with asyncio.timeout(core.attach_timeout):
                 self._attachment = await core.sessions.open(
-                    host.hello, host.resolved, core.pool
+                    host.hello, host.resolved, core.pool, registration=host.registration
                 )
             self._attachment.on_replaced(host.ended.set)
             self._attachment.on_ended(host.ended.set)
@@ -265,6 +265,7 @@ class Host:
     ended: asyncio.Event
     leases: HttpLeases
     receipt: _Receipt = field(default_factory=_Receipt)
+    registration: str = field(default="", repr=False)
 
     def _server(
         self, state: _State, link: McpLink, *, channel: bool

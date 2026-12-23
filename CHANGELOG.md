@@ -8,6 +8,10 @@
   Reopening a session restores its mailbox. New sessions get separate
   mailboxes. Connection retries now cover daemon startup and restarts.
   `/biff/detach` clears the preference. Wake stays off after plugin reload.
+- Biff refuses a Devin hook that expects a different mailbox before
+  creating a presence entry, replacing a run or closing the session.
+  Prompt checks cannot start a session. Reconnecting proxies must
+  present the current registration for the same run and checkout.
 - Devin's Biff launcher waits for the current startup check. If the
   check fails, the launcher stays disconnected and the next prompt
   cannot claim a notice using an earlier registration.

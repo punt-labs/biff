@@ -49,10 +49,15 @@ async def test_late_end_cannot_close_a_resumed_devin_session(
         return result.stdout
 
     handle = home / ".punt-labs/biff/sessions" / session / "handle"
-    if account == "devin":
-        await daemon_harness.connect(
-            session, account, cwd=str(root), client="mcp", main_agent_id=""
-        )
+    other_run = str(int(_OTHER_TRACE.split("-")[2], 16))
+    owner = await daemon_harness.connect(
+        session,
+        account,
+        cwd=str(root),
+        client="mcp",
+        main_agent_id="" if account == "devin" else other_run,
+    )
+    before = daemon_harness.daemon.status().sessions
     write_wall_marker(
         str(root), "private wall text", datetime.now(UTC) + timedelta(hours=1)
     )
@@ -61,8 +66,12 @@ async def test_late_end_cannot_close_a_resumed_devin_session(
     assert "Check /read" not in startup and "Call /tty" not in startup
     assert "permission" in startup
     assert ("unavailable" in startup) == (account != "devin")
-    first = handle.read_text()
-    assert first.startswith(f"{account}:")
+    first = handle.read_text() if account == "devin" else None
+    if first is None:
+        assert not handle.exists()
+        assert daemon_harness.daemon.status().sessions == before
+    else:
+        assert first.startswith("devin:")
     blocked = await asyncio.to_thread(
         _run_hook,
         home,
@@ -89,14 +98,15 @@ async def test_late_end_cannot_close_a_resumed_devin_session(
     if account == "devin":
         stale = await asyncio.to_thread(_stdio, home, root)
         assert stale.returncode != 0 and "unexpected run" in stale.stderr
-    assert handle.read_text() == first
+    assert (handle.read_text() if handle.exists() else None) == first
     sender = await daemon_harness.connect("sender", "eric", cwd=str(root))
     await sender.request("write", to=account, message="private letter")
+    daemon_harness.unread_dir.mkdir(parents=True, exist_ok=True)
     (daemon_harness.unread_dir / f"{session}.polling").write_text("True")
-    if late_prompt:
+    if late_prompt and first is not None:
         assert not await hook(TRACEPARENT, "UserPromptSubmit")
     await hook(TRACEPARENT, "SessionEnd")
-    assert handle.read_text() == first
+    assert (handle.read_text() if handle.exists() else None) == first
     notice = await hook(_OTHER_TRACE, "UserPromptSubmit")
     assert "private letter" not in notice
     if account == "devin":
@@ -109,3 +119,8 @@ async def test_late_end_cannot_close_a_resumed_devin_session(
     assert "private letter" in str(await sibling.request("read"))
     await hook(_OTHER_TRACE, "SessionEnd")
     assert not handle.exists()
+    records = home / ".punt-labs/biff/devin"
+    assert not list(records.iterdir())
+    if account != "devin":
+        assert daemon_harness.daemon.status().sessions[0] == before[0]
+        assert "kai:" in str(await owner.request("status"))

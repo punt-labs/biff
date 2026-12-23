@@ -76,7 +76,9 @@ class _LivePrompt:
             )
 
     async def _arrivals(self, cwd: str, key: str) -> dict[str, object]:
-        client = await self.daemon.client(self.routing, cwd)
+        client = await self.daemon.client(
+            self.routing, cwd, expected_session_key=key, current_run_only=True
+        )
         try:
             if _facts(await client.request("status")).get("session_key") != key:
                 msg = "attached mailbox differs from the polling handle"

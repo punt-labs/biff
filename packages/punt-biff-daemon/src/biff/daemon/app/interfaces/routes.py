@@ -12,6 +12,7 @@ from starlette.routing import Route
 
 from biff.claude_code.channel_gates import EnvGate
 from biff.claude_code.daemon_hooks import run_hook
+from biff.daemon.domain.session_key import SessionKey
 from biff.daemon.mcp.proxy_identity import valid_directory, validate_headers
 from biff.daemon.mcp.transport import routes as mcp_routes
 from biff.daemon.rest.api import body
@@ -75,8 +76,33 @@ def _hook_env(request: Request) -> dict[str, str]:
     return env
 
 
-async def _invoke(event: str, payload: dict[str, object]) -> Reply:
+async def _registration(
+    core: DaemonCore, payload: dict[str, object], result: str
+) -> str:
+    refused = json.dumps({"registered": False}) + "\n"
+    if not result or json.loads(result) != {"registered": True}:
+        return refused
+    key = SessionKey.for_agent(_session(payload))
+    expected = (
+        payload["expected_session_key"],
+        payload.get("cwd"),
+        payload["claude_pid"],
+    )
+    # An end keeps the record visible until relay cleanup finishes.
+    async with core.sessions.guard(key):
+        held = core.sessions.snapshot().get(key)
+        if held is None or held.life.is_ended:
+            return refused
+        if (held.context.session_key, held.cwd, held.run) != expected:
+            return refused
+        reference = held.life.proxy.register(held.run)
+    return json.dumps({"registered": True, "registration": reference}) + "\n"
+
+
+async def _invoke(core: DaemonCore, event: str, payload: dict[str, object]) -> Reply:
     result = await run_hook(event, payload)
+    if event == "session-start" and "expected_session_key" in payload:
+        result = await _registration(core, payload, result)
     return Reply(id=1, result=result)
 
 
@@ -96,7 +122,7 @@ def _session(payload: dict[str, object]) -> str:
     return session
 
 
-async def _dispatch(request: Request, jobs: Jobs) -> Response:
+async def _dispatch(request: Request, jobs: Jobs, core: DaemonCore) -> Response:
     key = _request_key(request)
     event = str(request.path_params["event"])
     payload = _payload(request, await body(request))
@@ -106,7 +132,7 @@ async def _dispatch(request: Request, jobs: Jobs) -> Response:
             (owner, key),
             1,
             (event, payload),
-            lambda: asyncio.create_task(_invoke(event, payload)),
+            lambda: asyncio.create_task(_invoke(core, event, payload)),
         )
     except LookupError:
         return Response(status_code=410)
@@ -127,7 +153,7 @@ def routes(
         if not auth.redeem(request.headers.getlist("authorization")):
             return Response(status_code=401)
         try:
-            return await _dispatch(request, jobs)
+            return await _dispatch(request, jobs, core)
         except (ValueError, RecursionError):
             return Response(status_code=400)
         except BufferError:

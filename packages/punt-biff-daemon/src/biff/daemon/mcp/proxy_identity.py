@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -23,16 +24,30 @@ def _single(headers: Headers, name: str) -> str | None:
     return values[0] if values else None
 
 
-def _validate_ids(headers: Headers) -> None:
+def _registered(headers: Headers, session: str | None) -> bool:
+    if session and re.fullmatch(r"biff\.v1\.[0-9a-f]{48}", session):
+        if "x-biff-run" in headers:
+            raise ValueError("ambiguous MCP run")
+        return True
+    return False
+
+
+def _validate_ids(headers: Headers, *, mcp: bool) -> None:
     session = _single(headers, "x-biff-session")
+    if mcp and _registered(headers, session):
+        return
     if session is not None and not ID_RE.fullmatch(session):
         raise ValueError("invalid session")
+    _validate_run(headers)
+
+
+def _validate_run(headers: Headers) -> None:
     # MCP clients may explicitly send Hello's empty main_agent_id.
     if (run := _single(headers, "x-biff-run")) and not ID_RE.fullmatch(run):
         raise ValueError("invalid run")
 
 
-def validate_headers(headers: Headers) -> None:
+def validate_headers(headers: Headers, *, mcp: bool = False) -> None:
     """Reject ambiguous identity before resolving or attaching a session.
 
     The binding authenticates a local connection, not a mailbox override.
@@ -43,7 +58,7 @@ def validate_headers(headers: Headers) -> None:
     """
     if "x-biff-user" in headers:
         raise ValueError("unsupported mailbox declaration")
-    _validate_ids(headers)
+    _validate_ids(headers, mcp=mcp)
     cwd = _single(headers, "x-biff-cwd")
     if cwd is not None and not valid_directory(cwd):
         raise ValueError("invalid working directory")

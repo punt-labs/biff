@@ -1,0 +1,105 @@
+\documentclass{article}
+\usepackage{fuzz}
+\begin{document}
+\section{Proxy registration during shutdown}
+
+This refinement of \texttt{session-model.tex} follows one successful hook
+between opening a session and returning a reference. The session still
+appears in the table during relay cleanup. A reconnect may have resolved
+the reference before cleanup started. Neither operation may succeed by
+looking only at that earlier snapshot.
+
+\begin{zed}
+  Phase ::= running | cleaning | gone
+\end{zed}
+\begin{zed}
+  Reply ::= waiting | issued | refused
+\end{zed}
+\begin{zed}
+  Link ::= absent | resolved | joined | rejected
+\end{zed}
+
+\begin{schema}{Registration}
+  phase : Phase \\
+  reply : Reply \\
+  link : Link \\
+  unsafe : \nat
+\end{schema}
+
+The ghost counter records successful decisions made after shutdown
+began, not references issued before it. The invariant is separate from
+the operation guards so an unsafe decision produces a counterexample.
+
+\begin{schema}{Invariant}
+  Registration
+\where
+  unsafe = 0
+\end{schema}
+
+\begin{schema}{Init}
+  Registration~'
+\where
+  phase' = running \\
+  reply' = waiting \\
+  link' = absent \\
+  unsafe' = 0
+\end{schema}
+
+\begin{schema}{BeginEnd}
+  \Delta Registration
+\where
+  phase = running \land phase' = cleaning \\
+  reply' = reply \land link' = link \land unsafe' = unsafe
+\end{schema}
+
+\begin{schema}{FinishEnd}
+  \Delta Registration
+\where
+  phase = cleaning \land phase' = gone \\
+  reply' = reply \land link' = link \land unsafe' = unsafe
+\end{schema}
+
+\begin{schema}{Confirm}
+  \Delta Registration
+\where
+  reply = waiting \\
+  phase = running \\
+  phase' = phase \land reply' = issued \land link' = link \\
+  unsafe' = (\IF phase = running \THEN unsafe \ELSE unsafe + 1)
+\end{schema}
+
+\begin{schema}{RefuseStart}
+  \Delta Registration
+\where
+  reply = waiting \land phase = gone \\
+  phase' = phase \land reply' = refused \land link' = link \land unsafe' = unsafe
+\end{schema}
+
+\begin{schema}{Resolve}
+  \Delta Registration
+\where
+  reply = issued \land link = absent \land phase = running \\
+  phase' = phase \land reply' = reply \land link' = resolved \land unsafe' = unsafe
+\end{schema}
+
+\begin{schema}{Attach}
+  \Delta Registration
+\where
+  link = resolved \\
+  phase = running \\
+  phase' = phase \land reply' = reply \land link' = joined \\
+  unsafe' = (\IF phase = running \THEN unsafe \ELSE unsafe + 1)
+\end{schema}
+
+\begin{schema}{RefuseAttach}
+  \Delta Registration
+\where
+  reply = issued \land link \in \{absent, resolved\} \land phase = gone \\
+  phase' = phase \land reply' = reply \land link' = rejected \land unsafe' = unsafe
+\end{schema}
+
+\begin{schema}{Idle}
+  \Xi Registration
+\end{schema}
+
+\end{document}

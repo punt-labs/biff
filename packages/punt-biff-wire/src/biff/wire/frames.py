@@ -69,7 +69,8 @@ class Frames:
     @staticmethod
     def encode(frame: AnyFrame) -> str:
         """Return *frame* as a JSON object."""
-        return frame.model_dump_json(exclude_none=False)
+        # Older peers reject unknown hello fields. Only guarded calls opt in.
+        return frame.model_dump_json(exclude_none=isinstance(frame, Hello))
 
     @staticmethod
     def version_of(text: str) -> int | None:

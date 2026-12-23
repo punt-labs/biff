@@ -6,7 +6,7 @@ import asyncio
 import os
 import time
 from pathlib import Path
-from typing import TYPE_CHECKING, Final, Self, final
+from typing import TYPE_CHECKING, Final, Literal, Self, final
 
 import psutil
 
@@ -126,6 +126,8 @@ class HookDaemon:
         cwd: str,
         *,
         ends: bool = False,
+        expected_session_key: str | None = None,
+        current_run_only: Literal[True] | None = None,
     ) -> DaemonConnection:
         """Say hello to biffd as a hook of *routing*'s session, working in *cwd*."""
         identity = ClientIdentity(
@@ -134,8 +136,18 @@ class HookDaemon:
             cwd=cwd,
             main_agent_id=self._run(),
             ends=ends,
+            expected_session_key=expected_session_key,
+            current_run_only=current_run_only,
         )
         return await self._connect(identity)
+
+    @staticmethod
+    def expectation(data: dict[str, object]) -> str | None:
+        """Keep an invalid explicit constraint distinct from an absent one."""
+        if "expected_session_key" not in data:
+            return None
+        key = data["expected_session_key"]
+        return key if isinstance(key, str) else ""
 
     def forget(self, routing: SessionRouting) -> None:
         """Remove the active marker, unread status files and handle of a session.
