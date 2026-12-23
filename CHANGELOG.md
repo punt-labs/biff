@@ -2,8 +2,16 @@
 
 ## [Unreleased]
 
+### Added
+
+- Devin's `/biff:wake status` explains automatic turn availability and
+  warns about older watchers without opening the mailbox.
+
 ### Changed
 
+- `biff doctor` distinguishes a verified Devin installation from mail
+  delivery. It reports the CLI build and manual check or warns about
+  unverified Cloud access.
 - The installer offers to update an older MCP Proxy, the Claude Code user
   plugin and Devin's manager or plugin during installation. It asks before
   signing in to Devin or making changes that may affect a Devin account.
@@ -15,6 +23,13 @@
 - Keep active Biff 1.28.1 channels connected across daemon upgrades. The
   original WebSocket endpoint accepts authenticated queries, subscriptions
   and read receipts. Commands that require an idempotency key use HTTP.
+- MCP startup instructions and the checkout guide now distinguish
+  scheduled checks from a saved interval. A notice does not authorize
+  a read or reply.
+- Devin's `/biff:read` skill asks for a user invocation and shows usage
+  instead of reading shared mail on unrecognized input.
+- If `devin.toml` disappears during a session, the next prompt reports
+  an unavailable check without recreating the profile.
 - With polling enabled, Devin's prompt hook checks the session's live
   unread count without reading messages. It repairs damaged notice
   markers and reports a missing proxy or failed check as unavailable.
@@ -29,6 +44,9 @@
 
 ### Security
 
+- The Devin wake helper no longer resumes a session from a display file
+  or guesses Cloud access from a session name. Automatic turns stay off.
+  Upgrading does not stop a watcher already running from an older version.
 - Devin starts Biff only in the enabled Git checkout. It keeps session
   records under the user's home, rejects redirected or writable state
   and ignores checkout requests to start unattended turns. Startup needs

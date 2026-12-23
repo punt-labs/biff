@@ -52,6 +52,13 @@ class TestServerInstructions:
         assert "talk_read" in text
         assert "read_messages" in text
 
+    def test_passive_commands_do_not_promise_a_scheduler(
+        self, kai: DaemonCaller
+    ) -> None:
+        text = kai.server.instructions or ""
+        assert "only with a host scheduler" in text
+        assert "does not start a turn" in text
+
 
 class TestTalkDescriptionMarker:
     """``_talk_description`` emits the ``[TALK]`` marker the read command checks."""
@@ -144,6 +151,9 @@ class TestChannelModeInstructions:
         ChannelHandshake.open(server, server.channel_link, kai.state.emitter)
         text = server.instructions or ""
         assert "arrive on their own" in text
+        assert "if your client supports channels" in text
+        assert "does not grant permission" in text
+        assert "only with a host scheduler" in text
         assert "startup note says channels are not live or may not be live" in text
         assert "/biff:read 2m" in text
         assert "/biff-dev:read-dev 2m" in text

@@ -614,6 +614,10 @@ class TestRepoGuide:
 
         guide = tmp_path / ".punt-labs" / "biff" / "CLAUDE.md"
         assert "Biff (team messaging)" in guide.read_text()
+        assert "Devin" in guide.read_text()
+        assert "does not start a turn" in guide.read_text()
+        assert "deserves a reply" not in guide.read_text()
+        assert "Do not automatically acknowledge" in guide.read_text()
         host = (tmp_path / "CLAUDE.md").read_text()
         assert host.rstrip("\n").endswith(_REPO_IMPORT)
 

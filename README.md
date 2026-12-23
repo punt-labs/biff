@@ -508,6 +508,10 @@ provisions MCP Proxy 0.7.0 or newer and checks the `devin` profile at
 `~/.punt-labs/mcp-proxy/devin.toml` with mode `0600`, even without Claude.
 The standalone plugin can also supply this profile on session start.
 
+For a Biff-managed Devin install, `biff doctor` reports the CLI build
+and manual mail check, or flags unverified Cloud delivery. It does not
+open the mailbox, test prompt hooks or start a turn.
+
 Open Devin in an enabled Git checkout. To opt in privately, run
 `biff enable --scope local` there and restart Devin. The plugin needs
 `git` and `python3` (3.9 or later) on PATH. Startup does not create team
@@ -537,8 +541,12 @@ reading. A polling rule does not schedule a turn.
   and `/biff:last` show presence and history.
 - `/biff:tty review` names this session. `/biff:plan reviewing tests`
   publishes a one-line status. `/biff:mesg off` blocks incoming messages.
-- `/biff:read` marks mail read. `/biff:write kai:review Ready?` targets
-  one session. `/biff:wall` asks before broadcasting.
+- `/biff:read` marks mail read. `/biff:read status` checks the polling
+  setting without reading messages. Unknown arguments show usage.
+- `/biff:wake status` explains why this build cannot start a turn.
+  It cannot enable wake or stop an older watcher.
+- `/biff:write kai:review Ready?` targets one session. `/biff:wall`
+  asks before broadcasting.
 - `/biff:talk invite kai:review` requests a live chat. Use `read`,
   `listen`, `accept kai:review`, `send kai:review Ready?`, `cancel` or
   `end` with `/biff:talk`. Declining lets an invitation expire.
@@ -549,15 +557,18 @@ does not authorize a reply or a command.
 With polling enabled, the prompt hook checks for new mail when you submit
 a prompt. It asks the daemon for a count without marking messages read.
 The reminder contains no sender text. Muted sessions get no mail notice.
-If the proxy is missing or either service fails, Devin receives a fixed
-unavailable notice. Retry on the next prompt or use `read_messages`
+If the proxy or its profile is missing, or either service fails, Devin
+receives a fixed unavailable notice. Retry on the next prompt or use `read_messages`
 with permission to check directly.
 An idle client receives no new turn. Desktop and Cloud delivery are unverified.
 
-Startup ignores `.punt-labs/biff/wake`. The experimental Node helper
-in [v1.29.1](https://github.com/punt-labs/biff/tree/v1.29.1/devin-plugin)
+Automatic wake is off. Neither `.punt-labs/biff/wake` nor a local count
+can authorize a turn. The bundled TypeScript module has no command-line
+launcher. Its consent checks have been tested with a simulated host only.
+The experimental Node helper in [v1.29.1](https://github.com/punt-labs/biff/tree/v1.29.1/devin-plugin)
+and [v1.30.0](https://github.com/punt-labs/biff/tree/v1.30.0/devin-plugin)
 can spend unattended turns. Removing the marker does not stop a running
-watcher from that version.
+watcher from either version.
 The [client evidence](DESIGN.md#des-148-devin-wake--a-plugin-side-watcher-resumes-detached-and-cloud-sessions)
 distinguishes shared sessions from automatic delivery.
 
