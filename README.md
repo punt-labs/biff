@@ -17,7 +17,7 @@ Biff gives a software team, and the coding agents working with it, the Unix comm
 ## Quick Start
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/punt-labs/biff/febea621/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/punt-labs/biff/78c7d2e9/install.sh | sh
 ```
 
 The same command installs or updates Biff for Claude Code, Devin, Pi and
@@ -47,13 +47,13 @@ for prerequisites and release limitations.
 To install the biff CLI and MCP server without the Claude Code plugin (for another AI coding tool such as Codex or Cursor, a plain terminal, or an organization that blocks plugins), pass `--no-plugin`:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/punt-labs/biff/febea621/install.sh | sh -s -- --no-plugin
+curl -fsSL https://raw.githubusercontent.com/punt-labs/biff/78c7d2e9/install.sh | sh -s -- --no-plugin
 ```
 
 The `BIFF_NO_PLUGIN=1` environment variable does the same, for contexts that cannot pass arguments through the pipe:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/punt-labs/biff/febea621/install.sh | BIFF_NO_PLUGIN=1 sh
+curl -fsSL https://raw.githubusercontent.com/punt-labs/biff/78c7d2e9/install.sh | BIFF_NO_PLUGIN=1 sh
 ```
 
 The installer also skips the plugin when `claude` or `git` is missing. Without the plugin it still installs the `biff` command, adds it to your PATH and runs the health check. To add the plugin later, run these two commands:
@@ -108,7 +108,7 @@ biff doctor
 <summary>Verify before running</summary>
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/punt-labs/biff/febea621/install.sh -o install.sh
+curl -fsSL https://raw.githubusercontent.com/punt-labs/biff/78c7d2e9/install.sh -o install.sh
 ```
 
 ```bash
