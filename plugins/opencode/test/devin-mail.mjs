@@ -1,0 +1,126 @@
+// Exercise the packaged hooks and launcher without a signed-in client.
+import assert from 'node:assert/strict'
+import { execFileSync, spawn } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
+import { once } from 'node:events'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
+import { attach } from '../src/daemon.ts'
+import { setupNotices } from '../src/notices.ts'
+import { withDevin } from './devin-peer.mjs'
+
+const root = mkdtempSync(join(tmpdir(), 'biff-devin-'))
+const repo = join(root, 'repo')
+const env = { HOME: join(root, 'home'), PATH: process.env.PATH, PUNT_TELEMETRY: 'off' }
+const config = { root, repo, directory: repo, env }
+const ctrl = new AbortController()
+
+async function until(label, check) {
+  for (let i = 0; i < 200; i++) {
+    if (await check()) return
+    await delay(100)
+  }
+  throw Error(`Timed out: ${label}`)
+}
+
+async function exercise(peer, owner, prompt) {
+  const { signal } = ctrl
+  const claude = await attach({ id: randomUUID(), user: 'claude', run: '', cwd: repo }, signal)
+  const send = async (to, message) => {
+    const result = await claude.call('write', { to, message }, signal)
+    assert.ok(!result.isError && /sent|delivered/i.test(result.content[0].text))
+  }
+  const checkClaude = async () => {
+    const result = await claude.call('read_messages', {}, signal)
+    assert.ok(!result.isError)
+    assert.match(result.content[0].text, /No new messages/)
+  }
+  await peer('tty', { name: 'primary' })
+  await peer('set_poll_interval', { interval: '5m' })
+  // Borrow the fixture's attachment for an independent, read-only OpenCode
+  // observer. The Devin prompt hook must also work when it is disconnected.
+  const observer = setupNotices({ location: { directory: repo } }, {
+    connect: async () => ({ port: Number(owner.host.split(':')[1]), binding: owner.binding }),
+    changed: async () => {},
+  }, signal)
+  const watch = async generation => {
+    observer.watch('observer', generation)
+    await until('event snapshot', () => observer.status('observer').mode === 'push')
+  }
+  await withDevin(config, async (second, sibling, otherPrompt) => {
+    await second('tty', { name: 'secondary' })
+    await second('set_poll_interval', { interval: '5m' })
+    await watch('first')
+    const before = observer.status('observer').seq
+    const start = Date.now()
+    await send('devin:primary', 'directed-one')
+    await until('numbered notice', () => observer.status('observer').seq > before)
+    const receipt = Date.now()
+    const summary = prompt()
+    assert.match(summary, /1 unread biff message/)
+    assert.doesNotMatch(summary, /directed-one/)
+    console.log(`Observed event within ${receipt - start} ms; prompt took ${Date.now() - receipt} ms`)
+    assert.equal(prompt(), '')
+    assert.equal(otherPrompt(), '')
+    assert.equal((await owner.snapshot()).unread, 1)
+    assert.equal((await sibling.snapshot()).unread, 0)
+    assert.doesNotMatch(await second('read_messages'), /directed-one/)
+    assert.match(await peer('read_messages'), /directed-one/)
+    assert.doesNotMatch(await peer('read_messages'), /directed-one/)
+
+    observer.unwatch('observer')
+    await send('devin:primary', 'directed-two')
+    assert.match(prompt(), /1 unread biff message/)
+    assert.equal((await owner.snapshot()).unread, 1)
+    assert.match(await peer('read_messages'), /directed-two/)
+    await peer('who') // Confirm this MCP read before measuring the next inbox.
+    await watch('reconnect')
+    await send('devin', 'shared-three')
+    await until('shared delivery', async () => (await sibling.snapshot()).unread === 1)
+    await checkClaude()
+    assert.match(await second('read_messages'), /shared-three/)
+    await second('who')
+    await until('confirmed shared read', async () => (await owner.snapshot()).unread === 0)
+    assert.doesNotMatch(await peer('read_messages'), /shared-three/)
+    await send('devin:secondary', 'returned-four')
+    assert.equal((await sibling.snapshot()).unread, 1)
+  })
+  await until('mail returned after exit', async () => (await owner.snapshot()).unread === 1)
+  await checkClaude()
+  assert.match(await peer('read_messages'), /returned-four/)
+  assert.doesNotMatch(await peer('read_messages'), /returned-four/)
+  observer.unwatch('observer')
+  await claude.command('end')
+}
+
+let daemon
+try {
+  process.env.HOME = env.HOME
+  mkdirSync(env.HOME, { mode: 0o700 })
+  mkdirSync(join(repo, '.punt-labs/ethos/identities'), { recursive: true })
+  mkdirSync(join(repo, '.punt-labs/biff'))
+  writeFileSync(join(repo, '.punt-labs/biff/enabled'), '')
+  for (const user of ['claude', 'devin']) {
+    writeFileSync(join(repo, `.punt-labs/ethos/identities/${user}.yaml`),
+      `kind: agent\nname: ${user}\nhandle: ${user}\n`)
+  }
+  writeFileSync(join(repo, '.punt-labs/ethos.yaml'), 'agent: claude\n')
+  const options = { cwd: repo, env }
+  execFileSync('git', ['init', '-q'], options)
+  execFileSync('git', ['config', 'user.name', 'manager'], options)
+  daemon = spawn('biffd', ['--port', '0'], { ...options, stdio: 'ignore' })
+  await once(daemon, 'spawn')
+  await until('private daemon', () => existsSync(join(env.HOME, '.punt-labs/biff/run/serve.port')))
+  await withDevin(config, exercise)
+  console.log('Two simulated Devin sessions: directed, shared and returned mail verified after attachment')
+} finally {
+  ctrl.abort()
+  if (daemon?.pid && daemon.exitCode === null && daemon.signalCode === null) {
+    const closed = once(daemon, 'close')
+    daemon.kill()
+    await closed
+  }
+  rmSync(root, { recursive: true, force: true })
+}

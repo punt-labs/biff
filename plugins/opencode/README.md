@@ -185,6 +185,14 @@ The Devin hook must announce the reply once without exposing or reading it. Read
 Claude and a second Devin session must leave the directed reply unread.
 This tests routing after attachment, not account authorization. A
 signed-in Devin client still needs to establish its own attachment.
+For a local-only check without an OpenCode server, run
+`node --experimental-strip-types test/devin-mail.mjs` with the candidate
+`biffd` first on PATH. An OpenCode observer checks numbered events on
+the private service. Two simulated Devin clients check directed mail,
+prompt fallback while disconnected, shared mail after read confirmation
+and unread mail returned at session end. This does not test idle wake
+or concurrent reads before confirmation.
+
 Run `node test/probe.mjs` for per-call routing and
 `node test/notice-host.mjs` for controlled wake and interruption cases.
 
