@@ -84,6 +84,24 @@ Confirm a delivered read with `POST /acks/{id}`. A failed confirmation returns
 503 and can be retried. Completed replies expire five minutes after dispatch;
 reusing an expired key returns 410. Restarting the daemon clears retry history.
 
+**Running clients during upgrades.** The 1.28.1 client opens `/`, asks for
+`status`, subscribes and reads `arrivals`. It speaks protocol 3, as do clients
+using `/session`. Accepting its hello and closing on its first query sent each
+running client into a reconnect loop. A version rejection would also interrupt
+clients that still have a valid subscription protocol.
+
+Keep `/session` restricted to subscriptions after hello. On `/`, allow
+queries only on an authenticated MCP connection with a non-ending hello.
+Use the caller's attachment and the same query list as HTTP. Handle a read
+receipt before the next query and keep WebSocket receipt IDs separate from
+HTTP IDs. Query IDs must increase on each root connection so that a late
+receipt cannot confirm another batch. Reserve IDs in receive order. Allow
+up to 16 concurrent queries so a slow reply does not block later queries
+or receipts. Cancel unfinished queries when the connection closes.
+A command requiring an idempotency key gets an error reply on `/`;
+the daemon keeps the socket open and never dispatches the command. Restart
+the host session to use the current client for writes.
+
 **Events.** `biff watch` opens `/events`. Reuse the same watcher ID across
 reconnects for an hour after disconnect. The initial snapshot does not acknowledge
 a notice. The daemon retries the outstanding number until acknowledged. A Claude
@@ -180,8 +198,9 @@ mismatch. Until `biff daemon restart` exists it says to stop the running
 `version` from the raw object before validating the rest of the frame, so a peer
 whose frames have another shape is still named, not closed without a word.
 
-Timeouts: the client waits 1 second to open the connection and 5 seconds for
-the proof and for the hello's reply, and each request waits 10 seconds by
+Timeouts: the Python client allows 5 seconds to open the socket, 5 seconds for
+the proof and 12 seconds for the hello reply. The latter includes the daemon's
+10-second relay attachment budget. Each request waits 10 seconds by
 default; a miss is an error naming what timed out. The daemon answers requests
 concurrently, each reply carrying its request's `id`, and gives a hello 10
 seconds and a request 30 seconds before it replies `internal` naming the relay.

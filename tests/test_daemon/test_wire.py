@@ -4,16 +4,20 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Self, cast
 
+import pytest
+from starlette.websockets import WebSocket
 from websockets.asyncio.client import connect
-from websockets.exceptions import ConnectionClosedOK
+from websockets.exceptions import ConnectionClosed, ConnectionClosedOK
 
 from biff.daemon.operations.wire import POLICY_VIOLATION, Wire
+from biff.daemon.rest.listener import SessionSocket
 from biff.wire.frame_reply import Reply
 from biff.wire.frames import Frames
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator
 
+    from starlette.types import Message
     from websockets.asyncio.server import ServerConnection
 
 
@@ -54,6 +58,25 @@ class _FakeSocket:
 
 def _wire(socket: _FakeSocket) -> Wire:
     return Wire(cast("ServerConnection", socket))
+
+
+async def test_client_leaving_before_challenge_does_not_get_a_second_close() -> None:
+    events = iter(["websocket.connect", "websocket.disconnect"])
+    sent: list[str] = []
+
+    async def receive() -> Message:
+        return {"type": next(events)}
+
+    async def send(message: Message) -> None:
+        sent.append(message["type"])
+
+    ws = WebSocket({"type": "websocket"}, receive, send)
+    await ws.accept()
+    wire = Wire(SessionSocket(ws))
+    with pytest.raises(ConnectionClosed):
+        await wire.receive()
+    await wire.close(POLICY_VIOLATION, "client left")
+    assert sent == ["websocket.accept"]
 
 
 async def test_send_writes_the_encoded_frame_and_says_so() -> None:

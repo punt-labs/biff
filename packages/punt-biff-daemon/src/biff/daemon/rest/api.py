@@ -25,9 +25,6 @@ if TYPE_CHECKING:
 
 type Binding = tuple[Attachment, RequestAnswerer]
 _ASYNC = frozenset({"write", "channel_check"})
-_QUERIES = frozenset(
-    {"read", "who", "finger", "last", "arrivals", "status", "session_ls"}
-)
 
 
 async def body(request: Request) -> bytes:
@@ -129,7 +126,7 @@ class Rest:
     async def _execute(
         self, request: Request, call: Call, binding: Binding
     ) -> Response:
-        if call.method in _QUERIES or call.method not in self._names:
+        if binding[1].is_query(call) or call.method not in self._names:
             task = binding[1].submit(call)
             self._queries.add(task)
             try:
