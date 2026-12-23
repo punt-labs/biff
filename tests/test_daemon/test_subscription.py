@@ -29,6 +29,22 @@ async def test_subscribe_first_sends_the_current_unread_summary(
     assert (event.kind, event.data) == ("unread", {"count": 1})
 
 
+async def test_read_clears_unread_for_both_subscribers(harness: Harness) -> None:
+    reader = await harness.connect("s-kai", "kai", main_agent_id="one")
+    sender = await harness.connect("s-eric", "eric")
+    await sender.request("write", to="kai", message="read once")
+    peers = [
+        await harness.connect("s-kai", "kai", main_agent_id="one") for _ in range(2)
+    ]
+    for peer in peers:
+        await peer.subscribe()
+        assert (await _next(peer)).data == {"count": 1}
+    assert "read once" in str(await reader.request("read"))
+    for peer in peers:
+        summary = await _next(peer)
+        assert (summary.kind, summary.data) == ("unread", {"count": 0})
+
+
 async def test_a_later_arrival_is_one_event_without_a_body(harness: Harness) -> None:
     kai = await harness.connect("s-kai", "kai")
     eric = await harness.connect("s-eric", "eric")

@@ -42,6 +42,10 @@ class Hello(FrameBase):
     cwd: str
     # Overrides the configured identity, as ``--user`` does for the CLI.
     user: str = ""
+    # A constraint on the resolved mailbox, never an identity override.
+    expected_session_key: str | None = None
+    # A prompt may observe the current run but must never start one.
+    current_run_only: Literal[True] | None = None
     # The client only means to end this session: biffd attaches it to the session
     # it already holds, on the relay that session lives on, and never creates or
     # revives one.  ``main_agent_id`` then names the run the client ends for.

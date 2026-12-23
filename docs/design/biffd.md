@@ -137,6 +137,35 @@ the attached session's current address, not the checkout's configured
 default. This can reveal a mismatch before a read. It neither grants
 access nor establishes which account a signed-in agent owns.
 
+For a hook with `expected_session_key`, carry that constraint to the
+session table in the authenticated `hello`. Compare it under the same
+lock that creates or reopens the session. A new session must match the
+resolved account. A held session must match the account and directory
+it opened with, even if the checkout default changed. The hook must
+also declare a run. Normal relay and run checks still apply. A mismatch
+cannot select the expected account, create a row or replace a run.
+A guarded end uses the same check without opening a relay.
+The launcher retires its own trace record when that run exits, even
+if the daemon refuses the end. This prevents a dead run from launching
+again. The other account's daemon session remains open. A live prompt
+also sets `current_run_only`: it cannot register a missing session or
+replace the current run, even if its local files still match.
+
+Ordinary clients omit both optional fields. A daemon that does not
+understand a guarded hello refuses it rather than ignoring the check.
+Use matching plugin and daemon builds: a daemon that predates the
+check can still process a hook before comparing the result.
+
+After a guarded startup, the daemon returns an opaque registration
+reference for the live run. The launcher passes that reference, not
+the session ID, in the proxy's session field for MCP. Each connection
+still needs a fresh transport ticket. The daemon checks the reference,
+directory and run before resolving the checkout and again under the
+session lock. The resolved relay must match. Repeating startup replaces
+the reference. Exit, a new run, a daemon restart or 24 hours invalidate
+it. This limits reconnects; registration is not proof that the caller
+owns an account.
+
 ### Frames
 
 Every frame is a JSON object with a protocol `version`.
@@ -551,7 +580,7 @@ delivery (Linear PL-237, PL-238 and PL-1467). Codex is not supported.
 | Claude Code | `biff mcp` subscribes and emits channel events (DES-087); polling stays only where channels are off |
 | opencode | A TypeScript plugin subscribes, writes the session onto each tool call and prompts the session on an arrival ([tool-architecture.md](tool-architecture.md), section 2) |
 | pi | The TypeScript extension subscribes and calls `pi.sendMessage` |
-| Devin | Designed with PL-1467; it uses the same subscription |
+| Devin | With polling enabled, a prompt hook checks live arrivals through the proxy. No verified idle wake or native channel delivery. |
 
 Every command is a daemon method, so a harness's native tools are generated
 from the command list and cannot drift from the MCP tools. The plugin

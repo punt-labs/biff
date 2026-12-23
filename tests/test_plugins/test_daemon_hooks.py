@@ -57,6 +57,84 @@ def checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return repo
 
 
+@pytest.mark.parametrize("expected", [None, "", 42, "devin:wrong", "different"])
+async def test_refused_start_never_registers_the_default_account(
+    checkout: Path, daemon_harness: Harness, expected: object
+) -> None:
+    run = RunDir.default().path
+    run.parent.mkdir(parents=True, exist_ok=True)
+    run.symlink_to(daemon_harness.run_dir.path)
+    routing = SessionRouting("wrong-account")
+    payload: dict[str, object] = {
+        "cwd": str(checkout),
+        "session_id": routing.session_id,
+        "claude_pid": "11",
+        "expected_session_key": (
+            routing.session_key("devin") if expected == "different" else expected
+        ),
+    }
+    result = await run_hook("session-start", payload)
+    assert json.loads(result) == {"registered": False}
+    assert not daemon_harness.daemon.status().sessions
+    assert not daemon_harness.factory.built
+    assert not routing.unread_path(daemon_harness.unread_dir).exists()
+    assert not (run.parent / "sessions" / routing.session_id).exists()
+
+
+@pytest.mark.parametrize("event", ["session-start", "session-resume", "session-end"])
+@pytest.mark.parametrize("mismatch", ["account", "checkout", "missing-run"])
+async def test_wrong_hook_cannot_replace_or_end_a_live_run(
+    checkout: Path, daemon_harness: Harness, event: str, mismatch: str
+) -> None:
+    run = RunDir.default().path
+    run.parent.mkdir(parents=True, exist_ok=True)
+    run.symlink_to(daemon_harness.run_dir.path)
+    routing = SessionRouting("active")
+    # Both paths have the same basename and resolve to the same test relay.
+    other = checkout.parent / "other" / checkout.name
+    other.mkdir(parents=True)
+    held = other if mismatch == "checkout" else checkout
+    owner = await daemon_harness.connect(
+        routing.session_id, "claude", cwd=str(held), client="mcp", main_agent_id="11"
+    )
+    before = daemon_harness.daemon.status().sessions
+    payload: dict[str, object] = {
+        "cwd": str(checkout),
+        "session_id": routing.session_id,
+        "claude_pid": "11" if event == "session-end" else "22",
+        "expected_session_key": routing.session_key(
+            "kai" if mismatch == "account" else "claude"
+        ),
+    }
+    if mismatch == "missing-run":
+        del payload["claude_pid"]
+    result = await run_hook(event, payload)
+    if event != "session-end":
+        assert json.loads(result) == {"registered": False}
+    assert daemon_harness.daemon.status().sessions == before
+    assert routing.session_key("claude") in str(await owner.request("status"))
+
+
+async def test_matching_mailbox_opens_and_ends_without_a_fixture_attachment(
+    checkout: Path, daemon_harness: Harness
+) -> None:
+    run = RunDir.default().path
+    run.parent.mkdir(parents=True, exist_ok=True)
+    run.symlink_to(daemon_harness.run_dir.path)
+    routing = SessionRouting("matching")
+    payload: dict[str, object] = {
+        "cwd": str(checkout),
+        "session_id": routing.session_id,
+        "claude_pid": "11",
+        "expected_session_key": routing.session_key("kai"),
+    }
+    assert json.loads(await run_hook("session-start", payload)) == {"registered": True}
+    (held,) = daemon_harness.daemon.status().sessions
+    assert (held.user, held.run) == ("kai", "11")
+    await run_hook("session-end", payload)
+    assert not daemon_harness.daemon.status().sessions
+
+
 async def test_auto_mode_preserves_reviewed_main_input() -> None:
     data: dict[str, object] = {
         "tool_name": "mcp__tty__read_messages",
@@ -303,6 +381,46 @@ async def test_prompt_repairs_damaged_marker(
     assert not await run_hook("unread-nudge", payload)
     assert "private mail" in str(await owner.request("read"))
     await run_hook("session-end", payload)
+
+
+@pytest.mark.parametrize("held_run", [None, "22"])
+async def test_live_prompt_cannot_recreate_or_replace_a_session(
+    checkout: Path, daemon_harness: Harness, held_run: str | None
+) -> None:
+    run = RunDir.default().path
+    run.parent.mkdir(parents=True, exist_ok=True)
+    run.symlink_to(daemon_harness.run_dir.path)
+    routing = SessionRouting("stale-prompt")
+    if held_run:
+        await daemon_harness.connect(
+            routing.session_id,
+            "kai",
+            cwd=str(checkout),
+            client="mcp",
+            main_agent_id=held_run,
+        )
+    before = daemon_harness.daemon.status().sessions
+    handles = SessionHandleStore(run.parent / "sessions")
+    key = routing.session_key("kai")
+    handles.write(routing, key)
+    handles.write_run(routing, "11")
+    path = routing.unread_path(daemon_harness.unread_dir)
+    path.parent.mkdir(exist_ok=True, parents=True)
+    path.with_suffix(".polling").write_text("True")
+    result = await run_hook(
+        "unread-nudge",
+        {
+            "cwd": str(checkout),
+            "session_id": routing.session_id,
+            "hook_event_name": "UserPromptSubmit",
+            "expected_session_key": key,
+            "arrival_source": "live",
+            "claude_pid": "11",
+        },
+    )
+    assert daemon_harness.daemon.status().sessions == before
+    assert "unavailable" in result
+    assert not path.with_suffix(".nudged").exists()
 
 
 async def test_live_prompt_connection_failure_is_visible(checkout: Path) -> None:

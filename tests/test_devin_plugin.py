@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import fcntl
 import json
 import os
 import re
@@ -29,6 +30,8 @@ _CONFIG = ".punt-labs/biff/config.local.yaml"
 _IDENTITY = ".punt-labs/ethos/identities/devin.yaml"
 _SESSIONS = ".punt-labs/biff/devin"
 _PROFILE = ".punt-labs/mcp-proxy/devin.toml"
+_FIRST = "biff.v1." + "1" * 48
+_SECOND = "biff.v1." + "2" * 48
 
 
 def _git(repo: Path, *args: str) -> str:
@@ -204,7 +207,7 @@ def test_session_lifetime_and_concurrent_launchers(proxy: Path) -> None:
         )
         for started in (first, second):
             assert not started.result().stderr
-        assert [p.result().stdout.strip() for p in launchers] == ["one", "two"]
+        assert [p.result().stdout.strip() for p in launchers] == [_FIRST, _SECOND]
     assert not (proxy / "woke").exists()
     assert _snapshot(root) == before
     for path in [proxy / _PROFILE, *(proxy / _SESSIONS).iterdir()]:
@@ -214,12 +217,12 @@ def test_session_lifetime_and_concurrent_launchers(proxy: Path) -> None:
     assert not _run_hook(proxy, root, session_id="one").stderr
     assert not _run_hook(proxy, root, session_id="other").stdout
     assert not _run_hook(proxy, root, event="SessionEnd", session_id="two").stdout
-    assert _stdio(proxy, root).stdout.strip() == "one"
+    assert _stdio(proxy, root).stdout.strip() == _FIRST
     assert _run_hook(proxy, root, event="SessionEnd", session_id="one").stdout
     assert not (proxy / _SESSIONS / _SEGMENT).exists()
     assert not (proxy / _SESSIONS / f"{_SEGMENT}.registration").exists()
     assert not _run_hook(proxy, root, event="SessionEnd", session_id="one").stdout
-    assert _stdio(proxy, root, _OTHER_TRACE).stdout.strip() == "two"
+    assert _stdio(proxy, root, _OTHER_TRACE).stdout.strip() == _SECOND
 
 
 def test_hooks_distinguish_runs_of_the_same_session(proxy: Path) -> None:
@@ -227,7 +230,9 @@ def test_hooks_distinguish_runs_of_the_same_session(proxy: Path) -> None:
     binary = proxy / "bin/mcp-proxy"
     recorder = """#!/bin/sh
 printf "%s" "$CLAUDE_PID" >"$HOME/pid"
-if [ "$4" = session-start ]; then echo '{"registered":true}'; else cat "$HOME/pid"; fi
+if [ "$4" = session-start ]; then
+  printf '{"registered":true,"registration":"biff.v1.%048d"}\\n' 1
+else cat "$HOME/pid"; fi
 """
     _register(proxy)
     binary.write_text(recorder)
@@ -336,7 +341,11 @@ def test_retire_after_disable_relays_only_matching_end(proxy: Path) -> None:
     assert not _run_hook(proxy, root, event="SessionEnd", session_id="two").stdout
     assert record.exists()
     end = _run_hook(proxy, root, event="SessionEnd")
-    assert json.loads(end.stdout) == {"cwd": str(root), "session_id": "test-session-id"}
+    assert json.loads(end.stdout) == {
+        "cwd": str(root),
+        "session_id": "test-session-id",
+        "expected_session_key": SessionRouting("test-session-id").session_key("devin"),
+    }
     assert not record.exists()
     assert not _run_hook(proxy, root, event="SessionEnd").stdout
 
@@ -361,7 +370,7 @@ def test_end_cannot_erase_replacement_during_relay(proxy: Path) -> None:
     _register(proxy, "next")
     start = _run_hook(proxy, root, session_id="next")
     assert "Check /biff:status before" in start.stdout
-    assert _stdio(proxy, root).stdout.strip() == "next"
+    assert _stdio(proxy, root).stdout.strip() == _FIRST
 
 
 def test_expired_record_only_allows_matching_local_retirement(proxy: Path) -> None:
@@ -449,7 +458,7 @@ def test_installer_proxy_directory_requires_private_parent(proxy: Path) -> None:
     _register(proxy)
     folder.parent.chmod(0o700)
     assert _run_hook(proxy, root).stdout
-    assert _stdio(proxy, root).stdout.strip() == "test-session-id"
+    assert _stdio(proxy, root).stdout.strip() == _FIRST
     folder.parent.chmod(0o755)
     assert _stdio(proxy, root).returncode != 0
 
@@ -574,7 +583,7 @@ def test_worktree_and_redacted_relay(proxy: Path) -> None:
         "cwd": str(work),
         "expected_session_key": SessionRouting("one").session_key("devin"),
     }
-    assert _stdio(proxy, child).stdout.strip() == "one"
+    assert _stdio(proxy, child).stdout.strip() == _FIRST
     assert _stdio(proxy, root).returncode != 0
     assert not _run_hook(proxy, work, cwd=root).stdout
     assert not _git(work, "status", "--porcelain")
@@ -682,6 +691,71 @@ def test_mailbox_veto_preserves_diagnostics_and_other_servers(proxy: Path) -> No
         assert _preflight(proxy, root, "mcp_call_tool", tool_input=call) == blocked
 
 
+def test_exit_between_prompt_validation_and_lock_reports_unavailable(
+    proxy: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = _enabled(proxy / "repo")
+    _register(proxy)
+    assert "Check /biff:status before" in _run_hook(proxy, root).stdout
+    monkeypatch.setenv("HOME", str(proxy))
+    script = runpy.run_path(str(_SURFACE / "scripts/biff_session.py"))
+    check = cast("Callable[[Path, Path, Path, str], None]", script["check_prompt"])
+    record = proxy / _SESSIONS / _SEGMENT
+    sid = json.loads(record.read_text())["session_id"]
+    assert _run_hook(proxy, root, event="SessionEnd").returncode == 0
+    check(proxy, root, record, sid)
+    notice = json.loads(capsys.readouterr().out)["hookSpecificOutput"]
+    assert "mail check unavailable" in notice["additionalContext"]
+    assert not record.exists()
+
+
+def test_exit_waits_for_a_live_prompt_to_finish(proxy: Path) -> None:
+    root = _enabled(proxy / "repo")
+    _register(proxy)
+    assert "Check /biff:status before" in _run_hook(proxy, root).stdout
+    binary = proxy / "bin/mcp-proxy"
+    binary.write_text("""#!/bin/sh
+if [ "$4" = unread-nudge ]; then
+  touch "$HOME/checking"
+  while [ ! -e "$HOME/continue" ]; do sleep 0.05; done
+  echo checked
+else echo ended; fi
+""")
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        prompt = pool.submit(_run_hook, proxy, root, event="UserPromptSubmit")
+        try:
+            deadline = time.monotonic() + 5
+            while not (proxy / "checking").exists():
+                assert time.monotonic() < deadline
+                time.sleep(0.02)
+            end = pool.submit(_run_hook, proxy, root, event="SessionEnd")
+            with pytest.raises(TimeoutError):
+                end.result(timeout=1)
+            assert (proxy / _SESSIONS / _SEGMENT).exists()
+        finally:
+            (proxy / "continue").touch()
+        assert prompt.result().stdout.strip() == "checked"
+        assert end.result().stdout.strip() == "ended"
+        assert not list((proxy / _SESSIONS).iterdir())
+
+
+def test_launcher_waits_before_restart_withdraws_confirmation(proxy: Path) -> None:
+    root = _enabled(proxy / "repo")
+    _register(proxy)
+    assert "Check /biff:status before" in _run_hook(proxy, root).stdout
+    path = proxy / _SESSIONS / _SEGMENT
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        # Pause a repeat start after locking, while the old success still exists.
+        with path.open("rb") as record:
+            fcntl.flock(record, fcntl.LOCK_EX)
+            launch = pool.submit(_stdio, proxy, root)
+            with pytest.raises(TimeoutError):
+                launch.result(timeout=1)
+            path.with_suffix(".registration").write_bytes(b"")
+        result = launch.result()
+        assert not result.stdout and "mailbox unavailable" in result.stderr
+
+
 @pytest.mark.parametrize("ending", [False, True])
 def test_start_serializes_confirmation_with_launch_and_end(
     proxy: Path, *, ending: bool
@@ -732,10 +806,12 @@ def _register(
     session = SessionRouting(sid)
     store.write(session, session.session_key("devin"))
     store.write_run(session, str(int(segment, 16)))
-    (proxy / "bin/mcp-proxy").write_text("""#!/bin/sh
+    (proxy / "bin/mcp-proxy").write_text(f"""#!/bin/sh
 if [ "$4" = session-start ]; then
   cat >"$HOME/startup.json"
-  echo '{"registered":true}'
+  reference={_FIRST}
+  if [ "$CLAUDE_CODE_SESSION_ID" = two ]; then reference={_SECOND}; fi
+  printf '{{"registered":true,"registration":"%s"}}\\n' "$reference"
 elif [ "$3" = --hook ]; then cat; else echo "$CLAUDE_CODE_SESSION_ID"; fi
 """)
 
@@ -744,7 +820,7 @@ def test_repeated_start_requires_a_fresh_registration(proxy: Path) -> None:
     root = _enabled(proxy / "repo")
     _register(proxy)
     assert "Check /biff:status before" in _run_hook(proxy, root).stdout
-    assert _stdio(proxy, root).stdout.strip() == "test-session-id"
+    assert _stdio(proxy, root).stdout.strip() == _FIRST
     binary = proxy / "bin/mcp-proxy"
     binary.write_text('#!/bin/sh\necho \'{"hookSpecificOutput":{"note":"private"}}\'\n')
     result = _run_hook(proxy, root)
@@ -767,7 +843,7 @@ def test_launcher_rechecks_mailbox_without_permission_hook(
     session = SessionRouting("test-session-id")
     store = SessionHandleStore(proxy / ".punt-labs/biff/sessions")
     assert "Check /biff:status before" in _run_hook(proxy, root).stdout
-    assert _stdio(proxy, root).stdout.strip() == session.session_id
+    assert _stdio(proxy, root).stdout.strip() == _FIRST
     if wrong == "account":
         store.write(session, session.session_key("claude"))
     elif wrong == "run":

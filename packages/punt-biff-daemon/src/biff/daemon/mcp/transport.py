@@ -157,21 +157,42 @@ class _Endpoint:
 
     async def host(self, headers: Headers) -> Host:
         """Authenticate separately; no legacy wire challenge crosses this boundary."""
-        validate_headers(headers)
+        validate_headers(headers, mcp=True)
         cwd = headers.get("x-biff-cwd", "")
         if not cwd:
             msg = "expected an absolute X-Biff-Cwd"
             raise ValueError(msg)
+        session = headers.get("x-biff-session", "")
+        run = headers.get("x-biff-run", "")
+        registration = ""
+        if session.startswith("biff.v1."):
+            registration = session
+            session, run = self._registered(registration, cwd)
         hello = Hello(
             client="mcp",
             mac="0" * 64,
             cwd=cwd,
-            session_id=headers.get("x-biff-session", ""),
-            main_agent_id=headers.get("x-biff-run", ""),
+            session_id=session,
+            main_agent_id=run,
         )
         async with asyncio.timeout(self.core.attach_timeout):
             resolved = await self.core.resolver.resolve(hello)
-        return Host(self.core, hello, resolved, asyncio.Event(), self.leases)
+        return Host(
+            self.core,
+            hello,
+            resolved,
+            asyncio.Event(),
+            self.leases,
+            registration=registration,
+        )
+
+    def _registered(self, reference: str, cwd: str) -> tuple[str, str]:
+        for held in self.core.sessions.snapshot().values():
+            if held.life.is_ended:
+                continue
+            if held.cwd == cwd and held.life.proxy.matches(reference, held.run):
+                return held.session_id, held.run
+        raise ValueError("no current MCP registration")
 
     async def websocket(self, ws: WebSocket) -> None:
         if not self.authenticated(ws.headers):

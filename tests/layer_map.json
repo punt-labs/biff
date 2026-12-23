@@ -257,6 +257,7 @@
   "biff.daemon.operations.relays": "daemon_application",
   "biff.daemon.operations.request_answerer": "daemon_application",
   "biff.daemon.operations.resolver": "daemon_application",
+  "biff.daemon.operations.session_admission": "daemon_domain",
   "biff.daemon.operations.session_drain": "daemon_application",
   "biff.daemon.operations.session_end": "daemon_application",
   "biff.daemon.operations.session_fetch": "daemon_application",

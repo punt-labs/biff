@@ -1,23 +1,23 @@
 {
   "specification": "docs/specs/session-model.tex",
   "testDirectory": "tests/",
-  "timestamp": "2026-11-26T16:00:00Z",
+  "timestamp": "2026-12-23T15:54:03Z",
   "summary": {
-    "covered": 17,
+    "covered": 26,
     "total": 26,
-    "percentage": 65
+    "percentage": 100
   },
   "byCategory": {
     "invariant": {
-      "covered": 2,
+      "covered": 4,
       "total": 4
     },
     "effect": {
-      "covered": 13,
+      "covered": 17,
       "total": 17
     },
     "precondition": {
-      "covered": 2,
+      "covered": 5,
       "total": 5
     }
   },
@@ -26,185 +26,184 @@
       "text": "subscribed: second(hello c) = runOf(first(hello c)) (a replaced run holds no subscription)",
       "category": "invariant",
       "source": "DaemonSideInv",
-      "coveredBy": "tests/test_daemon/test_resilience.py:169",
+      "coveredBy": "tests/test_daemon/test_resilience.py::test_a_replaced_run_cannot_re_subscribe",
       "confidence": "high"
     },
     {
       "text": "forall c in subscribed: shown c <= durable(first(hello c))",
       "category": "invariant",
       "source": "DaemonSideInv",
-      "coveredBy": "tests/test_daemon/test_subscription.py:32",
+      "coveredBy": "tests/test_daemon/test_subscription.py::test_read_clears_unread_for_both_subscribers",
       "confidence": "medium"
     },
     {
       "text": "RequestBeforeHello: close the connection (invariant 2)",
       "category": "effect",
       "source": "RequestBeforeHello",
-      "coveredBy": "tests/test_daemon/test_handshake.py:192",
+      "coveredBy": "tests/test_daemon/test_handshake.py::test_request_before_hello_closes_the_connection",
       "confidence": "high"
     },
     {
       "text": "RequestBeforeHello: no session record, run, subscription or unread count changes",
       "category": "effect",
       "source": "RequestBeforeHello",
-      "coveredBy": "tests/test_daemon/test_handshake.py:198",
+      "coveredBy": "tests/test_daemon/test_handshake.py::test_request_before_hello_changes_no_state; tests/test_plugins/test_daemon_hooks.py::test_refused_start_never_registers_the_default_account; tests/test_plugins/test_daemon_hooks.py::test_wrong_hook_cannot_replace_or_end_a_live_run; tests/test_plugins/test_daemon_hooks.py::test_live_prompt_cannot_recreate_or_replace_a_session; tests/test_plugins/test_devin_reconnect.py::test_proxy_reconnect_cannot_reopen_a_different_mailbox",
       "confidence": "high"
     },
     {
       "text": "Connect requires daemonUp = ztrue",
       "category": "precondition",
       "source": "Connect",
-      "coveredBy": "tests/test_daemon/test_client.py:356",
+      "coveredBy": "tests/test_daemon/test_client.py::test_nothing_listening_is_an_error_that_names_the_port_and_the_repair",
       "confidence": "medium"
     },
     {
       "text": "HelloCreate: first hello for a session id creates one record bound to the run",
       "category": "effect",
       "source": "HelloCreate",
-      "coveredBy": "tests/test_daemon/test_sessions.py:238",
+      "coveredBy": "tests/test_plugins/test_daemon_hooks.py::test_matching_mailbox_opens_and_ends_without_a_fixture_attachment",
       "confidence": "medium"
     },
     {
       "text": "HelloAttach: same session id and run attach to the existing record; no second record",
       "category": "effect",
       "source": "HelloAttach",
-      "coveredBy": "tests/test_daemon/test_sessions.py:31",
+      "coveredBy": "tests/test_daemon/test_sessions.py::test_a_second_client_for_one_session_id_shares_the_record",
       "confidence": "high"
     },
     {
       "text": "HelloAttach: first client's subscription undisturbed",
       "category": "effect",
       "source": "HelloAttach",
-      "coveredBy": "tests/test_daemon/test_subscription.py:62",
+      "coveredBy": "tests/test_daemon/test_subscription.py::test_a_second_client_attaching_does_not_disturb_a_subscription",
       "confidence": "high"
     },
     {
       "text": "HelloNewRun: record kept, takes the new run; old run's subscription released",
       "category": "effect",
       "source": "HelloNewRun",
-      "coveredBy": "tests/test_daemon/test_subscription.py:75",
+      "coveredBy": "tests/test_daemon/test_subscription.py::test_a_new_run_releases_the_old_runs_subscription",
       "confidence": "high"
     },
     {
       "text": "HelloNewRun: a new run does not touch another session",
       "category": "effect",
       "source": "HelloNewRun",
-      "coveredBy": "tests/test_daemon/test_sessions.py:132",
+      "coveredBy": "tests/test_daemon/test_sessions.py::test_a_new_run_does_not_touch_another_session",
       "confidence": "high"
     },
     {
       "text": "RequestReplacedRun: refused with a named error, nothing changes",
       "category": "effect",
       "source": "RequestReplacedRun",
-      "coveredBy": "tests/test_daemon/test_sessions.py:202",
+      "coveredBy": "tests/test_daemon/test_sessions.py::test_a_refused_replaced_run_does_not_evict_the_current_run",
       "confidence": "high"
     },
     {
       "text": "Subscribe: first frame equals the durable unread summary (invariant 4)",
       "category": "effect",
       "source": "Subscribe",
-      "coveredBy": "tests/test_daemon/test_subscription.py:21",
+      "coveredBy": "tests/test_daemon/test_subscription.py::test_subscribe_first_sends_the_current_unread_summary",
       "confidence": "high"
     },
     {
       "text": "Subscribe requires the connection to be of the current run",
       "category": "precondition",
       "source": "Subscribe",
-      "coveredBy": "tests/test_daemon/test_resilience.py:169",
+      "coveredBy": "tests/test_daemon/test_resilience.py::test_a_replaced_run_cannot_re_subscribe",
       "confidence": "high"
     },
     {
       "text": "Deliver: one arrival is one event, never more than the durable count",
       "category": "effect",
       "source": "Deliver",
-      "coveredBy": "tests/test_daemon/test_subscription.py:52",
+      "coveredBy": "tests/test_daemon/test_subscription.py::test_a_later_arrival_is_one_event_without_a_body",
       "confidence": "medium"
     },
     {
       "text": "ReadUnread: read-once, durable unread becomes 0",
       "category": "effect",
       "source": "ReadUnread",
-      "coveredBy": "tests/test_daemon/test_read_delivery.py:128",
+      "coveredBy": "tests/test_daemon/test_read_delivery.py::test_a_sent_reply_consumes_the_mail_it_carried",
       "confidence": "medium"
     },
     {
       "text": "Detach: record, run and unread count kept (invariant 3)",
       "category": "effect",
       "source": "Detach",
-      "coveredBy": "tests/test_daemon/test_sessions.py:89",
+      "coveredBy": "tests/test_daemon/test_durable_sessions.py::test_reconnect_preserves_only_live_runs_and_counts_offline_mail",
       "confidence": "high"
     },
     {
       "text": "Detach: a detached session keeps its presence row and can reattach",
       "category": "effect",
       "source": "Detach",
-      "coveredBy": "tests/test_daemon/test_sessions.py:107",
+      "coveredBy": "tests/test_daemon/test_sessions.py::test_a_session_reattaches_after_detaching",
       "confidence": "high"
-    }
-  ],
-  "uncovered": [
+    },
     {
       "text": "daemonUp = zfalse => opened = {} (a restart returns every record to dormant)",
       "category": "invariant",
       "source": "DaemonSideInv",
-      "suggestion": "Kill and restart the daemon; assert every record exists and none has a connection",
-      "testPattern": "assert all(r.connections == 0 for r in daemon.records)"
+      "coveredBy": "tests/test_daemon/test_durable_sessions.py::test_reconnect_preserves_only_live_runs_and_counts_offline_mail",
+      "confidence": "high"
     },
     {
       "text": "known subseteq sessions (a record exists only for a session that exists)",
       "category": "invariant",
       "source": "DaemonWorld",
-      "suggestion": "Assert the daemon holds no record for a session the structural layer lacks",
-      "testPattern": "assert set(daemon.records) <= set(sessions)"
+      "coveredBy": "tests/test_daemon/test_durable_sessions.py::test_reconnect_preserves_only_live_runs_and_counts_offline_mail",
+      "confidence": "high"
     },
     {
       "text": "DaemonExit: known', runOf' and durable' unchanged",
       "category": "effect",
       "source": "DaemonExit",
-      "suggestion": "Restart; assert records, runs and unread counts unchanged",
-      "testPattern": "assert state_after_restart == state_before_exit"
+      "coveredBy": "tests/test_daemon/test_durable_sessions.py::test_reconnect_preserves_only_live_runs_and_counts_offline_mail",
+      "confidence": "high"
     },
     {
       "text": "DaemonStart: restart then reattach, unread equals durable (none lost, none counted twice, invariant 4)",
       "category": "effect",
       "source": "DaemonStart",
-      "suggestion": "Send mail while the daemon is down; reattach and assert the first summary equals the durable count",
-      "testPattern": "assert first_summary == durable_count"
+      "coveredBy": "tests/test_daemon/test_durable_sessions.py::test_reconnect_preserves_only_live_runs_and_counts_offline_mail",
+      "confidence": "high"
     },
     {
       "text": "Arrive is enabled whether or not the daemon is running",
       "category": "precondition",
       "source": "Arrive",
-      "suggestion": "Write mail with no daemon running; assert it is delivered after restart",
-      "testPattern": "assert unread_after_restart == 1"
+      "coveredBy": "tests/test_daemon/test_durable_sessions.py::test_reconnect_preserves_only_live_runs_and_counts_offline_mail",
+      "confidence": "high"
     },
     {
       "text": "ReadUnread: every subscribed connection of that session sees the empty summary",
       "category": "effect",
       "source": "ReadUnread",
-      "suggestion": "Subscribe two connections of one session; read on one; assert both see zero",
-      "testPattern": "assert [c.summary for c in conns] == [0, 0]"
+      "coveredBy": "tests/test_daemon/test_subscription.py::test_read_clears_unread_for_both_subscribers",
+      "confidence": "high"
     },
     {
       "text": "SessionEnd: only the SessionEnd hook of the current run removes the record; unread stays",
       "category": "effect",
       "source": "SessionEnd",
-      "suggestion": "Send SessionEnd from the current run; assert the record and its connections are gone and unread mail remains",
-      "testPattern": "assert session not in daemon.records and unread == before"
+      "coveredBy": "tests/test_daemon/test_durable_sessions.py::test_a_restored_session_ends_on_request_and_drains_its_mail",
+      "confidence": "high"
     },
     {
       "text": "SessionEnd precondition: the calling connection c? is bound to the session's current run",
       "category": "precondition",
       "source": "SessionEnd",
-      "suggestion": "With a replaced connection still open and the current one attached, a SessionEnd from the replaced one is refused and the session and current connection stay",
-      "testPattern": "assert session in daemon.records and current_conn.open after stale-run end"
+      "coveredBy": "tests/test_daemon/test_hook_end_review.py::test_an_end_from_another_run_leaves_the_session_alone",
+      "confidence": "high"
     },
     {
       "text": "RetentionExpire: only a record with no connection expires",
       "category": "precondition",
       "source": "RetentionExpire",
-      "suggestion": "Age a dormant record past retention and a live one; assert only the dormant one is removed",
-      "testPattern": "assert dormant not in records and live in records"
+      "coveredBy": "tests/test_daemon/test_claude_expiry.py::test_lost_worker_returns_only_its_mail_at_retention",
+      "confidence": "high"
     }
-  ]
+  ],
+  "uncovered": []
 }

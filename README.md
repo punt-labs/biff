@@ -529,16 +529,20 @@ configuration, change Git exclusions or scan other checkouts.
 
 The start hook records the physical checkout and session ID under
 `~/.punt-labs/biff/devin/`. The launcher uses the session segment of
-`DEVIN_TRACEPARENT` to find its record and runs `mcp-proxy --config devin`.
-It rejects missing, conflicting or unsafe state. Disabling Biff blocks
+`DEVIN_TRACEPARENT` to find its record. It waits up to ten seconds for
+startup confirmation and checks the run and mailbox before starting
+`mcp-proxy --config devin`. Missing, conflicting or unsafe state stops
+the launch even when the host skips the tool check. Disabling Biff blocks
 new work but still lets a matching end hook close the session. After
 24 hours, a matching prompt reports expiry without checking mail.
 Restart Devin and verify the mailbox. A matching end hook can only
 remove its own expired local record.
 When a resume changes the trace segment, the earlier run's prompt
 and exit hooks cannot claim a notice or close the resumed session.
-A separate record does not separate mailboxes: Devin can
-still register as Claude. Check the account before reading mail.
+Matching plugin and daemon builds refuse to register a Devin hook
+under a different account. This does not assign Devin an account.
+If the checkout defaults to Claude and no Devin session is attached,
+the mailbox stays unavailable. Check the account before reading mail.
 
 When Devin lists names and versions without sources, Biff offers to update
 Devin and check again. Updating the official Biff plugin requires separate
@@ -571,17 +575,21 @@ reading. A polling rule does not schedule a turn.
 Skills use model turns and require tool permission. A message or notice
 does not authorize a reply or a command.
 
-At startup, Devin gets a fixed reminder to verify the mailbox with
-`/biff:status`. It receives no wall text or instructions to read mail.
-If registration fails or the recorded mailbox or run differs, the
-reminder reports that the mailbox is unavailable.
+After successful startup, Devin gets a fixed reminder to verify the
+mailbox with `/biff:status`. It receives no wall text or instructions
+to read mail. If registration fails, Biff tools may be unavailable.
+Run `biff doctor` in a terminal and restart Devin. Do not use another
+account. A failed restart invalidates the earlier confirmation.
 
 Before a mailbox operation or a change, the local `PreToolUse` hook
 asks Devin to block the call if the startup record is missing, expired,
-for another run or not for `devin`. Status, roster, history and polling
-diagnostics remain available. Use matching plugin and daemon builds:
-older daemons may not write a private run file. This check cannot prove
-account ownership or protect a client that skips hooks. If `status`
+for another run or not for `devin`. On an open connection this check
+allows status, roster, history and polling diagnostics. Use matching
+plugin and daemon builds: older daemons may not confirm registration.
+Each proxy reconnect needs the registration issued at startup. It
+expires after 24 hours and does not survive a new startup, session
+exit or daemon restart. Restart Devin to obtain a new registration.
+This check does not prove account ownership. If `status`
 shows Claude, do not use that mailbox. With matching builds, a prompt
 check for a different account reports that the mailbox is unavailable
 instead of showing the other account's unread count.

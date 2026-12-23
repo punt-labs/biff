@@ -20,6 +20,7 @@ from pathlib import Path
 PROFILE = Path(__file__).resolve().parents[1] / "profile/devin.toml"
 TRACE = re.compile(r"00-([0-9a-f]{32})-([0-9a-f]{16})-[0-9a-f]{2}")
 SESSION = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}")
+REGISTRATION = re.compile(r"biff\.v1\.[0-9a-f]{48}")
 MAX_AGE = 24 * 3600
 
 
@@ -168,12 +169,14 @@ def record_id(path: Path, root: Path) -> str:
 
 
 @contextmanager
-def locked_record(path: Path, root: Path, sid: str) -> Iterator[float]:
+def locked_record(
+    path: Path, root: Path, sid: str, *, wait: bool = True
+) -> Iterator[float]:
     private_dir(Path.home(), ".punt-labs", "biff", "devin")
     flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
     with os.fdopen(os.open(path, flags), "rb") as record:
         # A late start must not publish confirmation after the matching end.
-        fcntl.flock(record, fcntl.LOCK_EX)
+        fcntl.flock(record, fcntl.LOCK_EX | (0 if wait else fcntl.LOCK_NB))
         info = os.fstat(record.fileno())
         if record_id(path, root) != sid or not os.path.samestat(info, path.lstat()):
             raise RefusedError("session id mismatch; restart Devin")
@@ -198,24 +201,37 @@ def check_profile(profile: Path) -> None:
 
 
 def connect(profile: Path, path: Path, root: Path, proxy: str) -> None:
-    # Stdio can start before the hook. Only absence, never a conflict, is retryable.
+    # Stdio can start before or during the hook. Never retry a conflict.
     deadline = time.monotonic() + 10
     while True:
         try:
             sid = check_record(path, root)
-            check_profile(profile)
-            check_registration(path, sid)
-            break
-        except FileNotFoundError:
+            with locked_record(path, root, sid, wait=False) as age:
+                if age >= MAX_AGE:
+                    raise RefusedError("expired session; restart Devin")
+                check_profile(profile)
+                reference = check_registration(path, sid)
+                # The non-inheritable record descriptor closes at exec, not
+                # between validation and launch or when the proxy exits.
+                launch(proxy, path, root, sid, reference)
+                return
+        except (FileNotFoundError, BlockingIOError):
             if time.monotonic() >= deadline:
                 raise RefusedError(
                     "missing SessionStart confirmation or devin.toml; restart Devin"
                 ) from None
             time.sleep(0.1)
-    verify_handle(Path.home(), path, sid)
-    enabled(root)
-    os.chdir(root)
-    os.execve(proxy, [proxy, "--config", "devin"], proxy_env(sid))  # noqa: S606
+
+
+def launch(proxy: str, path: Path, root: Path, sid: str, reference: str) -> None:
+    try:
+        verify_handle(Path.home(), path, sid)
+        enabled(root)
+        os.chdir(root)
+        env = proxy_env(reference)
+        os.execve(proxy, [proxy, "--config", "devin"], env)  # noqa: S606
+    except OSError as exc:
+        raise RefusedError("mailbox unavailable; check biff doctor") from exc
 
 
 def proxy_env(sid: str) -> dict[str, str]:
@@ -244,14 +260,18 @@ def withdraw(path: Path, sid: str) -> None:
         previous = read_private(registration)
     except FileNotFoundError:
         return
-    if previous and previous != confirmation(path, sid):
+    if previous and previous.partition(b"\n")[0] != confirmation(path, sid):
         raise RefusedError("conflicting registration; check biff doctor")
     registration.unlink()
 
 
-def check_registration(path: Path, sid: str) -> None:
-    if read_private(path.with_suffix(".registration")) != confirmation(path, sid):
+def check_registration(path: Path, sid: str) -> str:
+    record = read_private(path.with_suffix(".registration"))
+    identity, _, raw = record.partition(b"\n")
+    reference = raw.decode("ascii", errors="replace")
+    if identity != confirmation(path, sid) or not REGISTRATION.fullmatch(reference):
         raise RefusedError("mailbox unavailable; check biff doctor and restart Devin")
+    return reference
 
 
 def start(home: Path, root: Path, path: Path, sid: str) -> None:
@@ -314,16 +334,31 @@ def relay(event: str, home: Path, root: Path, path: Path) -> None:
         source = "bundled" if exc.filename == str(PROFILE) else "installed"
         unavailable(f"missing {source} devin.toml")
         return
-    if event == "unread-nudge" and not prompt_ready(home, path, sid):
+    if event == "unread-nudge":
+        check_prompt(home, root, path, sid)
         return
     send_hook(event, root, path, sid)
 
 
+def check_prompt(home: Path, root: Path, path: Path, sid: str) -> None:
+    # SessionEnd must not retire this record while the check is in flight.
+    try:
+        with locked_record(path, root, sid, wait=False) as age:
+            if age >= MAX_AGE:
+                unavailable("expired session")
+            elif prompt_ready(home, path, sid):
+                send_hook("unread-nudge", root, path, sid)
+    except (BlockingIOError, FileNotFoundError):
+        unavailable("session changing")
+
+
 def send_hook(event: str, root: Path, path: Path, sid: str) -> None:
     # Never forward prompt text, tool arguments or client-supplied account fields.
-    body = {"session_id": sid, "cwd": str(root)}
-    if event in ("session-start", "unread-nudge"):
-        body["expected_session_key"] = expected_mailbox(sid)
+    body = {
+        "session_id": sid,
+        "cwd": str(root),
+        "expected_session_key": expected_mailbox(sid),
+    }
     if event == "unread-nudge":
         body["hook_event_name"] = "UserPromptSubmit"
         body["arrival_source"] = "live"
@@ -340,6 +375,9 @@ def send_hook(event: str, root: Path, path: Path, sid: str) -> None:
         result = json.loads(reply, object_pairs_hook=unique)
         if not isinstance(result, dict) or result.get("registered") is not True:
             raise RefusedError("registration not confirmed")
+        reference = result.get("registration")
+        if not isinstance(reference, str) or not REGISTRATION.fullmatch(reference):
+            raise RefusedError("missing MCP registration")
         verify_handle(Path.home(), path, sid)
     except (
         RefusedError,
@@ -356,7 +394,8 @@ def send_hook(event: str, root: Path, path: Path, sid: str) -> None:
         publish(path.with_suffix(".registration"), b"")
         startup_notice("Biff mailbox unavailable. Check biff doctor and restart Devin.")
     else:
-        publish(path.with_suffix(".registration"), confirmation(path, sid))
+        record = confirmation(path, sid) + b"\n" + reference.encode("ascii")
+        publish(path.with_suffix(".registration"), record)
         startup_notice("Check /biff:status before using the Devin mailbox.")
 
 

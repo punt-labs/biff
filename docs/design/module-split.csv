@@ -257,6 +257,7 @@ biff.daemon.operations.relay_identity,daemon,application,punt-biff-daemon,operat
 biff.daemon.operations.relays,daemon,application,punt-biff-daemon,operations,,no,
 biff.daemon.operations.request_answerer,daemon,application,punt-biff-daemon,operations,,no,
 biff.daemon.operations.resolver,daemon,application,punt-biff-daemon,operations,,no,
+biff.daemon.operations.session_admission,daemon,domain,punt-biff-daemon,operations,,no,
 biff.daemon.operations.session_drain,daemon,application,punt-biff-daemon,operations,,no,
 biff.daemon.operations.session_end,daemon,application,punt-biff-daemon,operations,,no,
 biff.daemon.operations.session_fetch,daemon,application,punt-biff-daemon,operations,,no,

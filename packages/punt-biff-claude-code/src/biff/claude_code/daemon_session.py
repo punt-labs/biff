@@ -71,7 +71,9 @@ class DaemonSessionOpener:
             async with daemon.deadline():
                 # The run is recorded now, so a late end from an older process is
                 # refused.
-                client = await daemon.client(routing, where)
+                client = await daemon.client(
+                    routing, where, expected_session_key=daemon.expectation(data)
+                )
                 started = True  # biffd has the session from the hello on
                 status = await self._status(client)
             key = str(status["session_key"])

@@ -12433,6 +12433,54 @@ the local run and handle. An earlier handle survived a failed start in
 the same run. Treat missing confirmation as unavailable. Never forward
 the response; older versions can include sender-controlled text.
 
+**Registration order (PL-2362).** A failed hook had already registered
+the checkout default. A rejected resume could replace a live run, and
+an end for the wrong mailbox could close it. Carry the existing mailbox
+expectation to the session table and compare it before any mutation.
+Do not create a record and then try to undo it: the previous connection
+may already have lost its subscription. A refusal follows
+`RequestBeforeHello` in [the session model](docs/specs/session-model.tex).
+This adds a veto, not a mechanism to choose an account.
+
+**Reconnect (PL-2362).** Repeating the MCP declaration with a fresh
+transport ticket returned HTTP 200 after exit, after a resume, from a
+different checkout on the same relay and after another account took the
+session ID. A check in the launcher cannot cover a reconnect inside the
+proxy. Return an opaque routing reference only for a confirmed startup.
+Use it in the proxy session field instead of a reusable bare session ID.
+It must not parse as a normal session on an older daemon. The daemon looks
+up the live run and checks the reference again under the session lock,
+before attachment. A missing registration requires a new start, never
+registration as the checkout default. The reference constrains routing;
+it neither chooses a user nor proves account ownership.
+
+Reject the bare session ID on MCP requests once a reference is issued.
+Rotate the reference on every confirmed start. Keep it only in daemon
+memory and the launcher's private confirmation file, not the daemon's
+restart record. Expire it after 24 hours. No proxy changes are needed.
+
+**Launch check (PL-2362, PL-2264).** A launcher started after a failed
+repeat registration even though the startup reminder reported failure.
+The host can also skip `PreToolUse`. Require a separate private
+`.registration` file before starting the proxy, forwarding a prompt
+check or allowing a mailbox tool. Bind success to the session ID,
+inode and modification time of the checkout record. An empty result
+means refusal. Only absence during startup is worth waiting for.
+Recheck the handle and run at launch rather than trusting a past match.
+
+Keep the original record for matching exit hooks even after failure.
+Lock that record while withdrawing the old confirmation, registering
+and publishing the result. A simultaneous end waits for the start
+instead of leaving a late confirmation behind. Sibling records do not
+share this lock. The launcher cannot revoke a running connection or
+authorize a mailbox on behalf of the owner.
+
+Hold the same lock through the decision to execute the proxy and
+through a live prompt request. Otherwise an end can retire a validated
+record while that prompt still collects arrivals. If exit wins between
+the initial prompt check and locking, report an unavailable check
+without contacting the mailbox.
+
 ### Original transport decision
 
 **Decision.** Devin CLI declares a stdio MCP server whose wrapper launches
@@ -12651,7 +12699,7 @@ ID survives resume. Map the validated trace segment to the proxy's
 decimal hook run field so the daemon can distinguish the two runs
 (`EndOwnSession` in `docs/specs/claude-session-end.tex`). It is not a
 process to signal, an owner credential or a mailbox selector. The stdio
-adapter still declares only the session ID.
+adapter passes the registration reference for that run.
 
 ## DES-150: Keep active MCP channels connected through the HTTP migration
 
