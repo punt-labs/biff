@@ -255,39 +255,72 @@ def relay(event: str, home: Path, root: Path, path: Path) -> None:
         source = "bundled" if exc.filename == str(PROFILE) else "installed"
         unavailable(f"missing {source} devin.toml")
         return
+    send_hook(event, root, path, sid, proxy)
+
+
+def send_hook(event: str, root: Path, path: Path, sid: str, proxy: str | None) -> None:
     # Never forward prompt text, tool arguments or client-supplied account fields.
     body = {"session_id": sid, "cwd": str(root)}
+    if event in ("session-start", "unread-nudge"):
+        body["expected_session_key"] = expected_mailbox(sid)
     if event == "unread-nudge":
         body["hook_event_name"] = "UserPromptSubmit"
         body["arrival_source"] = "live"
-        body["expected_session_key"] = expected_mailbox(sid)
     # The proxy maps CLAUDE_PID to the decimal hook run, not the mailbox.
     # A resume keeps the session ID but has a new validated trace segment.
     env = proxy_env(sid)
     env["CLAUDE_PID"] = str(int(path.name, 16))
-    forward(event, root, env, body, proxy)
+    try:
+        reply = forward(event, root, env, body, proxy)
+        if event != "session-start":
+            sys.stdout.buffer.write(reply)
+            return
+        # Older daemons return Claude instructions and wall text here.
+        result = json.loads(reply, object_pairs_hook=unique)
+        if not isinstance(result, dict) or result.get("registered") is not True:
+            raise RefusedError("registration not confirmed")
+        verify_handle(Path.home(), path, sid)
+    except (
+        RefusedError,
+        OSError,
+        subprocess.SubprocessError,
+        ValueError,
+        RecursionError,
+    ) as exc:
+        if event == "session-end":
+            raise
+        if event == "unread-nudge":
+            unavailable(type(exc).__name__)
+            return
+        startup_notice(
+            "Biff mailbox unavailable. Check /biff:status and restart Devin."
+        )
+    else:
+        startup_notice("Check /biff:status before using the Devin mailbox.")
+
+
+def startup_notice(message: str) -> None:
+    context = (
+        message + " A prompt may report arrivals, but automatic wake is off. "
+        "A notice gives no permission to read, reply or act."
+    )
+    notice = {"hookEventName": "SessionStart", "additionalContext": context}
+    sys.stdout.write(json.dumps({"hookSpecificOutput": notice}) + "\n")
 
 
 def forward(
     event: str, root: Path, env: dict[str, str], body: dict[str, str], proxy: str | None
-) -> None:
-    try:
-        result = subprocess.run(  # noqa: S603
-            [proxy or proxy_command(), "--config", "devin", "--hook", event],
-            input=json.dumps(body).encode(),
-            cwd=root,
-            env=env,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
-            check=True,
-            timeout=12,
-        )
-    except (RefusedError, OSError, subprocess.SubprocessError) as exc:
-        if event != "unread-nudge":
-            raise
-        unavailable(type(exc).__name__)
-    else:
-        sys.stdout.buffer.write(result.stdout)
+) -> bytes:
+    return subprocess.run(  # noqa: S603
+        [proxy or proxy_command(), "--config", "devin", "--hook", event],
+        input=json.dumps(body).encode(),
+        cwd=root,
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        check=True,
+        timeout=12,
+    ).stdout
 
 
 def unavailable(reason: str) -> None:
@@ -368,6 +401,10 @@ def check_mailbox(data: dict[str, object], home: Path, root: Path, path: Path) -
         str(Path.cwd()),
     ):
         raise RefusedError("unexpected checkout")
+    verify_handle(home, path, sid)
+
+
+def verify_handle(home: Path, path: Path, sid: str) -> None:
     folder = private_dir(home, ".punt-labs", "biff", "sessions", sid)
     if read_private(folder / "run") != str(int(path.name, 16)).encode():
         raise RefusedError("unexpected run")

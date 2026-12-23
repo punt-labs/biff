@@ -566,6 +566,11 @@ reading. A polling rule does not schedule a turn.
 Skills use model turns and require tool permission. A message or notice
 does not authorize a reply or a command.
 
+At startup, Devin gets a fixed reminder to verify the mailbox with
+`/biff:status`. It receives no wall text or instructions to read mail.
+If registration fails or the recorded mailbox or run differs, the
+reminder reports that the mailbox is unavailable.
+
 Before a mailbox operation or a change, the local `PreToolUse` hook
 asks Devin to block the call if the startup record is missing, expired,
 for another run or not for `devin`. Status, roster, history and polling

@@ -6,6 +6,8 @@
 
 - Devin prompt checks report a mailbox mismatch instead of showing
   another account's unread count or claiming its notices.
+- Devin startup no longer includes wall text or Claude's instructions
+  to read mail. It asks for a mailbox check instead.
 
 ## [1.31.0] - 2026-12-22
 

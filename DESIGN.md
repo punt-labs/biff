@@ -12426,6 +12426,13 @@ handle before requesting arrivals. A mismatch can only stop the check.
 It cannot select a different account. Filtering the response in the
 plugin would still claim the other account's notices.
 
+**Startup context (PL-2271).** The installed proxy returned cached wall
+text and Claude's read and polling directions to Devin. Keep the shared
+registration call. Ask for a boolean result for this opening and check
+the local run and handle. An earlier handle survived a failed start in
+the same run. Treat missing confirmation as unavailable. Never forward
+the response; older versions can include sender-controlled text.
+
 ### Original transport decision
 
 **Decision.** Devin CLI declares a stdio MCP server whose wrapper launches

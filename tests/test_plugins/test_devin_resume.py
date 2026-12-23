@@ -5,10 +5,12 @@ from __future__ import annotations
 import asyncio
 import json
 import shutil
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
 
+from biff.client.markers import write_wall_marker
 from biff.wire.run_dir import RunDir
 from tests.test_daemon.conftest import Harness
 from tests.test_devin_plugin import _OTHER_TRACE, TRACEPARENT, _enabled, _run_hook
@@ -45,7 +47,14 @@ async def test_late_end_cannot_close_a_resumed_devin_session(
         await daemon_harness.connect(
             session, account, cwd=str(root), client="mcp", main_agent_id=""
         )
-    await hook(TRACEPARENT, "SessionStart")
+    write_wall_marker(
+        str(root), "private wall text", datetime.now(UTC) + timedelta(hours=1)
+    )
+    startup = await hook(TRACEPARENT, "SessionStart")
+    assert "private wall text" not in startup
+    assert "Check /read" not in startup and "Call /tty" not in startup
+    assert "/biff:status" in startup and "permission" in startup
+    assert ("unavailable" in startup) == (account != "devin")
     first = handle.read_text()
     assert first.startswith(f"{account}:")
     blocked = await asyncio.to_thread(
@@ -65,7 +74,7 @@ async def test_late_end_cannot_close_a_resumed_devin_session(
         assert not blocked.stdout
     else:
         assert json.loads(blocked.stdout)["decision"] == "block"
-    await hook(_OTHER_TRACE, "SessionStart")
+    assert await hook(_OTHER_TRACE, "SessionStart") == startup
     assert handle.read_text() == first
     sender = await daemon_harness.connect("sender", "eric", cwd=str(root))
     await sender.request("write", to=account, message="private letter")

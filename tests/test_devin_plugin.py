@@ -69,9 +69,11 @@ def test_explicit_checkout_only(tmp_path: Path) -> None:
     result = _run_hook(tmp_path, child)
     assert result.returncode == 0
     assert not result.stderr
-    assert json.loads(result.stdout) == {
+    assert "unavailable" in result.stdout
+    assert json.loads((tmp_path / "startup.json").read_text()) == {
         "session_id": "test-session-id",
         "cwd": str(project),
+        "expected_session_key": SessionRouting("test-session-id").session_key("devin"),
     }
     after = _snapshot(tmp_path)
     assert {path: after[path] for path in before} == before
@@ -110,6 +112,7 @@ def proxy(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     exe = directory / "mcp-proxy"
     exe.write_text(
         '#!/bin/sh\n[ "$1 $2" = "--config devin" ] || exit 2\n'
+        'if [ "$4" = session-start ]; then cat >"$HOME/startup.json"; exit; fi\n'
         'if [ "$3" = "--hook" ]; then cat; else echo "$CLAUDE_CODE_SESSION_ID"; fi\n'
     )
     exe.chmod(0o700)
@@ -219,9 +222,11 @@ def test_session_lifetime_and_concurrent_launchers(proxy: Path) -> None:
 def test_hooks_distinguish_runs_of_the_same_session(proxy: Path) -> None:
     root = _enabled(proxy / "repo")
     binary = proxy / "bin/mcp-proxy"
-    binary.write_text('#!/bin/sh\nprintf "%s" "$CLAUDE_PID"\n')
-    first = _run_hook(proxy, root).stdout
-    second = _run_hook(proxy, root, traceparent=_OTHER_TRACE).stdout
+    binary.write_text('#!/bin/sh\nprintf "%s" "$CLAUDE_PID" | tee "$HOME/pid"\n')
+    _run_hook(proxy, root)
+    first = (proxy / "pid").read_text()
+    _run_hook(proxy, root, traceparent=_OTHER_TRACE)
+    second = (proxy / "pid").read_text()
     assert first.isdecimal() and second.isdecimal() and first != second
     assert _run_hook(proxy, root, event="SessionEnd").stdout == first
     for event in ("UserPromptSubmit", "SessionEnd"):
@@ -544,7 +549,12 @@ def test_worktree_and_redacted_relay(proxy: Path) -> None:
         indent=2,
     )
     result = _run_hook(proxy, work, payload=payload, cwd=child)
-    assert json.loads(result.stdout) == {"session_id": "one", "cwd": str(work)}
+    assert str(work) not in result.stdout
+    assert json.loads((proxy / "startup.json").read_text()) == {
+        "session_id": "one",
+        "cwd": str(work),
+        "expected_session_key": SessionRouting("one").session_key("devin"),
+    }
     assert _stdio(proxy, child).stdout.strip() == "one"
     assert _stdio(proxy, root).returncode != 0
     assert not _run_hook(proxy, work, cwd=root).stdout
@@ -651,6 +661,20 @@ def test_mailbox_veto_preserves_diagnostics_and_other_servers(proxy: Path) -> No
         assert _preflight(proxy, root, f"mcp__biff__{tool}") == blocked
         call = {"server_name": "biff", "tool_name": tool, "arguments": {"text": "data"}}
         assert _preflight(proxy, root, "mcp_call_tool", tool_input=call) == blocked
+
+
+def test_repeated_start_requires_a_fresh_registration(proxy: Path) -> None:
+    root = _enabled(proxy / "repo")
+    assert _run_hook(proxy, root).stdout
+    store = SessionHandleStore(proxy / ".punt-labs/biff/sessions")
+    session = SessionRouting("test-session-id")
+    store.write(session, session.session_key("devin"))
+    store.write_run(session, str(int(_SEGMENT, 16)))
+    binary = proxy / "bin/mcp-proxy"
+    binary.write_text('#!/bin/sh\necho \'{"hookSpecificOutput":{"note":"private"}}\'\n')
+    result = _run_hook(proxy, root)
+    assert "unavailable" in result.stdout
+    assert "private" not in result.stdout + result.stderr
 
 
 def test_mailbox_veto_never_approves_a_call(proxy: Path) -> None:
