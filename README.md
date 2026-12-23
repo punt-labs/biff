@@ -508,6 +508,10 @@ provisions MCP Proxy 0.7.0 or newer and checks the `devin` profile at
 `~/.punt-labs/mcp-proxy/devin.toml` with mode `0600`, even without Claude.
 The standalone plugin can also supply this profile on session start.
 
+For a Biff-managed Devin install, `biff doctor` reports the CLI build
+and manual mail check, or flags unverified Cloud delivery. It does not
+open the mailbox, test prompt hooks or start a turn.
+
 Session attribution is automatic and needs no operator-supplied values.
 The SessionStart hook records Devin's session ID in a file under
 `.punt-labs/biff/sessions/` keyed by the per-session segment of

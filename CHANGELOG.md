@@ -4,6 +4,9 @@
 
 ### Changed
 
+- `biff doctor` distinguishes a verified Devin installation from mail
+  delivery. It reports the CLI build and manual check or warns about
+  unverified Cloud access.
 - The installer offers to update an older MCP Proxy, the Claude Code user
   plugin and Devin's manager or plugin during installation. It asks before
   signing in to Devin or making changes that may affect a Devin account.

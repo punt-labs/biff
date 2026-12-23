@@ -280,8 +280,8 @@ class _Native:
                 f"{self._package.name}: preserve user installation {current}"
             )
 
-    def verify(self, *, managed: bool = False) -> None:
-        """Check the selected release and any claimed ownership."""
+    def verify(self, *, managed: bool = False) -> str:
+        """Return the verified target after checking any claimed ownership."""
         if managed and self._receipt.owned() != self._package.target:
             raise RuntimeError(
                 f"{self._package.name}: receipt differs from this release"
@@ -289,6 +289,7 @@ class _Native:
         self.check(self._package.target)
         if self._package.missing():
             raise RuntimeError(f"pi: missing or stale {self._package.target}")
+        return self._package.target
 
     def install(self, undo: list[Callable[[], None]]) -> None:
         """Register each inverse before starting a native command."""
@@ -426,10 +427,10 @@ class HarnessInstall:
             raise
         return ""
 
-    def verify(self, *, managed: bool = False) -> None:
-        """Verify all requested plugins, regardless of receipt ownership."""
-        for host in self._hosts:
-            host.verify(managed=managed)
+    def verify(self, *, managed: bool = False) -> bool:
+        """Verify every plugin and report whether the selection includes Devin Cloud."""
+        targets = [host.verify(managed=managed) for host in self._hosts]
+        return DevinRegistration.select("cloud") in targets
 
     def install(self) -> None:
         """Install or repair selected plugins and roll back on failure."""

@@ -312,7 +312,10 @@ def test_devin_cloud_receipt(native: Path, command: str) -> None:
     installed = native / "devin"
     installed.write_text("biff (cloud) punt-labs/biff#devin-plugin active")
     if command == "doctor":
-        assert "All required checks passed" in cli("doctor")
+        report = cli("doctor")
+        assert "All required checks passed" in report
+        assert "Devin Cloud: delivery unverified" in report
+        assert "Devin CLI " not in report
         installed.write_text("biff (local) punt-labs/biff#devin-plugin active")
         assert "cloud" in cli("doctor", code=1)
         assert "cloud" in cli("uninstall", "--plugins", "devin", code=1)
@@ -361,9 +364,23 @@ def test_doctor_names_verified_hosts_without_an_install_plan(native: Path) -> No
     text = cli("doctor")
     assert str(native) not in text
     assert "Managed plugins: Pi, OpenCode" in text
+    assert "Devin CLI " not in text
     assert "Selected plugins:" not in text
     assert "biffd token:" not in text
     assert "biffd token:" in cli("doctor", "--verbose")
+
+
+def test_doctor_distinguishes_devin_receipt_from_delivery(native: Path) -> None:
+    cli("install", "--plugins", "devin", "--non-interactive")
+    for args in ((), ("--verbose",)):
+        report = cli("doctor", *args)
+        assert "Devin CLI 3000.17.20" in report
+        assert "read_messages" in report
+        assert "verify the mailbox" in report
+        assert "not a timer" in report
+        assert "wake unverified" in report
+    (native / ".punt-labs/mcp-proxy/devin.toml").unlink()
+    assert "read_messages" not in cli("doctor", code=1)
 
 
 def test_doctor_rejects_receipt_for_another_configuration(native: Path) -> None:

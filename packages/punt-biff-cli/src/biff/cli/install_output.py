@@ -117,15 +117,31 @@ class InstallOutput:
         suffix = f" Advisories: {notes}." if notes else ""
         typer.echo(f"✓ Required checks passed.{suffix} Details: biff doctor")
 
+    def _names(self) -> str:
+        return ", ".join(self.LABELS[n] for n in self.plan.executables())
+
     def managed(self) -> None:
         """List only the integrations verified against installation receipts."""
-        names = ", ".join(self.LABELS[n] for n in self.plan.executables())
-        typer.echo(f"  ✓ Managed plugins: {names}")
+        typer.echo(f"  ✓ Managed plugins: {self._names()}")
+
+    def devin_delivery(self, *, cloud: bool) -> None:
+        """Distinguish a verified installation from a live delivery check."""
+        if "devin" not in self.plan.executables():
+            return
+        if cloud:
+            typer.echo("  Devin Cloud: delivery unverified; check worker access.")
+            return
+        build = {h.name: h.version for h in self.plan.hosts}["devin"]
+        typer.echo(
+            f"  Devin CLI {build}: verify the mailbox before using "
+            "read_messages with permission.\n"
+            "  Prompt notices and idle wake unverified; a poll interval "
+            "is not a timer."
+        )
 
     def complete(self) -> None:
         """Print success only after the installation transaction commits."""
-        names = ", ".join(self.LABELS[n] for n in self.plan.executables())
-        if names:
+        if names := self._names():
             self._verified(names)
         if "claude" in self.plan.executables():
             typer.echo("Biff will load in your next Claude Code session.")
