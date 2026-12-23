@@ -788,3 +788,40 @@ in the release commit and rollback, but not the Claude-only name restore.
 Inferring a missing version from the tag hides an unversioned installation.
 Compare the actual archive and its manifest with the project version.
 A version does not identify a moving Git source or certify delivery.
+
+## INS-019: Preserve Devin registrations without source information
+
+Devin 3000.14.30821 prints an `Installed plugins` list with names and
+versions alone. Installing first and checking afterward leaves no reliable
+way to tell a local registration from a personal one during rollback.
+Automatic discovery skips this inventory before any native change. Explicit
+requests stop with an update hint. A rollback failure keeps the original
+error visible. Doctor checks the configuration and target in each receipt
+before labeling a plugin as managed.
+
+## INS-020: Summarize doctor results without dropping failures
+
+Doctor streams required failures and key health results as they arrive.
+It groups optional channel confirmations and repeated service reminders.
+Port conflicts and relay configuration warnings retain their remedies.
+Printing every successful probe and every session by default made local
+errors hard to find. Buffering the entire report delayed useful results
+until the last channel replied. `biff doctor --verbose` retains the full
+report, and both modes use the same checks and exit status.
+
+## INS-021: Check access to the shared proxy directory
+
+Quarry and Biff share `~/.punt-labs/mcp-proxy`. A group-writable directory
+with mode `0775` is usable when its parent has mode `0700`. Only the owner
+can traverse that parent. Both directories must belong to the current user
+and neither can be a symlink. Keep the usual group-write restriction for
+all other paths and reject world-writable directories. Changing permissions
+on a shared directory would change settings chosen by another installer.
+
+## INS-022: Keep unscoped Devin registrations unmanaged
+
+Devin 3000.18.2 reports a GitHub source without identifying the installation
+as local or personal. `devin plugins update biff` changes the version but
+does not establish local ownership. Preserve the registration unless Biff
+can verify its local installation receipt. A matching release version alone
+cannot authorize a later removal.

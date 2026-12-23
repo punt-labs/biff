@@ -17,7 +17,7 @@ Biff gives a software team, and the coding agents working with it, the Unix comm
 ## Quick Start
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/punt-labs/biff/08ab42ab/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/punt-labs/biff/febea621/install.sh | sh
 ```
 
 The installer checks Claude Code, Devin, Pi and OpenCode on this machine.
@@ -44,13 +44,13 @@ for prerequisites and release limitations.
 To install the biff CLI and MCP server without the Claude Code plugin (for another AI coding tool such as Codex or Cursor, a plain terminal, or an organization that blocks plugins), pass `--no-plugin`:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/punt-labs/biff/08ab42ab/install.sh | sh -s -- --no-plugin
+curl -fsSL https://raw.githubusercontent.com/punt-labs/biff/febea621/install.sh | sh -s -- --no-plugin
 ```
 
 The `BIFF_NO_PLUGIN=1` environment variable does the same, for contexts that cannot pass arguments through the pipe:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/punt-labs/biff/08ab42ab/install.sh | BIFF_NO_PLUGIN=1 sh
+curl -fsSL https://raw.githubusercontent.com/punt-labs/biff/febea621/install.sh | BIFF_NO_PLUGIN=1 sh
 ```
 
 The installer also skips the plugin when `claude` or `git` is missing. Without the plugin it still installs the `biff` command, adds it to your PATH and runs the health check. To add the plugin later, run these two commands:
@@ -105,7 +105,7 @@ biff doctor
 <summary>Verify before running</summary>
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/punt-labs/biff/08ab42ab/install.sh -o install.sh
+curl -fsSL https://raw.githubusercontent.com/punt-labs/biff/febea621/install.sh -o install.sh
 ```
 
 ```bash
@@ -319,7 +319,7 @@ Setup and maintenance commands:
 | `biff install --recover` | Restore interrupted proxy and preference writes without starting a new installation. |
 | `biff enable` | Turn biff on for this checkout (see [Setup](#setup)) |
 | `biff disable` | Turn biff off for this checkout without changing shared activation |
-| `biff doctor` | Check the installation |
+| `biff doctor` | Summarize health and advisories. Use `biff doctor --verbose` for all checks and individual channel results. |
 | `biff daemon serve` | Run biffd, the per-user daemon, in the foreground. It serves commands, hooks, MCP and notifications on one loopback port. See [environment-variable relay overrides](docs/guides/INSTALLING.md#environment-variable-relay-overrides-ci-containers-systemd). |
 | `biff daemon install`, `uninstall` | Install or remove biffd's user service alone (systemd user unit, macOS LaunchAgent) |
 | `biff daemon start`, `stop`, `restart`, `status` | Control the service; `status` shows whether it is installed and running, and its version. `install`, `start` and `restart` wait up to 30 seconds for biffd to answer `/health` (set `BIFF_DAEMON_HEALTH_WAIT` to a number of seconds up to 600) and print one line to stderr when the wait passes 3 seconds; a biffd that is running but not yet answering exits 4 with `still starting`, not a failure; `status` also prints biffd's pid |
@@ -518,7 +518,10 @@ matching, unexpired record. Records expire after 24 hours.
 A separate record does not separate mailboxes: Devin can
 still register as Claude. Check the account before reading mail.
 
-Check `devin plugins list` for the source and version. A local folder
+Check `devin plugins list` for the source and version. If it shows only
+names and versions under `Installed plugins`, Biff leaves Devin untouched.
+Run `devin update` and inspect `devin plugins info biff` before retrying.
+A version alone cannot establish local ownership. A local folder
 or moving Git source can differ from the release tag. The
 [v1.29.0 tag](https://github.com/punt-labs/biff/tree/v1.29.0/devin-plugin)
 contains the proxy and hooks, not the experimental wake watcher.
@@ -682,7 +685,7 @@ Settings it cannot see, such as server-managed policy, never produce a warning f
 you; the model is told only that channels may be off. On resume, clear and
 compaction only the model is told, and a `-p` run is model-only.
 
-`biff doctor` checks the same variables in the shell you run it from and prints
+`biff doctor --verbose` checks the same variables in the shell you run it from and prints
 one informational Channels line per blocker with its fix, for example
 `○ Channels: DISABLE_TELEMETRY is set. Unset DISABLE_TELEMETRY and restart Claude
 Code.` All the cloud-provider variables share one line. Run it from the shell that
@@ -692,7 +695,8 @@ start-up warning above checks instead.
 Doctor also checks the live path end to end. It asks biffd for your running biff
 sessions in this repository and the repositories it can see (its peers and your
 orgs' repositories, as `biff who` lists them), sends each a channel check, waits up to 30 seconds for all of them at
-once, and prints one informational line per session:
+once, and summarizes confirmed and unconfirmed sessions on one line.
+`biff doctor --verbose` prints one informational line per session:
 `✓ Channel: kai:tty1: channel live`, or `○ Channel: kai:tty1: channel not
 confirmed` followed by a pointer to the Channels lines above. A session that is
 not confirmed never fails doctor. With no running session, doctor prints one line

@@ -314,8 +314,12 @@ class _Native:
                 f"{self._package.name}: preserve user installation {current}"
             )
 
-    def verify(self) -> None:
-        """Check the selected release."""
+    def verify(self, *, managed: bool = False) -> None:
+        """Check the selected release and any claimed ownership."""
+        if managed and self._receipt.owned() != self._package.target:
+            raise RuntimeError(
+                f"{self._package.name}: receipt differs from this release"
+            )
         self.check(self._package.target)
         if self._package.missing():
             raise RuntimeError(f"pi: missing or stale {self._package.target}")
@@ -435,10 +439,10 @@ class HarnessInstall:
             raise
         return ""
 
-    def verify(self) -> None:
+    def verify(self, *, managed: bool = False) -> None:
         """Verify all requested plugins, regardless of receipt ownership."""
         for host in self._hosts:
-            host.verify()
+            host.verify(managed=managed)
 
     def install(self) -> None:
         """Install or repair selected plugins and roll back on failure."""
@@ -461,7 +465,10 @@ class HarnessInstall:
                 else:
                     host.install(self._undo)
         except (RuntimeError, OSError, ValueError, KeyError, KeyboardInterrupt) as exc:
-            self.rollback()
+            try:
+                self.rollback()
+            except RuntimeError as rollback:
+                raise RuntimeError(f"{exc}\n{rollback}") from exc
             if isinstance(exc, KeyboardInterrupt):
                 raise
             raise RuntimeError(str(exc)) from exc

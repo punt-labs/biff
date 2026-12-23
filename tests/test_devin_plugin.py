@@ -261,6 +261,21 @@ def test_untrusted_state_directory_after_start(proxy: Path, folder: str) -> None
     assert not _run_hook(proxy, root).stdout
 
 
+def test_installer_proxy_directory_requires_private_parent(proxy: Path) -> None:
+    root = _enabled(proxy / "repo")
+    folder = (proxy / _PROFILE).parent
+    folder.mkdir(parents=True)
+    folder.chmod(0o775)
+    folder.parent.chmod(0o755)
+    assert not _run_hook(proxy, root).stdout
+    assert not (proxy / _PROFILE).exists()
+    folder.parent.chmod(0o700)
+    assert _run_hook(proxy, root).stdout
+    assert _stdio(proxy, root).stdout.strip() == "test-session-id"
+    folder.parent.chmod(0o755)
+    assert _stdio(proxy, root).returncode != 0
+
+
 def test_profile_conflict_after_start_blocks_hooks(proxy: Path) -> None:
     root = _enabled(proxy / "repo")
     assert _run_hook(proxy, root).stdout

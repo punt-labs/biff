@@ -77,6 +77,12 @@ def private_dir(home: Path, *parts: str, create: bool = False) -> Path:
         info = path.lstat()
         forbidden = 0o077 if part == "devin" else 0o022
         if (
+            path == home / ".punt-labs/mcp-proxy"
+            and stat.S_IMODE(info.st_mode) == 0o775
+            and stat.S_IMODE(path.parent.lstat().st_mode) == 0o700
+        ):
+            forbidden = 0o002
+        if (
             not stat.S_ISDIR(info.st_mode)
             or info.st_uid != os.getuid()
             or info.st_mode & forbidden

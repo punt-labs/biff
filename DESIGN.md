@@ -12374,6 +12374,8 @@ segment under `~/.punt-labs/biff/devin/` instead of the repository.
 Bind the record to the physical worktree and the host session ID.
 Wait briefly for a racing start, never for a conflicting record.
 Refuse a writable parent, a redirected path or a foreign profile.
+Match the installer's one exception: `mcp-proxy` may be `0775` directly
+inside an owner-only `0700` `.punt-labs`. Session state stays private.
 Session end removes only a matching record even if the proxy is gone.
 After 24 hours a record cannot establish a new connection.
 
