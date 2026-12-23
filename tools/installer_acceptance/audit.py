@@ -88,12 +88,13 @@ def owner(name: str) -> str:
             package + "/"
         ):
             return host
-    if name.startswith("home/.punt-labs/mcp-proxy/"):
-        leaf = Path(name).name
+    proxy_dir = "home/.punt-labs/mcp-proxy/"
+    if name.startswith(proxy_dir):
+        leaf = name.removeprefix(proxy_dir)
         return (
             "proxy"
             if leaf in {"biff.toml", "biff.previous", "devin.toml"}
-            or re.fullmatch(r"tmp[a-z0-9_]{8}", leaf)
+            or re.fullmatch(r"(?:tmp|\.biff-devin-)[a-z0-9_]{8}", leaf)
             else "protected"
         )
     return core_owner(name)

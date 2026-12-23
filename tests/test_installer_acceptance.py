@@ -99,6 +99,25 @@ def test_concurrent_edit_rewritten_then_restored(tmp_path: Path) -> None:
     assert "home/" + PROFILE in audit.protected
 
 
+def test_devin_stage_requires_proxy_selection_and_exact_path(tmp_path: Path) -> None:
+    base = "home/.punt-labs/mcp-proxy"
+    stage = f"{base}/.biff-devin-a0b1c2_d"
+    protected = [
+        f"{stage}.bak",
+        f"{base}/.biff-devin-short",
+        f"{base}/other/.biff-devin-a0b1c2_d",
+    ]
+    trace = "\n".join(f'12 unlink("{tmp_path / p}") = 0' for p in [stage, *protected])
+    audit = Audit()
+    audit.measure(tmp_path, trace, {"proxy"})
+    assert audit.protected == protected
+    assert not audit.unexpected
+
+    unselected = Audit()
+    unselected.measure(tmp_path, trace, set())
+    assert unselected.unexpected == [stage]
+
+
 def test_unrelated_extension_and_token_are_protected(tmp_path: Path) -> None:
     names = [
         "runtime/credentials",
