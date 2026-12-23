@@ -12377,7 +12377,18 @@ Refuse a writable parent, a redirected path or a foreign profile.
 Match the installer's one exception: `mcp-proxy` may be `0775` directly
 inside an owner-only `0700` `.punt-labs`. Session state stays private.
 Session end removes only a matching record even if the proxy is gone.
-After 24 hours a record cannot establish a new connection.
+During publication the final and temporary names briefly share one
+inode. Wait briefly on the open descriptor, then require a single link
+to the original file. Never accept a permanent alias. Opt-out blocks
+new work, not a verified end for a session already started. After 24
+hours the only permitted action is local removal by a matching end:
+an old trace must not end a newer run remotely.
+
+**Alternatives.** Accepting two links would also accept a permanent
+alias. Changing permissions on a shared parent would modify files we
+do not own. Refuse both. Waiting until the proxy returns to remove a
+record lets a delayed end erase its replacement. Instead, serialize
+retirement on the open record and remove it before calling the proxy.
 
 The plugin relies on the host for workspace trust. It does not enumerate
 repositories or write configuration into them. A shared account is not

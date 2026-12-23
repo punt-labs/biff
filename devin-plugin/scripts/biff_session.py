@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import fcntl
 import json
 import os
 import re
@@ -95,6 +96,16 @@ def read_private(path: Path) -> bytes:
     flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
     with os.fdopen(os.open(path, flags), "rb") as stream:
         info = os.fstat(stream.fileno())
+        # publish() briefly links the finished file under both names.
+        # Keep the descriptor open: a replacement must not pass this check.
+        if info.st_nlink == 2:
+            for _ in range(20):
+                time.sleep(0.01)
+                info = os.fstat(stream.fileno())
+                if info.st_nlink != 2:
+                    break
+            if not os.path.samestat(info, path.lstat()):
+                raise RefusedError("private state changed; restart Devin")
         if (
             not stat.S_ISREG(info.st_mode)
             or info.st_uid != os.getuid()
@@ -132,15 +143,37 @@ def state(home: Path) -> Path:
 
 def check_record(path: Path, root: Path) -> str:
     private_dir(Path.home(), ".punt-labs", "biff", "devin")
+    sid = record_id(path, root)
+    if not 0 <= time.time() - path.lstat().st_mtime < MAX_AGE:
+        raise RefusedError("expired session; restart Devin")
+    return sid
+
+
+def record_id(path: Path, root: Path) -> str:
     content = json.loads(read_private(path), object_pairs_hook=unique)
     if not isinstance(content, dict) or content.get("root") != str(root):
         raise RefusedError("session checkout mismatch; restart Devin")
     sid = content.get("session_id")
     if not isinstance(sid, str) or not SESSION.fullmatch(sid):
         raise RefusedError("invalid session record; restart Devin")
-    if not 0 <= time.time() - path.lstat().st_mtime < MAX_AGE:
-        raise RefusedError("expired session; restart Devin")
     return sid
+
+
+def retire(path: Path, root: Path, sid: str) -> None:
+    private_dir(Path.home(), ".punt-labs", "biff", "devin")
+    flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+    with os.fdopen(os.open(path, flags), "rb") as record:
+        # Only an end can remove a record. Starts never replace one.
+        fcntl.flock(record, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        info = os.fstat(record.fileno())
+        if record_id(path, root) != sid or not os.path.samestat(info, path.lstat()):
+            raise RefusedError("session id mismatch; restart Devin")
+        age = time.time() - info.st_mtime
+        if age < 0:
+            raise RefusedError("invalid session timestamp; restart Devin")
+        path.unlink()
+        if age >= MAX_AGE:
+            raise RefusedError("expired session; retired locally")
 
 
 def check_profile(profile: Path) -> None:
@@ -201,24 +234,23 @@ def relay(event: str, home: Path, root: Path, path: Path) -> None:
         publish(directory / "devin.toml", PROFILE.read_bytes())
         record = {"root": str(root), "session_id": sid}
         publish(path, json.dumps(record).encode())
-    if check_record(path, root) != sid:
-        raise RefusedError("session id mismatch; restart Devin")
+    if event == "session-end":
+        retire(path, root, sid)
+    else:
+        if check_record(path, root) != sid:
+            raise RefusedError("session id mismatch; restart Devin")
+        enabled(root)
+    check_profile(home / ".punt-labs/mcp-proxy/devin.toml")
     # Never forward prompt text, tool arguments or client-supplied account fields.
     body = {"session_id": sid, "cwd": str(root)}
-    try:
-        enabled(root)
-        check_profile(home / ".punt-labs/mcp-proxy/devin.toml")
-        subprocess.run(  # noqa: S603
-            [proxy or proxy_command(), "--config", "devin", "--hook", event],
-            input=json.dumps(body).encode(),
-            cwd=root,
-            env=proxy_env(sid),
-            check=True,
-            timeout=12,
-        )
-    finally:
-        if event == "session-end":
-            path.unlink(missing_ok=True)
+    subprocess.run(  # noqa: S603
+        [proxy or proxy_command(), "--config", "devin", "--hook", event],
+        input=json.dumps(body).encode(),
+        cwd=root,
+        env=proxy_env(sid),
+        check=True,
+        timeout=12,
+    )
 
 
 def run(event: str) -> None:

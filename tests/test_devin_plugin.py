@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import runpy
 import shutil
 import subprocess
 import sys
@@ -17,7 +18,7 @@ import pytest
 import yaml
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Callable, Iterator
 
 _SURFACE = Path(__file__).resolve().parent.parent / "devin-plugin"
 _CONFIG = ".punt-labs/biff/config.local.yaml"
@@ -211,7 +212,33 @@ def test_session_lifetime_and_concurrent_launchers(proxy: Path) -> None:
     assert _stdio(proxy, root, _OTHER_TRACE).stdout.strip() == "two"
 
 
-def test_retire_after_disable_without_relay(proxy: Path) -> None:
+def test_publication_finishes_during_validation(
+    proxy: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _enabled(proxy / "repo")
+    assert _run_hook(proxy, root).stdout
+    profile = proxy / _PROFILE
+    temporary = profile.with_suffix(".tmp")
+    temporary.hardlink_to(profile)
+    script = runpy.run_path(str(_SURFACE / "scripts/biff_session.py"))
+    read = cast("Callable[[Path], bytes]", script["read_private"])
+    original = os.fstat
+
+    def finish_publication(fd: int) -> os.stat_result:
+        info = original(fd)
+        if info.st_nlink == 2 and info.st_ino == profile.stat().st_ino:
+            temporary.unlink()
+        return info
+
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "fstat", finish_publication)
+        assert read(profile) == profile.read_bytes()
+    temporary.hardlink_to(profile)
+    assert _stdio(proxy, root).returncode != 0
+    assert temporary.samefile(profile)
+
+
+def test_retire_after_disable_relays_only_matching_end(proxy: Path) -> None:
     root = _enabled(proxy / "repo")
     assert _run_hook(proxy, root).stdout
     record = proxy / _SESSIONS / _SEGMENT
@@ -219,6 +246,45 @@ def test_retire_after_disable_without_relay(proxy: Path) -> None:
     (root / ".punt-labs/biff/opt-out").touch()
     assert not _run_hook(proxy, root, event="UserPromptSubmit").stdout
     assert _stdio(proxy, root).returncode != 0
+    assert not _run_hook(proxy, root, event="SessionEnd", session_id="two").stdout
+    assert record.exists()
+    end = _run_hook(proxy, root, event="SessionEnd")
+    assert json.loads(end.stdout) == {"cwd": str(root), "session_id": "test-session-id"}
+    assert not record.exists()
+    assert not _run_hook(proxy, root, event="SessionEnd").stdout
+
+
+def test_end_cannot_erase_replacement_during_relay(proxy: Path) -> None:
+    root = _enabled(proxy / "repo")
+    assert _run_hook(proxy, root).stdout
+    record = proxy / _SESSIONS / _SEGMENT
+    replacement = record.with_suffix(".next")
+    replacement.write_text(json.dumps({"session_id": "next", "root": str(root)}))
+    replacement.chmod(0o600)
+    binary = proxy / "bin/mcp-proxy"
+    binary.write_text(
+        '#!/bin/sh\nif [ "$4" = session-end ]; then\n'
+        f'  record="$HOME/{_SESSIONS}/{_SEGMENT}"\n'
+        '  mv "$record.next" "$record"\n'
+        "  cat\n"
+        'else echo "$CLAUDE_CODE_SESSION_ID"\nfi\n'
+    )
+    assert _run_hook(proxy, root, event="SessionEnd").stdout
+    assert record.exists()
+    assert _stdio(proxy, root).stdout.strip() == "next"
+
+
+def test_expired_record_only_allows_matching_local_retirement(proxy: Path) -> None:
+    root = _enabled(proxy / "repo")
+    assert _run_hook(proxy, root).stdout
+    record = proxy / _SESSIONS / _SEGMENT
+    ago = time.time() - 90000
+    os.utime(record, (ago, ago))
+    assert not _run_hook(proxy, root).stdout
+    assert not _run_hook(proxy, root, event="UserPromptSubmit").stdout
+    assert _stdio(proxy, root).returncode != 0
+    assert not _run_hook(proxy, root, event="SessionEnd", session_id="two").stdout
+    assert record.exists()
     assert not _run_hook(proxy, root, event="SessionEnd").stdout
     assert not record.exists()
 

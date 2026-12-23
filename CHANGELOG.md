@@ -12,6 +12,9 @@
 
 ### Fixed
 
+- Concurrent Devin launches wait for private files to finish publishing.
+  A matching end hook can close a session after opt-out or remove an
+  expired record locally without reconnecting.
 - Provision and verify the dedicated Devin proxy profile even without Claude
   Code. Check two simultaneous callers and retain unrelated profiles.
 - Bootstrap uv and Python from a minimal shell, keep package logs compact,

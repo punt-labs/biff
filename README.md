@@ -516,8 +516,9 @@ configuration, change Git exclusions or scan other checkouts.
 The start hook records the physical checkout and session ID under
 `~/.punt-labs/biff/devin/`. The launcher uses the session segment of
 `DEVIN_TRACEPARENT` to find its record and runs `mcp-proxy --config devin`.
-It rejects missing, conflicting or unsafe state. The end hook removes a
-matching, unexpired record. Records expire after 24 hours.
+It rejects missing, conflicting or unsafe state. Disabling Biff blocks
+new work but still lets a matching end hook close the session. After
+24 hours, the hook can only remove its own expired local record.
 A separate record does not separate mailboxes: Devin can
 still register as Claude. Check the account before reading mail.
 
