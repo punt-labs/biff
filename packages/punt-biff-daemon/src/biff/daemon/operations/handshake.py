@@ -54,8 +54,10 @@ class ServerHandshake:
         self._core = core
         return self
 
-    async def authenticate(self, wire: Wire, *, binding: str = "") -> Attachment:
-        """Prove the token, read the hello; return the attachment.
+    async def authenticate(
+        self, wire: Wire, *, binding: str = ""
+    ) -> tuple[Attachment, Hello]:
+        """Return the attachment and this connection's verified hello together.
 
         The daemon nonce is made here and lives only in this call, so a MAC is
         good for one connection and one attempt.
@@ -97,7 +99,7 @@ class ServerHandshake:
         except BaseException:
             self._core.sessions.release(attachment)
             raise
-        return attachment
+        return attachment, hello
 
     @staticmethod
     async def _read[F: Challenge | Hello](wire: Wire, kind: type[F], why: str) -> F:

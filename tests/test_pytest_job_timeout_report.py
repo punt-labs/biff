@@ -60,6 +60,15 @@ def _pytest_steps() -> list[str]:
     return ["- " + chunk for chunk in job.split("\n      - ")[1:]]
 
 
+def test_coverage_and_cancellation_share_the_job_budget() -> None:
+    job = WORKFLOW.read_text().split("\n  pytest:\n", 1)[1].split("\n  # Run", 1)[0]
+    assert "    timeout-minutes: 30\n" in job
+    coverage = Step.with_id("coverage").literal_env
+    report = Step.when("${{ cancelled() }}").literal_env
+    assert coverage["JOB_LIMIT_MIN"] == report["JOB_LIMIT_MIN"] == "30"
+    assert coverage["RESERVE_S"] == "120"
+
+
 class ClockMisuseError(AssertionError):
     """A step called `date` some way other than `date +%s`, the form the test serves."""
 
@@ -157,13 +166,12 @@ async def test_a_failing_suite_late_in_the_window_is_not_called_a_timeout(
 ) -> None:
     """Failed tests near the deadline are failures; only the deadline says timeout."""
     coverage = Step.with_id("coverage")
-    # 1070s used leaves the suite a 10s budget: late in the 20-minute window,
+    # 1670s used leaves the suite a 10s budget: late in the 30-minute window,
     # but long enough that a loaded machine still starts the fake make in time.
-    # (1100s left -20s, which the step raises to its 1s floor.)
     failed = await run_step(
         coverage,
         tmp_path,
-        {"JOB_START": job_started(1070)},
+        {"JOB_START": job_started(1670)},
         fake_make="echo 'FAILED tests/test_x.py::test_y'; exit 1",
     )
     assert failed.code == 1
@@ -173,8 +181,8 @@ async def test_a_failing_suite_late_in_the_window_is_not_called_a_timeout(
             after,
             tmp_path,
             {
-                "JOB_START": job_started(1100),
-                "COVERAGE_START": job_started(1100),
+                "JOB_START": job_started(1700),
+                "COVERAGE_START": job_started(1700),
                 "COVERAGE_OUTCOME": "failure",
                 "JOB_STATUS": "failure",
             },
@@ -261,7 +269,7 @@ def test_the_report_step_runs_only_for_a_cancelled_job() -> None:
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("elapsed", [20 * 60 - 5, 20 * 60 + 9], ids=["at", "past"])
+@pytest.mark.parametrize("elapsed", [30 * 60 - 5, 30 * 60 + 9], ids=["at", "past"])
 async def test_a_cancel_near_the_limit_names_both_causes_and_asserts_neither(
     tmp_path: Path, elapsed: int
 ) -> None:
@@ -276,7 +284,7 @@ async def test_a_cancel_near_the_limit_names_both_causes_and_asserts_neither(
     assert "TIMEOUT" not in message
     assert "CANCELLED" not in message
     assert f"stopped at {elapsed}s" in message
-    assert "20 minutes" in message
+    assert "30 minutes" in message
     assert "a time-limit stop is likely" in message
     assert "a manual cancel looks identical" in message
     assert "a time-limit stop is likely" in outcome.summary
@@ -296,7 +304,7 @@ async def test_an_early_cancel_is_cancelled_and_not_a_time_limit(
     assert "CANCELLED" in message
     assert "TIMEOUT" not in message
     assert "cancelled at 200s" in message
-    assert "20 minute" in message
+    assert "30 minute" in message
     assert "CANCELLED" in outcome.summary
 
 

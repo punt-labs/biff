@@ -61,6 +61,42 @@ async def test_a_session_nobody_is_attached_to_expires_at_retention(
     assert logouts == [s.key]
 
 
+@pytest.mark.parametrize("consuming", [False, True])
+async def test_lost_worker_returns_only_its_mail_at_retention(
+    harness: Harness, monkeypatch: pytest.MonkeyPatch, *, consuming: bool
+) -> None:
+    """No SessionEnd: preserve an unconfirmed read and a later directed arrival."""
+    if consuming:
+        harness.factory.relay_type = ConsumingLogging
+    lost = await seat(harness, "lost")
+    sibling = await seat(harness, "sibling")
+    sender = await harness.connect("sender", "eric", client="mcp")
+    target = f"kai:{lost.tty}"
+    await sender.request("write", to=target, message="before disconnect")
+    await lost.client.request_held("read")
+    await lost.client.close()
+    await until(lambda: _is_dormant(harness))
+    await sender.request("write", to=target, message="after disconnect")
+    await _sweep(harness, monkeypatch, 3600.0)
+    assert await lost.row_present()
+    assert "disconnect" not in str(await sibling.client.request("read"))
+    await _sweep(harness, monkeypatch, 0.0)
+    await _sweep(harness, monkeypatch, 0.0)
+    assert not await lost.row_present()
+    assert await lost.owner() is None
+    assert await sibling.row_present()
+    assert await sibling.owner() == sibling.key
+    assert "disconnect" not in str(await sender.request("read"))
+    result = cast(
+        "dict[str, list[dict[str, str]]]", await sibling.client.request("read")
+    )
+    assert sorted(row["body"] for row in result["data"]) == [
+        "after disconnect",
+        "before disconnect",
+    ]
+    assert "disconnect" not in str(await sibling.client.request("read"))
+
+
 _SUFFIXES = (".json", ".nudged", ".active", ".polling")
 
 

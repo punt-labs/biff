@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import time
 from collections import deque
+from dataclasses import replace
 from typing import TYPE_CHECKING, Self, final
 
 from biff.wire.talk_types import QueuedNotification
@@ -43,11 +44,12 @@ class TalkQueue:
     the anchor of an undrained invite's time-to-live.
     """
 
-    __slots__ = ("_dropped", "_items", "_limit")
+    __slots__ = ("_dropped", "_items", "_limit", "_mark")
 
     _limit: int
     _items: deque[QueuedNotification]
     _dropped: int
+    _mark: int
 
     def __new__(cls, limit: int) -> Self:
         """Create an empty queue that keeps at most *limit* frames."""
@@ -55,6 +57,7 @@ class TalkQueue:
         self._limit = limit
         self._items = deque()
         self._dropped = 0
+        self._mark = time.time_ns() // 1000
         return self
 
     def __len__(self) -> int:
@@ -64,6 +67,15 @@ class TalkQueue:
     def notifications(self) -> tuple[TalkNotification, ...]:
         """Return the waiting frames, oldest first, leaving them queued."""
         return tuple(q.notif for q in self._items)
+
+    def arrival_marks(self) -> dict[str, int]:
+        """Return the newest queued revision of each prompt-worthy kind."""
+        marks: dict[str, int] = {}
+        for item in self._items:
+            kind = item.notif.ntype
+            if kind in ("invite", "message") and item.notif.mark:
+                marks[kind] = item.notif.mark
+        return marks
 
     def invite_senders(self) -> tuple[str, ...]:
         """Return the distinct senders of waiting invites, in arrival order."""
@@ -76,7 +88,10 @@ class TalkQueue:
         if len(self._items) >= self._limit and not self._dropped:
             # once until take_dropped reports the drops, however long the flood
             logger.warning(_OVERFLOW_WARNING)
-        self._items.append(QueuedNotification(notif, time.monotonic()))
+        # Sequence numbers survive a drain and never change the invite TTL.
+        self._mark += 1
+        marked = replace(notif, mark=self._mark)
+        self._items.append(QueuedNotification(marked, time.monotonic()))
         self._trim()
 
     def requeue(self, notifs: Sequence[TalkNotification]) -> None:

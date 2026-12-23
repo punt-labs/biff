@@ -122,7 +122,11 @@ class SessionSocket:
 
     async def close(self, code: int, reason: str) -> None:
         """Close a connected socket once."""
-        if self._ws.application_state == WebSocketState.CONNECTED:
+        if (
+            self._ws.client_state
+            == self._ws.application_state
+            == WebSocketState.CONNECTED
+        ):
             await self._ws.close(code, reason)
 
 
@@ -197,7 +201,12 @@ class Listener:
 
     async def _session(self, ws: WebSocket) -> None:
         await ws.accept()
-        await self._handler.handle(SessionSocket(ws), ws.client, self._rest.bindings)
+        await self._handler.handle(
+            SessionSocket(ws),
+            ws.client,
+            self._rest.bindings,
+            root=ws.scope["path"] == "/",
+        )
 
     def close(self) -> None:
         """Stop accepting clients and wake all open connections."""

@@ -12,9 +12,11 @@ from starlette.routing import Route
 
 from biff.claude_code.channel_gates import EnvGate
 from biff.claude_code.daemon_hooks import run_hook
+from biff.daemon.mcp.proxy_identity import valid_directory, validate_headers
 from biff.daemon.mcp.transport import routes as mcp_routes
 from biff.daemon.rest.api import body
 from biff.wire.frame_reply import Reply
+from biff.wire.session_routing import ID_RE
 
 if TYPE_CHECKING:
     from starlette.requests import Request
@@ -25,26 +27,43 @@ if TYPE_CHECKING:
     from biff.daemon.rest.proxy_auth import ProxyAuth
 
 
+def _unique(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError("duplicate hook field")
+    return fields
+
+
+def _bind_identity(request: Request, payload: dict[str, object]) -> None:
+    headers = request.headers
+    for header, field in (("x-biff-session", "session_id"), ("x-biff-cwd", "cwd")):
+        value = headers.get(header)
+        if value is not None and payload.setdefault(field, value) != value:
+            raise ValueError("conflicting hook identity")
+    if "cwd" in payload and not valid_directory(payload["cwd"]):
+        raise ValueError("invalid hook directory")
+
+
+def _hook_run(request: Request) -> str:
+    run = request.headers.get("x-biff-run", "")
+    if "x-biff-run" in request.headers and not run.isdecimal():
+        raise ValueError("invalid hook run")
+    return run
+
+
 def _payload(request: Request, data: bytes) -> dict[str, object]:
-    raw: object = json.loads(data)
+    validate_headers(request.headers)
+    raw: object = json.loads(data, object_pairs_hook=_unique)
     if not isinstance(raw, dict):
         raise ValueError("expected a hook object")
     payload = cast("dict[str, object]", raw)
-    headers = request.headers
-    for key in (
-        "x-biff-session",
-        "x-biff-run",
-        "x-biff-cwd",
-        "x-biff-channel-flags",
-        "x-biff-plugin-root",
-    ):
-        if len(headers.getlist(key)) > 1:
+    if "user" in payload:
+        raise ValueError("unsupported mailbox declaration")
+    for key in ("x-biff-channel-flags", "x-biff-plugin-root"):
+        if len(request.headers.getlist(key)) > 1:
             raise ValueError("duplicate identity header")
-    session = headers.get("x-biff-session")
-    if session and payload.setdefault("session_id", session) != session:
-        raise ValueError("conflicting session identity")
-    payload["claude_pid"] = headers.get("x-biff-run", "")
-    payload.setdefault("cwd", headers.get("x-biff-cwd", ""))
+    _bind_identity(request, payload)
+    payload["claude_pid"] = _hook_run(request)
     payload["hook_env"] = _hook_env(request)
     return payload
 
@@ -68,14 +87,20 @@ def _request_key(request: Request) -> str:
     return keys[0]
 
 
+def _session(payload: dict[str, object]) -> str:
+    if "session_id" not in payload:
+        return ""
+    session = payload["session_id"]
+    if not isinstance(session, str) or not ID_RE.fullmatch(session):
+        raise ValueError("invalid hook session")
+    return session
+
+
 async def _dispatch(request: Request, jobs: Jobs) -> Response:
     key = _request_key(request)
     event = str(request.path_params["event"])
     payload = _payload(request, await body(request))
-    session = payload.get("session_id", "")
-    if not isinstance(session, str) or len(session) > 128:
-        return Response(status_code=400)
-    owner = (session, request.headers.get("x-biff-run", ""))
+    owner = (_session(payload), request.headers.get("x-biff-run", ""))
     try:
         job = jobs.start(
             (owner, key),

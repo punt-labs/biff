@@ -141,10 +141,15 @@ def state(home: Path) -> Path:
     return home / ".punt-labs/biff/devin" / trace[2]
 
 
-def check_record(path: Path, root: Path) -> str:
+def check_record(path: Path, root: Path, *, prompt_session: str = "") -> str:
     private_dir(Path.home(), ".punt-labs", "biff", "devin")
     sid = record_id(path, root)
     if not 0 <= time.time() - path.lstat().st_mtime < MAX_AGE:
+        if prompt_session == sid:
+            prompt_notice(
+                "Biff session expired. Ask the operator to restart Devin and "
+                "verify the mailbox. Do not read or reply automatically."
+            )
         raise RefusedError("expired session; restart Devin")
     return sid
 
@@ -237,7 +242,8 @@ def relay(event: str, home: Path, root: Path, path: Path) -> None:
     if event == "session-end":
         retire(path, root, sid)
     else:
-        if check_record(path, root) != sid:
+        prompt_session = sid if event == "unread-nudge" else ""
+        if check_record(path, root, prompt_session=prompt_session) != sid:
             raise RefusedError("session id mismatch; restart Devin")
         enabled(root)
     try:
@@ -253,18 +259,22 @@ def relay(event: str, home: Path, root: Path, path: Path) -> None:
     if event == "unread-nudge":
         body["hook_event_name"] = "UserPromptSubmit"
         body["arrival_source"] = "live"
-    forward(event, root, sid, body, proxy)
+    # The proxy maps CLAUDE_PID to the decimal hook run, not the mailbox.
+    # A resume keeps the session ID but has a new validated trace segment.
+    env = proxy_env(sid)
+    env["CLAUDE_PID"] = str(int(path.name, 16))
+    forward(event, root, env, body, proxy)
 
 
 def forward(
-    event: str, root: Path, sid: str, body: dict[str, str], proxy: str | None
+    event: str, root: Path, env: dict[str, str], body: dict[str, str], proxy: str | None
 ) -> None:
     try:
         result = subprocess.run(  # noqa: S603
             [proxy or proxy_command(), "--config", "devin", "--hook", event],
             input=json.dumps(body).encode(),
             cwd=root,
-            env=proxy_env(sid),
+            env=env,
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
             check=True,
@@ -282,13 +292,14 @@ def unavailable(reason: str) -> None:
     sys.stderr.write(
         f"biff: mcp-proxy mail check failed ({reason}); check biff doctor\n"
     )
-    notice = {
-        "hookEventName": "UserPromptSubmit",
-        "additionalContext": (
-            "Biff mail check unavailable. Report this to the operator and "
-            "offer to retry on the next prompt. Do not read or reply automatically."
-        ),
-    }
+    prompt_notice(
+        "Biff mail check unavailable. Report this to the operator and "
+        "offer to retry on the next prompt. Do not read or reply automatically."
+    )
+
+
+def prompt_notice(message: str) -> None:
+    notice = {"hookEventName": "UserPromptSubmit", "additionalContext": message}
     sys.stdout.write(json.dumps({"hookSpecificOutput": notice}) + "\n")
 
 

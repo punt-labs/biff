@@ -29,7 +29,12 @@ def machine(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     home = tmp_path / "home"
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
-    for marker in ("CLAUDECODE", "OPENCODE", "BIFF_ATTESTATION_HOURS"):
+    for marker in (
+        "CLAUDECODE",
+        "OPENCODE",
+        "DEVIN_TRACEPARENT",
+        "BIFF_ATTESTATION_HOURS",
+    ):
         monkeypatch.delenv(marker, raising=False)
     monkeypatch.setattr(key_store, "AGENT_IDENTITY_MOUNT", tmp_path / "no-mount")
     owner = PassphraseFileVault(
@@ -67,11 +72,20 @@ def test_key_init_output_warns_against_always_allow() -> None:
     assert "never click Always Allow" in result.output
 
 
+@pytest.mark.parametrize("marker", ["CLAUDECODE", "OPENCODE", "DEVIN_TRACEPARENT"])
 def test_key_init_from_an_agent_shell_exits_nonzero(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, marker: str
 ) -> None:
-    monkeypatch.setenv("CLAUDECODE", "1")
+    monkeypatch.setenv(marker, "1")
     result = runner.invoke(cli.app, ["key", "init", "--owner", "jfreeman"])
+    assert result.exit_code == 1
+    assert "agent process" in result.output
+
+
+def test_devin_cannot_attest_its_own_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert runner.invoke(cli.app, ["key", "init", "--owner", "tester"]).exit_code == 0
+    monkeypatch.setenv("DEVIN_TRACEPARENT", "trace")
+    result = runner.invoke(cli.app, ["key", "attest", "devin", "--owner", "tester"])
     assert result.exit_code == 1
     assert "agent process" in result.output
 

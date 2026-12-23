@@ -249,6 +249,7 @@ def test_agent_secret_is_not_the_owner_secret(tmp_path: Path) -> None:
         ({}, CallerKind.HUMAN),
         ({"CLAUDECODE": "1"}, CallerKind.AGENT),
         ({"OPENCODE": "1"}, CallerKind.AGENT),
+        ({"DEVIN_TRACEPARENT": "trace"}, CallerKind.AGENT),
     ],
 )
 def test_caller_kind_is_read_from_the_environment(

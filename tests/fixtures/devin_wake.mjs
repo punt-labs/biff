@@ -38,6 +38,26 @@ session.enable(owner, lifetime.signal);
 await checking;
 assert.equal(attempts, 0, "revocation invalidates an in-flight lookup");
 
+const cancelled = new WakeSession(owner, {
+  ...host,
+  pending(signal) {
+    return new Promise((_, reject) => {
+      signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+    });
+  },
+});
+cancelled.enable(owner, lifetime.signal);
+const lookup = cancelled.check();
+cancelled.revoke();
+await lookup;
+assert.equal(attempts, 0, "a cancelled lookup cannot submit a reminder");
+
+const failed = new WakeSession(owner, {
+  ...host, async pending() { throw Error("lookup failed"); },
+});
+failed.enable(owner, lifetime.signal);
+await assert.rejects(failed.check(), /lookup failed/);
+
 await session.check();
 assert.equal(attempts, 1);
 now += 60_000;

@@ -133,7 +133,7 @@ class InstallOutput:
             return
         build = {h.name: h.version for h in self.plan.hosts}["devin"]
         typer.echo(
-            f"  Devin CLI {build}: verify the mailbox before using "
+            f"  Devin CLI {build}: verify the mailbox with /biff:status before using "
             "read_messages with permission.\n"
             "  Prompt notices and idle wake unverified; a poll interval "
             "is not a timer."

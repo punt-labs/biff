@@ -12395,6 +12395,22 @@ repositories or write configuration into them. A shared account is not
 proof of mailbox isolation, and a checkout marker is not owner consent.
 The experimental watcher in DES-148 is not launched by these hooks.
 
+**Mailbox decision (2026-12-23).** Reject `X-Biff-User` and ambiguous
+session, run or checkout declarations before dispatch. A single-use
+ticket authenticates the connection, not the requested mailbox. Honor
+an absent run on MCP, including an empty value as in `Hello`. A hook
+that declares a run must supply a decimal identifier.
+
+**Alternatives.** Trusting a profile name or a user header would let
+the caller choose an account. Ignoring a mailbox request would risk
+reading another account. Neither is an authorization check.
+
+**Outcome.** `status` reports the attached address without fetching
+mail. Two test sessions showed different addresses and a directed
+message remained available after the check. This does not establish
+native account selection. After local expiry a matching prompt reports
+the need to restart without renewing the record or contacting Biff.
+
 ### Original transport decision
 
 **Decision.** Devin CLI declares a stdio MCP server whose wrapper launches
@@ -12487,6 +12503,11 @@ one authenticated session and run. Recheck that permission after each
 asynchronous lookup, including retries. Only a definite refusal before
 submission permits a retry. Never retry an ambiguous outcome.
 
+Revocation can cancel a pending lookup, not just invalidate its result.
+Accept the grant's own cancellation reason as a normal stop. Catching
+all errors after revocation would also hide connection failures. Keep
+those visible and leave submission failures outside this check.
+
 The plugin needs a trusted host to attest owner action, mailbox, idle
 state and tool permission. Until those signals are available together,
 the policy runs only with a test host. The installed plugin does not
@@ -12554,8 +12575,9 @@ events); until then the `unread-nudge` hook is the delivery mechanism.
 ## DES-149: Check live arrivals at prompt submission
 
 **Decision.** A prompt hook with polling enabled checks `arrivals` for
-the recorded session and run. It uses only the unread count, inbox mark
-and message setting. No message, sender, plan or wall text enters the
+the recorded session and run. It checks the message setting, unread
+count and mark, unexpired wall posts from other sessions and queued
+Talk invitations and lines. No message, sender, plan or wall text enters the
 notice. A notice grants no tool permission. The plugin supplies the
 event name, not the prompt or any other caller-supplied fields.
 
@@ -12575,3 +12597,55 @@ Apply the same rule when the proxy is missing or the live query fails
 inside a successful hook call. Validate session and profile first.
 A malformed notice marker is not evidence of delivery. Replace it
 only after a matching live response confirms pending mail.
+
+**Other arrivals.** A private relay delivered a Talk invitation and two
+lines without a prompt indication. A wall post alongside mail produced
+only a mail notice. Use the existing read-only snapshot, not a Talk
+read or a second subscriber. Keep separate marks for each kind in the
+session's notice file. The queue supplies arrival numbers, not counts:
+two consecutive single-line deliveries must both be noticed. A drained
+invite awaiting a decision is not a new arrival. The wall uses its
+store revision, not the sender's clock. NATS supplies the revision with
+the value. The local relay writes both in one replacement under the
+directory lock and retains only the counter on clear or expiry. A file
+without a revision counts as the first post. Batch all new indications
+into one fixed prompt summary.
+
+**Resume.** A late prompt took the resumed session's reminder and a
+late end deleted its handle through the installed proxy. The session
+ID survives resume. Map the validated trace segment to the proxy's
+decimal hook run field so the daemon can distinguish the two runs
+(`EndOwnSession` in `docs/specs/claude-session-end.tex`). It is not a
+process to signal, an owner credential or a mailbox selector. The stdio
+adapter still declares only the session ID.
+
+## DES-150: Keep active MCP channels connected through the HTTP migration
+
+**Problem.** The 1.28.1 MCP client and the current daemon both speak
+protocol 3. After the daemon moved commands to HTTP, it accepted the old
+hello on `/` and closed the connection on the first `status` request.
+Two running clients opened 3,871 connections in one hour.
+
+**Decision.** Match the root path and the authenticated connection's
+non-ending MCP hello. Accept subscriptions and the HTTP query list there.
+Use the same session checks and time limits as HTTP. Give WebSocket reads
+their own receipt queue. Process acknowledgements before subsequent reads.
+Keep the current `/session` endpoint subscription-only after authentication.
+
+**Alternatives.** Changing the protocol number forces every running client
+to reconnect. Retrying the same rejected frame cannot repair a protocol
+mismatch. Restoring writes on the socket would bypass HTTP idempotency keys.
+Instead, return a command error on the open socket for unsupported operations.
+
+**Outcome.** The published 1.28.1 client reproduced close code 1008 against
+1.30.0. With the change, it received the first unread event and successfully
+queried the same socket after 65 seconds. Tests also cover ordered receipt
+handling, rejected writes, other client types and the current session path.
+
+**Handshake timing.** A client could time out while processing a successful
+WebSocket upgrade. Its five-second hello deadline could also expire before
+the daemon's ten-second relay attachment deadline. Allow five seconds for
+opening, retain the five-second proof check and allow twelve seconds for
+the authenticated hello. An explicit proof timeout still governs proof and
+hello. Retrying the entire operation would risk duplicating work. A client
+that disconnects before its challenge needs no second close frame.

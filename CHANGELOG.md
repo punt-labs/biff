@@ -22,13 +22,31 @@
 
 ### Fixed
 
+- Allow a busy daemon time to accept local connections and complete relay
+  attachment. Avoid sending a second close after a client disconnects.
+- Keep active Biff 1.28.1 channels connected across daemon upgrades. The
+  original WebSocket endpoint accepts authenticated queries, subscriptions
+  and read receipts. Commands that require an idempotency key use HTTP.
+- `/biff:status` shows the mailbox attached to the MCP connection. The
+  Devin read skill checks the address before consuming mail. Biff rejects
+  unsupported mailbox declarations and conflicting proxy identities
+  instead of silently accepting a different account or directory.
+- Biff refuses owner key creation and signing in shells marked by Devin,
+  as it does for Claude Code and OpenCode.
 - MCP startup instructions and the checkout guide now distinguish
   scheduled checks from a saved interval. A notice does not authorize
   a read or reply.
+- Devin reports an expired session at the next matching prompt instead
+  of silently skipping the mail check. Restart Devin to reconnect.
 - Devin's `/biff:read` skill asks for a user invocation and shows usage
   instead of reading shared mail on unrecognized input.
 - If `devin.toml` disappears during a session, the next prompt reports
   an unavailable check without recreating the profile.
+- After a Devin resume, a late prompt or exit from the previous run no
+  longer takes a notice or closes the resumed session.
+- Devin's prompt hook reports queued Talk invitations, lines and active
+  wall posts from other sessions alongside unread mail. It does not read
+  the conversation or include sender text.
 - With polling enabled, Devin's prompt hook checks the session's live
   unread count without reading messages. It repairs damaged notice
   markers and reports a missing proxy or failed check as unavailable.

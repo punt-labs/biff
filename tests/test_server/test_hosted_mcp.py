@@ -68,6 +68,29 @@ def test_denied_before_attach(client: TestClient, rig: DaemonRig) -> None:
     assert not rig.daemon.status().sessions
 
 
+@pytest.mark.parametrize("account", ["", "kai", "other"])
+def test_socket_refuses_unsupported_account_before_attach(
+    client: TestClient, rig: DaemonRig, account: str
+) -> None:
+    headers = {**_HEADERS, "X-Biff-User": account}
+    with (
+        pytest.raises(WebSocketDisconnect),
+        client.websocket_connect("/mcp", headers=headers),
+    ):
+        pytest.fail("account declaration silently ignored")
+    assert not rig.daemon.status().sessions
+
+
+def test_http_with_an_explicitly_runless_attachment(
+    client: TestClient, rig: DaemonRig
+) -> None:
+    headers = {**_HEADERS, "X-Biff-Run": ""}
+    response = client.post("/mcp", json=_WHO, headers=headers)
+    assert response.status_code == 200
+    (session,) = rig.daemon.status().sessions
+    assert session.run == ""
+
+
 def test_http(client: TestClient) -> None:
     response = client.post("/mcp", json=_INIT, headers=_HEADERS)
     assert response.json()["result"]["serverInfo"]["name"] == "biff"
@@ -75,7 +98,9 @@ def test_http(client: TestClient) -> None:
     assert "kai" in response.json()["result"]["content"][0]["text"]
     status = {**_WHO, "params": {"name": "status"}}
     response = client.post("/mcp", json=status, headers=_HEADERS)
-    assert "not in a git repository" in response.json()["result"]["content"][0]["text"]
+    text = response.json()["result"]["content"][0]["text"]
+    assert "not in a git repository" in text
+    assert "Biff mailbox: kai:tty1" in text
 
 
 async def _http_call(client: httpx2.AsyncClient, name: str, **arguments: object) -> str:
@@ -402,17 +427,22 @@ def test_socket_tracks_checkout_and_polling(checkout: TestClient) -> None:
         ws.receive_json()
         ws.send_json({"jsonrpc": "2.0", "method": "notifications/initialized"})
 
-        def call(name: str, **arguments: object) -> str:
+        def call(name: str, /, **arguments: object) -> str:
             params = {"name": name, "arguments": arguments}
             ws.send_json({**_WHO, "params": params})
             return str(ws.receive_json()["result"]["content"][0]["text"])
 
         assert "disabled" in call("who")
+        assert "Biff mailbox: not attached" in call("status")
         assert "3m" in call("set_poll_interval", interval="3m")
         assert "3m" in call("get_poll_status")
         assert "enabled" in call("biff", action="enable")
         assert "kai" in call("who")
+        assert "Biff mailbox: kai:tty1" in call("status")
+        call("tty", name="review")
+        assert "Biff mailbox: kai:review" in call("status")
         assert "disabled" in call("biff", action="disable")
+        assert "Biff mailbox: not attached" in call("status")
         assert "disabled" in call("who")
 
 

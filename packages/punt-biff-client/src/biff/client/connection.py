@@ -42,8 +42,9 @@ __all__ = ["DaemonClient"]
 logger = logging.getLogger(__name__)
 
 _LOOPBACK: Final = "127.0.0.1"
-_OPEN_TIMEOUT_SECONDS: Final = 1.0
 _HANDSHAKE_TIMEOUT_SECONDS: Final = 5.0
+# The daemon can spend ten seconds attaching to the relay after authentication.
+_ATTACH_REPLY_SECONDS: Final = 12.0
 _VERSION_FIX: Final = (
     "stop the running `biff daemon serve` and start it again, or upgrade biff"
 )
@@ -53,26 +54,32 @@ _VERSION_FIX: Final = (
 class DaemonDialer:
     """Opens a socket to biffd, checks its proof of the token and says hello."""
 
-    __slots__ = ("_identity", "_port", "_proof_timeout", "_run_dir")
+    __slots__ = ("_hello_timeout", "_identity", "_port", "_proof_timeout", "_run_dir")
 
     _run_dir: RunFiles
     _identity: ClientIdentity
     _port: int | None
     _proof_timeout: float
+    _hello_timeout: float
 
     def __new__(
         cls,
         run_dir: RunFiles,
         identity: ClientIdentity,
         port: int | None,
-        proof_timeout: float,
+        proof_timeout: float | None,
     ) -> Self:
         """Dial the daemon of *run_dir* on *port* (its recorded one when ``None``)."""
         self = super().__new__(cls)
         self._run_dir = run_dir
         self._identity = identity
         self._port = port
-        self._proof_timeout = proof_timeout
+        self._proof_timeout = (
+            _HANDSHAKE_TIMEOUT_SECONDS if proof_timeout is None else proof_timeout
+        )
+        self._hello_timeout = (
+            _ATTACH_REPLY_SECONDS if proof_timeout is None else proof_timeout
+        )
         return self
 
     async def open(self) -> tuple[ClientConnection, str, RestSession]:
@@ -95,7 +102,7 @@ class DaemonDialer:
         try:
             mac = await self._handshake(ws, token, bound, self._proof_timeout)
             hello = self._identity.hello(mac)
-            seeded, rest = await self._say_hello(ws, hello, bound, self._proof_timeout)
+            seeded, rest = await self._say_hello(ws, hello, bound, self._hello_timeout)
         except BaseException:
             # Any exit, a cancellation included, that does not hand the socket to
             # a client closes it: the daemon may already have attached the session.
@@ -158,7 +165,7 @@ class DaemonDialer:
             # the environment's HTTP_PROXY or WS_PROXY would otherwise name.
             return await SessionConnect(
                 f"ws://{_LOOPBACK}:{port}/session",
-                open_timeout=_OPEN_TIMEOUT_SECONDS,
+                open_timeout=_HANDSHAKE_TIMEOUT_SECONDS,
                 max_size=MAX_FRAME_BYTES,
                 proxy=None,
             )
@@ -293,7 +300,7 @@ class DaemonClient:
         run_dir: RunFiles,
         identity: ClientIdentity,
         port: int | None = None,
-        proof_timeout: float = _HANDSHAKE_TIMEOUT_SECONDS,
+        proof_timeout: float | None = None,
         request_timeout: float = REQUEST_TIMEOUT_SECONDS,
     ) -> Self:
         """Open a connection, check the daemon's proof of the token, say hello.
@@ -302,7 +309,8 @@ class DaemonClient:
         token never crosses the wire.  The hello carries a MAC bound to both
         handshake nonces, sent only after the listener proves it holds the token,
         so a process that merely bound the port gets nothing it can reuse.
-        *proof_timeout* bounds the proof and the hello's reply;
+        An explicit *proof_timeout* bounds both proof and hello. By default the
+        proof has five seconds and the relay-dependent hello has twelve;
         *request_timeout* bounds each later request.
 
         Raises:

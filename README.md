@@ -416,6 +416,11 @@ Without `-s`, a command runs as the first of: `BIFF_SESSION`; this repo's defaul
 
 ### Keys and agent attestation
 
+Run owner commands from your own shell. Biff refuses them when it sees
+`CLAUDECODE`, `OPENCODE`, or `DEVIN_TRACEPARENT` set to a nonempty value.
+These markers can prevent mistakes. They do not prove identity or
+replace the vault's check for your presence.
+
 Each person and each agent has one Nostr key. You sign each agent's public key, and the signature expires: 24 hours by default, 7 days with `--image` for an agent image, or set `BIFF_ATTESTATION_HOURS`. A receiver checks the expiry on its own clock.
 
 ```bash
@@ -522,7 +527,11 @@ The start hook records the physical checkout and session ID under
 `DEVIN_TRACEPARENT` to find its record and runs `mcp-proxy --config devin`.
 It rejects missing, conflicting or unsafe state. Disabling Biff blocks
 new work but still lets a matching end hook close the session. After
-24 hours, the hook can only remove its own expired local record.
+24 hours, a matching prompt reports expiry without checking mail.
+Restart Devin and verify the mailbox. A matching end hook can only
+remove its own expired local record.
+When a resume changes the trace segment, the earlier run's prompt
+and exit hooks cannot claim a notice or close the resumed session.
 A separate record does not separate mailboxes: Devin can
 still register as Claude. Check the account before reading mail.
 
@@ -537,7 +546,10 @@ contains the proxy and hooks, not the experimental wake watcher.
 Use the plugin skills during a turn. Check the mailbox identity before
 reading. A polling rule does not schedule a turn.
 
-- `/biff:status` checks activation. `/biff:who`, `/biff:finger kai`
+- `/biff:status` checks activation and shows the attached mailbox.
+  Stop if the address is missing or wrong. The address identifies the
+  destination of a read, not who authorized it.
+- `/biff:who`, `/biff:finger kai`
   and `/biff:last` show presence and history.
 - `/biff:tty review` names this session. `/biff:plan reviewing tests`
   publishes a one-line status. `/biff:mesg off` blocks incoming messages.
@@ -554,9 +566,10 @@ reading. A polling rule does not schedule a turn.
 Skills use model turns and require tool permission. A message or notice
 does not authorize a reply or a command.
 
-With polling enabled, the prompt hook checks for new mail when you submit
-a prompt. It asks the daemon for a count without marking messages read.
-The reminder contains no sender text. Muted sessions get no mail notice.
+With polling enabled, submitting a prompt checks for unread mail, queued
+Talk invitations and lines, and active wall posts from other sessions.
+The reminder contains no sender text. It does not mark mail read or
+drain Talk. Muted sessions get no arrival notice.
 If the proxy or its profile is missing, or either service fails, Devin
 receives a fixed unavailable notice. Retry on the next prompt or use `read_messages`
 with permission to check directly.
@@ -630,6 +643,10 @@ directory at `~/.punt-labs/biff/run/`. Check `biff daemon status` if the
 plugin cannot connect. See [daemon interfaces](docs/design/tool-architecture.md).
 
 ## Channels (Claude Code)
+
+An active 1.28.1 channel can keep receiving notices and reading mail after a
+daemon upgrade. New sessions use the current client for writes. If an older
+session reports that a command needs the current client, restart that session.
 
 With channels, new mail, walls and talk reach a Claude Code session on their
 own, as short channel events, so nobody has to poll. An event is a one-line

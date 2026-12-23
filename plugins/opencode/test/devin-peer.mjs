@@ -60,6 +60,10 @@ export async function withDevin({ root, repo, directory, env }, exercise) {
       await request('initialize', { protocolVersion: '2025-11-25', capabilities: {},
         clientInfo: { name: 'biff-peer-test', version: '1' } })
       send({ method: 'notifications/initialized' })
+      const status = await request('tools/call', { name: 'status', arguments: {} })
+      const address = (await owner.snapshot()).address
+      assert.ok(status.content[0].text.split('\n').includes(`Biff mailbox: ${address}`),
+        'Devin MCP status must identify the attached session, not the checkout default')
       await exercise(async (name, args = {}) => {
         const result = await request('tools/call', { name, arguments: args })
         return result.content[0].text
