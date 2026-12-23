@@ -268,6 +268,18 @@ test('cancel during first attachment cannot arm retries or opt in', async () => 
   assert.deepEqual([writes, watchers], [0, 0])
 })
 
+test('a cancelled automatic snapshot closes a late attachment without arming retries', async () => {
+  const { host, state, key, service } = fixture()
+  const cancel = new AbortController()
+  const attach = host.attach!
+  let watches = 0
+  host.preference = async () => true
+  host.attach = async (...args) => { cancel.abort(); return attach(...args) }
+  host.notices.watch = () => { watches++ }
+  await service.run({ ...connect, verb: 'snapshot' }, cancel.signal, key, undefined, randomUUID())
+  assert.deepEqual([watches, state.closed], [0, 1])
+})
+
 test('detach finishes after preference removal starts even if the terminal closes', async () => {
   const { host, service, key, store } = fixture()
   const profile = randomUUID()

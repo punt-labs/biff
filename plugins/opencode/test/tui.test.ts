@@ -12,6 +12,7 @@ function terminal(connected = true): {
   state: { id: string, switchOnReply: boolean, fail: boolean }
   entries: readonly KeymapCommand[]
   listeners: Set<string>
+  reconnect(): void
   dispose(): void
 } {
   const calls: { action: object, token: string }[] = []
@@ -20,16 +21,22 @@ function terminal(connected = true): {
   const state = { id: 'session1', switchOnReply: false, fail: false }
   let entries: readonly KeymapCommand[] = []
   const listeners = new Set<string>()
+  let reconnect = (): void => {}
+  const tokens = connected ? { session1: 'client-key' } : {}
   const context = {
-    data: { on: (name: string) => { listeners.add(name); return () => listeners.delete(name) } },
+    data: { on: (name: string, handler: () => void) => {
+      if (name === 'server.connected') reconnect = handler
+      listeners.add(name); return () => listeners.delete(name)
+    } },
     storage: { store: (key: string) => key === 'sidebar' ? [{ open: true }, async () => {}]
-      : [connected ? { session1: 'client-key' } : {}] },
+      : key === 'connection-profile' ? [{ id: crypto.randomUUID() }]
+      : [tokens, async (write: (draft: object) => void) => { write(tokens) }] },
     location: { directory: '/repo' }, renderer: { width: 120 },
     ui: { panel: { open: (name: string) => panels.push(name) },
       router: { current: () => ({ type: 'session', sessionID: state.id }) },
       toast: { show: ({message}: {message:string}) => alerts.push(message) },
       dialog: { select: async () => 'status', confirm: () => assert.fail('confirmation'), alert: () => assert.fail('result dialog') } },
-    client: { rpc: () => ({ run: async (input: typeof calls[number]) => {
+    client: { rpc: () => ({ canResume: async () => false, run: async (input: typeof calls[number]) => {
       calls.push(input)
       if (state.switchOnReply) state.id = 'session2'
       if (state.fail) throw Error('lost')
@@ -39,9 +46,19 @@ function terminal(connected = true): {
   }
   const cleanup = tui.setup(context as unknown as Parameters<typeof tui.setup>[0])
   const run = (verb: string, input?: string) => entries.find(e => e.id === `biff.${verb}`)!.run(input)
-  return { run, alerts, calls, panels, state, entries: entries as readonly KeymapCommand[], listeners,
+  return { run, alerts, calls, panels, state, entries: entries as readonly KeymapCommand[], listeners, reconnect,
     dispose: () => { if (typeof cleanup === 'function') cleanup() } }
 }
+
+test('viewing a fresh session without checkout consent keeps the connect-first guard', async () => {
+  const ui = terminal(false)
+  ui.reconnect()
+  await new Promise(resolve => setImmediate(resolve))
+  await ui.run('who')
+  assert.match(ui.alerts[0], /connect first/)
+  assert.equal(ui.calls.length, 0)
+  ui.dispose()
+})
 
 test('disposing a terminal without slots removes the reconnect listener', () => {
   const ui = terminal()

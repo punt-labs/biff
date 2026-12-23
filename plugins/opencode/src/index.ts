@@ -28,6 +28,9 @@ export default Plugin.define({
     const { directory, workspaceID } = ctx.location
     const key = (id: string): string => createHash('sha256')
       .update(JSON.stringify(['agent', directory, workspaceID, id])).digest('hex')
+    const preferenceKey = (profile: string): string => createHash('sha256').update(JSON.stringify([
+      'auto-connect', ctx.location.project.directory, workspaceID, profile,
+    ])).digest('hex')
     const stop = new AbortController()
     await ctx.permission.hook('evaluate', event => {
       if (event.action === 'biff' && event.resources.includes('pair') && event.effect === 'allow') {
@@ -78,9 +81,7 @@ export default Plugin.define({
       },
       get: id => ctx.storage.get(key(id)),
       async preference(profile: string, value?: boolean): Promise<boolean> {
-        const name = createHash('sha256').update(JSON.stringify([
-          'auto-connect', ctx.location.project.directory, workspaceID, profile,
-        ])).digest('hex')
+        const name = preferenceKey(profile)
         if (value === undefined) return await ctx.storage.get(name) === true
         if (value) await ctx.storage.set(name, true)
         else await ctx.storage.remove(name)
@@ -122,6 +123,9 @@ export default Plugin.define({
       })
     })
     const rpc = await ctx.rpc.register(Biff, {
+      // This hint prevents unused credentials. The snapshot checks consent,
+      // ownership and permissions again inside the session lock.
+      canResume: async ({ profile }) => await ctx.storage.get(preferenceKey(profile)) === true,
       run: async ({ action, token, columns, profile }, context) => {
         const result = await agent.run(action, AbortSignal.any([context.signal, stop.signal]), token, columns, profile)
         if (action.verb === 'wake' && result.text.startsWith('Automatic wake ')) {

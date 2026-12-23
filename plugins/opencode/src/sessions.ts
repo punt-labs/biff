@@ -133,7 +133,7 @@ export function sessions(host: Host): Sessions {
     if (verb === 'snapshot') {
       if (resume && !prior) await host.set(id, { ...saved, owner })
       signal.throwIfAborted()
-      const current = resume ? await join(id, saved) : live.get(id)
+      const current = resume ? await join(id, saved, signal) : live.get(id)
       if (!current && generations.has(id)) return 'Biff unavailable. Reconnecting…'
       if (!current || current.identity.id !== saved.id) return 'Biff unavailable. Run /biff/connect.'
       const data = await current.client.snapshot()

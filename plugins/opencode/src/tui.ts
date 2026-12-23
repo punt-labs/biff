@@ -42,10 +42,14 @@ export default Plugin.define({
     }, async (): Promise<string> => {
       const sessionID = current()!
       const action = request.parse({ sessionID, verb: 'snapshot' })
+      const location = ctx.location ?? ctx.data.location.default()
+      if (!tokens[sessionID] && (!profile.id || !await rpc.canResume({ profile: profile.id },
+        { location, signal: AbortSignal.timeout(4000) }))) return 'Run /biff/connect first.'
+      if (current() !== sessionID) return ''
       const token = await credential(sessionID)
       if (current() !== sessionID) return ''
       const { text } = await rpc.run({ action, token, profile: profile.id },
-        { location: ctx.location ?? ctx.data.location.default(), signal: AbortSignal.timeout(4000) })
+        { location, signal: AbortSignal.timeout(4000) })
       return text
     })
     listeners.push(ctx.data.on('server.connected', () => { void status.refresh() }))
