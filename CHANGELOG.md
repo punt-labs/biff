@@ -26,6 +26,11 @@
 - Devin asks the host to block mailbox operations and changes when
   the recorded account or run does not match. Biff replaces each run
   file privately without following a link.
+- Allow a busy daemon time to accept local connections and complete relay
+  attachment. Avoid sending a second close after a client disconnects.
+- Keep active Biff 1.28.1 channels connected across daemon upgrades. The
+  original WebSocket endpoint accepts authenticated queries, subscriptions
+  and read receipts. Commands that require an idempotency key use HTTP.
 - `/biff:status` shows the mailbox attached to the MCP connection. The
   Devin read skill checks the address before consuming mail. Biff rejects
   unsupported mailbox declarations and conflicting proxy identities

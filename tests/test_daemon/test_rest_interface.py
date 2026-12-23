@@ -16,6 +16,7 @@ from biff.daemon.operations import commands
 from biff.daemon.operations.handback import Handback
 from biff.daemon.operations.read_steps import ReadSteps
 from biff.daemon.rest import api, jobs
+from biff.wire.frame_ack import Ack
 from biff.wire.frame_client import Hello, Request
 from biff.wire.frame_proof import Challenge, Handshake, Proof
 from biff.wire.frame_reply import Reply
@@ -196,6 +197,34 @@ async def test_rest_write_retries_once_and_isolates_jobs(harness: Harness) -> No
         assert isinstance(rows, list) and len(rows) == 1
         assert reply.needs_ack
         assert (await eric.post("/acks/2")).status_code == 204
+
+
+async def test_mcp_receipt_failure_is_not_a_protocol_violation(
+    harness: Harness, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def fail(session: Session, inbox: Inbox, batch: list[Message]) -> None:
+        del session, inbox, batch
+        raise OSError("relay unavailable")
+
+    opened = await _open(harness)
+    async with opened.ws as ws:
+        await ws.send(
+            Frames.encode(opened.hello(harness.run_dir.read_token(), client="mcp"))
+        )
+        assert Reply.model_validate_json(await ws.recv()).error is None
+        sender = await harness.connect("s-eric", "eric")
+        await sender.request("write", to="kai", message="pending")
+        with monkeypatch.context() as patch:
+            patch.setattr(ReadSteps, "delivered", staticmethod(fail))
+            await ws.send(Frames.encode(Request(id=2, method="read")))
+            assert Reply.model_validate_json(await ws.recv()).needs_ack
+            await ws.send(Frames.encode(Ack(id=2)))
+            with pytest.raises(ConnectionClosed):
+                await asyncio.wait_for(ws.recv(), 3)
+        assert ws.close_code == 1011
+        assert "acknowledgement failed" in (ws.close_reason or "")
+    reader = await harness.connect("s-kai", client="mcp")
+    assert "pending" in str(await reader.request("read"))
 
 
 async def test_confirmation_failure_stays_retryable(

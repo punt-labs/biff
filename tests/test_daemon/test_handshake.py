@@ -22,8 +22,10 @@ from biff.client.errors import ConnectionLostError, DaemonError, UnprovenDaemonE
 from biff.client.identity import ClientIdentity
 from biff.daemon.domain.refusal import HandshakeRefusedError
 from biff.daemon.operations.handshake import ServerHandshake
+from biff.daemon.operations.request_answerer import RequestAnswerer
+from biff.wire.frame_ack import Ack
 from biff.wire.frame_base import PROTOCOL_VERSION
-from biff.wire.frame_client import Hello, Request
+from biff.wire.frame_client import Hello, Request, Subscribe
 from biff.wire.frame_proof import Challenge, Handshake, Proof
 from biff.wire.frame_reply import ErrorCode, Reply
 from biff.wire.frames import Frames
@@ -64,8 +66,8 @@ class Opened:
         return Hello.model_validate(fields)
 
 
-async def _open(harness: Harness) -> Opened:
-    ws = await connect(f"ws://127.0.0.1:{harness.daemon.port}/")
+async def _open(harness: Harness, path: str = "/") -> Opened:
+    ws = await connect(f"ws://127.0.0.1:{harness.daemon.port}{path}")
     challenge = Challenge.fresh()
     await ws.send(Frames.encode(challenge))
     proof = Frames.decode(str(await ws.recv()))
@@ -202,6 +204,185 @@ async def test_request_before_hello_changes_no_state(harness: Harness) -> None:
     request = Request(id=1, method="plan", params={"message": "sneaky"})
     await _closes_with(opened.ws, Frames.encode(request))
     assert _no_state(harness)
+
+
+async def _reply(ws: ClientConnection, identifier: int) -> Reply:
+    async with asyncio.timeout(5):
+        while True:
+            frame = Frames.decode(str(await ws.recv()))
+            if isinstance(frame, Reply):
+                assert frame.id == identifier
+                return frame
+
+
+async def test_running_mcp_channel_survives_daemon_upgrade(harness: Harness) -> None:
+    opened = await _open(harness)
+    ws = opened.ws
+    async with ws:
+        await ws.send(
+            Frames.encode(opened.hello(harness.run_dir.read_token(), client="mcp"))
+        )
+        assert (await _reply(ws, 0)).error is None
+        await ws.send(Frames.encode(Request(id=1, method="status")))
+        assert "kai:" in str((await _reply(ws, 1)).result)
+        await ws.send(Frames.encode(Subscribe(id=2)))
+        assert (await _reply(ws, 2)).result == {"subscribed": True}
+        sender = await harness.connect("s-eric", "eric")
+        await sender.request("write", to="kai", message="across the upgrade")
+        await ws.send(Frames.encode(Request(id=3, method="arrivals")))
+        assert '"unread": 1' in json.dumps((await _reply(ws, 3)).result)
+        await ws.send(Frames.encode(Request(id=4, method="read")))
+        mail = await _reply(ws, 4)
+        assert mail.needs_ack and "across the upgrade" in str(mail.result)
+        await ws.send(Frames.encode(Ack(id=4)))
+        await ws.send(Frames.encode(Request(id=5, method="read")))
+        assert "across the upgrade" not in str((await _reply(ws, 5)).result)
+
+
+async def test_slow_query_does_not_block_the_channel(
+    harness: Harness, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    started = asyncio.Event()
+    release = asyncio.Event()
+    prepare = RequestAnswerer.prepare
+
+    async def stalled(
+        self: RequestAnswerer, request: Request, *, query_only: bool = False
+    ) -> Reply:
+        if request.id == 1 and query_only:
+            started.set()
+            await release.wait()
+        return await prepare(self, request, query_only=query_only)
+
+    monkeypatch.setattr(RequestAnswerer, "prepare", stalled)
+    opened = await _open(harness)
+    ws = opened.ws
+    async with ws:
+        hello = opened.hello(harness.run_dir.read_token(), client="mcp")
+        await ws.send(Frames.encode(hello))
+        assert (await _reply(ws, 0)).error is None
+        await ws.send(Frames.encode(Request(id=1, method="who")))
+        await asyncio.wait_for(started.wait(), 3)
+        try:
+            await ws.send(Frames.encode(Request(id=2, method="status")))
+            assert (await _reply(ws, 2)).error is None
+        finally:
+            release.set()
+        assert (await _reply(ws, 1)).error is None
+
+
+async def test_root_bounds_and_releases_pending_queries(
+    harness: Harness, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pending = asyncio.Event()
+    cleaned = asyncio.Event()
+    started: set[int] = set()
+    cancelled: set[int] = set()
+
+    async def stalled(
+        _self: RequestAnswerer, request: Request, *, query_only: bool = False
+    ) -> Reply:
+        assert query_only
+        started.add(request.id)
+        try:
+            await pending.wait()
+            raise AssertionError("unexpected release")
+        finally:
+            cancelled.add(request.id)
+            if len(cancelled) == 16:
+                cleaned.set()
+
+    monkeypatch.setattr(RequestAnswerer, "prepare", stalled)
+    opened = await _open(harness)
+    ws = opened.ws
+    async with ws:
+        hello = opened.hello(harness.run_dir.read_token(), client="mcp")
+        await ws.send(Frames.encode(hello))
+        assert (await _reply(ws, 0)).error is None
+        for identifier in range(1, 18):
+            await ws.send(Frames.encode(Request(id=identifier, method="status")))
+        refused = await _reply(ws, 17)
+        assert refused.error and "too many" in refused.error.message
+    await asyncio.wait_for(cleaned.wait(), timeout=3)
+    assert started == cancelled == set(range(1, 17))
+
+
+async def test_root_read_id_cannot_replace_an_outstanding_receipt(
+    harness: Harness,
+) -> None:
+    opened = await _open(harness)
+    ws = opened.ws
+    async with ws:
+        hello = opened.hello(harness.run_dir.read_token(), client="mcp")
+        await ws.send(Frames.encode(hello))
+        assert (await _reply(ws, 0)).error is None
+        sender = await harness.connect("s-eric", "eric")
+        await sender.request("write", to="kai", message="first batch")
+        request = Frames.encode(Request(id=1, method="read"))
+        await ws.send(request)
+        assert (await _reply(ws, 1)).needs_ack
+        await sender.request("write", to="kai", message="still unseen")
+        await ws.send(request)
+        refused = await _reply(ws, 1)
+        assert refused.error and refused.error.code == ErrorCode.INVALID_PARAMS
+        await ws.send(Frames.encode(Ack(id=1)))
+        await ws.send(Frames.encode(Request(id=2, method="read")))
+        data = str((await _reply(ws, 2)).result)
+        assert "still unseen" in data and "first batch" not in data
+
+
+async def test_root_cannot_change_state_without_idempotency_key(
+    harness: Harness,
+) -> None:
+    opened = await _open(harness)
+    ws = opened.ws
+    async with ws:
+        await ws.send(
+            Frames.encode(opened.hello(harness.run_dir.read_token(), client="mcp"))
+        )
+        assert (await _reply(ws, 0)).error is None
+        request = Request(id=1, method="plan", params={"message": "unauthorized"})
+        await ws.send(Frames.encode(request))
+        assert (await _reply(ws, 1)).error is not None
+        await ws.send(Frames.encode(Request(id=2, method="who")))
+        roster = await _reply(ws, 2)
+        assert roster.error is None and "unauthorized" not in str(roster.result)
+
+
+async def test_current_session_still_rejects_socket_requests(harness: Harness) -> None:
+    opened = await _open(harness, "/session")
+    hello = Frames.encode(opened.hello(harness.run_dir.read_token(), client="mcp"))
+    status = Frames.encode(Request(id=1, method="status"))
+    assert await _closes_with(opened.ws, hello, status) == 1008
+
+
+async def test_ending_mcp_hello_does_not_enable_root_queries(harness: Harness) -> None:
+    await harness.connect("s-kai", client="mcp")
+    opened = await _open(harness)
+    ws = opened.ws
+    async with ws:
+        hello = opened.hello(harness.run_dir.read_token(), client="mcp", ends=True)
+        await ws.send(Frames.encode(hello))
+        assert (await _reply(ws, 0)).error is None
+        await ws.send(Frames.encode(Request(id=1, method="status")))
+        with pytest.raises(ConnectionClosed):
+            await asyncio.wait_for(ws.recv(), timeout=3)
+        assert ws.close_code == 1008
+
+
+async def test_root_rejects_query_version_change(harness: Harness) -> None:
+    opened = await _open(harness)
+    hello = Frames.encode(opened.hello(harness.run_dir.read_token(), client="mcp"))
+    request = Request(id=1, method="status", version=PROTOCOL_VERSION + 1)
+    assert await _closes_with(opened.ws, hello, Frames.encode(request)) == 1008
+
+
+@pytest.mark.parametrize("client", ["hook", "plugin", "cli"])
+async def test_root_queries_are_specific_to_mcp(harness: Harness, client: str) -> None:
+    opened = await _open(harness)
+    hello = Frames.encode(opened.hello(harness.run_dir.read_token(), client=client))
+    request = Frames.encode(Request(id=1, method="status"))
+    assert await _closes_with(opened.ws, hello, request) == 1008
 
 
 async def test_garbage_before_hello_closes_the_connection(harness: Harness) -> None:

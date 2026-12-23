@@ -388,8 +388,12 @@ def run(event: str, data: dict[str, object] | None = None) -> None:
         check_mailbox(data, home, root, path)
     elif event == "mcp":
         connect(home / ".punt-labs/mcp-proxy/devin.toml", path, root, proxy_command())
-    elif event in ("session-start", "session-end", "unread-nudge"):
-        relay(event, home, root, path)
+    elif event == "session-start":
+        relay("session-start", home, root, path)
+    elif event == "session-end":
+        relay("session-end", home, root, path)
+    elif event == "unread-nudge":
+        relay("unread-nudge", home, root, path)
     else:
         raise RefusedError("unknown hook event")
 
