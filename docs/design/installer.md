@@ -744,11 +744,14 @@ the same lock. Recovery preserves conflicting user edits for inspection.
 Native package and service changes still require inspection after a crash.
 
 The packaged policy permits local Devin installs and blocks cloud scope.
-For Claude, checking only the proxy version cannot detect swapped callers.
-Biff checks profile compatibility and probes two simultaneous sessions before
-native registration. OpenCode connects directly. Devin uses its own
-`devin` proxy profile, even without Claude. The installer policy still
-skips that dependency on a Devin-only installation.
+Checking only the proxy version cannot detect swapped callers. For Claude
+and Devin, Biff validates each selected profile and probes two simultaneous
+callers before native registration. OpenCode uses a direct connection.
+The CLI wheel and standalone Devin plugin supply identical `devin.toml`
+files. Biff journals permission repairs and new files alongside the Claude
+profile, without assuming ownership of different content. Selective removal
+retains the profile because an independent Devin install can still use it.
+The probe checks routing. It cannot attest to an agent's mailbox permissions.
 
 ## INS-016: Install OpenCode from a verified GitHub asset
 
@@ -825,3 +828,23 @@ as local or personal. `devin plugins update biff` changes the version but
 does not establish local ownership. Preserve the registration unless Biff
 can verify its local installation receipt. A matching release version alone
 cannot authorize a later removal.
+
+## INS-023: Confirm external updates in the original installer process
+
+An installer streamed to `sh` cannot use the script stream for answers.
+Biff reads explicit approval from the foreground terminal. A closed terminal,
+an empty answer and `--non-interactive` all withhold approval. Previews only
+inspect the installed versions and report proposed changes.
+
+Native managers may only offer their latest release. Biff checks the source
+and account before updating and reads the result again before reporting
+success. A verified external registration can use the local proxy without
+granting Biff permission to remove that registration. A declined change
+excludes the affected hosts from automatic installation. An explicit host
+request must succeed in full.
+
+Use Homebrew for a linked formula from the Punt Labs tap. For the standard
+user binary, verify the release digest and version before replacing it.
+Retain the old executable until the PATH check passes. Leave foreign paths,
+unknown binaries and other package managers alone. Successful external
+updates are independent of the rollback journal for Biff-owned files.
