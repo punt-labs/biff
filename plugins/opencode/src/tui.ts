@@ -18,9 +18,8 @@ export default Plugin.define({
     const [view, updateView] = ctx.storage.store('sidebar', { initial: { open: true } })
     const [tokens, update] = ctx.storage.store<Record<string, string>>('mailboxes', { initial: {} })
     const [profile, saveProfile] = ctx.storage.store<{ id?: string }>('connection-profile', { initial: {} })
-    async function credential(id: string): Promise<string> {
+    async function ensureCredential(id: string): Promise<void> {
       if (!tokens[id]) await update((draft): void => { draft[id] ??= crypto.randomUUID() })
-      return tokens[id]
     }
     const recipients = new Map<string, string[]>()
     const inFlight = new Set<{ id: string }>()
@@ -46,9 +45,9 @@ export default Plugin.define({
       if (!tokens[sessionID] && (!profile.id || !await rpc.canResume({ profile: profile.id },
         { location, signal: AbortSignal.timeout(4000) }))) return 'Run /biff/connect first.'
       if (current() !== sessionID) return ''
-      const token = await credential(sessionID)
+      await ensureCredential(sessionID)
       if (current() !== sessionID) return ''
-      const { text } = await rpc.run({ action, token, profile: profile.id },
+      const { text } = await rpc.run({ action, token: tokens[sessionID], profile: profile.id },
         { location, signal: AbortSignal.timeout(4000) })
       return text
     })
@@ -70,11 +69,11 @@ export default Plugin.define({
       inFlight.add(call)
       try {
         if (verb === 'connect' && !profile.id) await saveProfile((draft): void => { draft.id ??= crypto.randomUUID() })
-        const token = await credential(sessionID)
+        await ensureCredential(sessionID)
         if (current() !== sessionID || !inFlight.has(call)) return
         const deadline = AbortSignal.timeout(60000)
         const columns = ctx.renderer && Math.max(16, Math.min(1024, ctx.renderer.width - 12, (contentWidth ?? ctx.renderer.width) - 8))
-        const result = await rpc.run({ action, token, columns,
+        const result = await rpc.run({ action, token: tokens[sessionID], columns,
           ...(verb === 'connect' || verb === 'detach' ? { profile: profile.id } : {}) }, { location: ctx.location ?? ctx.data.location.default(),
           signal: cancel ? AbortSignal.any([cancel, deadline]) : deadline })
         if (!inFlight.has(call)) return
