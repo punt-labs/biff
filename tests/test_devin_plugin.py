@@ -237,6 +237,7 @@ def test_prompt_names_the_event_without_forwarding_input(proxy: Path) -> None:
             "session_id": "test-session-id",
             "hook_event_name": "PostToolUse",
             "prompt": "private prompt",
+            "expected_session_key": "other:wrong",
             "tool_input": {"user": "other"},
         }
     )
@@ -246,6 +247,7 @@ def test_prompt_names_the_event_without_forwarding_input(proxy: Path) -> None:
         "session_id": "test-session-id",
         "hook_event_name": "UserPromptSubmit",
         "arrival_source": "live",
+        "expected_session_key": SessionRouting("test-session-id").session_key("devin"),
     }
 
 

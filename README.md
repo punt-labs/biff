@@ -572,7 +572,9 @@ for another run or not for `devin`. Status, roster, history and polling
 diagnostics remain available. Use matching plugin and daemon builds:
 older daemons may not write a private run file. This check cannot prove
 account ownership or protect a client that skips hooks. If `status`
-shows Claude, do not use that mailbox.
+shows Claude, do not use that mailbox. With matching builds, a prompt
+check for a different account reports that the mailbox is unavailable
+instead of showing the other account's unread count.
 
 With polling enabled, submitting a prompt checks for unread mail, queued
 Talk invitations and lines, and active wall posts from other sessions.

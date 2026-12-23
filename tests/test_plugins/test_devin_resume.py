@@ -16,8 +16,9 @@ from tests.test_devin_plugin import _OTHER_TRACE, TRACEPARENT, _enabled, _run_ho
 
 @pytest.mark.skipif(shutil.which("mcp-proxy") is None, reason="requires mcp-proxy")
 @pytest.mark.parametrize("late_prompt", [True, False])
+@pytest.mark.parametrize("account", ["kai", "devin"])
 async def test_late_end_cannot_close_a_resumed_devin_session(
-    tmp_path: Path, daemon_harness: Harness, *, late_prompt: bool
+    tmp_path: Path, daemon_harness: Harness, account: str, *, late_prompt: bool
 ) -> None:
     home = tmp_path / "home"
     assert home == Path.home()
@@ -40,9 +41,13 @@ async def test_late_end_cannot_close_a_resumed_devin_session(
         return result.stdout
 
     handle = home / ".punt-labs/biff/sessions" / session / "handle"
+    if account == "devin":
+        await daemon_harness.connect(
+            session, account, cwd=str(root), client="mcp", main_agent_id=""
+        )
     await hook(TRACEPARENT, "SessionStart")
     first = handle.read_text()
-    assert first.startswith("kai:")
+    assert first.startswith(f"{account}:")
     blocked = await asyncio.to_thread(
         _run_hook,
         home,
@@ -56,16 +61,28 @@ async def test_late_end_cannot_close_a_resumed_devin_session(
             }
         ),
     )
-    assert json.loads(blocked.stdout)["decision"] == "block"
+    if account == "devin":
+        assert not blocked.stdout
+    else:
+        assert json.loads(blocked.stdout)["decision"] == "block"
     await hook(_OTHER_TRACE, "SessionStart")
     assert handle.read_text() == first
     sender = await daemon_harness.connect("sender", "eric", cwd=str(root))
-    await sender.request("write", to="kai", message="private letter")
+    await sender.request("write", to=account, message="private letter")
     (daemon_harness.unread_dir / f"{session}.polling").write_text("True")
     if late_prompt:
         assert not await hook(TRACEPARENT, "UserPromptSubmit")
     await hook(TRACEPARENT, "SessionEnd")
     assert handle.read_text() == first
-    assert "1 unread biff message" in await hook(_OTHER_TRACE, "UserPromptSubmit")
+    notice = await hook(_OTHER_TRACE, "UserPromptSubmit")
+    assert "private letter" not in notice
+    if account == "devin":
+        assert "1 unread biff message" in notice
+    else:
+        assert "unread" not in notice
+        assert "mailbox" in notice and "unavailable" in notice
+        assert not (daemon_harness.unread_dir / f"{session}.nudged").exists()
+    sibling = await daemon_harness.connect("sibling", account, cwd=str(root))
+    assert "private letter" in str(await sibling.request("read"))
     await hook(_OTHER_TRACE, "SessionEnd")
     assert not handle.exists()

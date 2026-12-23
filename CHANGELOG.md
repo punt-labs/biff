@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Devin prompt checks report a mailbox mismatch instead of showing
+  another account's unread count or claiming its notices.
+
 ## [1.31.0] - 2026-12-22
 
 ### Added

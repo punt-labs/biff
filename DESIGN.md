@@ -12419,6 +12419,13 @@ Keep status and roster diagnostics available. Never grant permission,
 select a user or fall back to another client. This best-effort veto is
 not authorization: only the service can prove who owns a mailbox.
 
+**Prompt check (PL-2271).** The installed proxy reported another
+account's unread count even when the tool check blocked the read.
+Compare the plugin's expected session key with the current polling
+handle before requesting arrivals. A mismatch can only stop the check.
+It cannot select a different account. Filtering the response in the
+plugin would still claim the other account's notices.
+
 ### Original transport decision
 
 **Decision.** Devin CLI declares a stdio MCP server whose wrapper launches

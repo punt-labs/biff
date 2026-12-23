@@ -165,6 +165,11 @@ async def test_prompt_checks_live_mail_without_consuming_it(
     if not display:
         polling.with_suffix(".json").unlink()
     assert not await run_hook("unread-nudge", {**payload, "claude_pid": "12"})
+    for expected in ("", None, "other:wrong"):
+        mismatch = {**payload, "expected_session_key": expected}
+        warning = await run_hook("unread-nudge", mismatch)
+        assert "mailbox" in warning and "unavailable" in warning
+        assert "unread" not in warning and "other:wrong" not in warning
     notice = await run_hook("unread-nudge", payload)
     assert "1 unread biff message" in notice
     assert "do not echo me" not in notice

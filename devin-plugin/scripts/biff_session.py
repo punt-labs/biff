@@ -260,6 +260,7 @@ def relay(event: str, home: Path, root: Path, path: Path) -> None:
     if event == "unread-nudge":
         body["hook_event_name"] = "UserPromptSubmit"
         body["arrival_source"] = "live"
+        body["expected_session_key"] = expected_mailbox(sid)
     # The proxy maps CLAUDE_PID to the decimal hook run, not the mailbox.
     # A resume keeps the session ID but has a new validated trace segment.
     env = proxy_env(sid)
@@ -347,6 +348,14 @@ def tool_output() -> None:
         sys.stdout.write(json.dumps({"hookSpecificOutput": notice}) + "\n")
 
 
+def expected_mailbox(sid: str) -> str:
+    """Match SessionRouting.session_key without importing Biff into the plugin."""
+    routing = hashlib.blake2b(
+        f"{sid}:biff.claude-code.session.v1".encode(), digest_size=8
+    ).hexdigest()
+    return f"devin:{routing}"
+
+
 def check_mailbox(data: dict[str, object], home: Path, root: Path, path: Path) -> None:
     """Veto a local mismatch. An address is not proof of permission."""
     sid = check_record(path, root)
@@ -362,12 +371,7 @@ def check_mailbox(data: dict[str, object], home: Path, root: Path, path: Path) -
     folder = private_dir(home, ".punt-labs", "biff", "sessions", sid)
     if read_private(folder / "run") != str(int(path.name, 16)).encode():
         raise RefusedError("unexpected run")
-    # The standalone plugin cannot import biff.wire. Check parity with
-    # SessionRouting.session_key in the entry-point tests.
-    routing = hashlib.blake2b(
-        f"{sid}:biff.claude-code.session.v1".encode(), digest_size=8
-    ).hexdigest()
-    if read_private(folder / "handle") != f"devin:{routing}".encode():
+    if read_private(folder / "handle") != expected_mailbox(sid).encode():
         raise RefusedError("unexpected mailbox")
 
 
