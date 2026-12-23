@@ -1,5 +1,5 @@
 import { Plugin } from '@opencode/plugin/tui'
-import type { KeymapCommand, KeymapLayer } from '@opencode/plugin/tui/context'
+import type { Context, KeymapCommand, KeymapLayer } from '@opencode/plugin/tui/context'
 import { address, request } from './mail.ts'
 import { actions, compose, parse, usage } from './actions.ts'
 import { Biff } from './rpc.ts'
@@ -11,12 +11,16 @@ const menu = [['', 'panel', 'Open keyboard panel'], ['', 'toggle', 'Toggle Biff 
 
 export default Plugin.define({
   id: 'biff.tui',
-  setup(ctx): Promise<() => void> | void {
+  setup(ctx: Context): Promise<() => void> | (() => void) {
     const { dialog, router } = ctx.ui
     const rpc = ctx.client.rpc(Biff)
     let contentWidth: number | undefined
     const [view, updateView] = ctx.storage.store('sidebar', { initial: { open: true } })
     const [tokens, update] = ctx.storage.store<Record<string, string>>('mailboxes', { initial: {} })
+    const [profile, saveProfile] = ctx.storage.store<{ id?: string }>('connection-profile', { initial: {} })
+    async function ensureCredential(id: string): Promise<void> {
+      if (!tokens[id]) await update((draft: Record<string, string>): void => { draft[id] ??= crypto.randomUUID() })
+    }
     const recipients = new Map<string, string[]>()
     const inFlight = new Set<{ id: string }>()
     const forget = ({ data }: { data: { sessionID: string } }): void => {
@@ -32,14 +36,22 @@ export default Plugin.define({
     const notice = (message: string): void => { ctx.ui.toast.show({ message, variant: 'warning' }) }
     const status = observe((): string | undefined => {
       const id = current()
-      return id && tokens[id] ? `${id}:${tokens[id]}` : undefined
+      const key = profile.id ?? (id && tokens[id])
+      return id && key ? `${id}:${key}` : undefined
     }, async (): Promise<string> => {
       const sessionID = current()!
       const action = request.parse({ sessionID, verb: 'snapshot' })
-      const { text } = await rpc.run({ action, token: tokens[sessionID] },
-        { location: ctx.location ?? ctx.data.location.default(), signal: AbortSignal.timeout(4000) })
+      const location = ctx.location ?? ctx.data.location.default()
+      if (!tokens[sessionID] && (!profile.id || !await rpc.canResume({ profile: profile.id },
+        { location, signal: AbortSignal.timeout(4000) }))) return 'Run /biff/connect first.'
+      if (current() !== sessionID) return ''
+      await ensureCredential(sessionID)
+      if (current() !== sessionID) return ''
+      const { text } = await rpc.run({ action, token: tokens[sessionID], profile: profile.id },
+        { location, signal: AbortSignal.timeout(4000) })
       return text
     })
+    listeners.push(ctx.data.on('server.connected', (): void => { void status.refresh() }))
     async function run(verb: string, input?: string, show?: (text: string) => void, cancel?: AbortSignal): Promise<void> {
       const sessionID = current()
       if (!sessionID) return notice('Open an existing session first.')
@@ -48,7 +60,7 @@ export default Plugin.define({
         return
       }
       if (verb === 'panel') { ctx.ui.panel.open(panelName); return }
-      if (!tokens[sessionID] && verb !== 'connect') return notice('Run /biff/connect first.')
+      if (!tokens[sessionID] && verb !== 'connect' && !(verb === 'detach' && profile.id)) return notice('Run /biff/connect first.')
       const prepared = input === undefined ? await compose(verb, dialog, recipients.get(sessionID) ?? []) : parse(verb, input)
       if (current() !== sessionID || cancel?.aborted || !prepared) return
       if (typeof prepared === 'string') return notice(prepared)
@@ -56,11 +68,13 @@ export default Plugin.define({
       const call = { id: sessionID }
       inFlight.add(call)
       try {
-        if (!tokens[sessionID]) await update((draft): void => { draft[sessionID] ??= crypto.randomUUID() })
+        if (verb === 'connect' && !profile.id) await saveProfile((draft: { id?: string }): void => { draft.id ??= crypto.randomUUID() })
+        if (verb !== 'detach') await ensureCredential(sessionID)
         if (current() !== sessionID || !inFlight.has(call)) return
         const deadline = AbortSignal.timeout(60000)
         const columns = ctx.renderer && Math.max(16, Math.min(1024, ctx.renderer.width - 12, (contentWidth ?? ctx.renderer.width) - 8))
-        const result = await rpc.run({ action, token: tokens[sessionID], columns }, { location: ctx.location ?? ctx.data.location.default(),
+        const result = await rpc.run({ action, token: tokens[sessionID] ?? crypto.randomUUID(), columns,
+          ...(verb === 'connect' || verb === 'detach' ? { profile: profile.id } : {}) }, { location: ctx.location ?? ctx.data.location.default(),
           signal: cancel ? AbortSignal.any([cancel, deadline]) : deadline })
         if (!inFlight.has(call)) return
         if (verb === 'who') recipients.set(sessionID, result.text.split('\n').map(line => line.trim().split(/\s+/)[0])
@@ -88,6 +102,12 @@ export default Plugin.define({
       slash: { name: `biff/${verb}`, ...(usage.has(verb) ? { arguments: true } : {}) },
       run: (input?: string): Promise<void> => run(verb, input ?? ''),
     }))] }))
+    function cleanup(): void {
+      for (const remove of listeners) remove()
+      inFlight.clear()
+      recipients.clear()
+      status.dispose()
+    }
     if (typeof ctx.ui.slot === 'function') {
       return import('./renderer.ts').then(({ textNode, statusNode, activity }): () => void => {
         const removeActivity = activity(ctx, (width: number): void => { contentWidth = width })
@@ -96,15 +116,13 @@ export default Plugin.define({
             () => { void run('toggle') }))
         const unsubscribe = listen(rpc.events, current, status.refresh)
         return (): void => {
-          for (const remove of listeners) remove()
-          inFlight.clear()
-          recipients.clear()
+          cleanup()
           unsubscribe()
           removeActivity()
           dispose()
-          status.dispose()
         }
-      })
+      }).catch((error: unknown): never => { cleanup(); throw error })
     }
+    return cleanup
   },
 })

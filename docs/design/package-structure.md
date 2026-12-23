@@ -193,7 +193,7 @@ What each adapter implements, from Claude Code's code today and
 | codex | `~/.codex/config.toml` MCP entry, `~/.codex/hooks.json`, prompt files, an AGENTS.md fragment | Runs `codex queue` (or `thread/queue/add`) for the session's thread | codex's hook engine accepts Claude Code's hook output |
 | opencode | The `mcp` entry and plugin reference in `opencode.json` | Its TypeScript plugin reads `biff watch` and calls `client.session.prompt` | Its TypeScript plugin |
 | pi | Checks the `@punt-labs/biff-pi` extension is installed | Its TypeScript extension reads `biff watch` and calls `pi.sendMessage` | Its TypeScript extension |
-| Devin | The `biff mcp --user` entry (DES-081) | To be designed | To be designed |
+| Devin | Local plugin and dedicated MCP Proxy profile; separate [account setup](../../README.md#devin) | Non-consuming prompt hook; automatic wake off | Request `devin` for this checkout and run; require daemon confirmation before launching MCP |
 
 `biff watch` (PL-235), a `cli_entry` command, prints one JSON line per arrival
 summary. It is how every shipped plugin running outside biff's process

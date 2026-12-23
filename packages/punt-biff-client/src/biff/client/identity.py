@@ -25,6 +25,7 @@ class ClientIdentity:
     expected_session_key: str | None = None
     current_run_only: Literal[True] | None = None
     account_proof: str | None = field(default=None, repr=False)
+    rollback_proof: str | None = field(default=None, repr=False)
 
     def hello(self, mac: str) -> Hello:
         """Return the hello that carries *mac* and these caller facts.
@@ -40,6 +41,7 @@ class ClientIdentity:
             cwd=self.cwd,
             user=ClientEnvironment.user(self.user, os.environ),
             account_proof=self.account_proof,
+            rollback_proof=self.rollback_proof,
             ends=self.ends,
             expected_session_key=self.expected_session_key,
             current_run_only=self.current_run_only,

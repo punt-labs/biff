@@ -643,6 +643,9 @@ GitHub download with bundled dependencies. The plugin gives each agent session
 its own Biff address. Type `/biff/` to browse commands or `/biff` to open
 the picker. Join the agent's mailbox with `/biff/connect`, run `/biff/who`,
 then send a message with `/biff/write kai:tty2 Ready for review?`.
+OpenCode remembers `/biff/connect` for this checkout and terminal profile.
+It retries when the daemon is offline. `/biff/detach` clears the preference
+and ends the current mailbox. Automatic wake requires separate consent.
 Commands run immediately. The manager and agent share the command and
 result in the OpenCode session, including mail and Talk. `/biff/panel`
 opens the keyboard browser. The agent calls Biff through MCP.

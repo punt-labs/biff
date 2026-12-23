@@ -73,7 +73,7 @@ needed. Missing arguments show usage. The picker and panel offer guided input.
 /biff/status
 ```
 
-1. Run `/biff/connect`. Joining an existing agent mailbox also
+1. Run `/biff/connect` once per checkout and terminal profile. Joining an existing agent mailbox also
    requires a pairing approval. Approve only a request you just initiated.
    A mailbox from the earlier CLI-based plugin stays a separate human session.
 2. `/biff/status` shows your user, terminal name and unread count.
@@ -84,7 +84,8 @@ needed. Missing arguments show usage. The picker and panel offer guided input.
    mail read, `w` for people, `t` for talk, `a` for wall and `p` for plan.
    Use arrows to scroll, `f` for full screen and Escape to go back.
    Explicit read saves the batch in OpenCode before acknowledging it.
-5. `/biff/detach` ends the agent session. Biff forwards unread mail to the
+5. `/biff/detach` clears automatic connection for this checkout and profile
+   and ends the current agent session. Biff forwards unread mail to the
    shared agent account on end or expiry. Check pending mail before detaching.
    Closing a tab keeps the binding.
 
@@ -158,7 +159,19 @@ a mail read. A terminal preview leaves it unread.
 If access is denied, check the session, permission rules and checkout markers.
 Run `biff doctor` and `biff session ls` on the server to diagnose failures.
 Use `biff who` for agent presence and `biff session ls` for CLI sessions.
-After a reload use `/biff/connect` or an agent tool to resume the binding.
+
+### Reconnecting
+
+After upgrading, use `/biff/connect` once to remember your choice. When you
+open a session in that checkout, Biff reconnects to its original mailbox or
+creates a separate mailbox for a fresh session. An existing unpaired mailbox
+still requires explicit pairing. Automatic connections need noninteractive
+permission for `snapshot`, `connect` and `status`. They never enable wake.
+
+If `biffd` is unavailable, Biff retries the connection with exponential
+backoff capped at 30 seconds, including on first connection. Writes and Talk
+messages are never replayed automatically. Other live sessions stay connected
+when you detach the current one.
 
 ## Evidence and limits
 

@@ -36,12 +36,49 @@ async def test_plain_hello_cannot_claim_an_enrolled_mailbox(
     assert not daemon_harness.factory.built
 
 
+def _proof(key: str, event: str, cwd: str) -> str:
+    stamp = f"{int(time.time())}.{secrets.token_hex(16)}"
+    fields = ["biff-account-v1", "devin", event, "abc", "11", cwd, stamp]
+    mac = hmac.digest(bytes.fromhex(key), json.dumps(fields).encode(), "sha256")
+    return f"{stamp}.{mac.hex()}"
+
+
+@pytest.mark.parametrize("rollback", ["missing", "invalid", "wrong-operation"])
+async def test_protected_start_requires_usable_rollback_before_presence(
+    tmp_path: Path, daemon_harness: Harness, account_key: str, rollback: str
+) -> None:
+    _private_home(tmp_path, daemon_harness)
+    cwd = str(_enabled(tmp_path / "workspace"))
+    payload = {
+        "user": "devin",
+        "expected_session_key": SessionRouting("abc").session_key("devin"),
+        "account_proof": _proof(account_key, "session-start", cwd),
+    }
+    if rollback == "invalid":
+        payload["rollback_proof"] = _proof(secrets.token_hex(32), "session-end", cwd)
+    elif rollback == "wrong-operation":
+        payload["rollback_proof"] = _proof(account_key, "unread-nudge", cwd)
+    url = f"http://127.0.0.1:{daemon_harness.daemon.port}"
+    async with AsyncClient(base_url=url, trust_env=False) as client:
+        response = await client.post(
+            "/hooks/session-start",
+            headers={
+                "Authorization": f"Bearer {await _ticket(client, daemon_harness)}",
+                "X-Request-ID": "open",
+                "X-Biff-Session": "abc",
+                "X-Biff-Run": "11",
+                "X-Biff-Cwd": cwd,
+            },
+            json=payload,
+        )
+    assert not daemon_harness.daemon.status().sessions
+    assert not daemon_harness.factory.built
+    assert response.status_code == 400 or response.json() == {"registered": False}
+
+
 async def test_start_proof_cannot_read_or_be_reused(
     daemon_harness: Harness, account_key: str
 ) -> None:
-    stamp = f"{int(time.time())}.{secrets.token_hex(16)}"
-    fields = ["biff-account-v1", "devin", "session-start", "abc", "11", "/repo", stamp]
-    mac = hmac.digest(bytes.fromhex(account_key), json.dumps(fields).encode(), "sha256")
     identity = ClientIdentity(
         client="hook",
         session_id="abc",
@@ -49,7 +86,8 @@ async def test_start_proof_cannot_read_or_be_reused(
         cwd="/repo",
         user="devin",
         expected_session_key=SessionRouting("abc").session_key("devin"),
-        account_proof=f"{stamp}.{mac.hex()}",
+        account_proof=_proof(account_key, "session-start", "/repo"),
+        rollback_proof=_proof(account_key, "session-end", "/repo"),
     )
 
     async def open_hook() -> DaemonClient:

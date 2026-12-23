@@ -12478,9 +12478,11 @@ queued exit delete a resumed session.
 
 If startup fails after the daemon admits the session, the opener must
 undo the registration. A consumed start proof cannot authorize an end.
-Supply an independent one-use end proof for rollback, bound to the same
-account, checkout, session and run. Do not expand the start connection's
-command set or reuse its proof.
+Require an independent one-use end proof for rollback, bound to the same
+account, checkout, session and run. Check it before admission without
+consuming it. Missing or invalid cleanup evidence otherwise leaves an
+incomplete registration until retention expiry. Do not expand the start
+connection's command set or reuse its proof.
 
 This authenticates a credential holder, not the executable. The operator
 must isolate the credential from other agents. Shared shells that can
@@ -12779,3 +12781,24 @@ to mark, ending the session or replacing the reader's run allows redelivery.
 Limit a reservation to 30 seconds so a connected client that never
 confirms cannot hide mail indefinitely. A late receipt can still mark
 that mail. This is not exactly-once delivery across failures or daemons.
+
+## DES-152: Remember OpenCode connection intent separately from mailbox access
+
+An enabled checkout permits Biff. A manager opts in to automatic connection
+with `/biff/connect`. Store that choice in OpenCode plugin storage under the
+checkout root, workspace and a random terminal profile identifier. Keep the
+per-session credential separate. A new session gets a fresh address. An
+existing agent mailbox requires its original credential or explicit pairing.
+The visible terminal requests a snapshot after startup or server reconnect.
+Only opted-in profiles may open a connection from a snapshot. Check activation
+and noninteractive permissions before attaching. Wake consent stays in memory.
+
+The first attachment may fail before the event subscription starts. Arm the
+same retry loop used for a lost connection, preserving the session and run.
+Retry only attachment and read-only display requests. Detach clears the
+checkout preference and cancels the current subscription before ending it.
+
+We rejected connecting every enabled checkout by default because a shared
+marker cannot express one terminal user's intent. Saving only the session
+binding loses that choice on a new session. Reusing a single checkout mailbox
+would give unrelated sessions access to each other's directed messages.

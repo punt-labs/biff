@@ -114,15 +114,24 @@ class AccountAuth:
         if registration:
             # The session table also checks the live reference under this lock.
             return self._matches(key, hello, "mcp", registration, proof)
-        stamp, _, mac = proof.rpartition(".")
-        if not _STAMP.fullmatch(stamp):
-            return False
         event = self._operation(hello)
-        if not event:
+        stamp, _, mac = proof.rpartition(".")
+        if not event or not self._fresh(stamp):
             return False
         if not self._matches(key, hello, event, stamp, mac):
             return False
+        if event == "session-start" and not self._can_rollback(hello, key, stamp):
+            return False
         return self._consume(stamp)
+
+    def _can_rollback(self, hello: Hello, key: bytes, start: str) -> bool:
+        # The compensating end consumes its own proof only if opening fails.
+        stamp, _, mac = (hello.rollback_proof or "").rpartition(".")
+        return (
+            stamp != start
+            and self._fresh(stamp)
+            and self._matches(key, hello, "session-end", stamp, mac)
+        )
 
     @staticmethod
     def _operation(hello: Hello) -> str:
@@ -136,15 +145,17 @@ class AccountAuth:
             return "" if hello.ends else "unread-nudge"
         return "session-end" if hello.ends else "session-start"
 
+    def _fresh(self, stamp: str) -> bool:
+        if not _STAMP.fullmatch(stamp) or stamp in self._used:
+            return False
+        return 0 <= int(time.time()) - int(stamp[:10]) < _LIFETIME
+
     def _consume(self, stamp: str) -> bool:
         now = int(time.time())
-        issued = int(stamp.partition(".")[0])
-        if not 0 <= now - issued < _LIFETIME:
-            return False
         self._used = {k: v for k, v in self._used.items() if v > now}
-        if stamp in self._used or len(self._used) >= _MAX_PENDING:
+        if len(self._used) >= _MAX_PENDING:
             return False
-        self._used[stamp] = issued + _LIFETIME
+        self._used[stamp] = int(stamp[:10]) + _LIFETIME
         return True
 
     @staticmethod

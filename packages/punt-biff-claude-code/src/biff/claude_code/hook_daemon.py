@@ -152,6 +152,7 @@ class HookDaemon:
             client="hook",
             user=user,
             account_proof=end_proof if ends else proof,
+            rollback_proof=None if ends or current_run_only else end_proof,
             session_id=routing.session_id,
             cwd=cwd,
             main_agent_id=self._run(),

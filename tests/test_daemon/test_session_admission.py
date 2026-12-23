@@ -27,10 +27,13 @@ def test_only_a_current_proof_for_the_enrolled_account_is_accepted(
     clock = 1_800_000_000
     monkeypatch.setattr(time, "time", lambda: float(clock))
 
-    def start(issued: int) -> Hello:
+    def proof(event: str, issued: int) -> str:
         stamp = f"{issued}.{secrets.token_hex(16)}"
-        fields = ["biff-account-v1", "devin", "session-start", "s", "7", "/r", stamp]
+        fields = ["biff-account-v1", "devin", event, "s", "7", "/r", stamp]
         digest = hmac.digest(key, json.dumps(fields).encode(), "sha256").hex()
+        return f"{stamp}.{digest}"
+
+    def start(issued: int) -> Hello:
         return Hello(
             client="hook",
             user="devin",
@@ -39,13 +42,15 @@ def test_only_a_current_proof_for_the_enrolled_account_is_accepted(
             session_id="s",
             main_agent_id="7",
             expected_session_key=SessionRouting("s").session_key("devin"),
-            account_proof=f"{stamp}.{digest}",
+            account_proof=proof("session-start", issued),
+            rollback_proof=proof("session-end", clock),
         )
 
     valid = start(clock - 29)
     for bad in (
         start(clock - 30),
         start(clock + 1),
+        valid.model_copy(update={"rollback_proof": proof("session-end", clock - 30)}),
         valid.model_copy(update={"cwd": "/elsewhere"}),
         valid.model_copy(update={"main_agent_id": "8"}),
         valid.model_copy(update={"ends": True}),

@@ -94,12 +94,12 @@ proves which mailbox a signed-in agent owns.
 
 | Pair or scope | Observed on Linux | Not established |
 | --- | --- | --- |
-| Devin and OpenCode | Packaged hooks and stdio exchanged mail with installed OpenCode using test accounts. The four-account check uses the OpenCode client connection, not its server. | Installed OpenCode with the signed Devin adapter; two signed-in hosts; automatic Devin turns. |
+| Devin and OpenCode | Installed OpenCode and the packaged Devin launcher exchanged mail through a private daemon. The Devin hook requested its own account with a test key. Neither Claude nor a second Devin session read the directed reply. | Two signed-in hosts; automatic Devin turns. |
 | Devin and Claude | Two simulated Devin sessions left Claude mail untouched. Claude could not read their directed or returned mail. | Native Claude Code and Devin running together without fixture attachments. |
 | Devin and human CLI | `biff --user jmf-pobox read` retrieved its own mail after both Devin reads returned empty. It left Devin mail unread. | Cross-machine delivery or remote authorization. |
 | Devin and Devin | Both addresses showed the expected manager. Only the recipient read a directed item. Its unread mail returned on exit. The sibling did not see the pending shared batch before confirmation. | Duplicate delivery after an abandoned read remains possible. |
 | Devin and Pi | Pi's installed `/biff` command sent directed mail to a simulated Devin session. The prompt notice left it unread. Pi read the reply once. | A signed-in Devin host or automated wake. |
-| Machine-local CLI | Signed-out `devin auth status` exited zero. Plugin listing and the explicit Biff install preview refused until login. No profile or checkout activation appeared. | Released signed-in Biff installation, repair and rollback. |
+| Machine-local CLI | Signed-out `devin auth status` exited zero. Plugin listing and the explicit Biff install preview refused until login. Signed-in CLI 3000.18.2 listed a four-skill local checkout. The Devin-only preview preserved it and returned 1. | Released signed-in Biff installation, repair and rollback. |
 | Personal sync, managed policy, Desktop and Cloud | No installation or delivery result. | Each needs independent evidence. Keep Cloud installation blocked. |
 
 The [four-account check](plugins/opencode/test/devin-mail.mjs) uses a
@@ -111,10 +111,16 @@ after launch and cannot read mail. It is not a Devin event subscription.
 This test does not provision a key in a signed-in host or test simultaneous
 reads before confirmation.
 
-With two pre-attached test sessions on the same `devin` account, wait
+For the installed peer check, run `BIFF_TEST_PEER=1 BIFF_TEST_NATS=1 npm run test:installed`
+in `plugins/opencode` with the [test prerequisites](plugins/opencode/README.md).
+The private OpenCode server uses a local model fixture. Only OpenCode
+tests an automatic turn. Devin reports the reply once at the next prompt
+and leaves it unread until the explicit read.
+
+With two packaged launchers on the same `devin` account, wait
 for the receiving session to report a pending Talk line before submitting
 a prompt. The sender's return does not establish receipt. In a private
-NATS run at `4fcaf906`, both directions produced a body-free notice,
+NATS run with the adapter from `2739d9d3`, both directions produced a body-free notice,
 an empty repeat prompt and one explicit read. The invitation and wall
 post also produced one notice each. This tests the packaged hook,
 not live operator display or idle delivery.

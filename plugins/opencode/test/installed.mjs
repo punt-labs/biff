@@ -21,6 +21,11 @@ const env = { HOME: join(root, 'home'), PATH: process.env.PATH, BIFF_USER: 'kai'
 const services = []
 const tasks = new Map()
 const wakes = []
+function initCheckout(cwd) {
+  const options = { cwd, env: { HOME: env.HOME, PATH: '/usr/bin:/bin', GIT_CONFIG_NOSYSTEM: '1' } }
+  execFileSync('/usr/bin/git', ['init', '-q'], options)
+  execFileSync('/usr/bin/git', ['config', 'user.name', 'manager'], options)
+}
 const model = createServer(async (req, res) => {
   let raw = ''
   for await (const chunk of req) raw += chunk
@@ -62,7 +67,7 @@ async function until(probe) {
 }
 
 // Start a private terminal over the same disposable database, with no prompt.
-async function checkTerminal(sessionID, historyID) {
+async function checkTerminal(sessionID, historyID, freshID, detachedID, daemon) {
   let socket = `biff-${randomUUID()}`
   const tmux = (...args) => execFileSync('tmux', ['-L', socket, ...args], {
     env: { ...env, TERM: 'xterm-256color' }, cwd: directory, encoding: 'utf8',
@@ -216,6 +221,30 @@ async function checkTerminal(sessionID, historyID) {
     key('Enter')
     await until(() => screen().includes('Manager · /biff/plan typed in one line'))
     console.log('Installed terminal: inspect preserved unread, read cleared it, full wall inline')
+    const reopen = async id => {
+      tmux('kill-server')
+      socket = `biff-${randomUUID()}`
+      tmux('new-session', '-d', '-x', '145', '-y', '42', 'opencode', '--standalone', '--session', id)
+      await until(() => screen().includes('ctrl+p'))
+    }
+    const address = () => screen().match(/• (opencode:tty\d+)\s+\d+ unread/)?.[1]
+    await reopen(sessionID)
+    await until(() => address() === to)
+    const stopped = once(daemon, 'exit')
+    daemon.kill()
+    await stopped
+    await until(() => screen().includes('reconnecting') || screen().includes('unavailable'))
+    await reopen(freshID)
+    await until(() => screen().includes('reconnecting'))
+    start('biffd', ['--port', '0'])
+    const next = await until(address)
+    assert.notEqual(next, to)
+    await command('detach', 'End this mailbox')
+    await until(() => screen().includes('Manager · /biff/detach'))
+    await reopen(detachedID)
+    await until(() => screen().includes('/biff/connect'))
+    assert.equal(address(), undefined)
+    console.log('Terminal restart restored mailbox, offline fresh session recovered, detach stopped auto-connect')
   } catch (error) {
     console.error(screen())
     throw error
@@ -245,8 +274,7 @@ try {
     model: 'fixture/test', providers: { fixture: { name: 'Local', package: '@opencode/ai/providers/openai-compatible',
       env: ['TEST_KEY'], settings: { baseURL: `http://127.0.0.1:${model.address().port}/v1` }, models: { test: { name: 'Test' } } } } }))
   mkdirSync(directory, { recursive: true })
-  execFileSync('git', ['init', '-q'], { cwd: repo, env })
-  execFileSync('git', ['config', 'user.name', 'manager'], { cwd: repo, env })
+  initCheckout(repo)
   mkdirSync(join(repo, '.punt-labs/ethos/identities'), { recursive: true })
   writeFileSync(join(repo, '.punt-labs/ethos/identities/opencode.yaml'), 'kind: agent\nname: OpenCode\nhandle: opencode\n')
   writeFileSync(join(repo, '.punt-labs/ethos/identities/devin.yaml'), 'kind: agent\nname: Devin\nhandle: devin\n')
@@ -263,6 +291,7 @@ try {
     writeFileSync(join(repo, '.punt-labs/biff/config.local.yaml'), `relay:\n  type: nats\n  url: nats://127.0.0.1:${port}\n  auth:\n    token: "${secret}"\n`, { mode: 0o600 })
   }
   start('biffd', ['--port', '0'])
+  const daemon = services.at(-1)
   await until(() => {
     try { return Number(readFileSync(join(env.HOME, '.punt-labs/biff/run/serve.port'))) }
     catch { return false }
@@ -303,6 +332,21 @@ try {
   assert.equal(JSON.parse(await run(a, 'snapshot')).online, undefined)
   assert.equal((await client.permission.list({ sessionID: a })).length, 0)
   console.log('Distinct addresses', tty(first), tty(second))
+  // A terminal profile can visit multiple enabled checkouts. Consent in this
+  // one must not create a mailbox in another, even with blanket permission.
+  const profile = randomUUID()
+  await rpc.run({ action: { sessionID: a, verb: 'connect' }, token: tokens.get(a), profile }, { location })
+  const elsewhere = { directory: join(root, 'other') }
+  mkdirSync(join(elsewhere.directory, '.punt-labs/local/biff'), { recursive: true })
+  writeFileSync(join(elsewhere.directory, '.punt-labs/local/biff/enabled'), '')
+  initCheckout(elsewhere.directory)
+  await until(async () => (await client.plugin.list({ location: elsewhere })).data.some(
+    p => p.id === 'biff' && p.state.status === 'active'))
+  const unrelated = await client.session.create({ location: elsewhere,
+    permissions: [{ action: 'biff', resource: '*', effect: 'allow' }] })
+  const isolated = await rpc.run({ action: { sessionID: unrelated.id, verb: 'snapshot' },
+    token: randomUUID(), profile }, { location: elsewhere })
+  assert.equal(isolated.text, 'Run /biff/connect first.')
   await client.session.update({ sessionID: b, permissions: [
     { action: 'biff', resource: '*', effect: 'allow' },
     { action: 'biff', resource: 'read', effect: 'deny' },
@@ -497,9 +541,11 @@ try {
     const execution = saved.flatMap(m => m.type === 'assistant' ? m.content : []).find(p => p.name === 'execute')
     assert.match(execution.state.metadata.biff[0].text, /NAME .*HOST/)
     const terminal = await client.session.create({ location, permissions: [{ action: 'biff', resource: '*', effect: 'allow' }] })
+    const fresh = await create()
+    const detached = await create()
     const server = services.at(-1)
     await new Promise(resolve => { server.once('exit', resolve); server.kill() })
-    await checkTerminal(terminal.id, history.id)
+    await checkTerminal(terminal.id, history.id, fresh, detached, daemon)
   }
   console.log('Installed package: disabled checkout, two addresses, reject/allow once, private mail, detach, no execution passed')
 } finally {
