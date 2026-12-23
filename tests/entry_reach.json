@@ -42,6 +42,7 @@
     "biff.daemon.mcp.connection",
     "biff.daemon.mcp.host",
     "biff.daemon.mcp.http_lease",
+    "biff.daemon.mcp.proxy_identity",
     "biff.daemon.mcp.settings",
     "biff.daemon.mcp.transport",
     "biff.daemon.operations",

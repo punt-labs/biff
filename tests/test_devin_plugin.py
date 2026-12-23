@@ -762,6 +762,9 @@ def test_read_rejects_unknown_arguments_without_consuming_mail() -> None:
     assert "without calling any tool" in text
     assert "wrong or unclear" in text
     assert "If the setting fails" in text
+    assert "Biff mailbox:" in text
+    assert "not attached" in text
+    assert "tool `status`" in text
 
 
 def test_wake_status_does_not_request_mail_or_a_turn() -> None:

@@ -93,6 +93,21 @@ class _Binding:
     def emitter(self) -> ChannelEmitter:
         return self._feed.emitter
 
+    async def status(self) -> str:
+        """Report checkout activation and the mailbox attached to this connection."""
+        activation = self._host.resolved.activation
+        checkout = (
+            "Biff checkout: not in a git repository."
+            if activation is None
+            else activation.status()
+        )
+        address = "not attached"
+        held = self._attachment
+        if held is not None and held.is_current and not self._host.ended.is_set():
+            ctx = held.session.context
+            address = (ctx.mailbox_address if ctx.tty_name else None) or "unavailable"
+        return f"{checkout}\nBiff mailbox: {address}"
+
     async def _connect(self, identity: ClientIdentity) -> LocalConnection:
         host = self._host
         if self._attachment is None or identity.session_id != host.hello.session_id:
@@ -251,13 +266,6 @@ class Host:
     leases: HttpLeases
     receipt: _Receipt = field(default_factory=_Receipt)
 
-    async def status(self) -> str:
-        """Report Biff's effective activation in this checkout."""
-        activation = self.resolved.activation
-        if activation is None:
-            return "Biff checkout: not in a git repository."
-        return activation.status()
-
     def _server(
         self, state: _State, link: McpLink, *, channel: bool
     ) -> _Server[ServerState]:
@@ -269,7 +277,7 @@ class Host:
             state.bind, CallerIdentity(state.bound_session_id, "main")
         )
         server.add_middleware(CallerIdentityMiddleware(policy, state.checkout.reserved))
-        server.tool(name="status")(self.status)
+        server.tool(name="status")(state.binding.status)
         settings = RepositorySettings(self.hello, self.resolved)
         server.tool(name="biff")(settings.biff)
         server.tool(name="biff_relay")(settings.biff_relay)

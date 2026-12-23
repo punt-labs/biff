@@ -145,6 +145,74 @@ async def _ticket(client: AsyncClient, harness: Harness) -> str:
     return str(reply.json()["binding"])
 
 
+@pytest.mark.parametrize(
+    ("claims", "body"),
+    [
+        ({"X-Biff-User": "other"}, "{}"),
+        ({"X-Biff-User": ""}, "{}"),
+        ({"X-Biff-Run": "bad-run"}, "{}"),
+        ({"X-Biff-Run": "1" * 129}, "{}"),
+        ({"X-Biff-Session": "bad.session"}, "{}"),
+        ({"X-Biff-Cwd": "relative"}, "{}"),
+        ({"X-Biff-Session": ""}, '{"session_id":"another"}'),
+        ({"X-Biff-Cwd": "/repo"}, '{"cwd":"/other"}'),
+        ({}, '{"session_id":"another","session_id":"bound"}'),
+        ({}, '{"cwd":"/other","cwd":"/repo"}'),
+        ({}, '{"user":"other"}'),
+    ],
+)
+async def test_ambiguous_hook_identity_never_reaches_dispatch(
+    harness: Harness,
+    monkeypatch: pytest.MonkeyPatch,
+    claims: dict[str, str],
+    body: str,
+) -> None:
+    called: list[str] = []
+
+    async def record(event: str, _payload: dict[str, object]) -> str:
+        called.append(event)
+        return "done"
+
+    monkeypatch.setattr(interfaces, "run_hook", record)
+    url = f"http://127.0.0.1:{harness.daemon.port}"
+    async with AsyncClient(base_url=url, trust_env=False) as client:
+        headers = {
+            "Authorization": f"Bearer {await _ticket(client, harness)}",
+            "X-Request-ID": "start",
+            "X-Biff-Session": "bound",
+            **claims,
+        }
+        path = "/hooks/session-start"
+        refused = await client.post(path, headers=headers, content=body)
+        assert (refused.status_code, called) == (400, [])
+        retry = await client.post(path, headers=headers, json={})
+        assert retry.status_code == 401
+
+
+async def test_mcp_cannot_ignore_a_requested_mailbox(harness: Harness) -> None:
+    url = f"http://127.0.0.1:{harness.daemon.port}"
+    async with AsyncClient(base_url=url, trust_env=False) as client:
+        headers = {
+            "Authorization": f"Bearer {await _ticket(client, harness)}",
+            "X-Biff-Session": "bound",
+            "X-Biff-Cwd": "/work/repo",
+            "X-Biff-User": "other",
+            "Accept": "application/json, text/event-stream",
+        }
+        call = {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {"name": "read_messages"},
+        }
+        refused = await client.post("/mcp", headers=headers, json=call)
+        assert refused.status_code == 400
+        assert not harness.daemon.status().sessions
+        del headers["X-Biff-User"]
+        replay = await client.post("/mcp", headers=headers, json=call)
+        assert replay.status_code == 401
+
+
 async def test_hook_retries_do_not_repeat_side_effects(
     harness: Harness, monkeypatch: pytest.MonkeyPatch
 ) -> None:

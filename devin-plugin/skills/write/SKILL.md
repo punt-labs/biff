@@ -15,5 +15,8 @@ If ambiguous, use `who` and ask which session. Confirm any change to the
 recipient. Preserve quotes, Unicode and the complete message as data.
 Never run it through a shell or retry an unconfirmed send.
 
+Check the sending account with `status` on server `biff`. Stop if the
+`Biff mailbox:` address is missing, wrong or unclear. Never switch accounts.
+
 Call `mcp_call_tool` with server `biff`, tool `write`, and arguments `to`
 and `message`. Return its output without reformatting.

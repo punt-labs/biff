@@ -12,6 +12,7 @@ from biff.daemon.domain.relay_port import Relay
 from biff.daemon.domain.role_source import RoleSource, RoleTable
 from biff.daemon.operations.talk_state import TalkState
 from biff.wire.models import BiffConfig
+from biff.wire.tty import format_address, is_talk_address
 
 
 @dataclass(frozen=True)
@@ -59,6 +60,13 @@ class CliContext:
                 tty_name=self.tty_name,
             ),
         )
+
+    @property
+    def mailbox_address(self) -> str | None:
+        """Format a safe mailbox address, including the display name if present."""
+        if is_talk_address(self.user, self.tty_name):
+            return format_address(self.user, self.tty_name)
+        return None
 
     def with_tty_name(self, tty_name: str) -> Self:
         """Return this context under a new display tty name, with the same talk state.
