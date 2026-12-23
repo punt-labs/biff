@@ -101,6 +101,12 @@ and read the sources again. A second prompt identifies updates that may
 affect your personal Devin account. A verified official plugin can use the
 local profile without giving Biff permission to remove the registration.
 
+Installation does not grant mailbox access. Follow the
+[Devin account setup](../../README.md#devin) to provision matching keys for
+the daemon and the trusted plugin processes. Do not put a key in the
+repository or a shared shell. After restart, check `/biff:status` for
+`devin:ttyN` before reading mail. A Claude address is not a Devin mailbox.
+
 Declining an update leaves that integration unchanged. The installer continues
 with independent hosts. `--non-interactive` withholds consent. An explicitly
 requested host that cannot be installed makes the command fail. Local

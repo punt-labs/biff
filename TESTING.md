@@ -94,19 +94,22 @@ proves which mailbox a signed-in agent owns.
 
 | Pair or scope | Observed on Linux | Not established |
 | --- | --- | --- |
-| Devin and OpenCode | Packaged hooks and stdio exchanged mail with installed OpenCode. The four-account fixture also checks replies through a native OpenCode attachment. | Two signed-in hosts; automatic Devin turns. |
+| Devin and OpenCode | Packaged hooks and stdio exchanged mail with installed OpenCode using test accounts. The four-account check uses the OpenCode client connection, not its server. | Installed OpenCode with the signed Devin adapter; two signed-in hosts; automatic Devin turns. |
 | Devin and Claude | Two simulated Devin sessions left Claude mail untouched. Claude could not read their directed or returned mail. | Native Claude Code and Devin running together without fixture attachments. |
-| Devin and human CLI | `biff --user kai read` retrieved its own mail after both Devin reads returned empty. It left Devin mail unread. | Cross-machine delivery or remote authorization. |
+| Devin and human CLI | `biff --user jmf-pobox read` retrieved its own mail after both Devin reads returned empty. It left Devin mail unread. | Cross-machine delivery or remote authorization. |
 | Devin and Devin | Both addresses showed the expected manager. Only the recipient read a directed item. Its unread mail returned on exit. The sibling did not see the pending shared batch before confirmation. | Duplicate delivery after an abandoned read remains possible. |
 | Devin and Pi | Pi's installed `/biff` command sent directed mail to a simulated Devin session. The prompt notice left it unread. Pi read the reply once. | A signed-in Devin host or automated wake. |
 | Machine-local CLI | Signed-out `devin auth status` exited zero. Plugin listing and the explicit Biff install preview refused until login. No profile or checkout activation appeared. | Released signed-in Biff installation, repair and rollback. |
 | Personal sync, managed policy, Desktop and Cloud | No installation or delivery result. | Each needs independent evidence. Keep Cloud installation blocked. |
 
-The [four-account fixture](plugins/opencode/README.md) uses a private
-daemon, the real proxy and **pre-attached** test accounts. At `fd28632a`
-the observer saw the numbered event within 968 ms. The next prompt check
-took 422 ms. These are one run's timings, not delivery deadlines.
-The observer is not a Devin event subscription.
+The [four-account check](plugins/opencode/test/devin-mail.mjs) uses a
+private daemon, the installed proxy, a disposable account key and a
+Claude-default checkout without a Devin identity file. The packaged
+hooks open both Devin sessions. Each launcher must report its own
+`devin:ttyN` address before the test reads the inbox. The observer joins
+after launch and cannot read mail. It is not a Devin event subscription.
+This test does not provision a key in a signed-in host or test simultaneous
+reads before confirmation.
 
 With two pre-attached test sessions on the same `devin` account, wait
 for the receiving session to report a pending Talk line before submitting

@@ -12459,6 +12459,34 @@ Rotate the reference on every confirmed start. Keep it only in daemon
 memory and the launcher's private confirmation file, not the daemon's
 restart record. Expire it after 24 hours. No proxy changes are needed.
 
+**Account selection (PL-2362, PL-2264).** Restore the explicit `devin`
+request from DES-092 through `Hello.user`. The manager remains separate.
+Use the per-client credential boundary in DES-095, not the shared daemon
+token, checkout identity, or routing reference as proof of an account.
+The operator supplies independent keys to biffd and each trusted host
+adapter. A hook proves its account, operation, checkout, session and run
+with a fresh, single-use proof. A proxy proves access separately over the
+live registration for that run. Check both at admission under the session
+lock, including unnamed clients joining an existing account. Keep secrets
+out of the profile, checkout, proxy environment and restart record.
+
+The [account model](docs/specs/account-admission.tex) separates the
+authority of a hook, a read-only observer and the proxy. The end command
+keeps its connection through dispatch so it can recheck the caller's run
+after waiting for the session lock. Checking only at dispatch let a
+queued exit delete a resumed session.
+
+If startup fails after the daemon admits the session, the opener must
+undo the registration. A consumed start proof cannot authorize an end.
+Supply an independent one-use end proof for rollback, bound to the same
+account, checkout, session and run. Do not expand the start connection's
+command set or reuse its proof.
+
+This authenticates a credential holder, not the executable. The operator
+must isolate the credential from other agents. Shared shells that can
+read each other's environments do not provide that isolation. Do not
+automatically issue credentials from a checkout or a shared OS login.
+
 **Launch check (PL-2362, PL-2264).** A launcher started after a failed
 repeat registration even though the startup reminder reported failure.
 The host can also skip `PreToolUse`. Require a separate private

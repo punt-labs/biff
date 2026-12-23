@@ -1,0 +1,94 @@
+\documentclass{article}
+\usepackage{fuzz}
+\begin{document}
+\section{Account admission and queued cleanup}
+
+One daemon, one protected account and a client with transport access.
+This refines the admission decisions of \texttt{session-model.tex}.
+The verifier partitions requests by the operation they prove. A missing,
+stale, repeated or mismatched proof is equivalent to a bare claim.
+A fresh proxy proof covers the registration of the current run; an
+observer and a hook have narrower command sets. A queued end belongs
+to the original run even when a resume wins the session lock.
+
+\begin{zed}
+  Evidence ::= claim | startProof | proxyProof | observerProof
+\end{zed}
+\begin{zed}
+  RunState ::= original | successor | ended
+\end{zed}
+\begin{zed}
+  Decision ::= pending | allowed | denied
+\end{zed}
+
+\begin{schema}{Account}
+  evidence : Evidence \\
+  active : RunState \\
+  readResult : Decision \\
+  endResult : Decision \\
+  unsafe : \nat
+\end{schema}
+
+\begin{schema}{Invariant}
+  Account
+\where
+  unsafe = 0
+\end{schema}
+
+\begin{schema}{Init}
+  Account~'
+\where
+  evidence' \in \{claim, startProof, proxyProof, observerProof\} \\
+  active' = original \land readResult' = pending \\
+  endResult' = pending \land unsafe' = 0
+\end{schema}
+
+\begin{schema}{ReadMail}
+  \Delta Account
+\where
+  readResult = pending \land active = original \\
+  evidence = proxyProof \\
+  readResult' = allowed \land active' = active \\
+  endResult' = endResult \land evidence' = evidence \\
+  unsafe' = (\IF evidence = proxyProof \THEN unsafe \ELSE unsafe + 1)
+\end{schema}
+
+\begin{schema}{RefuseRead}
+  \Delta Account
+\where
+  readResult = pending \\
+  (evidence \neq proxyProof \lor active \neq original) \\
+  readResult' = denied \land active' = active \\
+  endResult' = endResult \land evidence' = evidence \land unsafe' = unsafe
+\end{schema}
+
+\begin{schema}{Resume}
+  \Delta Account
+\where
+  active = original \land active' = successor \\
+  readResult' = readResult \land endResult' = endResult \\
+  evidence' = evidence \land unsafe' = unsafe
+\end{schema}
+
+\begin{schema}{FinishEnd}
+  \Delta Account
+\where
+  endResult = pending \\
+  active = original \\
+  active' = ended \land endResult' = allowed \\
+  readResult' = readResult \land evidence' = evidence \\
+  unsafe' = (\IF active = original \THEN unsafe \ELSE unsafe + 1)
+\end{schema}
+
+\begin{schema}{RefuseEnd}
+  \Delta Account
+\where
+  endResult = pending \land active = successor \\
+  active' = active \land endResult' = denied \\
+  readResult' = readResult \land evidence' = evidence \land unsafe' = unsafe
+\end{schema}
+
+\begin{schema}{Idle}
+  \Xi Account
+\end{schema}
+\end{document}

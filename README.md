@@ -352,9 +352,8 @@ Global flags go before the subcommand:
 | `--no-telemetry` | Disable local usage capture for this invocation |
 | `--version` | Print the version and exit |
 
-On a Devin VM, GitHub may not return a user for its integration credentials.
-Run `biff --user devin who` (and pass `--user devin` to other biff commands)
-to use the team handle instead of the VM's OS username. GitHub remotes
+`--user` requests an identity. It cannot open a protected agent mailbox
+such as `devin`. Use the [Devin plugin](#devin) instead. GitHub remotes
 rewritten through Devin's Git proxy still use the GitHub owner and repo for
 presence and peer discovery.
 
@@ -539,10 +538,25 @@ Restart Devin and verify the mailbox. A matching end hook can only
 remove its own expired local record.
 When a resume changes the trace segment, the earlier run's prompt
 and exit hooks cannot claim a notice or close the resumed session.
-Matching plugin and daemon builds refuse to register a Devin hook
-under a different account. This does not assign Devin an account.
-If the checkout defaults to Claude and no Devin session is attached,
-the mailbox stays unavailable. Check the account before reading mail.
+
+**Account setup.** Matching plugin and daemon builds require an operator
+to provision a random 32-byte key for the `devin` account. Supply it as
+64 lowercase hexadecimal characters through a secret manager:
+
+- Give **only biffd** `BIFFD_ACCOUNT_KEYS`, a JSON object mapping
+  `devin` to the key. Use a different key for each enrolled account.
+- Give **only the trusted Devin hooks and MCP launcher** the matching
+  `BIFF_ACCOUNT_KEY` value. Do not put keys in a checkout, shared shell,
+  plugin profile, tool arguments or model context.
+- Restart biffd and Devin after provisioning or rotating the key.
+  Check `/biff:status` for `devin:ttyN` before reading mail.
+
+The installer does not provision credentials. If the host cannot isolate
+them, leave the mailbox unavailable. The key authenticates its holder,
+not a Devin login. The plugin requests `devin` even when the checkout
+defaults to Claude. The test checkout uses Git's `user.name` for manager
+attribution. The shared daemon discards inherited `BIFF_OWNER` and
+`BIFF_USER`. No `devin.yaml` is required.
 
 When Devin lists names and versions without sources, Biff offers to update
 Devin and check again. Updating the official Biff plugin requires separate

@@ -4,6 +4,10 @@
 
 ### Fixed
 
+- Devin requests its own agent account in Claude-default checkouts.
+  The daemon requires an independently provisioned account key for
+  Devin hooks and MCP. A username or session reference alone cannot
+  open that mailbox. See [account setup](README.md#devin).
 - Biff refuses a Devin hook that expects a different mailbox before
   creating a presence entry, replacing a run or closing the session.
   Prompt checks cannot start a session. Reconnecting proxies must

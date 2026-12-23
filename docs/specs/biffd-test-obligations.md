@@ -42,6 +42,38 @@ presence row. Attaching another client does not require a second dial.
 Only the last detach releases the subscriptions. The relay connection
 survives detach; daemon exit resets it.
 
+## Account admission
+
+[Account admission](account-admission.tex) models a protected mailbox,
+one queued exit and one resume. It assumes the verifier classifies
+credentials correctly. It does not model key distribution or a host login.
+
+| Operation | Partition | Expected result | Test |
+|-----------|-----------|-----------------|------|
+| ReadMail | Current signed proxy | Deliver only the addressed mail | `plugins/opencode/test/devin-mail.mjs` |
+| RefuseRead | Plain client | No attachment | `test_plain_hello_cannot_claim_an_enrolled_mailbox` |
+| RefuseRead | Start proof | No read or second connection | `test_start_proof_cannot_read_or_be_reused` |
+| RefuseRead | Observer | No read | `plugins/opencode/test/devin-peer.mjs` |
+| RefuseRead | Missing or wrong proxy proof | Refuse the request | `test_devin_selects_own_account_without_a_fixture_attachment` |
+| Resume | New run | Reject earlier proxy | `test_proxy_reconnect_cannot_reopen_a_different_mailbox` |
+| FinishEnd | Current run | Remove the session | `test_devin_selects_own_account_without_a_fixture_attachment` |
+| RefuseEnd | Resume ahead of queued end | Preserve the resumed session | `test_end_queued_behind_resume_cannot_close_the_successor` |
+
+Run `make fuzz prob SPEC=docs/specs/account-admission.tex`. ProB analysed
+35 states and fired 80 transitions. Both negative controls violate
+`unsafe = 0`. Reproduce each independently from the repository root:
+
+```sh
+sed '/{ReadMail}/,/{RefuseRead}/{/  evidence = proxyProof /d;}' docs/specs/account-admission.tex > .tmp/unsafe-read.tex
+make fuzz prob SPEC=.tmp/unsafe-read.tex
+sed '/{FinishEnd}/,/{RefuseEnd}/{/  active = original /d;}' docs/specs/account-admission.tex > .tmp/unsafe-end.tex
+make fuzz prob SPEC=.tmp/unsafe-end.tex
+```
+
+The first admits `Init(claim) -> ReadMail` without a proxy proof. The
+second admits `Init -> Resume -> FinishEnd` for the original exit. ProB
+may detect the violation during animation before exhaustive checking.
+
 ## Proxy registration during shutdown
 
 [Proxy registration](proxy-registration.tex) separates a visible record
