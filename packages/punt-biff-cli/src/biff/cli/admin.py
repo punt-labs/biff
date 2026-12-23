@@ -80,20 +80,23 @@ class _BiffInstall:
     def _check_recorded(self, *, verbose: bool) -> None:
         if verbose or self.plan.unavailable():
             self._preview("verify managed plugins")
-        self._verify(self._native(recorded=True), managed=True)
+        cloud = self._verify(self._native(recorded=True), managed=True)
+        output = self.plan.output()
         if not verbose:
-            self.plan.output().managed()
+            output.managed()
+        output.devin_delivery(cloud=cloud)
 
     @staticmethod
     def _legacy_checks(excluded: set[str]) -> bool:
         return "claude" not in excluded and not Host.detect("claude").reason
 
-    def _verify(self, native: HarnessInstall, *, managed: bool = False) -> None:
-        native.verify(managed=managed)
+    def _verify(self, native: HarnessInstall, *, managed: bool = False) -> bool:
+        cloud = native.verify(managed=managed)
         for host in self.plan.hosts:
             if host.external:
                 self._updates(dry_run=True).verify_external(host)
         self._verify_profiles()
+        return cloud
 
     def _verify_profiles(self) -> None:
         bridges = BridgePlan.resolve(tuple(self.plan.executables())).bridges

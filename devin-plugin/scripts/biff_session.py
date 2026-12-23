@@ -227,7 +227,7 @@ def relay(event: str, home: Path, root: Path, path: Path) -> None:
     sid = data.get("session_id")
     if not isinstance(sid, str) or not SESSION.fullmatch(sid):
         raise RefusedError("invalid session id; restart Devin")
-    proxy = None if event == "session-end" else proxy_command()
+    proxy = proxy_command() if event == "session-start" else None
     if event == "session-start":
         directory = private_dir(home, ".punt-labs", "mcp-proxy", create=True)
         private_dir(home, ".punt-labs", "biff", "devin", create=True)
@@ -240,17 +240,56 @@ def relay(event: str, home: Path, root: Path, path: Path) -> None:
         if check_record(path, root) != sid:
             raise RefusedError("session id mismatch; restart Devin")
         enabled(root)
-    check_profile(home / ".punt-labs/mcp-proxy/devin.toml")
+    try:
+        check_profile(home / ".punt-labs/mcp-proxy/devin.toml")
+    except FileNotFoundError as exc:
+        if event != "unread-nudge":
+            raise
+        source = "bundled" if exc.filename == str(PROFILE) else "installed"
+        unavailable(f"missing {source} devin.toml")
+        return
     # Never forward prompt text, tool arguments or client-supplied account fields.
     body = {"session_id": sid, "cwd": str(root)}
-    subprocess.run(  # noqa: S603
-        [proxy or proxy_command(), "--config", "devin", "--hook", event],
-        input=json.dumps(body).encode(),
-        cwd=root,
-        env=proxy_env(sid),
-        check=True,
-        timeout=12,
+    if event == "unread-nudge":
+        body["hook_event_name"] = "UserPromptSubmit"
+        body["arrival_source"] = "live"
+    forward(event, root, sid, body, proxy)
+
+
+def forward(
+    event: str, root: Path, sid: str, body: dict[str, str], proxy: str | None
+) -> None:
+    try:
+        result = subprocess.run(  # noqa: S603
+            [proxy or proxy_command(), "--config", "devin", "--hook", event],
+            input=json.dumps(body).encode(),
+            cwd=root,
+            env=proxy_env(sid),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            check=True,
+            timeout=12,
+        )
+    except (RefusedError, OSError, subprocess.SubprocessError) as exc:
+        if event != "unread-nudge":
+            raise
+        unavailable(type(exc).__name__)
+    else:
+        sys.stdout.buffer.write(result.stdout)
+
+
+def unavailable(reason: str) -> None:
+    sys.stderr.write(
+        f"biff: mcp-proxy mail check failed ({reason}); check biff doctor\n"
     )
+    notice = {
+        "hookEventName": "UserPromptSubmit",
+        "additionalContext": (
+            "Biff mail check unavailable. Report this to the operator and "
+            "offer to retry on the next prompt. Do not read or reply automatically."
+        ),
+    }
+    sys.stdout.write(json.dumps({"hookSpecificOutput": notice}) + "\n")
 
 
 def run(event: str) -> None:

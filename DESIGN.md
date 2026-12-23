@@ -12480,6 +12480,25 @@ Keep scheduling in the plugin, not the daemon. Do not enable the
 experiment for unattended use. Require a real arrival, revocable permission
 for the intended session and a confirmed read before claiming wake.
 
+**Revocation (2026-12-23).** A display count and a checkout file cannot
+identify the operator or prove a pending delivery. Do not accept the old
+command-line launch arguments as consent. Hold permission in memory for
+one authenticated session and run. Recheck that permission after each
+asynchronous lookup, including retries. Only a definite refusal before
+submission permits a retry. Never retry an ambiguous outcome.
+
+The plugin needs a trusted host to attest owner action, mailbox, idle
+state and tool permission. Until those signals are available together,
+the policy runs only with a test host. The installed plugin does not
+initiate turns. This leaves explicit reads and prompt notices independent.
+
+**Operator commands.** Expose the disabled state through a user-invoked
+`wake` skill, not a toggle backed by the checkout or a polling interval.
+It cannot inspect or stop an older watcher. A status request must not
+consume mail. The `read` skill also requires user invocation: treating
+an unknown argument as an immediate read could drain shared mail on a
+mistyped status request. These instructions do not authorize MCP calls.
+
 ### Original experiment
 
 **Topic:** Whether Biff can start a turn in a Devin session when mail
@@ -12531,3 +12550,28 @@ two cases that matter — resurrect a detached session to handle its mail,
 and poke a live cloud session mid-turn. The live-local case remains a
 capability gap needing a Devin feature (injected prompt or channel
 events); until then the `unread-nudge` hook is the delivery mechanism.
+
+## DES-149: Check live arrivals at prompt submission
+
+**Decision.** A prompt hook with polling enabled checks `arrivals` for
+the recorded session and run. It uses only the unread count, inbox mark
+and message setting. No message, sender, plan or wall text enters the
+notice. A notice grants no tool permission. The plugin supplies the
+event name, not the prompt or any other caller-supplied fields.
+
+**Evidence.** Session startup wrote a zero count. A real message stayed
+available to `read` but the prompt hook returned nothing. The display
+file is not an arrival source. Reading the inbox would consume mail.
+The existing `arrivals` operation preserves the read invariant in
+`docs/specs/notification-mail-event.tex` and distinguishes consecutive
+deliveries with the same count. A prompt hook cannot wake an idle client.
+
+**Transport failure.** An installed proxy without a running service
+returned no prompt context. Buffer hook output until the proxy succeeds.
+On a failed prompt relay, return a fixed availability notice, not partial
+output or diagnostic text. This is not an inbox result. Do not retry a
+read, switch accounts or start a daemon on the operator's behalf.
+Apply the same rule when the proxy is missing or the live query fails
+inside a successful hook call. Validate session and profile first.
+A malformed notice marker is not evidence of delivery. Replace it
+only after a matching live response confirms pending mail.

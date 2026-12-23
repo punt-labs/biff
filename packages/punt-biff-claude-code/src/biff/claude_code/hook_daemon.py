@@ -151,6 +151,12 @@ class HookDaemon:
             stem.with_name(stem.name + suffix).unlink(missing_ok=True)
         self._handles.remove(routing)
 
+    def current_handle(self, routing: SessionRouting) -> str | None:
+        """Return the recorded handle only for an exact run match."""
+        if self._handles.read_run(routing) != self._run():
+            return None
+        return self._handles.read(routing)
+
     def newer_run_holds(self, routing: SessionRouting) -> bool:
         """Return whether another run of the session wrote *routing*'s handle.
 
