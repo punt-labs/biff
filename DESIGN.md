@@ -12535,3 +12535,9 @@ file is not an arrival source. Reading the inbox would consume mail.
 The existing `arrivals` operation preserves the read invariant in
 `docs/specs/notification-mail-event.tex` and distinguishes consecutive
 deliveries with the same count. A prompt hook cannot wake an idle client.
+
+**Transport failure.** An installed proxy without a running service
+returned no prompt context. Buffer hook output until the proxy succeeds.
+On a failed prompt relay, return a fixed availability notice, not partial
+output or diagnostic text. This is not an inbox result. Do not retry a
+read, switch accounts or start a daemon on the operator's behalf.

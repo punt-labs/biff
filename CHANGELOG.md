@@ -5,7 +5,8 @@
 ### Fixed
 
 - With polling enabled, Devin's prompt hook checks the session's live
-  unread count without reading messages. It does not start new turns.
+  unread count without reading messages. A failed proxy call reports
+  the check as unavailable. Neither case starts a new turn.
 
 ### Security
 

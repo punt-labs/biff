@@ -211,14 +211,28 @@ def relay(event: str, home: Path, root: Path, path: Path) -> None:
     try:
         enabled(root)
         check_profile(home / ".punt-labs/mcp-proxy/devin.toml")
-        subprocess.run(  # noqa: S603
+        result = subprocess.run(  # noqa: S603
             [proxy or proxy_command(), "--config", "devin", "--hook", event],
             input=json.dumps(body).encode(),
             cwd=root,
             env=proxy_env(sid),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
             check=True,
             timeout=12,
         )
+        sys.stdout.buffer.write(result.stdout)
+    except subprocess.SubprocessError:
+        if event != "unread-nudge":
+            raise
+        notice = {
+            "hookEventName": "UserPromptSubmit",
+            "additionalContext": (
+                "Biff mail check unavailable. Report this to the operator and "
+                "offer to retry on the next prompt. Do not read or reply automatically."
+            ),
+        }
+        sys.stdout.write(json.dumps({"hookSpecificOutput": notice}) + "\n")
     finally:
         if event == "session-end":
             path.unlink(missing_ok=True)

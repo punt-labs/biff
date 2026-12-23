@@ -231,6 +231,36 @@ def test_prompt_names_the_event_without_forwarding_input(proxy: Path) -> None:
     }
 
 
+@pytest.mark.skipif(shutil.which("mcp-proxy") is None, reason="requires mcp-proxy")
+def test_prompt_with_installed_proxy_and_no_daemon(
+    proxy: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _enabled(proxy / "repo")
+    assert _run_hook(proxy, root).stdout
+    monkeypatch.setenv("PATH", os.environ["PATH"].removeprefix(f"{proxy}/bin:"))
+    result = _run_hook(proxy, root, event="UserPromptSubmit")
+    assert "unavailable" in result.stdout
+    assert str(proxy) not in result.stdout + result.stderr
+    assert "test-sensitive" not in result.stdout + result.stderr
+
+
+def test_failed_prompt_check_discards_partial_output(proxy: Path) -> None:
+    root = _enabled(proxy / "repo")
+    assert _run_hook(proxy, root).stdout
+    binary = proxy / "bin/mcp-proxy"
+    binary.write_text("#!/bin/sh\necho partial\necho private-detail >&2\nexit 1\n")
+    result = _run_hook(proxy, root, event="UserPromptSubmit")
+    assert result.returncode == 0
+    assert "partial" not in result.stdout
+    assert "private-detail" not in result.stdout + result.stderr
+    notice = json.loads(result.stdout)["hookSpecificOutput"]
+    assert notice["hookEventName"] == "UserPromptSubmit"
+    assert "unavailable" in notice["additionalContext"]
+    assert "retry" in notice["additionalContext"]
+    assert not _run_hook(proxy, root, event="UserPromptSubmit", session_id="two").stdout
+    assert not _run_hook(proxy, root, event="SessionEnd").stdout
+
+
 def test_retire_after_disable_without_relay(proxy: Path) -> None:
     root = _enabled(proxy / "repo")
     assert _run_hook(proxy, root).stdout

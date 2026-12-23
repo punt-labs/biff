@@ -544,8 +544,10 @@ does not authorize a reply or a command.
 
 With polling enabled, the prompt hook checks for new mail when you submit
 a prompt. It asks the daemon for a count without marking messages read.
-The reminder contains no sender text. A muted session or unavailable
-daemon can leave the prompt silent. Use `read_messages` to check directly.
+The reminder contains no sender text. Muted sessions get no mail notice.
+If the proxy fails to deliver the prompt check, Devin receives a fixed
+unavailable notice. Retry on the next prompt or use `read_messages`
+with permission to check directly.
 An idle client receives no new turn. Desktop and Cloud delivery are unverified.
 
 Startup ignores `.punt-labs/biff/wake`. The experimental Node helper
