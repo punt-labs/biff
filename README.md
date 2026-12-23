@@ -508,13 +508,19 @@ provisions MCP Proxy 0.7.0 or newer and checks the `devin` profile at
 `~/.punt-labs/mcp-proxy/devin.toml` with mode `0600`, even without Claude.
 The standalone plugin can also supply this profile on session start.
 
-Session attribution is automatic and needs no operator-supplied values.
-The SessionStart hook records Devin's session ID in a file under
-`.punt-labs/biff/sessions/` keyed by the per-session segment of
-`DEVIN_TRACEPARENT`; the plugin's stdio wrapper reads back the file for
-its own session and launches `mcp-proxy --config devin` with that ID.
-Sessions currently register under the proxy profile's Claude identity and
-share its mailbox until the daemon accepts a declared user header.
+Open Devin in an enabled Git checkout. To opt in privately, run
+`biff enable --scope local` there and restart Devin. The plugin needs
+`git` and `python3` (3.9 or later) on PATH. Startup does not create team
+configuration, change Git exclusions or scan other checkouts.
+
+The start hook records the physical checkout and session ID under
+`~/.punt-labs/biff/devin/`. The launcher uses the session segment of
+`DEVIN_TRACEPARENT` to find its record and runs `mcp-proxy --config devin`.
+It rejects missing, conflicting or unsafe state. Disabling Biff blocks
+new work but still lets a matching end hook close the session. After
+24 hours, the hook can only remove its own expired local record.
+A separate record does not separate mailboxes: Devin can
+still register as Claude. Check the account before reading mail.
 
 When Devin lists names and versions without sources, Biff offers to update
 Devin and check again. Updating the official Biff plugin requires separate
@@ -544,8 +550,10 @@ With Devin CLI 3000.17.20, a real message was available through
 `read_messages` but triggered neither a watcher nor a prompt reminder.
 Desktop and Cloud delivery are unverified.
 
-**Leave experimental wake off.** Its Node helper can spend unattended
-turns. Removing the checkout marker did not stop an active watcher.
+Startup ignores `.punt-labs/biff/wake`. The experimental Node helper
+in [v1.29.1](https://github.com/punt-labs/biff/tree/v1.29.1/devin-plugin)
+can spend unattended turns. Removing the marker does not stop a running
+watcher from that version.
 The [client evidence](DESIGN.md#des-148-devin-wake--a-plugin-side-watcher-resumes-detached-and-cloud-sessions)
 distinguishes shared sessions from automatic delivery.
 
@@ -555,14 +563,6 @@ so the agent's verbatim emission is the whole display path. A
 `PostToolUse` hook matching `mcp__biff__` re-injects multi-line tool
 output into the agent's context with the emit-verbatim instruction,
 but the agent's reply still determines what the operator sees.
-
-Its self-contained
-SessionStart command is inline in `hooks.json`, requiring no plugin-root
-variable. It creates missing local team configuration and Devin identity
-records in `DEVIN_PROJECT_DIR` and repositories under `~/repos/`,
-excluding newly created files from Git without overwriting existing
-configuration. It does not run `biff enable` or change repository
-enablement policy.
 
 ### OpenCode
 

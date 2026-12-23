@@ -12367,6 +12367,36 @@ presentation never calls the daemon or adds another model message.
 **Status:** SETTLED
 **Topic:** The Devin plugin's transport and session attribution.
 
+**Revision (2026-12-22).** The launcher and hooks share one isolated
+Python script. A checkout may enable Biff but cannot supply a session
+record, install an identity, or authorize a paid turn. Keep the trace
+segment under `~/.punt-labs/biff/devin/` instead of the repository.
+Bind the record to the physical worktree and the host session ID.
+Wait briefly for a racing start, never for a conflicting record.
+Refuse a writable parent, a redirected path or a foreign profile.
+Match the installer's one exception: `mcp-proxy` may be `0775` directly
+inside an owner-only `0700` `.punt-labs`. Session state stays private.
+Session end removes only a matching record even if the proxy is gone.
+During publication the final and temporary names briefly share one
+inode. Wait briefly on the open descriptor, then require a single link
+to the original file. Never accept a permanent alias. Opt-out blocks
+new work, not a verified end for a session already started. After 24
+hours the only permitted action is local removal by a matching end:
+an old trace must not end a newer run remotely.
+
+**Alternatives.** Accepting two links would also accept a permanent
+alias. Changing permissions on a shared parent would modify files we
+do not own. Refuse both. Waiting until the proxy returns to remove a
+record lets a delayed end erase its replacement. Instead, serialize
+retirement on the open record and remove it before calling the proxy.
+
+The plugin relies on the host for workspace trust. It does not enumerate
+repositories or write configuration into them. A shared account is not
+proof of mailbox isolation, and a checkout marker is not owner consent.
+The experimental watcher in DES-148 is not launched by these hooks.
+
+### Original transport decision
+
 **Decision.** Devin CLI declares a stdio MCP server whose wrapper launches
 `mcp-proxy --config devin`; the proxy carries the authenticated WebSocket to
 biffd, the same transport Claude Code uses with its own profile. Attribution

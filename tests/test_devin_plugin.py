@@ -5,9 +5,10 @@ from __future__ import annotations
 import json
 import os
 import re
+import runpy
 import shutil
 import subprocess
-import threading
+import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -17,15 +18,13 @@ import pytest
 import yaml
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Callable, Iterator
 
 _SURFACE = Path(__file__).resolve().parent.parent / "devin-plugin"
 _CONFIG = ".punt-labs/biff/config.local.yaml"
 _IDENTITY = ".punt-labs/ethos/identities/devin.yaml"
-_EXPECTED_CONFIG = {
-    "team": {"members": ["jmf-pobox", "github-actions"]},
-    "peers": {"orgs": ["punt-labs"], "repos": ["local-scripts"]},
-}
+_SESSIONS = ".punt-labs/biff/devin"
+_PROFILE = ".punt-labs/mcp-proxy/devin.toml"
 
 
 def _git(repo: Path, *args: str) -> str:
@@ -43,9 +42,54 @@ def _repo(path: Path) -> Path:
     return path
 
 
-def _hook() -> str:
-    events = json.loads((_SURFACE / "hooks.json").read_text())
-    return cast("str", events["SessionStart"][0]["hooks"][0]["command"])
+def _snapshot(repo: Path) -> dict[Path, bytes]:
+    return {
+        file.relative_to(repo): file.read_bytes()
+        for file in repo.rglob("*")
+        if file.is_file()
+    }
+
+
+@pytest.mark.usefixtures("proxy")
+def test_explicit_checkout_only(tmp_path: Path) -> None:
+    project = _repo(tmp_path / "repos" / 'selected "tree"')
+    enabled = project / ".punt-labs/local/biff/enabled"
+    enabled.parent.mkdir(parents=True)
+    enabled.touch()
+    child = project / "subdir"
+    child.mkdir()
+    sibling = _repo(tmp_path / "repos/punt-labs")
+    (sibling / ".punt-labs/biff").mkdir(parents=True)
+    (sibling / ".punt-labs/biff/enabled").touch()
+    before = _snapshot(tmp_path)
+    result = _run_hook(tmp_path, child)
+    assert result.returncode == 0
+    assert not result.stderr
+    assert json.loads(result.stdout) == {
+        "session_id": "test-session-id",
+        "cwd": str(project),
+    }
+    after = _snapshot(tmp_path)
+    assert {path: after[path] for path in before} == before
+    assert not (project / _IDENTITY).exists()
+    assert not (sibling / _CONFIG).exists()
+    assert not (sibling / _IDENTITY).exists()
+    assert not (project / _CONFIG).exists()
+
+
+@pytest.mark.parametrize("marker", ["biff/opt-out", "local/biff/disabled", "absent"])
+def test_inactive_never_enrolls(tmp_path: Path, marker: str) -> None:
+    repo = _repo(tmp_path / "repos/untrusted")
+    if marker != "absent":
+        for name in ("biff/enabled", marker):
+            path = repo / ".punt-labs" / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.touch()
+    before = _snapshot(tmp_path)
+    result = _run_hook(tmp_path, repo)
+    assert _snapshot(tmp_path) == before
+    assert result.returncode == 0
+    assert "biff" in result.stderr
 
 
 TRACEPARENT = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
@@ -55,157 +99,414 @@ _SEGMENT = "00f067aa0ba902b7"
 _OTHER_TRACE = "00-4bf92f3577b34da6a3ce929d0e0e4736-1111111111111111-01"
 
 
+@pytest.fixture
+def proxy(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    directory = tmp_path / "bin"
+    directory.mkdir()
+    exe = directory / "mcp-proxy"
+    exe.write_text(
+        '#!/bin/sh\n[ "$1 $2" = "--config devin" ] || exit 2\n'
+        'if [ "$3" = "--hook" ]; then cat; else echo "$CLAUDE_CODE_SESSION_ID"; fi\n'
+    )
+    exe.chmod(0o700)
+    node = directory / "node"
+    node.write_text('#!/bin/sh\ntouch "$HOME/woke"\n')
+    node.chmod(0o700)
+    monkeypatch.setenv("PATH", f"{directory}:{os.environ['PATH']}")
+    return tmp_path
+
+
 def _run_hook(
     home: Path,
-    project: Path | None = None,
+    project: Path,
     *,
     traceparent: str = TRACEPARENT,
     session_id: str = "test-session-id",
+    event: str = "SessionStart",
+    payload: str | None = None,
+    cwd: Path | None = None,
+    no_home: bool = False,
 ) -> subprocess.CompletedProcess[str]:
+    hooks = json.loads((_SURFACE / "hooks.json").read_text())
+    command = hooks[event][0]["hooks"][0]["command"]
     return subprocess.run(  # noqa: S603
-        ["/bin/sh", "-c", _hook()],
-        cwd=home,
+        ["/bin/sh", "-c", command],
         env={
-            **os.environ,
-            "HOME": str(home),
-            "DEVIN_PROJECT_DIR": str(project) if project else "",
+            "PATH": os.environ["PATH"],
+            "HOME": "" if no_home else str(home),
+            "DEVIN_PROJECT_DIR": str(project),
+            "DEVIN_PLUGIN_ROOT": str(_SURFACE),
             "DEVIN_TRACEPARENT": traceparent,
-            "CLAUDE_PLUGIN_ROOT": "",
+            "GIT_CEILING_DIRECTORIES": str(home.parent),
             "BIFF_RELAY_TOKEN": "test-sensitive-relay-value",
             "MCP_BIFF_DAEMON_TOKEN": "test-sensitive-daemon-value",
-            "GIT_CONFIG_GLOBAL": os.devnull,
-            "GIT_CONFIG_NOSYSTEM": "1",
         },
-        input=json.dumps(
-            {
-                "hook_event_name": "SessionStart",
-                "source": "startup",
-                "session_id": session_id,
-            }
-        ),
-        capture_output=True,
+        cwd=cwd or project,
+        input=payload
+        or json.dumps({"session_id": session_id, "hook_event_name": event}),
         text=True,
-        check=False,
+        capture_output=True,
+        timeout=15,
     )
 
 
-def _server() -> dict[str, object]:
-    return cast(
-        "dict[str, object]",
-        json.loads((_SURFACE / ".mcp.json").read_text())["mcpServers"]["biff"],
-    )
-
-
-def test_manifest_and_server() -> None:
-    """The server is a stdio wrapper around mcp-proxy; Devin CLI cannot run
-    headerScript, so the authenticated path is the proxy profile."""
-    manifest = json.loads((_SURFACE / ".devin-plugin/plugin.json").read_text())
-    assert manifest["name"] == "biff"
-    assert manifest["author"]["name"] == "Punt Labs"
-    server = _server()
-    assert "mcpServers" not in manifest
-    assert server.keys() == {"command", "args"}
-    assert server["command"] == "sh"
-    command = cast("list[str]", server["args"])[-1]
-    assert "mcp-proxy --config devin" in command
-    assert "CLAUDE_CODE_SESSION_ID" in command
-    assert "DEVIN_TRACEPARENT" in command
-    assert "url" not in server and "headerScript" not in server
-    assert "MCP_BIFF_DAEMON_TOKEN" not in json.dumps(server)
-    assert "TOKEN" not in json.dumps(manifest).upper()
-
-
-def test_hook_wiring_and_surface_paths() -> None:
-    """Hook commands are self-contained without plugin-root path expansion."""
-    events = json.loads((_SURFACE / "hooks.json").read_text())
-    hook = events["SessionStart"][0]["hooks"][0]
-    assert hook["type"] == "command"
-    assert hook["timeout"] == 30
-    assert _hook().startswith("#!/bin/sh\n")
-    for path in _SURFACE.rglob("*"):
-        if not path.is_file():
-            continue
-        assert "CLAUDE_PLUGIN_ROOT" not in path.read_text()
-
-
-def test_lifecycle_hook_relay_wiring() -> None:
-    """SessionStart, UserPromptSubmit and SessionEnd relay through the script."""
-    events = json.loads((_SURFACE / "hooks.json").read_text())
-    script = _SURFACE / "scripts" / "biff-hook.sh"
-    assert script.is_file() and os.access(script, os.X_OK)
-    relays = [
-        (name, hook["command"].rsplit(" ", 1)[-1])
-        for name, entries in events.items()
-        for entry in entries
-        for hook in entry["hooks"]
-        if "biff-hook.sh" in hook["command"]
-    ]
-    assert relays == [
-        ("SessionStart", "session-start"),
-        ("UserPromptSubmit", "unread-nudge"),
-        ("SessionEnd", "session-end"),
-    ]
-    for entry in (
-        events["SessionStart"][1],
-        events["UserPromptSubmit"][0],
-        events["SessionEnd"][0],
-    ):
-        assert entry["hooks"][0]["command"].startswith(
-            '"$DEVIN_PLUGIN_ROOT/scripts/biff-hook.sh" '
-        )
-
-
-def _run_hook_relay(
-    cwd: Path, event: str, payload: str
+def _stdio(
+    home: Path, cwd: Path, trace: str = TRACEPARENT
 ) -> subprocess.CompletedProcess[str]:
-    """Run the hook wrapper with a stub mcp-proxy that echoes its stdin."""
-    proxy = cwd / "bin" / "mcp-proxy"
-    proxy.parent.mkdir(parents=True, exist_ok=True)
-    proxy.write_text("#!/bin/sh\ncat\n")
-    proxy.chmod(0o755)
-    profile = cwd / "home/.punt-labs/mcp-proxy/devin.toml"
-    profile.parent.mkdir(parents=True, exist_ok=True)
-    profile.touch()
+    server = json.loads((_SURFACE / ".mcp.json").read_text())["mcpServers"]["biff"]
+    assert server["command"] == "python3"
+    args = [s.replace("${CLAUDE_PLUGIN_ROOT}", str(_SURFACE)) for s in server["args"]]
     return subprocess.run(  # noqa: S603
-        ["/bin/sh", str(_SURFACE / "scripts" / "biff-hook.sh"), event],
+        [sys.executable, *args],
         cwd=cwd,
         env={
-            "PATH": f"{proxy.parent}:{os.environ['PATH']}",
-            "HOME": str(cwd / "home"),
+            "PATH": os.environ["PATH"],
+            "HOME": str(home),
+            "DEVIN_TRACEPARENT": trace,
+            "CLAUDE_CODE_SESSION_ID": "do-not-inherit",
         },
-        input=payload,
-        capture_output=True,
         text=True,
-        check=False,
-        timeout=10,
+        capture_output=True,
+        timeout=15,
     )
 
 
-def test_hook_relay_appends_cwd(tmp_path: Path) -> None:
-    """Devin hook payloads omit cwd; the wrapper adds an absolute one."""
-    result = _run_hook_relay(
-        tmp_path, "unread-nudge", '{"session_id": "s1", "prompt": "hi"}'
+def _enabled(path: Path) -> Path:
+    repo = _repo(path)
+    directory = repo / ".punt-labs/biff"
+    directory.mkdir(parents=True)
+    (directory / "enabled").touch()
+    return repo
+
+
+def test_session_lifetime_and_concurrent_launchers(proxy: Path) -> None:
+    root = _enabled(proxy / "tree")
+    (root / ".punt-labs/biff/wake").touch()
+    before = _snapshot(root)
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        launchers = [
+            pool.submit(_stdio, proxy, root, trace)
+            for trace in (TRACEPARENT, _OTHER_TRACE)
+        ]
+        time.sleep(0.25)
+        first = pool.submit(_run_hook, proxy, root, session_id="one")
+        second = pool.submit(
+            _run_hook, proxy, root, traceparent=_OTHER_TRACE, session_id="two"
+        )
+        for started in (first, second):
+            assert not started.result().stderr
+        assert [p.result().stdout.strip() for p in launchers] == ["one", "two"]
+    assert not (proxy / "woke").exists()
+    assert _snapshot(root) == before
+    for path in [proxy / _PROFILE, *(proxy / _SESSIONS).iterdir()]:
+        assert path.stat().st_mode & 0o777 == 0o600
+        assert b"test-sensitive" not in path.read_bytes()
+    assert (proxy / _SESSIONS).stat().st_mode & 0o777 == 0o700
+    assert not _run_hook(proxy, root, session_id="one").stderr
+    assert not _run_hook(proxy, root, session_id="other").stdout
+    assert not _run_hook(proxy, root, event="SessionEnd", session_id="two").stdout
+    assert _stdio(proxy, root).stdout.strip() == "one"
+    assert _run_hook(proxy, root, event="SessionEnd", session_id="one").stdout
+    assert not (proxy / _SESSIONS / _SEGMENT).exists()
+    assert not _run_hook(proxy, root, event="SessionEnd", session_id="one").stdout
+    assert _stdio(proxy, root, _OTHER_TRACE).stdout.strip() == "two"
+
+
+def test_publication_finishes_during_validation(
+    proxy: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _enabled(proxy / "repo")
+    assert _run_hook(proxy, root).stdout
+    profile = proxy / _PROFILE
+    temporary = profile.with_suffix(".tmp")
+    temporary.hardlink_to(profile)
+    script = runpy.run_path(str(_SURFACE / "scripts/biff_session.py"))
+    read = cast("Callable[[Path], bytes]", script["read_private"])
+    original = os.fstat
+
+    def finish_publication(fd: int) -> os.stat_result:
+        info = original(fd)
+        if info.st_nlink == 2 and info.st_ino == profile.stat().st_ino:
+            temporary.unlink()
+        return info
+
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "fstat", finish_publication)
+        assert read(profile) == profile.read_bytes()
+    temporary.hardlink_to(profile)
+    assert _stdio(proxy, root).returncode != 0
+    assert temporary.samefile(profile)
+
+
+def test_retire_after_disable_relays_only_matching_end(proxy: Path) -> None:
+    root = _enabled(proxy / "repo")
+    assert _run_hook(proxy, root).stdout
+    record = proxy / _SESSIONS / _SEGMENT
+    assert record.exists()
+    (root / ".punt-labs/biff/opt-out").touch()
+    assert not _run_hook(proxy, root, event="UserPromptSubmit").stdout
+    assert _stdio(proxy, root).returncode != 0
+    assert not _run_hook(proxy, root, event="SessionEnd", session_id="two").stdout
+    assert record.exists()
+    end = _run_hook(proxy, root, event="SessionEnd")
+    assert json.loads(end.stdout) == {"cwd": str(root), "session_id": "test-session-id"}
+    assert not record.exists()
+    assert not _run_hook(proxy, root, event="SessionEnd").stdout
+
+
+def test_end_cannot_erase_replacement_during_relay(proxy: Path) -> None:
+    root = _enabled(proxy / "repo")
+    assert _run_hook(proxy, root).stdout
+    record = proxy / _SESSIONS / _SEGMENT
+    replacement = record.with_suffix(".next")
+    replacement.write_text(json.dumps({"session_id": "next", "root": str(root)}))
+    replacement.chmod(0o600)
+    binary = proxy / "bin/mcp-proxy"
+    binary.write_text(
+        '#!/bin/sh\nif [ "$4" = session-end ]; then\n'
+        f'  record="$HOME/{_SESSIONS}/{_SEGMENT}"\n'
+        '  mv "$record.next" "$record"\n'
+        "  cat\n"
+        'else echo "$CLAUDE_CODE_SESSION_ID"\nfi\n'
     )
-    assert result.returncode == 0
-    forwarded = json.loads(result.stdout)
-    assert forwarded["session_id"] == "s1"
-    assert forwarded["cwd"] == str(tmp_path)
+    assert _run_hook(proxy, root, event="SessionEnd").stdout
+    assert record.exists()
+    assert _stdio(proxy, root).stdout.strip() == "next"
 
 
-def test_hook_relay_appended_cwd_wins(tmp_path: Path) -> None:
-    """A duplicated key takes the last value, so the real cwd overrides."""
-    result = _run_hook_relay(
-        tmp_path, "session-end", '{"session_id": "s1", "cwd": "/bogus"}'
+def test_expired_record_only_allows_matching_local_retirement(proxy: Path) -> None:
+    root = _enabled(proxy / "repo")
+    assert _run_hook(proxy, root).stdout
+    record = proxy / _SESSIONS / _SEGMENT
+    ago = time.time() - 90000
+    os.utime(record, (ago, ago))
+    assert not _run_hook(proxy, root).stdout
+    assert not _run_hook(proxy, root, event="UserPromptSubmit").stdout
+    assert _stdio(proxy, root).returncode != 0
+    assert not _run_hook(proxy, root, event="SessionEnd", session_id="two").stdout
+    assert record.exists()
+    assert not _run_hook(proxy, root, event="SessionEnd").stdout
+    assert not record.exists()
+
+
+def _without_proxy(proxy: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    tools = proxy / "without-proxy"
+    tools.mkdir()
+    for name in ("git", "python3"):
+        binary = shutil.which(name)
+        assert binary
+        (tools / name).symlink_to(binary)
+    monkeypatch.setenv("PATH", str(tools))
+
+
+def test_retire_without_proxy(proxy: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    root = _enabled(proxy / "repo")
+    assert _run_hook(proxy, root).stdout
+    _without_proxy(proxy, monkeypatch)
+    result = _run_hook(proxy, root, event="SessionEnd")
+    assert not (proxy / _SESSIONS / _SEGMENT).exists()
+    assert result.stderr
+
+
+def test_writable_home_cannot_supply_state(proxy: Path) -> None:
+    root = _enabled(proxy / "repo")
+    proxy.chmod(0o777)
+    assert not _run_hook(proxy, root).stdout
+    assert not (proxy / _PROFILE).exists()
+
+
+@pytest.mark.parametrize(
+    "folder", [_SESSIONS, ".punt-labs/biff", ".punt-labs/mcp-proxy"]
+)
+def test_untrusted_state_directory_after_start(proxy: Path, folder: str) -> None:
+    root = _enabled(proxy / "repo")
+    assert _run_hook(proxy, root).stdout
+    (proxy / folder).chmod(0o777)
+    assert _stdio(proxy, root).returncode != 0
+    assert not _run_hook(proxy, root, event="UserPromptSubmit").stdout
+    assert not _run_hook(proxy, root).stdout
+
+
+def test_installer_proxy_directory_requires_private_parent(proxy: Path) -> None:
+    root = _enabled(proxy / "repo")
+    folder = (proxy / _PROFILE).parent
+    folder.mkdir(parents=True)
+    folder.chmod(0o775)
+    folder.parent.chmod(0o755)
+    assert not _run_hook(proxy, root).stdout
+    assert not (proxy / _PROFILE).exists()
+    folder.parent.chmod(0o700)
+    assert _run_hook(proxy, root).stdout
+    assert _stdio(proxy, root).stdout.strip() == "test-session-id"
+    folder.parent.chmod(0o755)
+    assert _stdio(proxy, root).returncode != 0
+
+
+def test_profile_conflict_after_start_blocks_hooks(proxy: Path) -> None:
+    root = _enabled(proxy / "repo")
+    assert _run_hook(proxy, root).stdout
+    profile = proxy / _PROFILE
+    profile.write_text("foreign")
+    result = _run_hook(proxy, root, event="UserPromptSubmit")
+    assert not result.stdout and result.stderr
+    assert profile.read_text() == "foreign"
+
+
+def test_workspace_cannot_be_home_state(proxy: Path) -> None:
+    repo = _enabled(proxy / "repo")
+    home = repo / "sub"
+    home.mkdir()
+    before = _snapshot(repo)
+    assert not _run_hook(home, repo).stdout
+    assert _snapshot(repo) == before
+
+
+def test_interrupted_profile_and_linked_marker(proxy: Path) -> None:
+    root = _enabled(proxy / "repo")
+    marker = root / ".punt-labs/biff/enabled"
+    external = proxy / "outside"
+    marker.rename(external)
+    marker.symlink_to(external)
+    assert not _run_hook(proxy, root).stdout
+    assert not (proxy / _PROFILE).exists()
+    marker.unlink()
+    marker.touch()
+    partial = (proxy / _PROFILE).with_suffix(".tmp")
+    partial.parent.parent.mkdir(mode=0o700)
+    partial.parent.mkdir(mode=0o700)
+    partial.write_text("partial")
+    assert _run_hook(proxy, root).stdout
+    assert partial.read_text() == "partial"
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        '{"session_id":"one","cwd":"/bogus"}',
+        '{"session_id":"one","session_id":"two"}',
+        '{"session_id":"one","cwd":"x","cwd":"y"}',
+        '{"session_id":"../../outside"}',
+        '{"session_id":"invalid.for.routing"}',
+        '{"session_id":"${SESSION}"}',
+        "not json",
+    ],
+)
+def test_invalid_hook_is_not_forwarded(proxy: Path, payload: str) -> None:
+    root = _enabled(proxy / "repo")
+    result = _run_hook(proxy, root, payload=payload)
+    assert result.returncode == 0 and not result.stdout and "biff:" in result.stderr
+    assert not (proxy / _PROFILE).exists()
+
+
+def test_payload_cwd_cannot_probe_another_directory(proxy: Path) -> None:
+    root = _enabled(proxy / "repo")
+    other = _repo(proxy / "other")
+    errors: list[str] = []
+    for path in (other, other / "missing"):
+        payload = json.dumps({"session_id": "one", "cwd": str(path)})
+        result = _run_hook(proxy, root, payload=payload)
+        assert not result.stdout
+        errors.append(result.stderr)
+    assert errors[0] == errors[1]
+    assert "hook directory mismatch" in errors[0]
+    assert not (proxy / _PROFILE).exists()
+
+
+def test_worktree_and_redacted_relay(proxy: Path) -> None:
+    root = _enabled(proxy / "main")
+    _git(root, "add", ".punt-labs/biff/enabled")
+    _git(
+        root,
+        "-c",
+        "user.email=t@example.org",
+        "-c",
+        "user.name=T",
+        "commit",
+        "-qm",
+        "enable",
     )
-    assert result.returncode == 0
-    assert json.loads(result.stdout)["cwd"] == str(tmp_path)
+    work = proxy / 'linked "checkout"'
+    _git(root, "worktree", "add", "--detach", str(work))
+    child = work / "sub"
+    child.mkdir()
+    payload = json.dumps(
+        {"cwd": str(child), "session_id": "one", "prompt": "secret", "user": "forged"},
+        indent=2,
+    )
+    result = _run_hook(proxy, work, payload=payload, cwd=child)
+    assert json.loads(result.stdout) == {"session_id": "one", "cwd": str(work)}
+    assert _stdio(proxy, child).stdout.strip() == "one"
+    assert _stdio(proxy, root).returncode != 0
+    assert not _run_hook(proxy, work, cwd=root).stdout
+    assert not _git(work, "status", "--porcelain")
+    assert not _git(root, "status", "--porcelain")
+    record = proxy / _SESSIONS / _SEGMENT
+    ago = time.time() - 90000
+    os.utime(record, (ago, ago))
+    assert _stdio(proxy, child).returncode != 0
 
 
-def test_hook_relay_tolerates_non_json(tmp_path: Path) -> None:
-    """A malformed payload still reaches the proxy as a bare cwd object."""
-    result = _run_hook_relay(tmp_path, "session-end", "not json")
-    assert result.returncode == 0
-    assert json.loads(result.stdout) == {"cwd": str(tmp_path)}
+@pytest.mark.parametrize(
+    "trace",
+    ["", "bad", _SEGMENT, "00-aaaa-bbbb-01", TRACEPARENT.replace(_SEGMENT, "0" * 16)],
+)
+def test_invalid_trace_never_attaches(proxy: Path, trace: str) -> None:
+    root = _enabled(proxy / "repo")
+    assert not _run_hook(proxy, root, traceparent=trace).stdout
+    assert _stdio(proxy, root, trace).returncode != 0
+    assert not (proxy / _SESSIONS).exists()
+
+
+@pytest.mark.parametrize(
+    "name",
+    [".punt-labs", ".punt-labs/biff", _SESSIONS, _PROFILE, f"{_SESSIONS}/{_SEGMENT}"],
+)
+def test_redirected_private_state(proxy: Path, name: str) -> None:
+    root = _enabled(proxy / "repo")
+    outside = proxy / "outside"
+    outside.mkdir()
+    link = proxy / name
+    link.parent.mkdir(parents=True, exist_ok=True)
+    link.symlink_to(outside, target_is_directory=True)
+    result = _run_hook(proxy, root)
+    assert result.stderr and not result.stdout
+    assert not list(outside.iterdir())
+    assert link.is_symlink()
+
+
+def test_preserve_user_files_and_ignore_policy(proxy: Path) -> None:
+    root = _enabled(proxy / "repo")
+    for name in (_CONFIG, _IDENTITY, ".punt-labs/biff/.gitignore", ".git/info/exclude"):
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("existing\n")
+    _git(root, "add", "-f", _CONFIG, _IDENTITY)
+    before = _snapshot(root)
+    root.chmod(0o555)
+    try:
+        assert _run_hook(proxy, root).stdout
+    finally:
+        root.chmod(0o755)
+    assert _snapshot(root) == before
+    profile = proxy / _PROFILE
+    profile.write_text("manual\n")
+    assert not _run_hook(proxy, root).stdout
+    assert _stdio(proxy, root).returncode != 0
+    assert profile.read_text() == "manual\n"
+
+
+def test_home_missing_tools_and_symlinked_checkout(
+    proxy: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _enabled(proxy / "repos/one")
+    alias = proxy / "alias"
+    alias.symlink_to(root, target_is_directory=True)
+    assert not _run_hook(proxy, alias).stdout
+    assert not _run_hook(proxy, root, no_home=True).stdout
+    assert not _run_hook(proxy, proxy).stdout
+    _without_proxy(proxy, monkeypatch)
+    assert "install mcp-proxy" in _run_hook(proxy, root).stderr
+    assert not (proxy / _PROFILE).exists()
 
 
 def _run_tool_output(payload: str) -> subprocess.CompletedProcess[str]:
@@ -397,72 +698,6 @@ def test_watcher_exits_without_an_unread_file(tmp_path: Path) -> None:
     assert watcher.returncode == 0
 
 
-def _run_hook_relay_env(
-    cwd: Path, event: str, payload: str, extra_bin: str = ""
-) -> subprocess.CompletedProcess[str]:
-    """Run the hook wrapper with stubs for mcp-proxy and any extra tools."""
-    proxy = cwd / "bin" / "mcp-proxy"
-    proxy.parent.mkdir(parents=True, exist_ok=True)
-    proxy.write_text("#!/bin/sh\ncat\n")
-    proxy.chmod(0o755)
-    if extra_bin:
-        stub = cwd / "bin" / "node"
-        stub.write_text(extra_bin)
-        stub.chmod(0o755)
-    profile = cwd / "home/.punt-labs/mcp-proxy/devin.toml"
-    profile.parent.mkdir(parents=True, exist_ok=True)
-    profile.touch()
-    return subprocess.run(  # noqa: S603
-        ["/bin/sh", str(_SURFACE / "scripts" / "biff-hook.sh"), event],
-        cwd=cwd,
-        env={
-            "PATH": f"{proxy.parent}:{os.environ['PATH']}",
-            "HOME": str(cwd / "home"),
-        },
-        input=payload,
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=10,
-    )
-
-
-def _node_recorder(tmp_path: Path) -> str:
-    return (
-        '#!/bin/sh\nprintf \'%s\\n\' "$@" >> "' + str(tmp_path / "node-calls") + '"\n'
-    )
-
-
-def test_wake_watcher_spawns_with_consent(tmp_path: Path) -> None:
-    """A wake-opted-in checkout spawns the detached watcher on start."""
-    marker = tmp_path / ".punt-labs/biff"
-    marker.mkdir(parents=True)
-    (marker / "wake").touch()
-    result = _run_hook_relay_env(
-        tmp_path,
-        "session-start",
-        '{"session_id": "wake-me"}',
-        _node_recorder(tmp_path),
-    )
-    assert result.returncode == 0
-    time.sleep(0.3)
-    calls = (tmp_path / "node-calls").read_text()
-    assert "biff-wake.ts" in calls and "wake-me" in calls
-
-
-def test_wake_watcher_stays_off_without_consent(tmp_path: Path) -> None:
-    """No .punt-labs/biff/wake marker, no watcher spawn."""
-    result = _run_hook_relay_env(
-        tmp_path,
-        "session-start",
-        '{"session_id": "wake-me"}',
-        _node_recorder(tmp_path),
-    )
-    assert result.returncode == 0
-    time.sleep(0.3)
-    assert not (tmp_path / "node-calls").exists()
-
-
 @pytest.mark.parametrize(
     "name",
     [
@@ -505,333 +740,6 @@ def test_poll_rule() -> None:
     assert "mcp-proxy" in text
     assert "serve.token" not in text
     assert "MCP_BIFF_RELAY_TOKEN" not in text
-
-
-def test_bootstrap_and_deduplication(tmp_path: Path) -> None:
-    """Every discovered repo gets private local files, without leaking the token."""
-    repos = [_repo(tmp_path / "repos" / name) for name in ("one", "two", "punt-labs")]
-    result = _run_hook(tmp_path, repos[0])
-    assert result.returncode == 0
-    assert result.stdout == result.stderr == ""
-    for repo in repos:
-        assert yaml.safe_load((repo / _CONFIG).read_text()) == _EXPECTED_CONFIG
-        assert yaml.safe_load((repo / _IDENTITY).read_text()) == {
-            "name": "Devin",
-            "handle": "devin",
-            "kind": "agent",
-            "email": "158243242+devin-ai-integration[bot]@users.noreply.github.com",
-            "github": "devin-ai-integration[bot]",
-        }
-        exclude = repo / _git(repo, "rev-parse", "--git-path", "info/exclude")
-        before = exclude.read_text()
-        for relative in (_CONFIG, _IDENTITY):
-            assert before.splitlines().count("/" + relative) == 1
-            assert _git(repo, "check-ignore", relative) == relative
-        assert _run_hook(tmp_path, repos[0]).returncode == 0
-        assert exclude.read_text() == before
-    for path in tmp_path.rglob("*"):
-        if path.is_file():
-            assert b"test-sensitive-relay-value" not in path.read_bytes()
-            assert b"test-sensitive-daemon-value" not in path.read_bytes()
-
-
-def test_preserves_existing_files(tmp_path: Path) -> None:
-    """Existing user configuration and identity records are never overwritten."""
-    repo = _repo(tmp_path / "project")
-    for relative in (_CONFIG, _IDENTITY):
-        path = repo / relative
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text("existing: user-owned\n")
-    assert _run_hook(tmp_path, repo).returncode == 0
-    for relative in (_CONFIG, _IDENTITY):
-        assert (repo / relative).read_text() == "existing: user-owned\n"
-    assert _git(repo, "ls-files", "--others", "--exclude-standard").splitlines() == [
-        _CONFIG,
-        _IDENTITY,
-    ]
-
-
-def test_already_ignored_files(tmp_path: Path) -> None:
-    """Repository ignore rules need no redundant local exclusions."""
-    repo = _repo(tmp_path / "project")
-    (repo / ".gitignore").write_text(".punt-labs/\n")
-    exclude = repo / _git(repo, "rev-parse", "--git-path", "info/exclude")
-    before = exclude.read_bytes()
-    assert _run_hook(tmp_path, repo).returncode == 0
-    assert exclude.read_bytes() == before
-    assert (repo / _CONFIG).exists()
-
-
-@pytest.mark.parametrize("relative", [_IDENTITY, _CONFIG])
-def test_negation_gets_private_nested_ignore(tmp_path: Path, relative: str) -> None:
-    """A repository negation cannot expose newly vended bootstrap files."""
-    repo = _repo(tmp_path / "project")
-    parent = Path(relative).parent
-    (repo / ".gitignore").write_text(f"!{parent}/**\n")
-    result = _run_hook(tmp_path, repo)
-    assert result.returncode == 0
-    assert result.stdout == result.stderr == ""
-    assert (repo / relative).is_file()
-    ignore = parent / ".gitignore"
-    assert (repo / ignore).read_text() == f"/{Path(relative).name}\n/.gitignore\n"
-    assert _git(repo, "check-ignore", relative, str(ignore)).splitlines() == [
-        relative,
-        str(ignore),
-    ]
-    assert _git(repo, "status", "--porcelain", "--", relative, str(ignore)) == ""
-    before = (repo / ignore).read_bytes()
-    assert _run_hook(tmp_path, repo).returncode == 0
-    assert (repo / ignore).read_bytes() == before
-
-
-@pytest.mark.parametrize("relative", [_IDENTITY, _CONFIG])
-@pytest.mark.parametrize("existing", ["untracked", "tracked", "deleted", "symlink"])
-def test_negation_with_existing_ignore_removes_created_file(
-    tmp_path: Path, relative: str, existing: str
-) -> None:
-    """Existing ignore policy is never overwritten to conceal bootstrap output."""
-    repo = _repo(tmp_path / "project")
-    parent = Path(relative).parent
-    (repo / ".gitignore").write_text(f"!{parent}/**\n")
-    ignore = repo / parent / ".gitignore"
-    ignore.parent.mkdir(parents=True)
-    content = "# user-owned ignore policy\n"
-    outside = tmp_path / "outside-ignore"
-    if existing == "symlink":
-        outside.write_text(content)
-        ignore.symlink_to(outside)
-    else:
-        ignore.write_text(content)
-        if existing in {"tracked", "deleted"}:
-            _git(repo, "add", "--", str(parent / ".gitignore"))
-        if existing == "deleted":
-            ignore.unlink()
-    result = _run_hook(tmp_path, repo)
-    assert result.returncode == 0
-    assert result.stdout == ""
-    if existing == "symlink":
-        assert "symbolic links" in result.stderr
-    else:
-        assert result.stderr == ""
-    assert not (repo / relative).exists()
-    assert _git(repo, "status", "--porcelain", "--", relative) == ""
-    if existing == "deleted":
-        assert not ignore.exists()
-    else:
-        assert ignore.read_text() == content
-    if existing == "symlink":
-        assert ignore.is_symlink()
-        assert outside.read_text() == content
-
-
-@pytest.mark.parametrize("relative", [_IDENTITY, _CONFIG])
-def test_negation_preserves_preexisting_file(tmp_path: Path, relative: str) -> None:
-    """Fail-safe removal applies only to files created during this invocation."""
-    repo = _repo(tmp_path / "project")
-    parent = Path(relative).parent
-    (repo / ".gitignore").write_text(f"!{parent}/**\n")
-    target = repo / relative
-    target.parent.mkdir(parents=True)
-    target.write_text("user-owned\n")
-    assert _run_hook(tmp_path, repo).returncode == 0
-    assert target.read_text() == "user-owned\n"
-    assert not (target.parent / ".gitignore").exists()
-
-
-def test_outside_repositories(tmp_path: Path) -> None:
-    """A session with no repositories is a silent successful no-op."""
-    result = _run_hook(tmp_path, tmp_path)
-    assert result.returncode == 0
-    assert result.stdout == result.stderr == ""
-    assert list(tmp_path.iterdir()) == []
-
-
-def test_write_failure_is_nonfatal(tmp_path: Path) -> None:
-    """An unwritable destination does not prevent session startup."""
-    repo = _repo(tmp_path / "project")
-    (repo / ".punt-labs").write_text("not a directory")
-    result = _run_hook(tmp_path, repo)
-    assert result.returncode == 0
-    assert result.stdout == ""
-    assert result.stderr != ""
-
-
-@pytest.mark.parametrize(
-    "parent",
-    [
-        ".punt-labs",
-        ".punt-labs/biff",
-        ".punt-labs/ethos",
-        ".punt-labs/ethos/identities",
-    ],
-)
-def test_symlinked_parents_are_skipped(tmp_path: Path, parent: str) -> None:
-    """Repository-controlled parent symlinks cannot redirect bootstrap writes."""
-    repo = _repo(tmp_path / "project")
-    outside = tmp_path / "outside"
-    outside.mkdir()
-    link = repo / parent
-    link.parent.mkdir(parents=True, exist_ok=True)
-    link.symlink_to(outside, target_is_directory=True)
-    result = _run_hook(tmp_path, repo)
-    assert result.returncode == 0
-    assert result.stdout == result.stderr == ""
-    assert list(outside.iterdir()) == []
-
-
-def _run_wrapper(
-    repo: Path, env: dict[str, str], home: Path | None = None
-) -> subprocess.CompletedProcess[str]:
-    """Run the stdio command Devin would launch, with a fake mcp-proxy on PATH."""
-    proxy = repo / "bin" / "mcp-proxy"
-    proxy.parent.mkdir(parents=True, exist_ok=True)
-    proxy.write_text("#!/bin/sh\necho PROXY_EXECUTED\nenv | grep -E 'CLAUDE|BIFF'\n")
-    proxy.chmod(0o755)
-    if home is None:
-        home = repo / "home"
-        profile = home / ".punt-labs/mcp-proxy/devin.toml"
-        profile.parent.mkdir(parents=True)
-        profile.touch()
-    command = cast("list[str]", _server()["args"])
-    return subprocess.run(  # noqa: S603
-        ["/bin/sh", *command],
-        cwd=repo,
-        env={
-            "PATH": f"{proxy.parent}:{os.environ['PATH']}",
-            "HOME": str(home),
-            "GIT_CONFIG_GLOBAL": os.devnull,
-            "GIT_CONFIG_NOSYSTEM": "1",
-            **env,
-        },
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=15,
-    )
-
-
-def test_wrapper_declares_the_recorded_session(tmp_path: Path) -> None:
-    """A session record written by the hook reaches the proxy env."""
-    repo = _repo(tmp_path / "project")
-    result = _run_hook(tmp_path, repo)
-    assert result.returncode == 0
-    recorded = repo / ".punt-labs/biff/sessions" / _SEGMENT
-    assert recorded.read_text().strip() == "test-session-id"
-    assert _git(repo, "check-ignore", str(recorded.relative_to(repo))) != ""
-    out = _run_wrapper(repo, {"DEVIN_TRACEPARENT": TRACEPARENT})
-    assert out.returncode == 0
-    assert "CLAUDE_CODE_SESSION_ID=test-session-id" in out.stdout
-
-
-@pytest.mark.parametrize(
-    "env",
-    [
-        {},
-        {"DEVIN_TRACEPARENT": ""},
-        {"DEVIN_TRACEPARENT": "not-a-traceparent"},
-        {"DEVIN_TRACEPARENT": "00-aaaa-bbbb-01"},
-    ],
-)
-def test_wrapper_fails_closed_without_a_session_record(
-    tmp_path: Path, env: dict[str, str]
-) -> None:
-    """No session record, no proxy: the server exits nonzero instead of
-    connecting unattributed."""
-    repo = _repo(tmp_path / "project")
-    result = _run_wrapper(repo, env)
-    assert result.returncode != 0
-    # The stub proxy prints a sentinel plus environment lines when it runs;
-    # empty stdout proves the wrapper never reached the exec.
-    assert result.stdout == ""
-
-
-def test_hook_prunes_stale_session_records(tmp_path: Path) -> None:
-    """Session files older than a day are removed on the next session start."""
-    repo = _repo(tmp_path / "project")
-    stale_dir = repo / ".punt-labs/biff/sessions"
-    stale_dir.mkdir(parents=True)
-    stale = stale_dir / "0123456789abcdef"
-    stale.write_text("old-session\n")
-    old_time = stale.stat().st_mtime - (2 * 86400)
-    os.utime(stale, (old_time, old_time))
-    fresh = stale_dir / "ffffffffffffffff"
-    fresh.write_text("young-session\n")
-    young_time = fresh.stat().st_mtime - (23 * 3600)
-    os.utime(fresh, (young_time, young_time))
-    assert _run_hook(tmp_path, repo).returncode == 0
-    assert not stale.exists()
-    assert fresh.exists()
-    assert (stale_dir / _SEGMENT).read_text().strip() == "test-session-id"
-
-
-def test_symlinked_sessions_ancestor_never_prunes_outside(tmp_path: Path) -> None:
-    """A symlinked .punt-labs ancestor must not redirect the prune outside."""
-    repo = _repo(tmp_path / "project")
-    outside = tmp_path / "outside"
-    sessions = outside / "biff/sessions"
-    sessions.mkdir(parents=True)
-    old_file = sessions / "0123456789abcdef"
-    old_file.write_text("victim\n")
-    old_time = old_file.stat().st_mtime - (2 * 86400)
-    os.utime(old_file, (old_time, old_time))
-    (repo / ".punt-labs").symlink_to(outside, target_is_directory=True)
-    assert _run_hook(tmp_path, repo).returncode == 0
-    assert old_file.read_text() == "victim\n"
-    assert not (sessions / _SEGMENT).exists()
-
-
-def test_concurrent_sessions_get_separate_records(tmp_path: Path) -> None:
-    """Two sessions in one checkout never share a session file."""
-    repo = _repo(tmp_path / "project")
-    assert _run_hook(tmp_path, repo).returncode == 0
-    other = _run_hook(tmp_path, repo, traceparent=_OTHER_TRACE, session_id="other")
-    assert other.returncode == 0
-    sessions = repo / ".punt-labs/biff/sessions"
-    assert (sessions / _SEGMENT).read_text().strip() == "test-session-id"
-    assert (sessions / "1111111111111111").read_text().strip() == "other"
-
-
-def test_simultaneous_starts_both_record(tmp_path: Path) -> None:
-    """Two SessionStart hooks racing in a fresh checkout both write their
-    record; a lost directory-creation race must not skip the record."""
-    repo = _repo(tmp_path / "project")
-    home = tmp_path / "home"
-    home.mkdir()
-
-    def run(pair: tuple[str, str]) -> subprocess.CompletedProcess[str]:
-        return _run_hook(home, repo, traceparent=pair[0], session_id=pair[1])
-
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        first, second = pool.map(run, [(TRACEPARENT, "s-one"), (_OTHER_TRACE, "s-two")])
-    assert first.returncode == second.returncode == 0
-    sessions = repo / ".punt-labs/biff/sessions"
-    assert (sessions / _SEGMENT).read_text().strip() == "s-one"
-    assert (sessions / "1111111111111111").read_text().strip() == "s-two"
-
-
-def test_wrapper_waits_for_late_bootstrap(tmp_path: Path) -> None:
-    """A record and profile arriving during the bounded wait still
-    connect: the MCP server can launch while SessionStart is running."""
-    repo = _repo(tmp_path / "project")
-    home = tmp_path / "home"
-    profile = home / ".punt-labs/mcp-proxy/devin.toml"
-    profile.parent.mkdir(parents=True)
-    sessions = repo / ".punt-labs/biff/sessions"
-    sessions.mkdir(parents=True)
-    (sessions / _SEGMENT).write_text("")  # created but still empty
-
-    def populate() -> None:
-        (sessions / _SEGMENT).write_text("test-session-id\n")
-        profile.write_text("[devin]\n")
-
-    timer = threading.Timer(1.5, populate)
-    timer.start()
-    try:
-        out = _run_wrapper(repo, {"DEVIN_TRACEPARENT": TRACEPARENT}, home)
-    finally:
-        timer.join()
-    assert out.returncode == 0
-    assert "CLAUDE_CODE_SESSION_ID=test-session-id" in out.stdout
 
 
 _PLACEHOLDER = re.compile(r"\$\{[A-Za-z_][A-Za-z0-9_]*\}")

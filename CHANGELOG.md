@@ -12,10 +12,20 @@
 
 ### Fixed
 
+- Concurrent Devin launches wait for private files to finish publishing.
+  A matching end hook can close a session after opt-out or remove an
+  expired record locally without reconnecting.
 - Provision and verify the dedicated Devin proxy profile even without Claude
   Code. Check two simultaneous callers and retain unrelated profiles.
 - Bootstrap uv and Python from a minimal shell, keep package logs compact,
   and support verified MCP Proxy downloads on macOS without Homebrew.
+
+### Security
+
+- Devin starts Biff only in the enabled Git checkout. It keeps session
+  records under the user's home, rejects redirected or writable state
+  and ignores checkout requests to start unattended turns. Startup needs
+  Git and Python 3.9 or later.
 
 ## [1.30.0] - 2026-12-22
 
