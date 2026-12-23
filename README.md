@@ -167,6 +167,11 @@ Message sent to kai.
 
 ### Check Your Inbox
 
+On the local relay, one session can read shared mail while another
+confirms a different batch. Biff reserves each shared message for up
+to 30 seconds while the first reader confirms receipt. If confirmation
+fails, the message can appear again. Directed mail stays separate.
+
 ```text
 > /read
 

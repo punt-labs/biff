@@ -476,6 +476,7 @@ class TestDaemonStatus:
         assert "service manager: none" in result.output
 
 
+@pytest.mark.usefixtures("isolated_doctor")
 class TestBiffInstall:
     """``biff install`` installs biffd's service after the home tree."""
 
@@ -614,6 +615,7 @@ class TestStatusNamesWhatItCannotShow:
         assert "attached clients: not reported by biffd yet" in result.output
 
 
+@pytest.mark.usefixtures("isolated_doctor")
 class TestHostFailuresAreOutcomesNotTracebacks:
     @pytest.mark.parametrize(
         "error",
@@ -657,6 +659,7 @@ class TestHostFailuresAreOutcomesNotTracebacks:
         assert isinstance(result.exception, SystemExit)
 
 
+@pytest.mark.usefixtures("isolated_doctor")
 class TestAnUnreachableManagerIsNotAbsent:
     REASON = "systemctl --user show-environment failed: Failed to connect to bus"
 

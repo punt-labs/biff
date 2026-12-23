@@ -312,6 +312,7 @@ def test_legacy_core_only_accepts_only_the_missing_plugin(
     assert ("CLI is ready!" in output) == (expected == 0)
 
 
+@pytest.mark.usefixtures("isolated_doctor")
 def test_doctor_without_a_claude_host(
     home: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -12669,3 +12669,23 @@ opening, retain the five-second proof check and allow twelve seconds for
 the authenticated hello. An explicit proof timeout still governs proof and
 hello. Retrying the entire operation would risk duplicating work. A client
 that disconnects before its challenge needs no second close frame.
+
+## DES-151: Reserve shared mail while a local read awaits confirmation
+
+Two packaged Devin launchers returned the same message before the first
+read was confirmed. The local relay keeps mail unread until confirmation.
+The consuming relay already removes it on fetch and holds it for retry.
+
+Within one daemon, serialize local fetch and confirmation per relay and
+account. Reserve only shared messages that fit the reply. A sibling can
+still read directed and later mail. The reading connection can retry.
+An anonymous connection stays current when a hook names a run, so
+track the attachment rather than the session's latest run number.
+Do not change the unread count or mark mail on fetch. Marking early
+would lose the message if the reply never arrived.
+
+The pending acknowledgement owns the reservation. Dropping it, failing
+to mark, ending the session or replacing the reader's run allows redelivery.
+Limit a reservation to 30 seconds so a connected client that never
+confirms cannot hide mail indefinitely. A late receipt can still mark
+that mail. This is not exactly-once delivery across failures or daemons.

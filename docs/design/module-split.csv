@@ -190,6 +190,7 @@ biff.daemon.domain.run_ledger,daemon,domain,punt-biff-daemon,domain,,no,
 biff.daemon.domain.session_address,daemon,domain,punt-biff-daemon,domain,,no,
 biff.daemon.domain.session_edit,daemon,domain,punt-biff-daemon,domain,,no,
 biff.daemon.domain.session_key,daemon,domain,punt-biff-daemon,domain,,no,
+biff.daemon.domain.shared_reads,daemon,domain,punt-biff-daemon,domain,,no,
 biff.daemon.domain.talk_handoff,daemon,domain,punt-biff-daemon,domain,,yes,whether a talk frame reached the connection and how a failed send is worded
 biff.daemon.domain.talk_latch,daemon,domain,punt-biff-daemon,domain,,no,
 biff.daemon.domain.talk_notices,daemon,domain,punt-biff-daemon,domain,,no,

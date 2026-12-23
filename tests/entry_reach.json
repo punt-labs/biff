@@ -28,6 +28,7 @@
     "biff.daemon.domain.session_address",
     "biff.daemon.domain.session_edit",
     "biff.daemon.domain.session_key",
+    "biff.daemon.domain.shared_reads",
     "biff.daemon.domain.talk_handoff",
     "biff.daemon.domain.talk_latch",
     "biff.daemon.domain.talk_notices",
