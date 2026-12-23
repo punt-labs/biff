@@ -12481,6 +12481,13 @@ state and tool permission. Until those signals are available together,
 the policy runs only with a test host. The installed plugin does not
 initiate turns. This leaves explicit reads and prompt notices independent.
 
+**Operator commands.** Expose the disabled state through a user-invoked
+`wake` skill, not a toggle backed by the checkout or a polling interval.
+It cannot inspect or stop an older watcher. A status request must not
+consume mail. The `read` skill also requires user invocation: treating
+an unknown argument as an immediate read could drain shared mail on a
+mistyped status request. These instructions do not authorize MCP calls.
+
 ### Original experiment
 
 **Topic:** Whether Biff can start a turn in a Devin session when mail

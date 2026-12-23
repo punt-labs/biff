@@ -627,6 +627,27 @@ def test_skills(name: str) -> None:
         assert "confirm" in text.lower()
 
 
+def test_read_rejects_unknown_arguments_without_consuming_mail() -> None:
+    text = (_SURFACE / "skills/read/SKILL.md").read_text()
+    assert "unrecognized arguments: check mail" not in text
+    assert "without calling any tool" in text
+    assert "wrong or unclear" in text
+    assert "If the setting fails" in text
+
+
+def test_wake_status_does_not_request_mail_or_a_turn() -> None:
+    text = (_SURFACE / "skills/wake/SKILL.md").read_text()
+    metadata = yaml.safe_load(text.split("---", 2)[1])
+    assert metadata["name"] == "wake"
+    assert metadata["triggers"] == ["user"]
+    assert "Wake is off" in text
+    assert "spend turns" in text
+    assert "older watcher" in text
+    assert "/biff:read" in text
+    for command in ("mcp_call_tool", "read_messages", "set_poll_interval", "devin -"):
+        assert command not in text
+
+
 def test_poll_rule() -> None:
     """The always-on rule preserves the trust boundary even without a skill."""
     text = (_SURFACE / "rules/biff-mail-poll.md").read_text()

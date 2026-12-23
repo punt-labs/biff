@@ -533,8 +533,12 @@ reading. A polling rule does not schedule a turn.
   and `/biff:last` show presence and history.
 - `/biff:tty review` names this session. `/biff:plan reviewing tests`
   publishes a one-line status. `/biff:mesg off` blocks incoming messages.
-- `/biff:read` marks mail read. `/biff:write kai:review Ready?` targets
-  one session. `/biff:wall` asks before broadcasting.
+- `/biff:read` marks mail read. `/biff:read status` checks the polling
+  setting without reading messages. Unknown arguments show usage.
+- `/biff:wake status` explains why this build cannot start a turn.
+  It cannot enable wake or stop an older watcher.
+- `/biff:write kai:review Ready?` targets one session. `/biff:wall`
+  asks before broadcasting.
 - `/biff:talk invite kai:review` requests a live chat. Use `read`,
   `listen`, `accept kai:review`, `send kai:review Ready?`, `cancel` or
   `end` with `/biff:talk`. Declining lets an invitation expire.

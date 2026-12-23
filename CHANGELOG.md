@@ -2,8 +2,15 @@
 
 ## [Unreleased]
 
+### Added
+
+- Devin's `/biff:wake status` explains automatic turn availability and
+  warns about older watchers without opening the mailbox.
+
 ### Fixed
 
+- Devin's `/biff:read` skill asks for a user invocation and shows usage
+  instead of reading shared mail on unrecognized input.
 - With polling enabled, Devin's prompt hook checks the session's live
   unread count without reading messages. It does not start new turns.
 
