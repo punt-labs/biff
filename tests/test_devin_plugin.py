@@ -330,8 +330,16 @@ def test_expired_record_only_allows_matching_local_retirement(proxy: Path) -> No
     record = proxy / _SESSIONS / _SEGMENT
     ago = time.time() - 90000
     os.utime(record, (ago, ago))
+    modified = record.stat().st_mtime_ns
     assert not _run_hook(proxy, root).stdout
-    assert not _run_hook(proxy, root, event="UserPromptSubmit").stdout
+    prompt = _run_hook(proxy, root, event="UserPromptSubmit")
+    notice = json.loads(prompt.stdout)["hookSpecificOutput"]
+    assert notice["hookEventName"] == "UserPromptSubmit"
+    assert "expired" in notice["additionalContext"]
+    assert "restart Devin" in notice["additionalContext"]
+    assert str(root) not in prompt.stdout and "test-session-id" not in prompt.stdout
+    assert not _run_hook(proxy, root, event="UserPromptSubmit", session_id="two").stdout
+    assert record.stat().st_mtime_ns == modified
     assert _stdio(proxy, root).returncode != 0
     assert not _run_hook(proxy, root, event="SessionEnd", session_id="two").stdout
     assert record.exists()

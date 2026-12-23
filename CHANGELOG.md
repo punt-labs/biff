@@ -29,6 +29,8 @@
 - MCP startup instructions and the checkout guide now distinguish
   scheduled checks from a saved interval. A notice does not authorize
   a read or reply.
+- Devin reports an expired session at the next matching prompt instead
+  of silently skipping the mail check. Restart Devin to reconnect.
 - Devin's `/biff:read` skill asks for a user invocation and shows usage
   instead of reading shared mail on unrecognized input.
 - If `devin.toml` disappears during a session, the next prompt reports

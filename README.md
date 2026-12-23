@@ -527,7 +527,9 @@ The start hook records the physical checkout and session ID under
 `DEVIN_TRACEPARENT` to find its record and runs `mcp-proxy --config devin`.
 It rejects missing, conflicting or unsafe state. Disabling Biff blocks
 new work but still lets a matching end hook close the session. After
-24 hours, the hook can only remove its own expired local record.
+24 hours, a matching prompt reports expiry without checking mail.
+Restart Devin and verify the mailbox. A matching end hook can only
+remove its own expired local record.
 A separate record does not separate mailboxes: Devin can
 still register as Claude. Check the account before reading mail.
 
