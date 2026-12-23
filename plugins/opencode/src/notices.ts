@@ -70,7 +70,7 @@ function wakeQueue(ctx: Plugin.Context, host: NoticeHost, sessionID: string, gen
     try { return await host.eligible(sessionID, generation, cancel, kind, seq) }
     catch {
       if (cancel.aborted || pending.has(kind)) return
-      await delay(250, undefined, { signal: cancel }).catch((): void => {})
+      await delay(250, undefined, { signal: cancel }).catch((): void => { /* Check cancellation below. */ })
       if (cancel.aborted || pending.has(kind)) return
       return host.eligible(sessionID, generation, cancel, kind, seq).catch((): undefined => undefined)
     }
@@ -256,8 +256,8 @@ export function setupNotices(ctx: Plugin.Context, host: NoticeHost, stop: AbortS
         } else status.nextPoll = undefined
         if (signal.aborted) return
         status.nextAttempt = Date.now() + wait
-        if (refresh) await changed().catch((): void => {})
-        await delay(wait, undefined, { signal }).catch((): void => {})
+        if (refresh) await changed().catch((): void => { /* A failed refresh must not stop reconnection. */ })
+        await delay(wait, undefined, { signal }).catch((): void => { /* The loop exits on cancellation. */ })
         backoff = Math.min(30000, backoff * 2)
       }
     })()

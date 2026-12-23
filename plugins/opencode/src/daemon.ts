@@ -171,7 +171,7 @@ export async function attach(identity: Identity, stop: AbortSignal, ends = false
       if (rejected.success && rejected.data.id === id) {
         const code = rejected.data.error.code
         const hint = code === 'internal' ? 'Check delivery before retrying.' : 'Check the request and session.'
-        return { error: true, text: `Biff: ${code}. ${hint}`, data: null, confirm: async (): Promise<void> => {} }
+        return { error: true, text: `Biff: ${code}. ${hint}`, data: null, confirm: (): Promise<void> => Promise.resolve() }
       }
       const frame = reply.parse(response.data)
       if (frame.id !== id) throw Error('Mismatched Biff response')

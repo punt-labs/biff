@@ -1,11 +1,18 @@
 // This import must be static so OpenCode resolves its bundled OpenTUI runtime.
 import { createElement, insert, setProp } from '@opentui/solid'
+import type { MouseEvent, Renderable } from '@opentui/core'
 import type { Context } from '@opencode/plugin/tui/context'
 import { createMemo, createSignal, onCleanup, type JSX } from 'solid-js'
 import { agentRows } from './results.ts'
 import type { Placement, Rows } from './footer.ts'
 
 type Node = ReturnType<typeof createElement>
+
+// The peer returns BaseRenderable for every tag. Only layout nodes expose geometry.
+function isLayoutNode(node: Node): node is Node & Pick<Renderable, 'width' | 'y' | 'isDestroyed'> {
+  return 'isDestroyed' in node && typeof node.isDestroyed === 'boolean' && !node.isDestroyed
+    && 'width' in node && typeof node.width === 'number' && 'y' in node && typeof node.y === 'number'
+}
 
 export function activity(ctx: Context, measured: (width: number) => void): () => void {
   let warned = false
@@ -48,7 +55,7 @@ export function activity(ctx: Context, measured: (width: number) => void): () =>
       return lines
     })
     function measure(): void {
-      if (node.isDestroyed || !node.width) return
+      if (!isLayoutNode(node) || !node.width) return
       measured(node.width)
       setWidth(Math.max(1, node.width - 1))
       setHeight(ctx.renderer.height)
@@ -74,12 +81,12 @@ export function statusNode(ctx: Context, placement: Placement, rows: (width: num
   setProp(node, 'wrapMode', 'none')
   setProp(node, 'width', '100%')
   if (placement === 'sidebar') {
-    setProp(node, 'onMouseDown', event => {
-      if (event.button === 0 && event.y === node.y) toggle()
+    setProp(node, 'onMouseDown', (event: MouseEvent): void => {
+      if (event.button === 0 && isLayoutNode(node) && event.y === node.y) toggle()
     })
   }
   const measure = (): void => {
-    if (!node.isDestroyed && node.width > 0) setWidth(Math.floor(node.width))
+    if (isLayoutNode(node) && node.width > 0) setWidth(Math.floor(node.width))
   }
   ctx.renderer.root.on('layout-changed', measure)
   onCleanup((): void => { ctx.renderer.root.off('layout-changed', measure) })
