@@ -35,6 +35,8 @@ def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setenv("PATH", f"{tools}:/usr/bin:/bin")
     monkeypatch.delenv("BIFF_NO_PLUGIN", raising=False)
     monkeypatch.delenv("BIFF_PLUGINS", raising=False)
+    monkeypatch.delenv("UV_INSTALL_DIR", raising=False)
+    monkeypatch.delenv("XDG_BIN_HOME", raising=False)
     return tmp_path
 
 
@@ -47,6 +49,134 @@ def bootstrap(*args: str) -> tuple[int, str]:
         timeout=10,
     ).capture_text()
     return done.returncode, done.stdout + done.stderr
+
+
+@pytest.mark.parametrize("fresh", [0, 1])
+def test_piped_minimal_shell(
+    home: Path, monkeypatch: pytest.MonkeyPatch, fresh: int
+) -> None:
+    tools = home / "tools"
+    local = home / ".local/bin"
+    local.mkdir(parents=True)
+    (local / "env").write_text("exit 88\n")
+    (local / "git").symlink_to("/bin/false")
+    for name in ("sh", "grep", "mkdir", "tail", "cp"):
+        (tools / name).symlink_to(f"/bin/{name}")
+    monkeypatch.setenv("PATH", str(tools))
+    monkeypatch.setenv("SHELL", "/bin/bash")
+    uv = tools / "uv"
+    uv.write_text(
+        '#!/bin/sh\necho "uv $*" >> "$HOME/events"\n'
+        'case "$*" in\n'
+        '"tool dir --bin") echo "$HOME/.local/bin";;\n'
+        '"tool install"*) cp "$HOME/tools/cli" "$HOME/.local/bin/biff";;\n'
+        'esac\nif [ "$2" = install ]; then echo "verbose install log" >&2; fi\n'
+    )
+    uv.rename(tools / "download" if fresh else local / "uv")
+    curl = tools / "curl"
+    curl.write_text(
+        '#!/bin/sh\necho curl >> "$HOME/events"\n'
+        '[ "$1" = --disable ] || exit 90\n'
+        'case " $* " in *" --proto =https "*" --proto-redir =https "*) ;;\n'
+        "*) exit 91 ;; esac\n"
+        'echo \'cp "$HOME/tools/download" "$HOME/.local/bin/uv"\'\n'
+    )
+    curl.chmod(0o700)
+    cli = (tools / "biff").rename(tools / "cli")
+    cli.write_text(
+        "#!/bin/sh\nread -r line && exit 99\n"
+        '[ "$(command -v git)" = "$HOME/tools/git" ] || exit 98\n'
+        "command -v uv && command -v biff || exit 97\n" + cli.read_text()
+    )
+    for _ in range(2):
+        status, output = bootstrap()
+        assert status == 0, output
+        assert "verbose install log" not in output
+    events = (home / "events").read_text()
+    assert events.count("curl") == fresh
+    assert "--python 3.13" in events
+    assert events.endswith("biff install\n")
+    shell = ProcessRun(
+        ["/bin/bash", "-c", '. "$HOME/.bashrc"; echo "$PATH"'],
+        env=dict(os.environ),
+        cwd=home,
+        timeout=5,
+    ).require_text()
+    assert shell.strip() == f"{tools}:{local}"
+
+
+@pytest.mark.parametrize(("mask", "expected"), [("002", 0o755), ("077", 0o700)])
+def test_private_bootstrap_directories(home: Path, mask: str, expected: int) -> None:
+    uv = home / "tools/uv"
+    uv.write_text(uv.read_text() + '\nmkdir -p "$HOME/.local/bin"\n')
+    proc = ProcessRun(
+        ["/bin/sh", "-s"],
+        cwd=home,
+        stdin=f"umask {mask}\n" + SCRIPT.read_text(),
+        env=dict(os.environ),
+        timeout=10,
+    ).capture_text()
+    assert proc.returncode == 0, proc.stderr
+    assert (home / ".local/bin").stat().st_mode & 0o777 == expected
+
+
+def test_partial_download_never_executes(
+    home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PATH", str(home / "tools"))
+    curl = (home / "tools/uv").rename(home / "tools/curl")
+    curl.write_text("#!/bin/sh\necho '> partial'\nexit 22\n")
+    status, output = bootstrap()
+    assert status != 0 and "download uv" in output
+    assert not (home / "partial").exists()
+
+
+def test_proxy_path_independent_of_uv_tools(
+    home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("SHELL", "/bin/zsh")
+    local = home / ".local/bin"
+    local.mkdir(parents=True)
+    (local / "mcp-proxy").symlink_to("/bin/true")
+    cli = home / "tools/biff"
+    cli.write_text(cli.read_text() + "command -v mcp-proxy || exit 91\n")
+    status, output = bootstrap("--plugins", "claude")
+    assert status == 0, output
+    assert str(local) in (home / ".zshrc").read_text()
+
+
+def test_uv_failure_is_bounded_and_keeps_cause(home: Path) -> None:
+    uv = home / "tools/uv"
+    uv.write_text(
+        uv.read_text()
+        + 'if [ "$2" = install ]; then seq 100 >&2; echo "offline" >&2; exit 9; fi\n'
+    )
+    status, output = bootstrap()
+    assert status != 0 and "offline" in output
+    assert len(output.splitlines()) < 15
+    assert "biff install" not in (home / "events").read_text()
+
+
+def test_shadowed_biff_does_not_report_success(
+    home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    old = home / "older"
+    old.mkdir()
+    (old / "biff").symlink_to("/bin/false")
+    monkeypatch.setenv("PATH", f"{old}:{os.environ['PATH']}")
+    status, output = bootstrap()
+    assert status == 1, output
+    assert str(old / "biff") in output
+    assert "installation verified" not in output
+    assert "biff install" not in (home / "events").read_text()
+
+
+def test_invalid_bin_rejected_before_install(home: Path) -> None:
+    uv = home / "tools/uv"
+    uv.write_text(uv.read_text().replace("$HOME/tools", "$HOME/bin:./untrusted"))
+    status, output = bootstrap()
+    assert status != 0, output
+    assert "uv tool install" not in (home / "events").read_text()
 
 
 @pytest.mark.parametrize("selection", ["none", "pi,devin", "claude,opencode"])

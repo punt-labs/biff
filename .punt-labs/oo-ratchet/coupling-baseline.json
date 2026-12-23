@@ -356,6 +356,13 @@
     "max_lcom": 0.0,
     "avg_lcom": 0.0
   },
+  "packages/punt-biff-cli/src/biff/cli/claude_install.py": {
+    "efferent_coupling": 2.0,
+    "public_names": 3.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
   "packages/punt-biff-cli/src/biff/cli/daemon.py": {
     "efferent_coupling": 10.0,
     "public_names": 4.0,
@@ -373,6 +380,13 @@
   "packages/punt-biff-cli/src/biff/cli/devin_install.py": {
     "efferent_coupling": 1.0,
     "public_names": 1.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
+  "packages/punt-biff-cli/src/biff/cli/devin_upgrade.py": {
+    "efferent_coupling": 3.0,
+    "public_names": 2.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,
     "avg_lcom": 0.0
@@ -399,11 +413,11 @@
     "avg_lcom": 0.0
   },
   "packages/punt-biff-cli/src/biff/cli/harness_install.py": {
-    "efferent_coupling": 6.0,
+    "efferent_coupling": 9.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
-    "max_lcom": 0.19,
-    "avg_lcom": 0.095
+    "max_lcom": 0.143,
+    "avg_lcom": 0.071
   },
   "packages/punt-biff-cli/src/biff/cli/harness_receipt.py": {
     "efferent_coupling": 1.0,
@@ -431,7 +445,14 @@
     "public_names": 1.0,
     "circular_imports": 0.0,
     "max_lcom": 1.0,
-    "avg_lcom": 0.595
+    "avg_lcom": 0.404
+  },
+  "packages/punt-biff-cli/src/biff/cli/install_updates.py": {
+    "efferent_coupling": 4.0,
+    "public_names": 2.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
   },
   "packages/punt-biff-cli/src/biff/cli/key.py": {
     "efferent_coupling": 9.0,
@@ -454,6 +475,13 @@
     "max_lcom": 0.0,
     "avg_lcom": 0.0
   },
+  "packages/punt-biff-cli/src/biff/cli/native_upgrade.py": {
+    "efferent_coupling": 0.0,
+    "public_names": 2.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
   "packages/punt-biff-cli/src/biff/cli/pi_bundle.py": {
     "efferent_coupling": 1.0,
     "public_names": 2.0,
@@ -463,6 +491,13 @@
   },
   "packages/punt-biff-cli/src/biff/cli/proxy_install.py": {
     "efferent_coupling": 1.0,
+    "public_names": 1.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
+  "packages/punt-biff-cli/src/biff/cli/proxy_upgrade.py": {
+    "efferent_coupling": 2.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,

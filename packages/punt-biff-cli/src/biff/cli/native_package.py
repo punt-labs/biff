@@ -114,9 +114,8 @@ class NativePackage:
         servers = mcp.get("servers", mcp) if isinstance(mcp, dict) else None
         entry = servers.get("biff") if isinstance(servers, dict) else None
         if isinstance(entry, dict) and not entry.get("disabled"):
-            raise RuntimeError(
-                "OpenCode: check legacy fixed-user mcp.biff; "
-                "disable the old server before installing the plugin"
+            raise NativePackage.UserInstallationError(
+                "OpenCode: preserved legacy fixed-user mcp.biff server"
             )
 
     @staticmethod

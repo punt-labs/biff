@@ -55,7 +55,12 @@ biff.cli.daemon_doctor,cli,entry,punt-biff-cli,cli,,yes,"a `biff` subcommand imp
 biff.cli.enablement_report,cli,entry,punt-biff-cli,cli,,no,
 biff.cli.events,cli,entry,punt-biff-cli,cli,,yes,"a `biff` subcommand implementation that wires the client to biffd or the relay, which only the entry ring may do"
 biff.cli.global_options,cli,entry,punt-biff-cli,cli,,no,
+biff.cli.claude_install,cli,entry,punt-biff-cli,cli,,yes,"verify Claude Code marketplace identity and user updates"
 biff.cli.devin_install,cli,entry,punt-biff-cli,cli,,yes,"validate native Devin scope and activation state"
+biff.cli.devin_upgrade,cli,entry,punt-biff-cli,cli,,yes,"verify Devin account and plugin updates"
+biff.cli.install_updates,cli,entry,punt-biff-cli,cli,,yes,"coordinate confirmation and updates before registration"
+biff.cli.native_upgrade,cli,entry,punt-biff-cli,cli,,yes,"compare plugin versions and request upgrade consent"
+biff.cli.proxy_upgrade,cli,entry,punt-biff-cli,cli,,yes,"check executable ownership and verify proxy updates"
 biff.cli.harness_install,cli,entry,punt-biff-cli,cli,,yes,"install and verify selected plugins through native host commands"
 biff.cli.install_recovery,cli,entry,punt-biff-cli,cli,,yes,"journal managed profile and preference changes"
 biff.cli.install_output,cli,entry,punt-biff-cli,cli,,yes,"render the installation preview and verification results"

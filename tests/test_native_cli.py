@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import sys
 from importlib.metadata import version
 from pathlib import Path
@@ -25,10 +26,17 @@ if (home / "check-prompts").exists():
 name = Path(sys.argv[0]).name.removeprefix("custom-")
 args = sys.argv[1:]
 if args[0] == "--version":
-    print(versions[name])
+    if name == "devin" and (Path(sys.argv[0]).parent.parent / "new-manager").exists():
+        print("devin 3000.18.2")
+    else:
+        print(versions[name])
     sys.exit()
 if args[0] == "--help":
     print("pi - AI coding assistant")
+    sys.exit()
+if args == ["auth", "login"]:
+    assert sys.stdin.isatty()
+    (home / "logout").unlink()
     sys.exit()
 assert sys.stdin.read() == ""
 assert Path(sys.argv[0]).name.startswith("custom-")
@@ -46,13 +54,21 @@ if args[:2] == ["plugin", "marketplace"]:
         print(json.dumps([row] if row else []))
     elif args[2] == "add":
         market.write_text(args[3])
+    elif args[2] == "update":
+        assert args[3] == "punt-labs" and market.exists()
     else:
         market.unlink()
 elif args == ["plugin", "list", "--json"]:
     row = dict(id="biff@punt-labs", enabled=True, version=value, scope="user")
     print(json.dumps([row] if value else []))
 elif args == ["auth", "status"]:
-    print("Not logged in" if (home / "logout").exists() else "Logged in")
+    print("Not logged in" if (home / "logout").exists() else "Logged in as tester")
+elif args == ["update"]:
+    assert value.startswith("Installed plugins")
+    (home / "new-manager").touch()
+    installed.write_text("biff v1.0.0 https://github.com/punt-labs/biff#devin-plugin")
+elif args == ["plugins", "update", "biff"]:
+    installed.write_text(value.replace("1.0.0", release))
 elif args == ["plugins", "install", "--help"]:
     print("--local --cloud")
 elif args[0] == "debug":
@@ -142,6 +158,28 @@ def test_subsets(native: Path, mask: int) -> None:
     assert (native / ".punt-labs/mcp-proxy/biff.toml").exists() == (
         "claude" in selected
     )
+    assert (native / ".punt-labs/mcp-proxy/devin.toml").exists() == (
+        "devin" in selected
+    )
+
+
+def test_devin_only_preserves_claude_and_verifies_profile(native: Path) -> None:
+    folder = native / ".punt-labs/mcp-proxy"
+    folder.parent.mkdir(mode=0o700)
+    folder.mkdir(mode=0o700)
+    claude = folder / "biff.toml"
+    claude.write_text("manual\n")
+    plugin = Path(__file__).parents[1] / "devin-plugin/profile/devin.toml"
+    devin = folder / "devin.toml"
+    for _ in range(2):
+        result = cli("install", "--plugins", "devin", "--non-interactive")
+        assert "Verified bridges: devin" in result
+        assert devin.read_bytes() == plugin.read_bytes()
+        assert devin.stat().st_mode & 0o777 == 0o600
+    devin.write_text("manual edit\n")
+    assert "devin.toml" in cli("install", "--plugins", "devin", code=1)
+    assert devin.read_text() == "manual edit\n"
+    assert claude.read_text() == "manual\n"
 
 
 def test_inactive_devin_is_installed_but_not_active(native: Path) -> None:
@@ -164,6 +202,86 @@ def test_noninteractive_disables_git_prompts(native: Path) -> None:
     cli("install", "--plugins", "devin", "--non-interactive")
 
 
+def test_current_external_devin_gets_a_bridge_without_adoption(native: Path) -> None:
+    row = f"biff v{version('punt-biff')} https://github.com/punt-labs/biff#devin-plugin"
+    registration = native / "devin"
+    registration.write_text(row)
+    for _ in range(2):
+        output = cli("install", "--plugins", "devin", "--non-interactive")
+        assert "managed by Devin" in output
+        assert "Verified bridges: devin" in output
+        assert (native / ".punt-labs/mcp-proxy/devin.toml").is_file()
+        assert not (native / ".punt-labs/biff/plugins/devin.json").exists()
+    cli("uninstall", "--plugins", "devin")
+    assert registration.read_text() == row
+
+
+def test_no_terminal_keeps_old_proxy_and_installs_direct_hosts(native: Path) -> None:
+    proxy = native / "bin/mcp-proxy"
+    binary(proxy, "mcp-proxy 0.6.0")
+    before = proxy.read_bytes()
+    output = cli("install", "--non-interactive")
+    assert "Verified: Pi, OpenCode" in output
+    assert "mcp-proxy" in output
+    assert not (native / "claude").exists()
+    assert not (native / "devin").exists()
+    assert proxy.read_bytes() == before
+    assert "mcp-proxy" in cli("install", "--plugins", "claude", code=1)
+    assert proxy.read_bytes() == before
+
+
+@pytest.mark.subprocess
+@pytest.mark.skipif(sys.platform != "linux", reason="util-linux script")
+def test_piped_install_confirms_native_updates_in_one_run(native: Path) -> None:
+    tool = shutil.which("script", path=os.defpath)
+    if not tool:
+        pytest.skip("no terminal recorder")
+    folder = native / "bin"
+    release = version("punt-biff")
+    (folder / "biff").symlink_to(Path(sys.executable).with_name("biff"))
+    uv = folder / "uv"
+    uv.write_text(
+        '#!/bin/sh\ncase "$*" in\n'
+        '"tool dir --bin") echo "$HOME/bin";;\n'
+        f'"tool list") echo "punt-biff v{release}";;\n*) exit 3;;\nesac\n'
+    )
+    uv.chmod(0o700)
+    (native / "market").write_text("github")
+    (native / "claude").write_text("1.0.0")
+    (native / "logout").touch()
+    (native / "devin").write_text("Installed plugins\n  • biff v1.0.0")
+    (native / "install.sh").write_bytes(
+        (Path(__file__).parents[1] / "install.sh").read_bytes()
+    )
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if k.startswith("BIFF_") and k.endswith("_BIN")
+    }
+    env.update(
+        HOME=str(native),
+        PATH=f"{folder}:{os.defpath}",
+        SHELL="/bin/sh",
+        NO_COLOR="1",
+        PUNT_TELEMETRY="off",
+    )
+    for answers in ("y\ny\ny\ny\n", "n\n"):
+        result = ProcessRun(
+            [tool, "-qefc", "cat install.sh | sh", "/dev/null"],
+            cwd=native,
+            env=env,
+            stdin=answers,
+            timeout=90,
+        ).capture_merged_text()
+        assert result.returncode == 0, result.stdout
+        assert result.stdout.count("[y/N]") == answers.count("y"), result.stdout
+        assert "3000.18.2" in result.stdout
+        assert "Verified: Claude Code, Devin, Pi, OpenCode" in result.stdout
+        assert (native / "claude").read_text() == release
+        assert f"v{release}" in (native / "devin").read_text()
+        assert not (native / ".punt-labs/biff/plugins/devin.json").exists()
+
+
 @pytest.mark.parametrize("command", ["install", "doctor"])
 def test_disabled_devin_fails_checks(native: Path, command: str) -> None:
     cli("install", "--plugins", "devin")
@@ -181,6 +299,7 @@ def test_inactive_devin_after_install_rolls_back(native: Path) -> None:
     assert "inactive" in cli("install", "--plugins", "devin", code=1).lower()
     assert not (native / "devin").exists()
     assert not (native / ".punt-labs/biff/plugins/devin.json").exists()
+    assert not (native / ".punt-labs/mcp-proxy/devin.toml").exists()
 
 
 @pytest.mark.parametrize("command", ["doctor", "uninstall"])
@@ -454,6 +573,25 @@ def test_doctor_checks_managed_proxy(native: Path) -> None:
     cli("install", "--plugins", "claude")
     (native / ".punt-labs/mcp-proxy/biff.toml").unlink()
     assert "proxy profile" in cli("doctor", code=1)
+
+
+def test_devin_repair_and_selective_removal(native: Path) -> None:
+    cli("install", "--plugins", "claude,devin")
+    folder = native / ".punt-labs/mcp-proxy"
+    claude = folder / "biff.toml"
+    devin = folder / "devin.toml"
+    command = native / "bin/mcp-proxy"
+    original = claude.read_bytes(), command.read_bytes()
+    devin.chmod(0o644)
+    assert "devin.toml" in cli("doctor", code=1)
+    cli("install", "--plugins", "devin")
+    assert devin.stat().st_mode & 0o777 == 0o600
+    devin.write_text("operator edits")
+    cli("uninstall", "--plugins", "devin")
+    assert not (native / "devin").exists()
+    assert devin.read_text() == "operator edits"
+    assert (claude.read_bytes(), command.read_bytes()) == original
+    assert (native / "claude").exists()
 
 
 def test_preflight_protects_existing_profile(native: Path) -> None:

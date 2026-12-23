@@ -6,7 +6,7 @@ import fcntl
 import os
 import stat
 from collections.abc import Generator, Iterator
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from typing import Literal, Self
@@ -18,6 +18,7 @@ from biff.wire import _stdlib
 
 _PROFILE = Path("mcp-proxy/biff.toml")
 _BACKUP = _PROFILE.with_suffix(".previous")
+_DEVIN = Path("mcp-proxy/devin.toml")
 _PREFERENCES = Path("biff/excluded-plugins")
 _JOURNAL = Path("biff/install-recovery.json")
 _HEADER = b"# Managed by biff proxy-profile\n"
@@ -98,9 +99,59 @@ class _File(_Record):
             raise
 
 
+class _DevinStage(_Record):
+    name: str = Field(pattern=r"^tmp[a-z0-9_]{8}$")
+    device: int
+    inode: int
+
+    def matches(self, info: os.stat_result) -> bool:
+        return (info.st_dev, info.st_ino) == (self.device, self.inode)
+
+    @staticmethod
+    def _validate_link(info: os.stat_result, profile: Path) -> None:
+        if info.st_nlink == 2 and not os.path.samestat(info, profile.lstat()):
+            raise OSError("unexpected Devin profile link")
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink > 2:
+            raise OSError("unsafe Devin staging file")
+
+    def cleanup(self, profile: Path) -> None:
+        """Remove only the staged name left by a crash during exclusive linking."""
+        ProxyInstaller.verify_directory(profile.parent.parent)
+        ProxyInstaller.verify_directory(profile.parent)
+        staged = profile.with_name(self.name)
+        try:
+            info = staged.lstat()
+        except FileNotFoundError:
+            return
+        if (info.st_uid, info.st_dev, info.st_ino) != (
+            os.getuid(),
+            self.device,
+            self.inode,
+        ):
+            raise OSError("Devin staging file changed")
+        self._validate_link(info, profile)
+        ProxyInstaller.verify_devin_stage(staged, info)
+        staged.unlink()
+        _File.sync(profile.parent)
+
+
 class _Change(_Record):
     prior: _File | None
     expected: _File | None
+
+    @classmethod
+    def capture(cls, path: Path, content: bytes | None) -> Self | None:
+        if content is None:
+            return None
+        return cls(prior=_File.read(path), expected=_File(content=content))
+
+    def backup(self, path: Path) -> Self:
+        prior = _File.read(path)
+        source = prior
+        if self.prior and self.expected and self.prior.content != self.expected.content:
+            source = self.prior
+        expected = _File(content=source.content) if source else None
+        return type(self)(prior=prior, expected=expected)
 
     def check(self, path: Path) -> None:
         if _File.read(path) not in (self.prior, self.expected):
@@ -112,6 +163,38 @@ class _Change(_Record):
             self.expected.publish(path, self.prior)
         else:
             _File.require(path, None)
+
+    def validate_profile(self) -> None:
+        for state in (self.prior, self.expected):
+            if state and not state.content.startswith(_HEADER):
+                msg = "refusing to change unmanaged proxy profile"
+                raise ValueError(msg)
+
+    def validate_devin(self) -> None:
+        template = Path(__file__).with_name("devin.toml").read_bytes()
+        if self.expected != _File(content=template):
+            raise ValueError
+        if self.prior and self.prior.content != template:
+            raise ValueError
+
+    def create_devin(self, path: Path, record: InstallRecovery) -> InstallRecovery:
+        """Link the staged profile without replacing a concurrent creator."""
+        if self.expected is None or self.prior is not None:
+            raise ValueError
+        _File.require(path, None)
+        with NamedTemporaryFile(dir=path.parent, prefix="tmp") as staged:
+            staged.write(self.expected.content)
+            staged.flush()
+            os.fchmod(staged.fileno(), self.expected.mode)
+            os.fsync(staged.fileno())
+            info = os.fstat(staged.fileno())
+            identity = _DevinStage(
+                name=Path(staged.name).name, device=info.st_dev, inode=info.st_ino
+            )
+            published = record.claim_devin(identity)
+            os.link(staged.name, path, follow_symlinks=False)
+        _File.sync(path.parent)
+        return published
 
     def restore(self, path: Path) -> None:
         if _File.read(path) == self.prior:
@@ -129,6 +212,23 @@ class InstallRecovery(_Record):
     profile: _Change | None
     backup: _Change | None
     preferences: _Change | None
+    devin: _Change | None = None
+    devin_identity: _DevinStage | None = None
+
+    @classmethod
+    def check_devin(cls, *, required: bool) -> bytes:
+        """Accept only the exact profile the standalone plugin will use."""
+        template = Path(__file__).with_name("devin.toml").read_bytes()
+        current = _File.read(cls._path(_DEVIN))
+        if current is not None and current.content != template:
+            msg = (
+                "unexpected devin.toml; preserve it and check the Devin plugin version"
+            )
+            raise ValueError(msg)
+        if required and (not current or current.mode != 0o600):
+            msg = "missing or unsafe devin.toml; run biff install --plugins devin"
+            raise ValueError(msg)
+        return template
 
     @staticmethod
     def _path(relative: Path) -> Path:
@@ -189,12 +289,45 @@ class InstallRecovery(_Record):
             os.close(fd)
 
     @classmethod
-    def prepare(cls, candidate: bytes | None, preferences: bytes | None) -> Self:
+    def install(
+        cls, preferences: bytes | None, undo: ExitStack, bridges: tuple[str, ...]
+    ) -> InstallRecovery:
+        """Keep the journal until all selected hosts pass verification."""
+        candidate = (
+            Path(__file__).with_name("biff.toml").read_bytes()
+            if set(bridges) - {"devin"}
+            else None
+        )
+        record = cls.prepare(candidate, preferences, devin="devin" in bridges)
+        undo.callback(record.recover)
+        return record._install_profiles() if bridges else record
+
+    def _install_profiles(self) -> InstallRecovery:
+        try:
+            ProxyInstaller.require_proxy()
+            published = self.publish_profile()
+            if self.profile:
+                ProxyInstaller.validate("biff")
+            if self.devin:
+                ProxyInstaller.validate("devin")
+            published.publish_backup()
+            return published
+        except ValueError as exc:
+            raise RuntimeError(str(exc)) from exc
+
+    @classmethod
+    def prepare(
+        cls, candidate: bytes | None, preferences: bytes | None, *, devin: bool = False
+    ) -> Self:
         """Persist all prior and intended states before publishing any file."""
-        saved = cls._change(_PREFERENCES, preferences)
-        profile = cls._change(_PROFILE, candidate)
-        backup = cls._backup(profile)
-        record = cls(version=1, profile=profile, backup=backup, preferences=saved)
+        saved = _Change.capture(cls._path(_PREFERENCES), preferences)
+        profile = _Change.capture(cls._path(_PROFILE), candidate)
+        backup = profile.backup(cls._path(_BACKUP)) if profile else None
+        template = cls.check_devin(required=False) if devin else None
+        extra = _Change.capture(cls._path(_DEVIN), template)
+        record = cls(
+            version=1, profile=profile, backup=backup, preferences=saved, devin=extra
+        )
         record._validate()
         if record._changed():
             path = cls._path(_JOURNAL)
@@ -205,67 +338,56 @@ class InstallRecovery(_Record):
             _File.sync(Path.home())
         return record
 
-    @classmethod
-    def _change(cls, relative: Path, content: bytes | None) -> _Change | None:
-        if content is None:
-            return None
-        return _Change(
-            prior=_File.read(cls._path(relative)), expected=_File(content=content)
-        )
-
-    @classmethod
-    def _backup(cls, profile: _Change | None) -> _Change | None:
-        if profile is None:
-            return None
-        prior = _File.read(cls._path(_BACKUP))
-        source = prior
-        if (
-            profile.prior
-            and profile.expected
-            and profile.prior.content != profile.expected.content
-        ):
-            source = profile.prior
-        expected = _File(content=source.content) if source else None
-        return _Change(prior=prior, expected=expected)
-
     def _validate(self) -> None:
+        if self.devin:
+            self.devin.validate_devin()
         if (self.profile is None) != (self.backup is None):
             raise ValueError
         for change in (self.profile, self.backup):
             if change is not None:
-                self._managed(change)
-
-    @staticmethod
-    def _managed(change: _Change) -> None:
-        for state in (change.prior, change.expected):
-            if state and not state.content.startswith(_HEADER):
-                msg = "refusing to change unmanaged proxy profile"
-                raise ValueError(msg)
+                change.validate_profile()
 
     def _entries(self) -> Iterator[tuple[Path, _Change]]:
         for name, change in (
             (_PROFILE, self.profile),
             (_BACKUP, self.backup),
+            (_DEVIN, self.devin),
             (_PREFERENCES, self.preferences),
         ):
             if change is not None:
                 yield self._path(name), change
 
     def _changed(self) -> bool:
-        return any(c.prior != c.expected for _, c in self._entries())
+        changes = (self.profile, self.backup, self.devin, self.preferences)
+        return any(c.prior != c.expected for c in changes if c is not None)
 
     def _encoded(self) -> _File:
-        return _File(content=self.model_dump_json().encode())
+        # Journals made before Devin support must still compare byte-for-byte.
+        omit: set[str] = {"devin"} if self.devin is None else set()
+        if self.devin_identity is None:
+            omit.add("devin_identity")
+        return _File(content=self.model_dump_json(exclude=omit).encode())
 
     def _require_journal(self) -> None:
         if self._changed():
             _File.require(self._path(_JOURNAL), self._encoded())
 
-    def publish_profile(self) -> None:
-        """Replace the profile before invoking the proxy for verification."""
+    def publish_profile(self) -> InstallRecovery:
+        """Return the journal governing the published profiles."""
         self._require_journal()
         if self.profile:
             self.profile.apply(self._path(_PROFILE))
+        if self.devin:
+            if self.devin.prior is None:
+                return self.devin.create_devin(self._path(_DEVIN), self)
+            self.devin.apply(self._path(_DEVIN))
+        return self
+
+    def claim_devin(self, identity: _DevinStage) -> Self:
+        """Record the staged inode before making the profile visible."""
+        record = self.model_copy(update={"devin_identity": identity})
+        record._encoded().publish(self._path(_JOURNAL), self._encoded())
+        return record
 
     def publish_backup(self) -> None:
         """Rotate the backup only after the proxy accepts the new profile."""
@@ -315,7 +437,8 @@ class InstallRecovery(_Record):
         except (OSError, ValueError) as exc:
             msg = (
                 f"Recovery conflict ({exc}). Back up {cls._path(_PROFILE)}, "
-                f"biff.previous and excluded-plugins separately. Inspect {path} "
+                "biff.previous, devin.toml and excluded-plugins separately. "
+                f"Inspect {path} "
                 "(URL-safe base64 content, decimal mode). Restore the conflicting "
                 "file to its prior or expected bytes and mode, or move it aside "
                 "if prior is null. Run biff install --recover, then reapply edits."
@@ -336,9 +459,19 @@ class InstallRecovery(_Record):
         return record
 
     def _restore(self) -> None:
+        if self.devin_identity:
+            self.devin_identity.cleanup(self._path(_DEVIN))
         for path, change in self._entries():
             change.check(path)
-        for path, change in self._entries():
+        for path, change in self._restorable():
             change.restore(path)
-        for path, change in self._entries():
+        for path, change in self._restorable():
             _File.require(path, change.prior)
+
+    def _restorable(self) -> Iterator[tuple[Path, _Change]]:
+        for path, change in self._entries():
+            if all((change is self.devin, change.prior is None)) and path.exists():
+                info = path.lstat()
+                if not self.devin_identity or not self.devin_identity.matches(info):
+                    continue
+            yield path, change

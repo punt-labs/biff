@@ -224,6 +224,14 @@ class Sandbox:
         self.run(["biff", "proxy-profile", "check"]).check_returncode()
         self.run(["biff", "doctor"]).check_returncode()
         (self.root / "prior").write_bytes(profile.read_bytes())
+        if (
+            self.case.fault == "second-session-misattributed"
+            and "devin" in self.case.argv
+        ):
+            devin = profile.with_name("devin.toml")
+            shutil.copyfile(self.root / "private/biff/cli/devin.toml", devin)
+            devin.chmod(0o644)
+            (self.root / "devin-before").write_text(str(devin.stat().st_ino))
         (self.root / "fault").write_text(self.case.fault)
 
     def run(

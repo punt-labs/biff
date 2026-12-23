@@ -92,7 +92,7 @@ def owner(name: str) -> str:
         leaf = Path(name).name
         return (
             "proxy"
-            if leaf in {"biff.toml", "biff.previous"}
+            if leaf in {"biff.toml", "biff.previous", "devin.toml"}
             or re.fullmatch(r"tmp[a-z0-9_]{8}", leaf)
             else "protected"
         )

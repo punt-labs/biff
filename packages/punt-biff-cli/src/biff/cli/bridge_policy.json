@@ -1,6 +1,6 @@
 {
-  "direct": ["devin", "opencode"],
-  "minimum": "0.7.0",
+  "direct": ["opencode"],
+  "minimum": {"claude": "0.7.0", "devin": "0.7.0"},
   "schema": 1,
   "capabilities": ["challenge-response", "websocket", "http", "claude"],
   "offline": false,

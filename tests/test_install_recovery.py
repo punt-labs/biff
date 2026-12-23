@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import signal
 import subprocess
@@ -132,14 +133,83 @@ def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return tmp_path
 
 
-def test_recover_mid_commit_and_repeat(home: Path) -> None:
-    record = InstallRecovery.prepare(NEW, b"claude")
-    record.publish_profile()
+@pytest.mark.subprocess
+def test_crash_between_devin_link_and_cleanup(home: Path) -> None:
+    code = """
+import os, signal
+from biff.cli.install_recovery import InstallRecovery
+link = os.link
+def stop(*args, **kwargs):
+    link(*args, **kwargs)
+    os.kill(os.getpid(), signal.SIGKILL)
+os.link = stop
+InstallRecovery.prepare(None, None, devin=True).publish_profile()
+"""
+    result = ProcessRun((sys.executable, "-c", code), timeout=30).capture_text()
+    assert result.returncode == -signal.SIGKILL, result.stderr
+    path = (home / PROFILE).with_name("devin.toml")
+    assert path.stat().st_nlink == 2
+    recovered = install(home, "--recover")
+    assert recovered.returncode == 0, recovered.stderr
+    assert not path.exists()
+    assert not (home / JOURNAL).exists()
+    assert sorted(p.name for p in path.parent.iterdir()) == [
+        "biff.previous",
+        "biff.toml",
+    ]
+
+
+def test_recovery_never_deletes_a_foreign_stage(home: Path) -> None:
+    record = InstallRecovery.prepare(None, None, devin=True)
+    staged = (home / PROFILE).with_name("tmp12345678")
+    staged.write_bytes(b"another tool")
+    staged.chmod(0o600)
+    info = staged.stat()
+    journal = home / JOURNAL
+    forged = record.model_dump(mode="json")
+    forged["devin_identity"] = {
+        "name": staged.name,
+        "device": info.st_dev,
+        "inode": info.st_ino,
+    }
+    journal.write_text(json.dumps(forged, separators=(",", ":")))
+    with pytest.raises(RuntimeError, match="conflict"):
+        InstallRecovery.recover()
+    assert staged.read_bytes() == b"another tool"
+
+
+@pytest.mark.parametrize("when", ["before", "after"])
+def test_rollback_preserves_concurrent_devin_profile(home: Path, when: str) -> None:
+    record = InstallRecovery.prepare(NEW, None, devin=True)
+    profile = (home / PROFILE).with_name("devin.toml")
+    if when == "after":
+        record.publish_profile()
+    other = profile.with_suffix(".standalone")
+    other.write_bytes(InstallRecovery.check_devin(required=False))
+    other.chmod(0o600)
+    identity = other.stat()
+    other.replace(profile)
+    if when == "before":
+        with pytest.raises(OSError):
+            record.publish_profile()
+    assert InstallRecovery.recover()
+    assert os.path.samestat(identity, profile.stat())
+    assert (home / PROFILE).read_bytes() == OLD
+    assert not (home / JOURNAL).exists()
+
+
+@pytest.mark.parametrize("devin", [False, True])
+def test_recover_mid_commit_and_repeat(home: Path, *, devin: bool) -> None:
+    record = InstallRecovery.prepare(NEW, b"claude", devin=devin)
+    record = record.publish_profile()
     record.publish_backup()
+    extra = (home / PROFILE).with_name("devin.toml")
+    assert extra.exists() is devin
     saved = home / SAVED
     saved.write_bytes(b"claude")
     saved.chmod(0o600)
     assert InstallRecovery.recover()
+    assert not extra.exists()
     assert (home / PROFILE).read_bytes() == OLD
     assert (home / PROFILE).with_suffix(".previous").read_bytes() == BACKUP
     assert saved.read_bytes() == b"pi"

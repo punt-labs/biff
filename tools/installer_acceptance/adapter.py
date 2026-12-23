@@ -39,7 +39,15 @@ from tools.installer_acceptance.sandbox import Case, Sandbox
 
 
 def reset_logs(root: Path) -> None:
-    for name in ("trace", "operations", "deliveries", "routes", "version", "validated"):
+    for name in (
+        "trace",
+        "operations",
+        "deliveries",
+        "routes",
+        "version",
+        "validated-biff",
+        "validated-devin",
+    ):
         (root / name).unlink(missing_ok=True)
     if (root / "pending").exists():
         shutil.rmtree(root / "pending")

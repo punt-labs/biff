@@ -168,8 +168,8 @@ class PiInstallation:
             self._disabled(p, source) for p in packages
         ):
             return
-        raise RuntimeError(
-            "pi: use pi config to disable only pi-tools' biff-bridge.ts, then retry"
+        raise NativePackage.UserInstallationError(
+            "pi: preserved pi config with pi-tools' biff-bridge.ts enabled"
         )
 
     @staticmethod

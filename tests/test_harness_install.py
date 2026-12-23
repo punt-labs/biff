@@ -4,13 +4,17 @@ from __future__ import annotations
 
 import json
 import subprocess
+import sys
 from importlib.metadata import version as pkg_version
 from pathlib import Path
 
 import pytest
 
+from biff.cli.claude_install import ClaudeRegistration
+from biff.cli.devin_upgrade import DEVIN_CURRENT
 from biff.cli.harness_install import HarnessInstall
 from biff.cli.harness_receipt import HarnessReceipt
+from biff.cli.native_upgrade import NativeUpgrade
 from biff.cli.pi_bundle import PiBundle
 from biff.wire.process_run import ProcessRun
 
@@ -108,7 +112,7 @@ class Hosts:
         cmd = " ".join(argv)
         self.mutations.append(cmd)
         if "marketplace" in cmd:
-            self.market = "add" in argv
+            self.market = "add" in argv or (self.market and "update" in argv)
         elif "remove" in argv or "uninstall" in argv:
             del self.installed[host]
             if host == "pi":
@@ -556,6 +560,335 @@ def test_foreign_spec_after_install(hosts: Hosts) -> None:
         installer("pi").remove()
     assert not hosts.mutations
     assert (Path.home() / ".punt-labs/biff/plugins/pi.json").exists()
+
+
+DEVIN_SOURCE = "https://github.com/punt-labs/biff#devin-plugin"
+
+
+def test_devin_manager_then_account_update(
+    hosts: Hosts, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    hosts.installed["devin"] = "Installed plugins\n  • biff v1.1.0"
+    plan = installer("devin")
+    prompts: list[str] = []
+
+    def accept(prompt: str) -> bool:
+        prompts.append(prompt)
+        return True
+
+    def update(argv: tuple[str, ...]) -> str:
+        hosts.mutations.append(" ".join(argv))
+        version = "1.1.0" if argv == ("devin", "update") else "1.2.3"
+        hosts.installed["devin"] = f"biff v{version} {DEVIN_SOURCE}"
+        return ""
+
+    monkeypatch.setattr(hosts, "mutate", update)
+    assert "devin update" in plan.upgrade(accept, dry_run=True)
+    assert "devin update" in plan.upgrade(lambda _: False, dry_run=False)
+    assert not prompts and not hosts.mutations
+    assert plan.upgrade(accept, dry_run=False) == DEVIN_CURRENT
+    assert plan.upgrade(accept, dry_run=True) == DEVIN_CURRENT
+    assert plan.upgrade(accept, dry_run=False) == DEVIN_CURRENT
+    assert hosts.mutations == ["devin update", "devin plugins update biff"]
+    assert len(prompts) == 2 and "account" in prompts[1]
+    assert all("rollback" in prompt for prompt in prompts)
+    assert not HarnessReceipt("devin").owned()
+    assert "unmanaged" in plan.preflight(automatic=True)
+
+
+@pytest.mark.parametrize(
+    "row",
+    [
+        f"biff v1.1.0 {DEVIN_SOURCE} disabled",
+        f"biff v1.1.0 {DEVIN_SOURCE} managed",
+        f"biff v1.1.0 {DEVIN_SOURCE}x",
+        f"biff v1.1.0 {DEVIN_SOURCE}\nbiff v1.1.0 /checkout",
+        "biff v1.1.0 /checkout",
+        "biff (cloud) v1.1.0 punt-labs/biff#devin-plugin",
+        f"biff v1.20.0 {DEVIN_SOURCE}",
+        f"biff unversioned {DEVIN_SOURCE}",
+    ],
+)
+def test_devin_preserves_unverified_and_newer(hosts: Hosts, row: str) -> None:
+    hosts.installed["devin"] = row
+    plan = installer("devin")
+    with pytest.raises(RuntimeError):
+        plan.upgrade(bool, dry_run=True)
+    assert plan.upgrade(bool, dry_run=False) != DEVIN_CURRENT
+    assert not hosts.mutations
+
+
+@pytest.mark.parametrize(
+    "row", ["Installed plugins\n • biff v1.0.0", f"biff v1.0.0 {DEVIN_SOURCE}"]
+)
+def test_devin_rejects_noop_update(
+    hosts: Hosts, monkeypatch: pytest.MonkeyPatch, row: str
+) -> None:
+    hosts.installed["devin"] = row
+
+    def noop(argv: tuple[str, ...]) -> str:
+        hosts.mutations.append(" ".join(argv))
+        return ""
+
+    monkeypatch.setattr(hosts, "mutate", noop)
+    result = installer("devin").upgrade(bool, dry_run=False)
+    assert result and result != DEVIN_CURRENT
+    assert len(hosts.mutations) == 1
+
+
+def test_devin_visible_login(hosts: Hosts, monkeypatch: pytest.MonkeyPatch) -> None:
+    hosts.auth = "Not logged in"
+    plan = installer("devin")
+
+    def login(self: ProcessRun) -> int:
+        assert self._argv == ("devin", "auth", "login")
+        assert self._stdin is None
+        hosts.auth = "Logged in"
+        return 0
+
+    monkeypatch.setattr(ProcessRun, "exit_status", login)
+    assert "devin auth login" in plan.upgrade(bool, dry_run=True)
+    assert "unauthenticated" in plan.upgrade(lambda _: False, dry_run=False)
+    assert not plan.upgrade(bool, dry_run=False)
+    assert hosts.auth == "Logged in"
+
+
+def test_devin_upgrade_process(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("HOME", str(tmp_path))
+    devin = tmp_path / "custom-devin"
+    devin.write_text(
+        f"#!{sys.executable}\n"
+        """import sys
+from pathlib import Path
+assert Path.cwd() == Path.home()
+state = Path('state')
+command = ' '.join(sys.argv[1:])
+if command == 'auth status':
+    if not state.exists():
+        print('Not logged in', file=sys.stderr)
+        sys.exit(1)
+    print('Logged in as tester')
+elif command == 'auth login':
+    state.write_text('Installed plugins\\n  • biff v1.0.0')
+elif command == 'plugins list':
+    print(state.read_text())
+elif command == 'update':
+    state.write_text('biff v1.0.0 https://github.com/punt-labs/biff#devin-plugin')
+elif command == 'plugins update biff':
+    state.write_text(state.read_text().replace('1.0.0', '1.2.3'))
+else:
+    sys.exit(2)
+"""
+    )
+    devin.chmod(0o700)
+    plan = HarnessInstall(
+        ("devin",),
+        version="1.2.3",
+        claude_version="1.0.0",
+        executables={"devin": str(devin)},
+    )
+    assert plan.upgrade(bool, dry_run=False) == DEVIN_CURRENT
+    assert not HarnessReceipt("devin").owned()
+
+
+def test_devin_manager_reveals_local_checkout(
+    hosts: Hosts, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    hosts.installed["devin"] = "Installed plugins\n  • biff v1.1.0"
+
+    def update(argv: tuple[str, ...]) -> str:
+        assert argv == ("devin", "update")
+        hosts.installed["devin"] = "biff v1.1.0 /checkout"
+        return ""
+
+    monkeypatch.setattr(hosts, "mutate", update)
+    assert "preserved" in installer("devin").upgrade(bool, dry_run=False)
+
+
+def test_claude_market_already_refreshed_plugin(
+    hosts: Hosts, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    hosts.market = True
+    hosts.installed["claude"] = "4.4.0"
+
+    def update(argv: tuple[str, ...]) -> str:
+        assert argv == ("claude", "plugin", "marketplace", "update", "punt-labs")
+        hosts.installed["claude"] = hosts.claude_version
+        return ""
+
+    monkeypatch.setattr(hosts, "mutate", update)
+    assert not installer("claude").upgrade(bool, dry_run=False)
+    assert not HarnessReceipt("claude").owned()
+
+
+@pytest.mark.parametrize("state", ["disabled", "duplicate", "foreign", "managed"])
+def test_claude_protected_inventory(
+    hosts: Hosts, monkeypatch: pytest.MonkeyPatch, state: str
+) -> None:
+    hosts.market = True
+    hosts.installed["claude"] = "4.3.0"
+    run = hosts.run
+
+    def inventory(argv: tuple[str, ...]) -> str:
+        result = run(argv)
+        if argv != ("claude", "plugin", "list", "--json"):
+            return result
+        rows = json.loads(result)
+        if state == "duplicate":
+            rows *= 2
+        elif state == "disabled":
+            rows[0]["enabled"] = False
+        elif state == "managed":
+            rows[0]["scope"] = "managed"
+        else:
+            rows[0]["id"] = "biff@other"
+        return json.dumps(rows)
+
+    monkeypatch.setattr(hosts, "run", inventory)
+    plan = installer("claude")
+    with pytest.raises(RuntimeError):
+        plan.upgrade(bool, dry_run=True)
+    assert plan.upgrade(bool, dry_run=False)
+    assert not hosts.mutations
+
+
+def test_devin_upgrade_preserves_explicit_scope(hosts: Hosts) -> None:
+    hosts.installed["devin"] = f"biff v1.0.0 {DEVIN_SOURCE}"
+    cloud = HarnessInstall(
+        ("devin",), version="1.2.3", claude_version="1.0.0", devin_scope="cloud"
+    )
+    assert not cloud.upgrade(bool, dry_run=True)
+    assert not cloud.upgrade(lambda _: pytest.fail("cloud prompt"), dry_run=False)
+    hosts.installed["devin"] = f"biff v1.2.3 {DEVIN_SOURCE}"
+    HarnessReceipt("devin").record("punt-labs/biff#devin-plugin")
+    assert not installer("devin").upgrade(bool, dry_run=False)
+    assert not hosts.mutations
+
+
+@pytest.mark.parametrize("when", ["confirmation", "update"])
+@pytest.mark.parametrize("entry", ["  • biff v1.1.0", "  • other v1.1.0"])
+def test_devin_manager_account_changed(
+    hosts: Hosts, monkeypatch: pytest.MonkeyPatch, when: str, entry: str
+) -> None:
+    hosts.installed["devin"] = f"Installed plugins\n{entry}"
+
+    def accept(_prompt: str) -> bool:
+        if when == "confirmation":
+            hosts.auth = "Logged in as someone else"
+        return True
+
+    def update(argv: tuple[str, ...]) -> str:
+        hosts.mutations.append(" ".join(argv))
+        hosts.auth = "Logged in as someone else"
+        hosts.installed["devin"] = f"biff v1.2.3 {DEVIN_SOURCE}"
+        return ""
+
+    monkeypatch.setattr(hosts, "mutate", update)
+    result = installer("devin").upgrade(accept, dry_run=False)
+    assert "account changed" in result
+    assert hosts.mutations == ([] if when == "confirmation" else ["devin update"])
+
+
+def test_devin_account_must_be_identifiable(hosts: Hosts) -> None:
+    hosts.installed["devin"] = f"biff v1.0.0 {DEVIN_SOURCE}"
+    hosts.auth = "Logged in"
+    assert "account" in installer("devin").upgrade(bool, dry_run=False)
+    assert not hosts.mutations
+
+
+@pytest.mark.parametrize("team", ["other", "team\n  Team ID: other"])
+def test_devin_team_changed_at_confirmation(hosts: Hosts, team: str) -> None:
+    hosts.installed["devin"] = f"biff v1.0.0 {DEVIN_SOURCE}"
+    hosts.auth = "Logged in as tester\n  Team ID: team"
+
+    def accept(_prompt: str) -> bool:
+        hosts.auth = f"Logged in as tester\n  Team ID: {team}"
+        return True
+
+    assert "changed" in installer("devin").upgrade(accept, dry_run=False)
+    assert not hosts.mutations
+
+
+def test_devin_account_changed_at_confirmation(hosts: Hosts) -> None:
+    hosts.installed["devin"] = f"biff v1.0.0 {DEVIN_SOURCE}"
+
+    def accept(_prompt: str) -> bool:
+        hosts.auth = "Logged in (API token).\n  User ID: second\n  Team ID: team"
+        return True
+
+    hosts.auth = "Logged in (API token).\n  User ID: first\n  Team ID: team"
+    result = installer("devin").upgrade(accept, dry_run=False)
+    assert "changed" in result
+    assert not hosts.mutations
+
+
+def test_no_external_updates_inside_rollback_window(hosts: Hosts) -> None:
+    plan = installer("claude")
+    plan.install()
+    with pytest.raises(RuntimeError, match="rollback"):
+        plan.upgrade(bool, dry_run=False)
+    plan.rollback()
+    assert "claude" not in hosts.installed
+
+
+def test_approved_update_records_actual_marketplace_release(hosts: Hosts) -> None:
+    hosts.market = True
+    hosts.installed["claude"] = "4.5.2"
+    receipt = HarnessReceipt("claude")
+    receipt.record("4.5.2")
+    registration = ClaudeRegistration(lambda *args: hosts.run(("claude", *args)))
+    with pytest.raises(RuntimeError, match=r"expected 4\.5\.5, found 4\.5\.6"):
+        registration.upgrade(NativeUpgrade(bool, dry_run=False), "4.5.5", receipt)
+    assert receipt.owned() == registration.current() == "4.5.6"
+    hosts.claude_version = "4.5.7"
+    registration.upgrade(NativeUpgrade(bool, dry_run=False), "4.5.7", receipt)
+    assert receipt.owned() == "4.5.7"
+
+
+def test_native_claude_upgrade(hosts: Hosts) -> None:
+    hosts.market = True
+    hosts.installed["claude"] = "4.5.2"
+    receipt = HarnessReceipt("claude")
+    receipt.record("4.5.2")
+    plan = installer("claude")
+    prompts: list[str] = []
+
+    def accept(prompt: str) -> bool:
+        prompts.append(prompt)
+        return True
+
+    assert "would" in plan.upgrade(accept, dry_run=True)
+    assert not prompts and not hosts.mutations
+    assert "declined" in plan.upgrade(lambda _: False, dry_run=False)
+    assert not hosts.mutations
+    assert not plan.upgrade(accept, dry_run=False)
+    plan.rollback()
+    plan.verify(managed=True)
+    assert not plan.upgrade(accept, dry_run=False)
+    assert len(prompts) == 1 and "rollback" in prompts[0]
+    assert hosts.mutations == [
+        "claude plugin marketplace update punt-labs",
+        "claude plugin update biff@punt-labs --scope user",
+    ]
+
+
+@pytest.mark.parametrize("version", ["4.5.10", "4.5.6", "4.5.5-rc1"])
+def test_claude_no_downgrade_or_guess(hosts: Hosts, version: str) -> None:
+    hosts.market = True
+    hosts.installed["claude"] = version
+    installer("claude").upgrade(lambda _: pytest.fail("unexpected"), dry_run=False)
+    assert not hosts.mutations
+
+
+def test_claude_refresh_requires_verified_market_and_release(hosts: Hosts) -> None:
+    hosts.installed["claude"] = "4.5.2"
+    plan = installer("claude")
+    assert plan.upgrade(bool, dry_run=False)
+    assert not hosts.mutations
+    hosts.market = True
+    hosts.claude_version = "4.5.3"
+    assert "4.5.3" in plan.upgrade(bool, dry_run=False)
+    assert not HarnessReceipt("claude").owned()
 
 
 def test_claude_upgrade_is_rejected_before_any_mutation(hosts: Hosts) -> None:

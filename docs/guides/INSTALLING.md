@@ -2,30 +2,34 @@
 
 ## Requirements
 
-- **Python 3.13+**
 - **macOS or Linux** (Windows is not supported)
+- A shell, `curl` and access to GitHub and PyPI
 - Optional: Claude Code, Devin, Pi or OpenCode on PATH for the selected integrations
-- **GitHub CLI** (`gh auth login` completed --- biff resolves your identity from GitHub)
+- Optional: an authenticated GitHub CLI for GitHub identity. The human CLI
+  can also use your operating system username.
 
 ## One-Line Install
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/punt-labs/biff/419ac99/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/punt-labs/biff/febea621/install.sh | sh
 ```
 
 The commit hash pins the installer to an auditable snapshot. It is updated on each release.
 
-This installs [uv](https://docs.astral.sh/uv/) (if missing), installs `punt-biff` as a uv tool, registers the Claude Code plugin, and runs `biff doctor` to verify.
+The installer supplies [uv](https://docs.astral.sh/uv/) and a compatible
+Python when needed, installs Biff and its daemon, and checks all four hosts.
+It asks before upgrading a shared executable, signing in to Devin or updating
+an older host registration. Answer at the terminal. Biff runs its health
+checks before reporting which integrations it verified.
 
-Restart Claude Code twice after installing:
-
-1. First restart --- SessionStart hook runs initial setup
-2. Second restart --- slash commands become active (`/who`, `/write`, etc.)
+New sessions load the installed plugins. Running shells retain their original
+PATH. If a user-local tool directory is missing from PATH, the installer adds
+it to supported shell startup files. Repository access stays under your control.
 
 ### Verify before running
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/punt-labs/biff/419ac99/install.sh -o install.sh
+curl -fsSL https://raw.githubusercontent.com/punt-labs/biff/febea621/install.sh -o install.sh
 shasum -a 256 install.sh
 cat install.sh
 sh install.sh
@@ -60,9 +64,7 @@ biff doctor
 
 ## What `biff install` Does
 
-The commands below apply to the installer pilot. Check `biff install --help`
-for `--plugins` before using them. The published 1.28.1 CLI predates this
-interface. Pi requires a matching npm release. The OpenCode release archive
+The CLI wheel includes the Pi extension. The OpenCode release archive
 includes its dependencies. The CLI checks the archive against its packaged
 SHA256 before installation. For development packages, follow the
 [harness catalog](../../plugins/README.md).
@@ -83,22 +85,27 @@ biff uninstall --plugins pi,opencode
    shows the package plan and calls a compatible installed CLI, when available,
    to check host eligibility.
    No command grants trust or enables a checkout during installation.
-3. Claude uses the HTTPS marketplace, slash commands, hooks and a Biff-owned
-   profile. An absent proxy is installed with Homebrew or, on Linux without
-   Homebrew, from a checksum-pinned release into `~/.local/bin` on PATH.
-   An incompatible independent proxy requires manual upgrade. Devin requires
-   sign-in and an allowed local plugin. Pi and OpenCode use native packages.
+3. Claude and Devin use MCP Proxy 0.7.0 or newer. The installer provisions a
+   missing proxy via Homebrew or a checksum-verified download on Intel and Arm
+   Macs and Linux machines. It verifies separate `biff` and `devin` profiles
+   and checks two concurrent callers per integration. Pi and OpenCode use
+   native packages and do not need the proxy.
 4. Biff verifies the selected integrations and runs doctor. A selection limits
    only the current command. A later plain install can reinstall a removed
    integration. Set `BIFF_PLUGINS` in your shell for a lasting choice.
    Omitting a host leaves existing integrations installed. `biff doctor`
    still checks managed installations and requires an exact CLI/daemon version.
 
-If `devin plugins list` shows an `Installed plugins` heading with only
-names and versions, automatic installation skips Devin. An explicit Devin
-request stops before installation. Use `devin update` to get a manager
-that reports plugin sources. To finish the other integrations separately,
-select the ones you need, for example `biff install --plugins pi,opencode`.
+If Devin lists only plugin names and versions, Biff offers to update Devin
+and read the sources again. A second prompt identifies updates that may
+affect your personal Devin account. A verified official plugin can use the
+local profile without giving Biff permission to remove the registration.
+
+Declining an update leaves that integration unchanged. The installer continues
+with independent hosts. `--non-interactive` withholds consent. An explicitly
+requested host that cannot be installed makes the command fail. Local
+checkouts, managed registrations and disabled integrations stay under their
+original manager's control.
 Check the verified integrations with `biff doctor`. For the full diagnostic
 report, including individual channel results, use `biff doctor --verbose`.
 
@@ -263,25 +270,12 @@ Without `allow_env_override: true`, a committed `relay.url` always wins — an a
 
 ## Updating
 
-For Claude Code, upgrade MCP Proxy to 0.7.0 or newer first. Install the
-matching CLI and profile before updating the marketplace plugin. On first
-launch the plugin can provision a missing production profile if these
-compatible executables are already installed. CLI-only users
-can omit the proxy and marketplace steps.
-
-```bash
-uv tool install --force punt-biff
-biff install
-```
-
-For an existing marketplace install, verify the profile before switching:
-
-```bash
-biff proxy-profile check && claude plugin update biff@punt-labs
-```
-
-If the plugin updated first, run `biff proxy-profile install` with the
-updated CLI and proxy. Restart Claude Code after the profile check passes.
+Run the [one-line installer](#one-line-install) for the current release.
+It checks the Claude marketplace source, user scope and enabled state before
+offering an update. It can update an older user-owned `~/.local/bin/mcp-proxy`
+or a linked Homebrew installation from `punt-labs/tap`. It preserves unknown
+executables. Successful updates made through external managers remain in
+place if a later Biff installation step fails.
 
 ## Uninstalling
 
