@@ -352,6 +352,20 @@ def test_invalid_hook_is_not_forwarded(proxy: Path, payload: str) -> None:
     assert not (proxy / _PROFILE).exists()
 
 
+def test_payload_cwd_cannot_probe_another_directory(proxy: Path) -> None:
+    root = _enabled(proxy / "repo")
+    other = _repo(proxy / "other")
+    errors: list[str] = []
+    for path in (other, other / "missing"):
+        payload = json.dumps({"session_id": "one", "cwd": str(path)})
+        result = _run_hook(proxy, root, payload=payload)
+        assert not result.stdout
+        errors.append(result.stderr)
+    assert errors[0] == errors[1]
+    assert "hook directory mismatch" in errors[0]
+    assert not (proxy / _PROFILE).exists()
+
+
 def test_worktree_and_redacted_relay(proxy: Path) -> None:
     root = _enabled(proxy / "main")
     _git(root, "add", ".punt-labs/biff/enabled")

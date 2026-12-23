@@ -188,7 +188,8 @@ def relay(event: str, home: Path, root: Path, path: Path) -> None:
     data = json.load(sys.stdin, object_pairs_hook=unique)
     if not isinstance(data, dict) or checkout(project) != root:
         raise RefusedError("open Devin in one enabled Git checkout")
-    if "cwd" in data and checkout(Path(data["cwd"])) != root:
+    # Treat the payload as a claim, never as a path to inspect or pass to Git.
+    if "cwd" in data and data["cwd"] not in (str(Path.cwd()), str(project), str(root)):
         raise RefusedError("hook directory mismatch; reopen the intended checkout")
     sid = data.get("session_id")
     if not isinstance(sid, str) or not SESSION.fullmatch(sid):
