@@ -7,10 +7,12 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
+import { fileURLToPath } from 'node:url'
 import { attach } from '../src/daemon.ts'
 import { setupNotices } from '../src/notices.ts'
 import { withDevin } from './devin-peer.mjs'
 
+const bin = fileURLToPath(new URL('../../../.venv/bin/', import.meta.url))
 const root = mkdtempSync(join(tmpdir(), 'biff-devin-'))
 const repo = join(root, 'repo')
 const env = { HOME: join(root, 'home'), PATH: process.env.PATH, PUNT_TELEMETRY: 'off' }
@@ -28,14 +30,21 @@ async function until(label, check) {
 async function exercise(peer, owner, prompt) {
   const { signal } = ctrl
   const claude = await attach({ id: randomUUID(), user: 'claude', run: '', cwd: repo }, signal)
+  const opencode = await attach({ id: randomUUID(), user: 'opencode', run: '', cwd: repo }, signal)
+  const human = (...args) => execFileSync(join(bin, 'biff'), ['--user', 'kai', ...args], {
+    cwd: repo, env, encoding: 'utf8', timeout: 15000,
+  })
   const send = async (to, message) => {
     const result = await claude.call('write', { to, message }, signal)
     assert.ok(!result.isError && /sent|delivered/i.test(result.content[0].text))
   }
-  const checkClaude = async () => {
-    const result = await claude.call('read_messages', {}, signal)
-    assert.ok(!result.isError)
-    assert.match(result.content[0].text, /No new messages/)
+  const checkOtherAccounts = async () => {
+    assert.match(human('read'), /No new messages/)
+    for (const account of [claude, opencode]) {
+      const result = await account.call('read_messages', {}, signal)
+      assert.ok(!result.isError)
+      assert.match(result.content[0].text, /No new messages/)
+    }
   }
   await peer('tty', { name: 'primary' })
   await peer('set_poll_interval', { interval: '5m' })
@@ -52,6 +61,27 @@ async function exercise(peer, owner, prompt) {
   await withDevin(config, async (second, sibling, otherPrompt) => {
     await second('tty', { name: 'secondary' })
     await second('set_poll_interval', { interval: '5m' })
+    const roster = await peer('who')
+    for (const name of ['primary', 'secondary']) {
+      assert.match(roster, new RegExp(`devin:${name}\\s+\\[A\\]\\s+manager`))
+    }
+    assert.match((await opencode.snapshot()).address, /^opencode:/)
+    assert.match((await claude.snapshot()).address, /^claude:/)
+    await checkOtherAccounts()
+    for (const to of ['claude', 'opencode', 'kai']) {
+      assert.match(await peer('write', { to, message: `private-for-${to}` }), /sent|delivered/i)
+    }
+    assert.match(await peer('read_messages'), /No new messages/)
+    assert.match(await second('read_messages'), /No new messages/)
+    assert.equal(prompt(), '')
+    assert.equal(otherPrompt(), '')
+    assert.match(human('read'), /private-for-kai/)
+    for (const [account, name] of [[claude, 'claude'], [opencode, 'opencode']]) {
+      const reply = await account.call('read_messages', {}, signal)
+      assert.ok(!reply.isError)
+      assert.match(reply.content[0].text, new RegExp(`private-for-${name}`))
+      await account.call('who', {}, signal)
+    }
     await watch('first')
     const before = observer.status('observer').seq
     const start = Date.now()
@@ -66,6 +96,7 @@ async function exercise(peer, owner, prompt) {
     assert.equal(otherPrompt(), '')
     assert.equal((await owner.snapshot()).unread, 1)
     assert.equal((await sibling.snapshot()).unread, 0)
+    await checkOtherAccounts()
     assert.doesNotMatch(await second('read_messages'), /directed-one/)
     assert.match(await peer('read_messages'), /directed-one/)
     assert.doesNotMatch(await peer('read_messages'), /directed-one/)
@@ -79,7 +110,7 @@ async function exercise(peer, owner, prompt) {
     await watch('reconnect')
     await send('devin', 'shared-three')
     await until('shared delivery', async () => (await sibling.snapshot()).unread === 1)
-    await checkClaude()
+    await checkOtherAccounts()
     assert.match(await second('read_messages'), /shared-three/)
     await second('who')
     await until('confirmed shared read', async () => (await owner.snapshot()).unread === 0)
@@ -88,11 +119,12 @@ async function exercise(peer, owner, prompt) {
     assert.equal((await sibling.snapshot()).unread, 1)
   })
   await until('mail returned after exit', async () => (await owner.snapshot()).unread === 1)
-  await checkClaude()
+  await checkOtherAccounts()
   assert.match(await peer('read_messages'), /returned-four/)
   assert.doesNotMatch(await peer('read_messages'), /returned-four/)
   observer.unwatch('observer')
   await claude.command('end')
+  await opencode.command('end')
 }
 
 let daemon
@@ -102,15 +134,15 @@ try {
   mkdirSync(join(repo, '.punt-labs/ethos/identities'), { recursive: true })
   mkdirSync(join(repo, '.punt-labs/biff'))
   writeFileSync(join(repo, '.punt-labs/biff/enabled'), '')
-  for (const user of ['claude', 'devin']) {
+  for (const user of ['claude', 'devin', 'opencode']) {
     writeFileSync(join(repo, `.punt-labs/ethos/identities/${user}.yaml`),
       `kind: agent\nname: ${user}\nhandle: ${user}\n`)
   }
   writeFileSync(join(repo, '.punt-labs/ethos.yaml'), 'agent: claude\n')
   const options = { cwd: repo, env }
-  execFileSync('git', ['init', '-q'], options)
-  execFileSync('git', ['config', 'user.name', 'manager'], options)
-  daemon = spawn('biffd', ['--port', '0'], { ...options, stdio: 'ignore' })
+  execFileSync('/usr/bin/git', ['init', '-q'], options)
+  execFileSync('/usr/bin/git', ['config', 'user.name', 'manager'], options)
+  daemon = spawn(join(bin, 'biffd'), ['--port', '0'], { ...options, stdio: 'ignore' })
   await once(daemon, 'spawn')
   await until('private daemon', () => existsSync(join(env.HOME, '.punt-labs/biff/run/serve.port')))
   await withDevin(config, exercise)

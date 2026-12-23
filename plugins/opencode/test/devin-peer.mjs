@@ -19,7 +19,7 @@ export async function withDevin({ root, repo, directory, env }, exercise) {
   const options = { cwd: directory, env: { ...env, DEVIN_PROJECT_DIR: repo,
     DEVIN_TRACEPARENT: `00-${trace}-${span}-01`, DEVIN_PLUGIN_ROOT: plugin } }
   const session_id = `peer-${randomUUID()}`
-  const hook = (event, script) => execFileSync('sh', ['-c', script], {
+  const hook = (event, script) => execFileSync('/bin/sh', ['-c', script], {
     ...options, timeout: 15000, input: JSON.stringify({ hook_event_name: event, cwd: directory, session_id }),
   })
   const record = join(env.HOME, '.punt-labs/biff/devin', span)

@@ -135,8 +135,9 @@ async def test_nudge_stamps_activity_and_deduplicates(checkout: Path) -> None:
     assert not (directory / "s.nudged").exists()
 
 
+@pytest.mark.parametrize("display", [True, False])
 async def test_prompt_checks_live_mail_without_consuming_it(
-    checkout: Path, daemon_harness: Harness
+    checkout: Path, daemon_harness: Harness, *, display: bool
 ) -> None:
     run = RunDir.default().path
     run.parent.mkdir(parents=True, exist_ok=True)
@@ -157,6 +158,8 @@ async def test_prompt_checks_live_mail_without_consuming_it(
     assert not await run_hook("unread-nudge", payload)
     polling = Path.home() / ".punt-labs/biff/unread/prompt-owner.polling"
     polling.write_text("True")
+    if not display:
+        polling.with_suffix(".json").unlink()
     assert not await run_hook("unread-nudge", {**payload, "claude_pid": "12"})
     notice = await run_hook("unread-nudge", payload)
     assert "1 unread biff message" in notice

@@ -76,7 +76,7 @@ class _LivePrompt:
             await client.close()
 
     def _owner(self) -> str | None:
-        if not self.path.is_file() or not _polling(self.path):
+        if not _polling(self.path):
             return None
         return self.daemon.current_handle(self.routing)
 
