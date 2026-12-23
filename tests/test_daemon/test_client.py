@@ -20,6 +20,7 @@ from biff.client.errors import (
     UnprovenDaemonError,
 )
 from biff.client.identity import ClientIdentity
+from biff.daemon.stores.server import ATTACH_SECONDS
 from biff.wire.frame_base import PROTOCOL_VERSION
 from biff.wire.frame_client import Hello, Request
 from biff.wire.frame_proof import Challenge, Handshake, Proof
@@ -224,7 +225,7 @@ async def test_slow_healthy_handshake_completes_once(
 
     async def attach(ws: ServerConnection) -> None:
         if phase == "attachment":
-            await asyncio.sleep(5.1)
+            await asyncio.sleep(ATTACH_SECONDS + 0.1)
         await ws.send(Frames.encode(Reply(id=0, result={"binding": "test"})))
         await ws.wait_closed()
 

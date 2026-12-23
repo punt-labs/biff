@@ -14,7 +14,7 @@ from biff.daemon.domain.tasks import spawn_supervised
 from biff.daemon.operations.handshake import ServerHandshake
 from biff.daemon.operations.request_answerer import REPLACED_REASON, RequestAnswerer
 from biff.daemon.operations.subscribing import ArrivalSubscriber
-from biff.daemon.operations.wire import POLICY_VIOLATION, Wire
+from biff.daemon.operations.wire import INTERNAL_ERROR, POLICY_VIOLATION, Wire
 from biff.wire.frame_base import PROTOCOL_VERSION
 from biff.wire.frame_client import Subscribe
 from biff.wire.frames import FrameError, Frames
@@ -112,7 +112,6 @@ class ConnectionHandler:
             if isinstance(frame, Subscribe):
                 await wire.send(subscriber.start(frame))
             elif not await self._query(wire, queries, frame):
-                await wire.close(POLICY_VIOLATION, f"unexpected {frame.type} frame")
                 return
 
     @staticmethod
@@ -126,13 +125,16 @@ class ConnectionHandler:
     async def _query(
         wire: Wire, queries: RequestAnswerer | None, frame: AnyFrame
     ) -> bool:
-        if queries is None:
-            return False
-        if frame.type == "request":
-            await wire.send(await queries.prepare(frame, query_only=True))
-            return True
-        if frame.type == "ack":
-            return await queries.confirm(frame)
+        if queries is not None:
+            if frame.type == "request":
+                return await wire.send(await queries.prepare(frame, query_only=True))
+            if frame.type == "ack":
+                if await queries.confirm(frame):
+                    return True
+                reason = "acknowledgement failed; reconnect and read again"
+                await wire.close(INTERNAL_ERROR, reason)
+                return False
+        await wire.close(POLICY_VIOLATION, f"unexpected {frame.type} frame")
         return False
 
     @staticmethod

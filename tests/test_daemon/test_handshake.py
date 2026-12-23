@@ -263,6 +263,20 @@ async def test_current_session_still_rejects_socket_requests(harness: Harness) -
     assert await _closes_with(opened.ws, hello, status) == 1008
 
 
+async def test_ending_mcp_hello_does_not_enable_root_queries(harness: Harness) -> None:
+    await harness.connect("s-kai", client="mcp")
+    opened = await _open(harness)
+    ws = opened.ws
+    async with ws:
+        hello = opened.hello(harness.run_dir.read_token(), client="mcp", ends=True)
+        await ws.send(Frames.encode(hello))
+        assert (await _reply(ws, 0)).error is None
+        await ws.send(Frames.encode(Request(id=1, method="status")))
+        with pytest.raises(ConnectionClosed):
+            await asyncio.wait_for(ws.recv(), timeout=3)
+        assert ws.close_code == 1008
+
+
 async def test_root_rejects_query_version_change(harness: Harness) -> None:
     opened = await _open(harness)
     hello = Frames.encode(opened.hello(harness.run_dir.read_token(), client="mcp"))
