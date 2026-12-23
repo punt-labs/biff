@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
-import { cpSync, existsSync, readFileSync } from 'node:fs'
+import { cpSync, existsSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { attach } from '../src/daemon.ts'
@@ -19,8 +19,8 @@ export async function withDevin({ root, repo, directory, env }, exercise) {
   const options = { cwd: directory, env: { ...env, DEVIN_PROJECT_DIR: repo,
     DEVIN_TRACEPARENT: `00-${trace}-${span}-01`, DEVIN_PLUGIN_ROOT: plugin } }
   const session_id = `peer-${randomUUID()}`
-  const hook = (event, script) => execFileSync('/bin/sh', ['-c', script], {
-    ...options, timeout: 15000, input: JSON.stringify({ hook_event_name: event, cwd: directory, session_id }),
+  const hook = (event, script, fields = {}) => execFileSync('/bin/sh', ['-c', script], {
+    ...options, timeout: 15000, input: JSON.stringify({ hook_event_name: event, cwd: directory, session_id, ...fields }),
   })
   const record = join(env.HOME, '.punt-labs/biff/devin', span)
   assert.equal(process.env.HOME, env.HOME)
@@ -30,7 +30,19 @@ export async function withDevin({ root, repo, directory, env }, exercise) {
     assert.match((await owner.snapshot()).address, /^devin:/)
     hook('SessionStart', start)
     const handle = join(env.HOME, '.punt-labs/biff/sessions', session_id, 'handle')
-    assert.match(readFileSync(handle, 'utf8'), /^devin:/)
+    const hooks = JSON.parse(readFileSync(join(plugin, 'hooks.json'), 'utf8'))
+    const guard = hooks.PreToolUse?.[0]
+    assert.ok(guard, 'Missing preflight for wrong mailboxes')
+    const check = (tool, sid) => hook('PreToolUse', guard.hooks[0].command, {
+      tool_name: 'mcp_call_tool', tool_input: { server_name: 'biff', tool_name: tool },
+      session_id: sid,
+    }).toString()
+    assert.equal(JSON.parse(check('read_messages', 'another-session')).decision, 'block')
+    const run = join(env.HOME, '.punt-labs/biff/sessions', session_id, 'run')
+    assert.equal(readFileSync(run, 'utf8'), BigInt(`0x${span}`).toString())
+    assert.equal(statSync(run).mode & 0o777, 0o600)
+    assert.match(readFileSync(handle, 'utf8'), /^devin:[a-zA-Z0-9_-]{1,20}$/)
+    assert.equal(check('read_messages', session_id), '')
     assert.equal(JSON.parse(readFileSync(record, 'utf8')).session_id, session_id)
     const child = spawn(command, args, { ...options, stdio: ['pipe', 'pipe', 'inherit'] })
     await once(child, 'spawn')

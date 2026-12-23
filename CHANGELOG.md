@@ -22,6 +22,12 @@
 
 ### Fixed
 
+- Devin's display reminder checks the Biff tool response instead of
+  searching arguments for output. It no longer copies sender text or
+  tool arguments into instructions.
+- Devin asks the host to block mailbox operations and changes when
+  the recorded account or run does not match. Biff replaces each run
+  file privately without following a link.
 - Allow a busy daemon time to accept local connections and complete relay
   attachment. Avoid sending a second close after a client disconnects.
 - Keep active Biff 1.28.1 channels connected across daemon upgrades. The

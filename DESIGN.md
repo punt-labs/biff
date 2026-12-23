@@ -12411,6 +12411,14 @@ message remained available after the check. This does not establish
 native account selection. After local expiry a matching prompt reports
 the need to restart without renewing the record or contacting Biff.
 
+**Devin tool check (2026-12-23, PL-2264).** A signed-in client appeared
+as Claude. A skill reminder alone cannot intercept a direct tool call.
+Ask Devin to block mailbox and state changes when Biff's local startup
+handle is missing, names another account or belongs to another run.
+Keep status and roster diagnostics available. Never grant permission,
+select a user or fall back to another client. This best-effort veto is
+not authorization: only the service can prove who owns a mailbox.
+
 ### Original transport decision
 
 **Decision.** Devin CLI declares a stdio MCP server whose wrapper launches
@@ -12476,6 +12484,18 @@ reply; with the real carry wired, a `devin -p` session calling `who`
 emitted the raw formatted table with no prompt to do so. This is the
 honest-limits headline for Devin: no panel rewrite, no push surface — the
 agent's verbatim emission is the whole display path.
+
+**Revision (2026-12-23, PL-2270).** Keep the reminder but never copy
+tool data into hook instructions. With a multiline `output` argument,
+the shell extractor returned the argument even without a result. It
+also missed the `mcp_call_tool` form used by the skills. Escaping the
+copied text would not make sender instructions trustworthy.
+
+Parse the structured response for direct Biff tools and check the server
+name for wrapped calls. Only successful multiline results get a fixed
+reminder. The model receives the formatted result through the original
+tool call, not a second copy in `additionalContext`. The hook cannot
+guarantee what the model displays.
 
 ## DES-148: Devin wake — a plugin-side watcher resumes detached and cloud sessions
 

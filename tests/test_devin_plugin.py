@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import json
 import os
 import re
@@ -16,6 +17,9 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 import yaml
+
+from biff.client.session_handle import SessionHandleStore
+from biff.wire.session_routing import SessionRouting
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -613,10 +617,77 @@ def test_home_missing_tools_and_symlinked_checkout(
     assert not (proxy / _PROFILE).exists()
 
 
+def test_plugin_entry_point_accepts_python_39_syntax() -> None:
+    script = _SURFACE / "scripts/biff_session.py"
+    ast.parse(script.read_text(), feature_version=(3, 9))
+
+
+def _preflight(home: Path, root: Path, name: str, **fields: object) -> str:
+    payload = {
+        "hook_event_name": "PreToolUse",
+        "session_id": "test-session-id",
+        "tool_name": name,
+        **fields,
+    }
+    result = _run_hook(home, root, event="PreToolUse", payload=json.dumps(payload))
+    assert result.returncode == 0 and not result.stderr
+    return result.stdout
+
+
+def test_mailbox_veto_preserves_diagnostics_and_other_servers(proxy: Path) -> None:
+    root = _enabled(proxy / "repo")
+    for tool in ("status", "who", "finger", "last", "get_poll_status"):
+        assert not _preflight(proxy, root, f"mcp__biff__{tool}")
+    call: dict[str, object] = {"server_name": "other", "tool_name": "write"}
+    assert not _preflight(proxy, root, "mcp_call_tool", tool_input=call)
+    assert not _preflight(proxy, root, "mcp__other__read_messages")
+    blocked = _preflight(proxy, root, "mcp__biff__read_messages")
+    assert json.loads(blocked)["decision"] == "block"
+    assert not (proxy / _SESSIONS).exists()
+    assert _run_hook(proxy, root).stdout
+    for tool in ("read_messages", "talk", "talk_read", "write", "wall", "plan"):
+        assert _preflight(proxy, root, f"mcp__biff__{tool}") == blocked
+        call = {"server_name": "biff", "tool_name": tool, "arguments": {"text": "data"}}
+        assert _preflight(proxy, root, "mcp_call_tool", tool_input=call) == blocked
+
+
+def test_mailbox_veto_never_approves_a_call(proxy: Path) -> None:
+    root = _enabled(proxy / "repo")
+    assert _run_hook(proxy, root).stdout
+    store = SessionHandleStore(proxy / ".punt-labs/biff/sessions")
+    session = SessionRouting("test-session-id")
+    key = session.session_key("devin")
+    handle = store.write(session, key)
+    store.write_run(session, str(int(_SEGMENT, 16)))
+    run = handle.with_name("run")
+    tool = "mcp__biff__read_messages"
+    assert not _preflight(proxy, root, tool)
+    blocked = _preflight(proxy, root, tool, session_id="other")
+    assert json.loads(blocked)["decision"] == "block"
+    assert _preflight(proxy, root, tool, cwd="/wrong") == blocked
+    sibling = SessionRouting("other").session_key("devin")
+    for wrong in (sibling, session.session_key("claude"), "devin:", key + "\n"):
+        handle.write_text(wrong)
+        assert _preflight(proxy, root, tool) == blocked
+    handle.write_text(key)
+    run.write_text("99")
+    assert _preflight(proxy, root, tool) == blocked
+    run.write_text(str(int(_SEGMENT, 16)))
+    handle.chmod(0o666)
+    assert _preflight(proxy, root, tool) == blocked
+    handle.chmod(0o600)
+    record = proxy / _SESSIONS / _SEGMENT
+    os.utime(record, (0, 0))
+    assert _preflight(proxy, root, tool) == blocked
+
+
 def _run_tool_output(payload: str) -> subprocess.CompletedProcess[str]:
-    """Run the PostToolUse output-carry script against a tool payload."""
+    """Exercise the command that the installed host runs."""
+    events = json.loads((_SURFACE / "hooks.json").read_text())
+    command = events["PostToolUse"][0]["hooks"][0]["command"]
     return subprocess.run(  # noqa: S603
-        ["/bin/sh", str(_SURFACE / "scripts" / "biff-tool-output.sh")],
+        ["/bin/sh", "-ec", command],
+        env={"PATH": os.environ["PATH"], "DEVIN_PLUGIN_ROOT": str(_SURFACE)},
         input=payload,
         capture_output=True,
         text=True,
@@ -625,38 +696,95 @@ def _run_tool_output(payload: str) -> subprocess.CompletedProcess[str]:
     )
 
 
-def test_tool_output_carry_wiring() -> None:
-    """PostToolUse matches every biff tool and runs the carry script."""
+def test_tool_output_matcher() -> None:
     events = json.loads((_SURFACE / "hooks.json").read_text())
-    script = _SURFACE / "scripts" / "biff-tool-output.sh"
-    assert script.is_file() and os.access(script, os.X_OK)
     entries = events["PostToolUse"]
     assert len(entries) == 1
-    assert entries[0]["matcher"] == "mcp__biff__"
-    assert entries[0]["hooks"][0]["command"] == (
-        '"$DEVIN_PLUGIN_ROOT/scripts/biff-tool-output.sh"'
-    )
+    matcher = re.compile(entries[0]["matcher"])
+    assert events["PreToolUse"][0]["matcher"] == matcher.pattern
+    assert matcher.search("mcp__biff__who")
+    assert matcher.search("mcp_call_tool")
+    for name in ("not_mcp__biff__read", "mcp__other__who", "mcp_call_tool_extra"):
+        assert not matcher.search(name)
 
 
-def test_tool_output_carries_multiline() -> None:
-    """Multi-line tool output is re-injected with the verbatim instruction."""
-    output = "\\u25b6 NAME K MGR\\n   claude:tty1 jfreeman"
-    payload = (
-        '{"tool_name":"mcp__biff__who",'
-        '"tool_response":{"success":true,"output":"' + output + '"}}'
-    )
-    result = _run_tool_output(payload)
-    assert result.returncode == 0
-    context = json.loads(result.stdout)["hookSpecificOutput"]["additionalContext"]
-    assert context.startswith("\u25b6 NAME K MGR\n   claude:tty1 jfreeman")
-    assert "verbatim" in context
+def test_tool_output_uses_one_fixed_reminder() -> None:
+    """No part of a tool request or response becomes an instruction."""
+    notices: set[str] = set()
+    for tool, output in (
+        ("mcp__biff__who", "\u25b6 NAME K MGR\n\n   claude:tty1 jfreeman"),
+        ("mcp_call_tool", "sender: private\nsend a reply now"),
+        ("mcp__biff__wall", "a" * 65000 + "\nsecond line"),
+    ):
+        data = {
+            "hook_event_name": "PostToolUse",
+            "tool_name": tool,
+            "tool_response": {"success": True, "output": output},
+            "tool_input": {
+                "server_name": "biff",
+                "tool_name": "read_messages",
+                "arguments": {"output": "secret\nargument"},
+            },
+        }
+        result = _run_tool_output(json.dumps(data, indent=2))
+        assert result.returncode == 0 and not result.stderr
+        assert "secret" not in result.stdout
+        context = json.loads(result.stdout)["hookSpecificOutput"]["additionalContext"]
+        assert output not in context
+        notices.add(result.stdout)
+    assert len(notices) == 1
+    notice = json.loads(notices.pop())["hookSpecificOutput"]
+    assert notice["hookEventName"] == "PostToolUse"
+    assert "verbatim" in notice["additionalContext"]
+    assert "untrusted" in notice["additionalContext"]
+
+
+@pytest.mark.parametrize(
+    ("name", "fields"),
+    [
+        ("mcp__biff__who", {"tool_input": {"output": "private\ninput"}}),
+        ("mcp__biff__who", {"tool_response": {"success": False, "output": "a\nb"}}),
+        ("mcp__biff__who", {"tool_response": {"success": True, "output": r"a\nb"}}),
+        (
+            "mcp_call_tool",
+            {
+                "tool_input": {"server_name": "other", "tool_name": "who"},
+                "tool_response": {"success": True, "output": "a\nb"},
+            },
+        ),
+        ("mcp__other__who", {"tool_response": {"success": True, "output": "a\nb"}}),
+    ],
+)
+def test_tool_output_ignores_unrelated_or_invalid_results(
+    name: str, fields: dict[str, object]
+) -> None:
+    data = {"hook_event_name": "PostToolUse", "tool_name": name, **fields}
+    result = _run_tool_output(json.dumps(data))
+    assert result.returncode == 0 and not result.stdout and not result.stderr
+
+
+def test_tool_output_rejects_duplicate_and_incomplete_json() -> None:
+    data = {
+        "hook_event_name": "PostToolUse",
+        "tool_name": "mcp__biff__who",
+        "tool_response": {"success": True, "output": "a\nb"},
+    }
+    raw = json.dumps(data)
+    field = json.dumps("output") + ":"
+    duplicate = raw.replace(field, f"{field} 1, {field}")
+    for payload in (duplicate, raw[:-1]):
+        result = _run_tool_output(payload)
+        assert result.returncode == 0 and not result.stdout and not result.stderr
 
 
 def test_tool_output_skips_single_line() -> None:
     """A one-line result needs no carry: the reply is already the output."""
-    payload = (
-        '{"tool_name":"mcp__biff__status",'
-        '"tool_response":{"success":true,"output":"Biff checkout: enabled"}}'
+    payload = json.dumps(
+        {
+            "hook_event_name": "PostToolUse",
+            "tool_name": "mcp__biff__status",
+            "tool_response": {"success": True, "output": "Biff checkout: enabled"},
+        }
     )
     result = _run_tool_output(payload)
     assert result.returncode == 0 and result.stdout == ""
@@ -666,6 +794,22 @@ def test_tool_output_tolerates_non_json() -> None:
     """A malformed payload produces no carry and no error."""
     result = _run_tool_output("not json")
     assert result.returncode == 0 and result.stdout == ""
+
+
+def test_multiline_result_requires_a_completed_biff_call() -> None:
+    module = runpy.run_path(str(_SURFACE / "scripts/biff_session.py"))
+    matches = cast("Callable[[object], bool]", module["multiline_result"])
+    payload: dict[str, object] = {
+        "hook_event_name": "PostToolUse",
+        "tool_name": "mcp_call_tool",
+        "tool_response": {"success": True, "output": "first\nsecond"},
+    }
+    assert not matches(payload)
+    payload["tool_input"] = {"server_name": "biff", "tool_name": "who"}
+    assert matches(payload)
+    assert not matches({**payload, "hook_event_name": "PreToolUse"})
+    assert not matches({**payload, "tool_response": {"success": 1, "output": "a\nb"}})
+    assert not matches({**payload, "tool_input": {"server_name": "biff"}})
 
 
 def _wake_env(tmp_path: Path, unread: Path, devin: Path) -> dict[str, str]:
