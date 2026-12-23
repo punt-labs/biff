@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { required } from './required.ts'
 import test from 'node:test'
 import widthOf from 'string-width'
 import { agentRows, managerEntry, resultRows } from '../src/results.ts'
@@ -7,7 +8,7 @@ const who = `▶  NAME               K    MGR        REPO                 IDLE  
    opencode:tty1      [A]  jfreeman   punt-labs/biff       0m    +  -  pembroke
    jim:tty2                           punt-labs/vox        2h    -  +  okinos`
 
-test('agent activity follows native verbosity for direct and Code Mode tools', () => {
+void test('agent activity follows native verbosity for direct and Code Mode tools', () => {
   const part = (name: string, text: string, nested?: string) => ({ type: 'tool', name, state: { status: 'completed',
     content: [{ type: 'text', text }], metadata: { toolCalls: nested ? [{tool:nested}] : [] }, input: {} } })
   const messages = [{ type:'assistant', content:[part('biff_who',who), part('execute','team message','biff.read_messages'),
@@ -26,16 +27,16 @@ function render(verb: string, text: string, width: number): string[] {
   return lines
 }
 
-test('wide roster keeps headers aligned, including blank agent and manager fields', () => {
+void test('wide roster keeps headers aligned, including blank agent and manager fields', () => {
   const lines = render('who', who, 110)
   assert.deepEqual(lines, who.split('\n').map(line => line.slice(3)))
   const rows = resultRows('who', who, 110)
-  assert.ok(rows[0][0].bold && rows[1][0].bold)
-  assert.equal(rows[1][1].tone, 'success')
+  assert.ok(rows[0]?.[0]?.bold && rows[1]?.[0]?.bold)
+  assert.equal(rows[1][1]?.tone, 'success')
   assert.equal(rows[1].at(-1)?.tone, 'muted')
 })
 
-test('mixed Code Mode activity shows Biff results without displaying unrelated output', () => {
+void test('mixed Code Mode activity shows Biff results without displaying unrelated output', () => {
   const messages = [{ type: 'assistant', content: [{ type: 'tool', name: 'execute', state: {
     status: 'completed', content: [{ type: 'text', text: 'unrelated output' }], metadata: {
       toolCalls: [{tool: 'biff.who'}, {tool: 'linear.get_issue'}],
@@ -47,7 +48,7 @@ test('mixed Code Mode activity shows Biff results without displaying unrelated o
   assert.doesNotMatch(high, /unrelated/)
 })
 
-test('manager roster reflows in the transcript while model input keeps the exact snapshot', () => {
+void test('manager roster reflows in the transcript while model input keeps the exact snapshot', () => {
   const action = { sessionID: 'session1', verb: 'who' } as const
   const entry = managerEntry(action, who, 38)
   assert.match(entry.description, /Host: pembroke/)
@@ -56,7 +57,7 @@ test('manager roster reflows in the transcript while model input keeps the exact
   assert.match(managerEntry(action, who, 110).description, /NAME .*HOST/)
 })
 
-test('small screens retain roster fields and full dates in history', () => {
+void test('small screens retain roster fields and full dates in history', () => {
   assert.ok(render('who', who, 52).length <= 9)
   const last = `▶  NAME          REPO            HOST      LOGIN             LOGOUT            DURATION
    kai:tty4      punt-labs/biff  pembroke  Sun Dec 20 23:30  still logged in   -`
@@ -68,7 +69,7 @@ test('small screens retain roster fields and full dates in history', () => {
   }
 })
 
-test('mail preserves continuation text, wide glyphs and receipt warnings', () => {
+void test('mail preserves continuation text, wide glyphs and receipt warnings', () => {
   const mail = `Read receipt unconfirmed.\n▶  1 new message\n   FROM        DATE              MESSAGE\n   kai:tty2    Sun Dec 20 23:30  你好👩‍💻 hello\n                                 next line`
   for (const width of [24, 42, 110]) {
     const text = render('read', mail, width).join('\n')
@@ -78,14 +79,15 @@ test('mail preserves continuation text, wide glyphs and receipt warnings', () =>
   }
 })
 
-test('long prose and unbroken tokens survive reflow without splitting clusters', () => {
+void test('long prose and unbroken tokens survive reflow without splitting clusters', () => {
   const wall = 'A release freeze until 5pm ' + '界👩‍💻'.repeat(100)
   assert.equal(render('wall', wall, 29).join(''), wall)
 })
 
-test('daemon code point padding survives grapheme clusters before the next column', () => {
+void test('daemon code point padding survives grapheme clusters before the next column', () => {
   const unicode = who.replace('jfreeman', 'kai👍🏽 ')
   assert.match(render('who', unicode, 42).join('\n'), /Repo: punt-labs\/biff/)
   const [header, first] = render('who', unicode, 110)
-  assert.equal(widthOf(first.split('punt-labs')[0]), header.indexOf('REPO'))
+  assert.ok(header && first)
+  assert.equal(widthOf(required(first.split('punt-labs')[0])), header.indexOf('REPO'))
 })

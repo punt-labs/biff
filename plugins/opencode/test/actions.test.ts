@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { parse, compose } from '../src/actions.ts'
 
-test('complete commands take direct arguments without shell expansion or confirmation', () => {
+void test('complete commands take direct arguments without shell expansion or confirmation', () => {
   assert.deepEqual(parse('write', '@kai:tty1 Ready for  review?\n$HOME'), { verb: 'write', to: 'kai:tty1', message: 'Ready for  review?\n$HOME' })
   assert.deepEqual(parse('talk', 'jo'), { verb: 'talk', to: 'jo' })
   assert.deepEqual(parse('talk', 'jo:tty2 hello world'), { verb: 'talk', to: 'jo:tty2', message: 'hello world' })
@@ -13,27 +13,27 @@ test('complete commands take direct arguments without shell expansion or confirm
   for (const verb of ['connect','read','talk_read','talk_end','detach','wake']) assert.deepEqual(parse(verb, ''), { verb })
 })
 
-test('incomplete or malformed commands return usage without changing anything', () => {
+void test('incomplete or malformed commands return usage without changing anything', () => {
   for (const [verb, input] of [['write','kai hi'],['write','kai:a'],['finger','two names'],['plan',''],['talk',''],
-    ['mesg','off'],['read','extra'],['wake','on'],['snapshot',''],['write','bad: hi']]) {
+    ['mesg','off'],['read','extra'],['wake','on'],['snapshot',''],['write','bad: hi']] as const) {
     assert.match(String(parse(verb, input)), /Usage: \/biff/)
   }
 })
 
-test('optional composer completes roster addresses and preserves multiline input and cancellation', async () => {
-  const dialog = { select: async () => 'kai:tty2', prompt: async () => 'one\ntwo' }
-  assert.deepEqual(await compose('write', dialog as never, ['kai:tty2']), { verb: 'write', to: 'kai:tty2', message: 'one\ntwo' })
-  assert.equal(await compose('write', { ...dialog, prompt: async () => undefined } as never, ['kai:tty2']), undefined)
+void test('optional composer completes roster addresses and preserves multiline input and cancellation', async () => {
+  const dialog: Parameters<typeof compose>[1] = { select: async ({ options }) => options[0]?.value, prompt: async () => 'one\ntwo' }
+  assert.deepEqual(await compose('write', dialog, ['kai:tty2']), { verb: 'write', to: 'kai:tty2', message: 'one\ntwo' })
+  assert.equal(await compose('write', { ...dialog, prompt: async () => undefined }, ['kai:tty2']), undefined)
 })
 
-test('a malformed recipient cannot inject a Talk line into a blank invitation', async () => {
+void test('a malformed recipient cannot inject a Talk line into a blank invitation', async () => {
   const replies = ['kai accidental', '']
   const result = await compose('talk', { prompt: async () => replies.shift(), select: async () => undefined }, [])
   assert.equal(typeof result, 'string')
   assert.deepEqual(replies, [''])
 })
 
-test('only an omitted Talk line invites; preserve message whitespace', async () => {
+void test('only an omitted Talk line invites; preserve message whitespace', async () => {
   const replies = ['kai', '   ']
   assert.equal(typeof await compose('talk', { prompt: async () => replies.shift(), select: async () => undefined }, []), 'string')
   assert.deepEqual(parse('talk', 'kai hello  \n'), { verb: 'talk', to: 'kai', message: 'hello  \n' })
