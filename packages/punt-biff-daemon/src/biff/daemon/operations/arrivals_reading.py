@@ -89,6 +89,7 @@ class ArrivalsReading:
             "invites": invites,
             "talk_pending": talk_pending,
             "talk_lines": talk_lines,
+            "talk_marks": session.context.talk.inbox.queue.arrival_marks(),
             **await reading.standing().facts(),
         }
         return CommandResult(text=f"unread: {unread}", json_data=data)

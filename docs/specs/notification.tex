@@ -6649,7 +6649,12 @@ holds, correctly, since the connection itself was never the problem.
 Biffd sends a snapshot on subscription, then a numbered notice for each
 observable change for the retained watcher. A notice identifies the kind of
 arrival and its sequence number. A watcher idle for an hour starts from a new
-snapshot. Offline arrivals are inferred from unread count and high-water mark.
+snapshot. Offline mail arrivals are inferred from unread count and high-water
+mark. The prompt check also observes the active wall posting time and the
+newest queued revision of each Talk kind (invite and line). It filters out
+expired posts, self posts and ambiguous same-user posts. It neither drains
+the queue nor acknowledges stream events. See the read-only $Poll$ in
+\texttt{notification-events.tex}.
 No sender, message text, wall body or talk content is representable in
 the notice. The number identifies one change within a session run. A
 resend uses the same number and kind. Zero is reserved for the initial

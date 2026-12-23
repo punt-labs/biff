@@ -451,10 +451,10 @@
   },
   "packages/punt-biff-claude-code/src/biff/claude_code/unread_nudge.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.33,
+    "avg_params": 1.06,
     "max_complexity": 9.0,
-    "avg_complexity": 3.33,
-    "module_size": 146.0,
+    "avg_complexity": 3.82,
+    "module_size": 178.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -1801,10 +1801,10 @@
   },
   "packages/punt-biff-daemon/src/biff/daemon/domain/talk_queue.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.58,
+    "avg_params": 0.54,
     "max_complexity": 5.0,
-    "avg_complexity": 2.25,
-    "module_size": 74.0,
+    "avg_complexity": 2.38,
+    "module_size": 86.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -2044,7 +2044,7 @@
     "avg_params": 0.67,
     "max_complexity": 7.0,
     "avg_complexity": 2.17,
-    "module_size": 58.0,
+    "module_size": 59.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -4884,7 +4884,7 @@
     "avg_params": 0.93,
     "max_complexity": 5.0,
     "avg_complexity": 2.0,
-    "module_size": 146.0,
+    "module_size": 147.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

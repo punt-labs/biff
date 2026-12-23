@@ -50,9 +50,16 @@ Subscribing sends the snapshot before any notice on that connection.
 Polling and fetching content via REST use the same revision. Neither a
 snapshot nor reconnecting acknowledges a send. The trace begins with a
 known client; observable changes while disconnected remain due. Reconciliation
-uses the increase in unread count, with a rising high-water mark establishing
+for mail uses the increase in unread count, with a rising high-water mark establishing
 at least one arrival. Changes invisible to both counters cannot be recovered.
 After an hour idle, a new subscription starts a fresh trace from its snapshot.
+
+The prompt consumer projects the last revision of each kind from the
+snapshot. It compares only items still pending and eligible: unread mail,
+an active wall from another session, or undrained Talk invites and lines.
+The inbox high-water mark, wall posting time and Talk queue sequence
+numbers refine these revisions. The consumer retains its own marks;
+polling changes neither the stream cursor nor the conversation.
 
 \begin{schema}{Subscribe}
   \Delta Delivery \\
@@ -82,9 +89,15 @@ After an hour idle, a new subscription starts a fresh trace from its snapshot.
 \end{schema}
 \begin{schema}{Poll}
   \Xi Delivery \\
-  snapshot! : \nat
+  eligible? : \power \nat_1 \\
+  snapshot! : \nat \\
+  latest! : Kind \pfun \nat_1
 \where
-  snapshot! = \# history
+  eligible? \subseteq \dom history \\
+  snapshot! = \# history \\
+  latest! = \{ i : eligible? |
+    (\forall j : eligible? @ history~j = history~i \implies j \leq i)
+    @ history~i \mapsto i \}
 \end{schema}
 \begin{schema}{Change}
   \Delta Delivery \\

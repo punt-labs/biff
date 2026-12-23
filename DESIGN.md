@@ -12554,8 +12554,9 @@ events); until then the `unread-nudge` hook is the delivery mechanism.
 ## DES-149: Check live arrivals at prompt submission
 
 **Decision.** A prompt hook with polling enabled checks `arrivals` for
-the recorded session and run. It uses only the unread count, inbox mark
-and message setting. No message, sender, plan or wall text enters the
+the recorded session and run. It checks the message setting, unread
+count and mark, unexpired wall posts from other sessions and queued
+Talk invitations and lines. No message, sender, plan or wall text enters the
 notice. A notice grants no tool permission. The plugin supplies the
 event name, not the prompt or any other caller-supplied fields.
 
@@ -12575,3 +12576,20 @@ Apply the same rule when the proxy is missing or the live query fails
 inside a successful hook call. Validate session and profile first.
 A malformed notice marker is not evidence of delivery. Replace it
 only after a matching live response confirms pending mail.
+
+**Other arrivals.** A private relay delivered a Talk invitation and two
+lines without a prompt indication. A wall post alongside mail produced
+only a mail notice. Use the existing read-only snapshot, not a Talk
+read or a second subscriber. Keep separate marks for each kind in the
+session's notice file. The queue supplies arrival numbers, not counts:
+two consecutive single-line deliveries must both be noticed. A drained
+invite awaiting a decision is not a new arrival. The wall uses its
+posting time. Batch all new indications into one fixed prompt summary.
+
+**Resume.** A late prompt took the resumed session's reminder and a
+late end deleted its handle through the installed proxy. The session
+ID survives resume. Map the validated trace segment to the proxy's
+decimal hook run field so the daemon can distinguish the two runs
+(`EndOwnSession` in `docs/specs/claude-session-end.tex`). It is not a
+process to signal, an owner credential or a mailbox selector. The stdio
+adapter still declares only the session ID.

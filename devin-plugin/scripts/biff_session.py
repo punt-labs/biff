@@ -253,18 +253,22 @@ def relay(event: str, home: Path, root: Path, path: Path) -> None:
     if event == "unread-nudge":
         body["hook_event_name"] = "UserPromptSubmit"
         body["arrival_source"] = "live"
-    forward(event, root, sid, body, proxy)
+    # The proxy maps CLAUDE_PID to the decimal hook run, not the mailbox.
+    # A resume keeps the session ID but has a new validated trace segment.
+    env = proxy_env(sid)
+    env["CLAUDE_PID"] = str(int(path.name, 16))
+    forward(event, root, env, body, proxy)
 
 
 def forward(
-    event: str, root: Path, sid: str, body: dict[str, str], proxy: str | None
+    event: str, root: Path, env: dict[str, str], body: dict[str, str], proxy: str | None
 ) -> None:
     try:
         result = subprocess.run(  # noqa: S603
             [proxy or proxy_command(), "--config", "devin", "--hook", event],
             input=json.dumps(body).encode(),
             cwd=root,
-            env=proxy_env(sid),
+            env=env,
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
             check=True,
