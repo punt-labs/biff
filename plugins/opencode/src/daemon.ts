@@ -13,6 +13,7 @@ const maxBytes = 1048576
 const nonce = z.string().regex(/^[a-f0-9]{32}$/)
 const capability = z.string().regex(/^[a-zA-Z0-9_-]{1,128}$/)
 const proof = z.object({ daemon_nonce: nonce, mac: z.string().regex(/^[a-f0-9]{64}$/) })
+const ended = z.object({ error: z.object({ code: z.literal('session_ended') }) })
 const hello = z.object({ version: z.literal(version), type: z.literal('reply'), id: z.literal(0),
   result: z.object({ binding: capability, protocol: z.literal(version), session_key: z.string() }) })
 const reply = z.object({ version: z.literal(version), type: z.literal('reply'), id: z.number().int(),
@@ -138,8 +139,8 @@ export async function attach(identity: Identity, stop: AbortSignal, ends = false
           const { mac } = authenticate(token, start.client_nonce, JSON.parse(raw.toString()))
           socket.once('message', data => {
             try {
-              const answer = JSON.parse(data.toString())
-              if (ends && answer.error?.code === 'session_ended') return reject(new AlreadyEnded())
+              const answer: unknown = JSON.parse(data.toString())
+              if (ends && ended.safeParse(answer).success) return reject(new AlreadyEnded())
               resolve(hello.parse(answer).result)
             } catch { fail() }
           })
@@ -170,7 +171,7 @@ export async function attach(identity: Identity, stop: AbortSignal, ends = false
       if (rejected.success && rejected.data.id === id) {
         const code = rejected.data.error.code
         const hint = code === 'internal' ? 'Check delivery before retrying.' : 'Check the request and session.'
-        return { error: true, text: `Biff: ${code}. ${hint}`, data: null, confirm: async (): Promise<void> => {} }
+        return { error: true, text: `Biff: ${code}. ${hint}`, data: null, confirm: (): Promise<void> => Promise.resolve() }
       }
       const frame = reply.parse(response.data)
       if (frame.id !== id) throw Error('Mismatched Biff response')

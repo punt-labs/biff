@@ -37,7 +37,7 @@ function brief(verb: string, text: string): string {
   if (verb === 'read_messages') return text.match(/^▶\s+(\d+ new messages?)/m)?.[1] ?? 'mail checked'
   if (verb === 'talk_read') return 'Talk checked'
   if (verb === 'wall') return 'wall checked'
-  return text.split('\n')[0]
+  return text.split('\n', 1)[0] ?? ''
 }
 
 // OpenCode 2.6.4 exposes its current verbosity in the session command title.
@@ -113,13 +113,17 @@ function wrap(text: string, width: number): string[] {
 
 // The daemon pads blank fields and continuation lines. Split at header cell
 // positions, never at whitespace in dates, names or private message bodies.
-function cells(line: string, starts: number[]): string[] {
-  const values = starts.map((): string => '')
+type Cell = { key: string, start: number, value: string }
+function cells(line: string, fields: RegExpExecArray[]): Cell[] {
+  const values = fields.map((field): Cell => ({ key: field[0], start: field.index - 3, value: '' }))
+  let cell = values[0]
+  if (!cell) return values
   let col = 0, x = 0
   // Match the daemon's per-code-point wcwidth when locating field boundaries.
   for (const char of line) {
-    if (x >= starts[col + 1]) col++
-    values[col] += char
+    const next = values[col + 1]
+    if (next && x >= next.start) { cell = next; col++ }
+    cell.value += char
     x += widthOf(char)
   }
   return values
@@ -136,8 +140,7 @@ export function resultRows(verb: string, text: string, width: number): Rows {
   const lines = text.replaceAll('\t', '    ').split('\n')
   const header = ['who', 'last', 'inbox', 'read'].includes(verb)
     ? lines.findIndex(line => /^(?:▶  |   )(?:NAME  |FROM  )/.test(line)) : -1
-  const fields = header < 0 ? [] : [...lines[header].matchAll(/[A-Z]+/g)]
-  const starts = fields.map(field => field.index - 3)
+  const fields = [...(lines[header] ?? '').matchAll(/[A-Z]+/g)]
   const compact = fields.length > 0 && lines.slice(header).some(line => widthOf(line.trimEnd()) - 3 > width)
   const rows: Rows = []
   for (const [i, line] of lines.entries()) {
@@ -146,27 +149,28 @@ export function resultRows(verb: string, text: string, width: number): Rows {
     } else if (i === header) {
       if (!compact) rows.push([{ text: line.slice(3).trimEnd(), bold: true }])
     } else {
-      const values = cells(line.slice(3).trimEnd(), starts)
+      const values = cells(line.slice(3).trimEnd(), fields)
       if (!compact) {
-        rows.push(values.map((value, j): Segment => {
-          const gap = j + 1 < fields.length ? starts[j + 1] - starts[j] - widthOf(value) : 0
-          return style(fields[j][0], value + ' '.repeat(Math.max(0, gap)))
+        rows.push(values.map(({ key, start, value }, j): Segment => {
+          const next = values[j + 1]
+          const gap = next ? next.start - start - widthOf(value) : 0
+          return style(key, value + ' '.repeat(Math.max(0, gap)))
         }))
         continue
       }
-      if (values[0].trim() && i > header + 1) rows.push([])
+      if (values[0]?.value.trim() && i > header + 1) rows.push([])
+      let row: Segment[] = []
       let used = 0
-      for (const [j, value] of values.entries()) {
+      for (const [j, { key, value }] of values.entries()) {
         if (!value.trim()) continue
-        const key = fields[j][0]
-        const name = labels[key] ?? key[0] + key.slice(1).toLowerCase()
+        const name = labels[key] ?? key.charAt(0) + key.slice(1).toLowerCase()
         const prefix = j && key !== 'MESSAGE' && key !== 'K' ? `${name}: ` : ''
         const parts = wrap(value.trimEnd(), Math.max(1, width - prefix.length))
         for (const [k, part] of parts.entries()) {
           const size = prefix.length + widthOf(part)
           const join = used && parts.length === 1 && key !== 'MESSAGE' && used + 2 + size <= width
-          if (!join) { rows.push([]); used = 0 }
-          rows[rows.length - 1].push({ text: (join ? '  ' : '') + (k ? ' '.repeat(prefix.length) : prefix), tone: 'muted' }, style(key, part))
+          if (!join) { row = []; rows.push(row); used = 0 }
+          row.push({ text: (join ? '  ' : '') + (k ? ' '.repeat(prefix.length) : prefix), tone: 'muted' }, style(key, part))
           used += size + (join ? 2 : 0)
         }
       }

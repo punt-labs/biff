@@ -9,7 +9,7 @@ type Changes = {
 
 export function listen(events: Changes | undefined, current: () => string | undefined,
   refresh: () => Promise<void>): () => void {
-  if (!events) return (): void => {}
+  if (!events) return (): void => { /* No event stream to unsubscribe from. */ }
   return events.on('changed', ({ data }): void => {
     if (data.sessionID === current()) void refresh()
   })
