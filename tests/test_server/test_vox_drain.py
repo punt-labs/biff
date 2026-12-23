@@ -13,25 +13,24 @@ import pytest
 from biff.commands.integration import vox
 
 
-async def _entered(entered: asyncio.Event, errors: list[Exception]) -> None:
+async def _entered(
+    entered: asyncio.Event, errors: list[Exception], *, timeout: float = 30
+) -> None:
     """Wait for the spawn to start; fail naming what it raised if it never does.
 
     Bounded, so a spawn that never starts fails here, not at the suite's timeout
     with nothing but the event loop's stack.
     """
     try:
-        await asyncio.wait_for(entered.wait(), timeout=30)
+        await asyncio.wait_for(entered.wait(), timeout=timeout)
     except TimeoutError:
         pytest.fail(f"the spawn never started; it raised {errors!r}")
 
 
 async def test_a_spawn_that_raised_is_named_when_the_wait_times_out() -> None:
     errors: list[Exception] = [OSError("no such binary")]
-    with (
-        patch.object(asyncio, "wait_for", side_effect=TimeoutError),
-        pytest.raises(pytest.fail.Exception, match="no such binary"),
-    ):
-        await _entered(asyncio.Event(), errors)
+    with pytest.raises(pytest.fail.Exception, match="no such binary"):
+        await _entered(asyncio.Event(), errors, timeout=0)
 
 
 @pytest.mark.vox
