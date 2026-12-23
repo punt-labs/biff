@@ -20,6 +20,8 @@
 
 ### Fixed
 
+- Allow a busy daemon time to accept local connections and complete relay
+  attachment. Avoid sending a second close after a client disconnects.
 - Keep active Biff 1.28.1 channels connected across daemon upgrades. The
   original WebSocket endpoint accepts authenticated queries, subscriptions
   and read receipts. Commands that require an idempotency key use HTTP.

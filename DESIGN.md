@@ -12598,3 +12598,11 @@ Instead, return a command error on the open socket for unsupported operations.
 1.30.0. With the change, it received the first unread event and successfully
 queried the same socket after 65 seconds. Tests also cover ordered receipt
 handling, rejected writes, other client types and the current session path.
+
+**Handshake timing.** A client could time out while processing a successful
+WebSocket upgrade. Its five-second hello deadline could also expire before
+the daemon's ten-second relay attachment deadline. Allow five seconds for
+opening, retain the five-second proof check and allow twelve seconds for
+the authenticated hello. An explicit proof timeout still governs proof and
+hello. Retrying the entire operation would risk duplicating work. A client
+that disconnects before its challenge needs no second close frame.

@@ -185,8 +185,9 @@ mismatch. Until `biff daemon restart` exists it says to stop the running
 `version` from the raw object before validating the rest of the frame, so a peer
 whose frames have another shape is still named, not closed without a word.
 
-Timeouts: the client waits 1 second to open the connection and 5 seconds for
-the proof and for the hello's reply, and each request waits 10 seconds by
+Timeouts: the Python client allows 5 seconds to open the socket, 5 seconds for
+the proof and 12 seconds for the hello reply. The latter includes the daemon's
+10-second relay attachment budget. Each request waits 10 seconds by
 default; a miss is an error naming what timed out. The daemon answers requests
 concurrently, each reply carrying its request's `id`, and gives a hello 10
 seconds and a request 30 seconds before it replies `internal` naming the relay.

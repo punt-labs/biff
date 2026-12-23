@@ -33,6 +33,8 @@ if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Awaitable, Callable
     from pathlib import Path
 
+    from websockets.http11 import Request as UpgradeRequest
+
 _WAIT = 3.0
 
 type Script = Callable[[ServerConnection], Awaitable[None]]
@@ -206,6 +208,35 @@ async def test_events_queued_before_the_loss_are_still_delivered(
         assert (await asyncio.wait_for(client.next_event(), _WAIT)).seq == 1
         with pytest.raises(ConnectionLostError):
             await asyncio.wait_for(client.next_event(), _WAIT)
+
+
+@pytest.mark.parametrize("phase", ["opening", "attachment"])
+async def test_slow_healthy_handshake_completes_once(
+    run_dir: RunDir, phase: str
+) -> None:
+    attempts = 0
+
+    async def opening(_ws: ServerConnection, _request: UpgradeRequest) -> None:
+        nonlocal attempts
+        attempts += 1
+        if phase == "opening":
+            await asyncio.sleep(1.1)
+
+    async def attach(ws: ServerConnection) -> None:
+        if phase == "attachment":
+            await asyncio.sleep(5.1)
+        await ws.send(Frames.encode(Reply(id=0, result={"binding": "test"})))
+        await ws.wait_closed()
+
+    daemon = ScriptedDaemon(run_dir.ensure_token(), attach, reply_to_hello=False)
+    async with serve(daemon.handle, "127.0.0.1", 0, process_request=opening) as server:
+        client = await DaemonClient.connect(
+            run_dir=run_dir,
+            identity=_identity(),
+            port=server.sockets[0].getsockname()[1],
+        )
+        await client.close()
+    assert attempts == 1
 
 
 async def test_a_daemon_that_never_answers_hello_is_a_timeout_not_a_hang(

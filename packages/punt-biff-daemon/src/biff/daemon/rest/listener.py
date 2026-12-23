@@ -122,7 +122,11 @@ class SessionSocket:
 
     async def close(self, code: int, reason: str) -> None:
         """Close a connected socket once."""
-        if self._ws.application_state == WebSocketState.CONNECTED:
+        if (
+            self._ws.client_state
+            == self._ws.application_state
+            == WebSocketState.CONNECTED
+        ):
             await self._ws.close(code, reason)
 
 
