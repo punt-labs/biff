@@ -151,6 +151,16 @@ def test_concurrent_calls(private: Path, capsys: pytest.CaptureFixture[str]) -> 
         assert request.stem in output and request.read_text() in output
 
 
+def test_two_workers_cover_both_profiles(private: Path) -> None:
+    proxy(private, "0.7.0")
+    command = private / "mcp-proxy"
+    command.write_text(command.read_text().replace('"biff"', "sys.argv[2]"))
+    BridgePlan.resolve(("claude", "devin")).verify()
+    calls = [p.read_text() for p in private.glob("*.request")]
+    assert len(calls) == 4
+    assert len(set(calls)) == 2
+
+
 @pytest.mark.parametrize(
     "reply", ["{}", "dict(caller, agent_id='0')", "dict(caller, session_id='other')"]
 )

@@ -26,7 +26,10 @@ if (home / "check-prompts").exists():
 name = Path(sys.argv[0]).name.removeprefix("custom-")
 args = sys.argv[1:]
 if args[0] == "--version":
-    print(versions[name])
+    if name == "devin" and (Path(sys.argv[0]).parent.parent / "new-manager").exists():
+        print("devin 3000.18.2")
+    else:
+        print(versions[name])
     sys.exit()
 if args[0] == "--help":
     print("pi - AI coding assistant")
@@ -62,6 +65,7 @@ elif args == ["auth", "status"]:
     print("Not logged in" if (home / "logout").exists() else "Logged in")
 elif args == ["update"]:
     assert value.startswith("Installed plugins")
+    (home / "new-manager").touch()
     installed.write_text("biff v1.0.0 https://github.com/punt-labs/biff#devin-plugin")
 elif args == ["plugins", "update", "biff"]:
     installed.write_text(value.replace("1.0.0", release))
@@ -271,6 +275,7 @@ def test_piped_install_confirms_native_updates_in_one_run(native: Path) -> None:
         ).capture_merged_text()
         assert result.returncode == 0, result.stdout
         assert result.stdout.count("[y/N]") == answers.count("y"), result.stdout
+        assert "3000.18.2" in result.stdout
         assert "Verified: Claude Code, Devin, Pi, OpenCode" in result.stdout
         assert (native / "claude").read_text() == release
         assert f"v{release}" in (native / "devin").read_text()

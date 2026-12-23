@@ -54,6 +54,23 @@ class InstallConsent:
             return False
 
 
+@dataclass(slots=True)
+class _Decision:
+    """Distinguish a declined change from an approved command that failed."""
+
+    _consent: InstallConsent
+    _approved: bool = False
+
+    def ask(self, question: str) -> bool:
+        self._approved = self._consent.confirm(question)
+        return self._approved
+
+    def refused(self, reason: str) -> str:
+        if self._approved and reason:
+            raise RuntimeError(reason)
+        return reason
+
+
 @dataclass(frozen=True, slots=True)
 class InstallUpdates:
     """Check every selected manager before asking about any shared dependency."""
@@ -97,16 +114,22 @@ class InstallUpdates:
         if host.reason or host.external or not host.action:
             return host
         native = self.manager(host)
-        result = native.upgrade(self.consent.confirm, dry_run=False)
+        decision = _Decision(self.consent)
+        result = native.upgrade(decision.ask, dry_run=False)
+        if result and result != DEVIN_CURRENT:
+            return self._skip(host, decision.refused(result))
+        fresh = self._refresh(host)
         if result == DEVIN_CURRENT:
-            return replace(host, external=True, action=result)
-        if result:
-            return self._skip(host, result)
+            return replace(fresh, external=True, action=result)
+        reason = native.preflight(automatic=True)
+        return self._skip(fresh, reason) if reason else fresh
+
+    @staticmethod
+    def _refresh(host: Host) -> Host:
         fresh = Host.detect(host.name)
         if fresh.reason or fresh.executable != host.executable:
             raise RuntimeError(f"{host.name}: manager changed during upgrade")
-        reason = native.preflight(automatic=True)
-        return self._skip(fresh, reason) if reason else fresh
+        return fresh
 
     @staticmethod
     def _skip(host: Host, reason: str) -> Host:
@@ -126,7 +149,10 @@ class InstallUpdates:
             bridges.preflight()
             return plan
         except OutdatedProxyError:
-            reason = ProxyUpgrade.prepare(self.consent.confirm, dry_run=self.dry_run)
+            decision = _Decision(self.consent)
+            reason = decision.refused(
+                ProxyUpgrade.prepare(decision.ask, dry_run=self.dry_run)
+            )
         if not reason:
             bridges.preflight()
             return plan

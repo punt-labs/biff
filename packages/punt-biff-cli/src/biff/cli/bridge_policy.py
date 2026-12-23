@@ -7,9 +7,11 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tomllib
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
+from multiprocessing import get_context
 from pathlib import Path
 from typing import Self
 from uuid import uuid4
@@ -195,8 +197,15 @@ class BridgePlan:
         if not self.bridges:
             return
         self._check_version(self._policy.floor(self.bridges))
-        for host in self.bridges:
-            sessions = (str(uuid4()), str(uuid4()))
-            with ProcessPoolExecutor(max_workers=2, max_tasks_per_child=1) as pool:
-                replies = tuple(pool.map(_Reply.probe, (host, host), sessions))
-            typer.echo(f"{host} attribution: {' '.join(replies)}")
+        # Separate executors guarantee distinct live PIDs even for fast replies.
+        context = get_context("spawn")
+        with (
+            ProcessPoolExecutor(max_workers=1, mp_context=context) as first,
+            ProcessPoolExecutor(max_workers=1, mp_context=context) as second,
+        ):
+            for host in self.bridges:
+                left = first.submit(_Reply.probe, host, str(uuid4()))
+                right = second.submit(_Reply.probe, host, str(uuid4()))
+                replies = left.result(), right.result()
+                if not sys.stdout.isatty():
+                    typer.echo(f"{host} attribution: {' '.join(replies)}")

@@ -10,6 +10,7 @@ from typer.testing import CliRunner
 
 from biff.__main__ import app
 from biff.cli.admin import AdminCommands
+from biff.cli.install_updates import InstallConsent
 from biff.wire.process_run import ProcessRun
 from tests.test_harness_install import Hosts
 
@@ -190,6 +191,32 @@ def test_selected_claude_provisions_missing_proxy(home: Path, managers: Hosts) -
     assert result.exit_code == 0, result.output
     assert (home / "mcp-proxy").is_file()
     assert "claude" in managers.installed
+
+
+def test_approved_update_failure_cannot_report_success(
+    home: Path, managers: Hosts, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def available(_self: InstallConsent) -> bool:
+        return True
+
+    def approve(_self: InstallConsent, _question: str) -> bool:
+        return True
+
+    def healthy(_user: str | None, *, claude: bool) -> None:
+        pass
+
+    binary(home / "claude", VERSIONS["claude"])
+    binary(home / "mcp-proxy", "mcp-proxy 0.7.0")
+    managers.market = True
+    managers.installed["claude"] = "1.0.0"
+    managers.claude_version = "1.0.1"
+    monkeypatch.setattr(AdminCommands, "diagnose", healthy)
+    monkeypatch.setattr(InstallConsent, "available", available)
+    monkeypatch.setattr(InstallConsent, "confirm", approve)
+    result = CliRunner().invoke(app, ["install"])
+    assert result.exit_code == 1, result.output
+    assert "found 1.0.1" in result.output
+    assert "Verified:" not in result.output
 
 
 def test_legacy_cli_only(home: Path) -> None:

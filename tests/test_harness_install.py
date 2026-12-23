@@ -10,9 +10,11 @@ from pathlib import Path
 
 import pytest
 
+from biff.cli.claude_install import ClaudeRegistration
 from biff.cli.devin_upgrade import DEVIN_CURRENT
 from biff.cli.harness_install import HarnessInstall
 from biff.cli.harness_receipt import HarnessReceipt
+from biff.cli.native_upgrade import NativeUpgrade
 from biff.cli.pi_bundle import PiBundle
 from biff.wire.process_run import ProcessRun
 
@@ -803,6 +805,20 @@ def test_no_external_updates_inside_rollback_window(hosts: Hosts) -> None:
         plan.upgrade(bool, dry_run=False)
     plan.rollback()
     assert "claude" not in hosts.installed
+
+
+def test_approved_update_records_actual_marketplace_release(hosts: Hosts) -> None:
+    hosts.market = True
+    hosts.installed["claude"] = "4.5.2"
+    receipt = HarnessReceipt("claude")
+    receipt.record("4.5.2")
+    registration = ClaudeRegistration(lambda *args: hosts.run(("claude", *args)))
+    with pytest.raises(RuntimeError, match=r"expected 4\.5\.5, found 4\.5\.6"):
+        registration.upgrade(NativeUpgrade(bool, dry_run=False), "4.5.5", receipt)
+    assert receipt.owned() == registration.current() == "4.5.6"
+    hosts.claude_version = "4.5.7"
+    registration.upgrade(NativeUpgrade(bool, dry_run=False), "4.5.7", receipt)
+    assert receipt.owned() == "4.5.7"
 
 
 def test_native_claude_upgrade(hosts: Hosts) -> None:

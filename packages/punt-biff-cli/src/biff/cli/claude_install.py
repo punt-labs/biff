@@ -90,10 +90,16 @@ class ClaudeRegistration:
         )
         self._refresh(current)
         actual = self.current()
+        self._record(receipt, owned, actual)
         if actual != target:
             raise RuntimeError(f"claude: expected {target}, found {actual or 'absent'}")
-        if owned:
-            receipt.record(target)
+
+    @staticmethod
+    def _record(receipt: HarnessReceipt, owned: str, actual: str) -> None:
+        if owned and actual:
+            if receipt.owned() != owned:
+                raise RuntimeError("Claude: ownership changed during update")
+            receipt.record(actual)
 
     def _refresh(self, current: str) -> None:
         self._require_market()
