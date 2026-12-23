@@ -481,10 +481,32 @@ def _devin(root: Path, version: str) -> None:
         "SessionStart": "session-start",
         "UserPromptSubmit": "unread-nudge",
         "SessionEnd": "session-end",
+        "PreToolUse": "check-mailbox",
     }
     command = events["SessionStart"][0]["hooks"][0]["command"]
     consumer = root.parent / "consumer"
     consumer.mkdir()
+    display = events["PostToolUse"][0]["hooks"][0]["command"]
+    for name in ("mcp__biff__read_messages", "mcp_call_tool"):
+        payload = {
+            "hook_event_name": "PostToolUse",
+            "tool_name": name,
+            "tool_response": {"success": True, "output": "mail\nprivate"},
+            "tool_input": {"server_name": "biff", "tool_name": "read_messages"},
+        }
+        result = subprocess.run(  # noqa: S603
+            ["/bin/sh", "-ec", display],
+            cwd=consumer,
+            check=True,
+            timeout=10,
+            env={"PATH": os.environ["PATH"], "DEVIN_PLUGIN_ROOT": str(root)},
+            input=json.dumps(payload),
+            capture_output=True,
+            text=True,
+        )
+        assert "private" not in result.stdout
+        notice = json.loads(result.stdout)["hookSpecificOutput"]
+        assert "verbatim" in notice["additionalContext"]
     home = root.parent / "home"
     home.mkdir(mode=0o700)
     proxy = home / "mcp-proxy"

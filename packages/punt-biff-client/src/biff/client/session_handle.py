@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import os
+import tempfile
 from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
@@ -10,7 +10,6 @@ from pathlib import Path
 from biff.wire.session_routing import SessionRouting
 
 _DIR_MODE = 0o700
-_FILE_MODE = 0o600
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,16 +39,20 @@ class SessionHandleStore:
         for directory in (self.root, target.parent):
             directory.mkdir(parents=True, exist_ok=True)
             directory.chmod(_DIR_MODE)
-        tmp = target.with_suffix(".tmp")
-        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, _FILE_MODE)
-        try:
-            with os.fdopen(fd, "w") as fh:
-                fh.write(handle)
-            tmp.replace(target)
-        except BaseException:
-            tmp.unlink(missing_ok=True)
-            raise
+        self._publish(target, handle)
         return target
+
+    @staticmethod
+    def _publish(target: Path, value: str) -> None:
+        """Replace a stamp with a private file, never writing through a link."""
+        with tempfile.NamedTemporaryFile(dir=target.parent, delete=False) as stream:
+            tmp = Path(stream.name)
+            try:
+                stream.write(value.encode())
+                stream.flush()
+                tmp.replace(target)
+            finally:
+                tmp.unlink(missing_ok=True)
 
     def write_run(self, routing: SessionRouting, run: str) -> None:
         """Record which harness run wrote *routing*'s handle.
@@ -57,7 +60,7 @@ class SessionHandleStore:
         ``claude --resume`` reuses the session id, so the id alone cannot tell two
         runs apart.
         """
-        self.path(routing).with_name("run").write_text(run)
+        self._publish(self.path(routing).with_name("run"), run)
 
     def read_run(self, routing: SessionRouting) -> str:
         """Return the run that wrote the handle; ``""`` when none was recorded."""

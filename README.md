@@ -566,6 +566,14 @@ reading. A polling rule does not schedule a turn.
 Skills use model turns and require tool permission. A message or notice
 does not authorize a reply or a command.
 
+Before a mailbox operation or a change, the local `PreToolUse` hook
+asks Devin to block the call if the startup record is missing, expired,
+for another run or not for `devin`. Status, roster, history and polling
+diagnostics remain available. Use matching plugin and daemon builds:
+older daemons may not write a private run file. This check cannot prove
+account ownership or protect a client that skips hooks. If `status`
+shows Claude, do not use that mailbox.
+
 With polling enabled, submitting a prompt checks for unread mail, queued
 Talk invitations and lines, and active wall posts from other sessions.
 The reminder contains no sender text. It does not mark mail read or
@@ -585,12 +593,11 @@ watcher from either version.
 The [client evidence](DESIGN.md#des-148-devin-wake--a-plugin-side-watcher-resumes-detached-and-cloud-sessions)
 distinguishes shared sessions from automatic delivery.
 
-Devin has no operator-facing output channel — no `updatedMCPToolOutput`,
-no status line — and its tool card shows only the first line of a result,
-so the agent's verbatim emission is the whole display path. A
-`PostToolUse` hook matching `mcp__biff__` re-injects multi-line tool
-output into the agent's context with the emit-verbatim instruction,
-but the agent's reply still determines what the operator sees.
+Devin's tool card can hide lines. After a successful multiline Biff
+result, the `PostToolUse` hook asks the agent to show the original
+result verbatim. It checks direct calls and `mcp_call_tool` calls to
+`biff`. The reminder contains no arguments or result text. The agent's
+reply still determines what the operator sees.
 
 ### OpenCode
 

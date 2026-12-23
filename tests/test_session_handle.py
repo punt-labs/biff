@@ -27,6 +27,21 @@ def test_read_returns_none_when_absent(tmp_path: Path) -> None:
     assert store.read(SessionRouting("nope")) is None
 
 
+def test_resume_replaces_run_privately_without_following_links(tmp_path: Path) -> None:
+    store = SessionHandleStore(tmp_path / "sessions")
+    routing = SessionRouting("resumed")
+    run = store.write(routing, "devin:tty1").with_name("run")
+    outside = tmp_path / "unrelated"
+    outside.write_text("original")
+    run.symlink_to(outside)
+    store.write_run(routing, "42")
+    assert outside.read_text() == "original"
+    assert not run.is_symlink()
+    assert store.read_run(routing) == "42"
+    assert stat.S_IMODE(run.stat().st_mode) == 0o600
+    assert sorted(p.name for p in run.parent.iterdir()) == ["handle", "run"]
+
+
 def test_write_then_read_round_trips_and_overwrites(tmp_path: Path) -> None:
     store = SessionHandleStore(tmp_path / "sessions")
     routing = SessionRouting("sess-1")

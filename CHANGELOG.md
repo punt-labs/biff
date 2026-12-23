@@ -20,6 +20,12 @@
 
 ### Fixed
 
+- Devin's display reminder checks the Biff tool response instead of
+  searching arguments for output. It no longer copies sender text or
+  tool arguments into instructions.
+- Devin asks the host to block mailbox operations and changes when
+  the recorded account or run does not match. Biff replaces each run
+  file privately without following a link.
 - `/biff:status` shows the mailbox attached to the MCP connection. The
   Devin read skill checks the address before consuming mail. Biff rejects
   unsupported mailbox declarations and conflicting proxy identities

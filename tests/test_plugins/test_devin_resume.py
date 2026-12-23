@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import shutil
 from pathlib import Path
 
@@ -41,6 +42,21 @@ async def test_late_end_cannot_close_a_resumed_devin_session(
     handle = home / ".punt-labs/biff/sessions" / session / "handle"
     await hook(TRACEPARENT, "SessionStart")
     first = handle.read_text()
+    assert first.startswith("kai:")
+    blocked = await asyncio.to_thread(
+        _run_hook,
+        home,
+        root,
+        event="PreToolUse",
+        payload=json.dumps(
+            {
+                "session_id": session,
+                "hook_event_name": "PreToolUse",
+                "tool_name": "mcp__biff__read_messages",
+            }
+        ),
+    )
+    assert json.loads(blocked.stdout)["decision"] == "block"
     await hook(_OTHER_TRACE, "SessionStart")
     assert handle.read_text() == first
     sender = await daemon_harness.connect("sender", "eric", cwd=str(root))

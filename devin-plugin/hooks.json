@@ -35,9 +35,21 @@
       ]
     }
   ],
+  "PreToolUse": [
+    {
+      "matcher": "^(mcp__biff__[a-z0-9_]+|mcp_call_tool)$",
+      "hooks": [
+        {
+          "type": "command",
+          "command": "python3 -I -S \"$DEVIN_PLUGIN_ROOT/scripts/biff_session.py\" check-mailbox",
+          "timeout": 10
+        }
+      ]
+    }
+  ],
   "PostToolUse": [
     {
-      "matcher": "mcp__biff__",
+      "matcher": "^(mcp__biff__[a-z0-9_]+|mcp_call_tool)$",
       "hooks": [
         {
           "type": "command",
