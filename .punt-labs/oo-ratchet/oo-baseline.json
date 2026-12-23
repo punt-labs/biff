@@ -611,10 +611,10 @@
   },
   "packages/punt-biff-cli/src/biff/cli/install.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.9,
+    "avg_params": 0.91,
     "max_complexity": 3.0,
-    "avg_complexity": 2.35,
-    "module_size": 385.0,
+    "avg_complexity": 2.34,
+    "module_size": 392.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -631,10 +631,10 @@
   },
   "packages/punt-biff-cli/src/biff/cli/install_recovery.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.8,
+    "avg_params": 0.82,
     "max_complexity": 6.0,
-    "avg_complexity": 2.97,
-    "module_size": 342.0,
+    "avg_complexity": 3.08,
+    "module_size": 365.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

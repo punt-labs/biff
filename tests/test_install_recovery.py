@@ -132,10 +132,30 @@ def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return tmp_path
 
 
+@pytest.mark.parametrize("when", ["before", "after"])
+def test_rollback_preserves_concurrent_devin_profile(home: Path, when: str) -> None:
+    record = InstallRecovery.prepare(NEW, None, devin=True)
+    profile = (home / PROFILE).with_name("devin.toml")
+    if when == "after":
+        record.publish_profile()
+    other = profile.with_suffix(".standalone")
+    other.write_bytes(InstallRecovery.check_devin(required=False))
+    other.chmod(0o600)
+    identity = other.stat()
+    other.replace(profile)
+    if when == "before":
+        with pytest.raises(OSError):
+            record.publish_profile()
+    assert InstallRecovery.recover()
+    assert os.path.samestat(identity, profile.stat())
+    assert (home / PROFILE).read_bytes() == OLD
+    assert not (home / JOURNAL).exists()
+
+
 @pytest.mark.parametrize("devin", [False, True])
 def test_recover_mid_commit_and_repeat(home: Path, *, devin: bool) -> None:
     record = InstallRecovery.prepare(NEW, b"claude", devin=devin)
-    record.publish_profile()
+    record = record.publish_profile()
     record.publish_backup()
     extra = (home / PROFILE).with_name("devin.toml")
     assert extra.exists() is devin

@@ -287,11 +287,19 @@ class MachineScope:
             typer.echo(f"Could not create biff's home directory: {exc}", err=True)
             raise typer.Exit(code=1) from exc
         outcome = _ServiceInstall.register(undo)
+        MachineScope._report_service(outcome)
+        return outcome.status == "failed"
+
+    @staticmethod
+    def _report_service(outcome: Outcome) -> None:
         if outcome.status in ("no_manager", "unreachable"):
             typer.echo("No user service manager. Biff starts biffd on demand.")
+            if outcome.status == "unreachable":
+                typer.echo(
+                    outcome.message.partition(" [")[2].removesuffix("]"), err=True
+                )
         else:
             typer.echo(outcome.message, err=outcome.status != "done")
-        return outcome.status == "failed"
 
     @staticmethod
     def deprovision() -> bool:
