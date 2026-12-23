@@ -39,6 +39,7 @@ domain = [
     "biff.daemon.domain.refusal",
     "biff.daemon.domain.run_ledger",
     "biff.daemon.domain.session_key",
+    "biff.daemon.domain.shared_reads",
     "biff.daemon.domain.talk_notices",
     "biff.daemon.domain.tasks",
     "biff.daemon.domain.wakes",

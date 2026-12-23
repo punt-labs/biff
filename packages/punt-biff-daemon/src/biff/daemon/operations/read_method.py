@@ -5,9 +5,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from functools import partial
 from typing import TYPE_CHECKING, Self, final
+from weakref import WeakValueDictionary
 
 from biff.daemon.domain.read_batch import ReadBatcher
 from biff.daemon.domain.refusal import RefusalError
+from biff.daemon.domain.shared_reads import SharedReads
 from biff.daemon.operations.activity_count import count_activity
 from biff.daemon.operations.read_steps import ReadSteps
 from biff.daemon.operations.uncancellable import Uncancellable
@@ -20,6 +22,7 @@ if TYPE_CHECKING:
     from pydantic import JsonValue
 
     from biff.daemon.domain.params import Params
+    from biff.daemon.operations.attachment import Attachment
     from biff.daemon.operations.sessions import Session
 
 __all__ = ["READ_BUDGET_BYTES", "Acknowledge", "Outcome", "ReadMethod"]
@@ -50,9 +53,10 @@ class Outcome:
 class ReadMethod:
     """Serves ``read``: the mail fitted to a byte budget, held until delivered."""
 
-    __slots__ = ("_budget",)
+    __slots__ = ("_budget", "_shared")
 
     _budget: int
+    _shared: WeakValueDictionary[tuple[int, str], SharedReads]
 
     def __new__(cls, budget: int | None = None) -> Self:
         """Serve batches of at most *budget* bytes of JSON; the rest stays unread.
@@ -61,9 +65,10 @@ class ReadMethod:
         """
         self = super().__new__(cls)
         self._budget = READ_BUDGET_BYTES if budget is None else budget
+        self._shared = WeakValueDictionary()
         return self
 
-    async def read(self, session: Session, p: Params) -> Outcome:
+    async def read(self, reader: Attachment, p: Params) -> Outcome:
         """Return the next batch of unread mail, acknowledged once delivered.
 
         Fetched mail is held in the session's outbox until its reply is confirmed,
@@ -78,17 +83,35 @@ class ReadMethod:
         consumed mail runs on to where the mail is held.
         """
         p.done()
-        return await Uncancellable.holding(
-            session, partial(self._fetch, self._budget), "read"
-        )
+        session = reader.session
+        ctx = session.context
+        shared = SharedReads()
+        if not ctx.relay.consumes_on_fetch:
+            # RelayPool shares one relay object per target within this daemon.
+            key = id(ctx.relay), ctx.user
+            shared = self._shared.setdefault(key, shared)
+        fetch = partial(self._read, self._budget, reader, shared)
+        return await Uncancellable.holding(session, fetch, "read")
 
     @staticmethod
-    async def _fetch(budget: int, session: Session) -> Outcome:
-        if session.life.is_ended:
-            msg = "session ended; start a new session"
-            raise RefusalError.of(ErrorCode.SESSION_ENDED, msg)
+    async def _read(
+        budget: int, reader: Attachment, shared: SharedReads, session: Session
+    ) -> Outcome:
+        async with shared.lock:
+            if session.life.is_ended:
+                msg = "session ended; start a new session"
+                raise RefusalError.of(ErrorCode.SESSION_ENDED, msg)
+            outcome = await ReadMethod._fetch(budget, shared, reader)
+        if outcome.acknowledge is not None:
+            await count_activity(session)
+        return outcome
+
+    @staticmethod
+    async def _fetch(budget: int, shared: SharedReads, reader: Attachment) -> Outcome:
+        session = reader.session
+
         inbox = await ReadSteps.unread(session)
-        pending = session.outbox.merge(inbox.messages)
+        pending = shared.available(reader, session.outbox.merge(inbox.messages))
         fitted = ReadBatcher(budget).fit(pending)
         batch = fitted.messages
         result: dict[str, JsonValue] = {
@@ -104,7 +127,11 @@ class ReadMethod:
         left += await ReadSteps.backlog(inbox)
         if left > 0:
             result["more"] = left
-        if batch:
-            await count_activity(session)
-        ack = partial(ReadSteps.delivered, session, inbox, batch) if batch else None
-        return Outcome(result, ack)
+        if not batch:
+            return Outcome(result)
+        mark = partial(ReadSteps.delivered, session, inbox, batch)
+        if session.context.relay.consumes_on_fetch:
+            return Outcome(result, mark)
+
+        active = partial(session.holds_read, reader)
+        return Outcome(result, shared.reserve(reader, batch, mark, active))

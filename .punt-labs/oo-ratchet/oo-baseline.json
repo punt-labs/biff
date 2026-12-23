@@ -1759,6 +1759,16 @@
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
   },
+  "packages/punt-biff-daemon/src/biff/daemon/domain/shared_reads.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 2.0,
+    "max_complexity": 9.0,
+    "avg_complexity": 4.67,
+    "module_size": 52.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
   "packages/punt-biff-daemon/src/biff/daemon/domain/talk_handoff.py": {
     "encapsulation_ratio": 1.0,
     "avg_params": 0.4,
@@ -1874,7 +1884,7 @@
     "avg_params": 0.62,
     "max_complexity": 10.0,
     "avg_complexity": 4.25,
-    "module_size": 114.0,
+    "module_size": 112.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -2264,7 +2274,7 @@
     "avg_params": 2.0,
     "max_complexity": 7.0,
     "avg_complexity": 1.5,
-    "module_size": 127.0,
+    "module_size": 129.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -2351,10 +2361,10 @@
   },
   "packages/punt-biff-daemon/src/biff/daemon/operations/read_method.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.67,
-    "max_complexity": 5.0,
-    "avg_complexity": 2.67,
-    "module_size": 63.0,
+    "avg_params": 2.5,
+    "max_complexity": 4.0,
+    "avg_complexity": 2.75,
+    "module_size": 86.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -2404,7 +2414,7 @@
     "avg_params": 1.56,
     "max_complexity": 6.0,
     "avg_complexity": 2.67,
-    "module_size": 138.0,
+    "module_size": 136.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -2541,10 +2551,10 @@
   },
   "packages/punt-biff-daemon/src/biff/daemon/operations/sessions.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.74,
+    "avg_params": 0.75,
     "max_complexity": 9.0,
-    "avg_complexity": 2.03,
-    "module_size": 329.0,
+    "avg_complexity": 2.06,
+    "module_size": 335.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

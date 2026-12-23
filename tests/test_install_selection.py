@@ -14,6 +14,8 @@ from biff.cli.install_updates import InstallConsent
 from biff.wire.process_run import ProcessRun
 from tests.test_harness_install import Hosts
 
+pytestmark = pytest.mark.usefixtures("isolated_doctor")
+
 VERSIONS = {
     "claude": "2.1.353 (Claude Code)",
     "devin": "devin 3000.17.20 (5f23852263c1)",

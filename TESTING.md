@@ -97,7 +97,7 @@ proves which mailbox a signed-in agent owns.
 | Devin and OpenCode | Packaged hooks and stdio exchanged mail with installed OpenCode. The four-account fixture also checks replies through a native OpenCode attachment. | Two signed-in hosts; automatic Devin turns. |
 | Devin and Claude | Two simulated Devin sessions left Claude mail untouched. Claude could not read their directed or returned mail. | Native Claude Code and Devin running together without fixture attachments. |
 | Devin and human CLI | `biff --user kai read` retrieved its own mail after both Devin reads returned empty. It left Devin mail unread. | Cross-machine delivery or remote authorization. |
-| Devin and Devin | Both addresses showed the expected manager. Only the recipient read a directed item. Its unread mail returned on exit. | Shared mail can repeat before read confirmation. |
+| Devin and Devin | Both addresses showed the expected manager. Only the recipient read a directed item. Its unread mail returned on exit. The sibling did not see the pending shared batch before confirmation. | Duplicate delivery after an abandoned read remains possible. |
 | Devin and Pi | Pi's installed `/biff` command sent directed mail to a simulated Devin session. The prompt notice left it unread. Pi read the reply once. | A signed-in Devin host or automated wake. |
 | Machine-local CLI | Signed-out `devin auth status` exited zero. Plugin listing and the explicit Biff install preview refused until login. No profile or checkout activation appeared. | Released signed-in Biff installation, repair and rollback. |
 | Personal sync, managed policy, Desktop and Cloud | No installation or delivery result. | Each needs independent evidence. Keep Cloud installation blocked. |

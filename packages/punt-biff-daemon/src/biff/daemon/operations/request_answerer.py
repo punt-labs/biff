@@ -134,9 +134,7 @@ class RequestAnswerer:
             return replaced, None
         try:
             async with asyncio.timeout(core.request_timeout):
-                outcome = await core.methods.call(
-                    attachment.session, method, request.params
-                )
+                outcome = await core.methods.call(attachment, method, request.params)
         except RefusalError as exc:
             refused = Reply(id=request.id, error=exc.reply_error)
             self.log_refusal(attachment, method, refused)
