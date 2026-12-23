@@ -199,11 +199,11 @@ test('reloading never reopens a session from a passive snapshot', async () => {
   assert.deepEqual(attached[1], attached[0])
 })
 
-test('checkout opt-in restores an owned session and gives a new session a distinct mailbox', async () => {
+test('checkout opt-in restores an owned session and gives a new session a distinct mailbox', async (): Promise<void> => {
   const { host, attached, key, service, store } = fixture()
   const profile = randomUUID()
   const preferences = new Set<string>()
-  const config = { ...host, async preference(id: string, value?: boolean) {
+  const config = { ...host, async preference(id: string, value?: boolean): Promise<boolean> {
     if (value === true) preferences.add(id)
     if (value === false) preferences.delete(id)
     return preferences.has(id)
@@ -212,7 +212,7 @@ test('checkout opt-in restores an owned session and gives a new session a distin
   await first.run(connect, host.stop, key, undefined, profile)
   await first.run({ ...connect, verb: 'wake' }, host.stop, key)
   const next = sessions(config)
-  const passive = (sessionID: string, token: string, client = profile) =>
+  const passive = (sessionID: string, token: string, client: string = profile): ReturnType<typeof service.run> =>
     next.run({ sessionID, verb: 'snapshot' }, host.stop, token, undefined, client)
   assert.match((await passive('a', randomUUID())).text, /denied/)
   await passive('a', key, randomUUID())
@@ -227,7 +227,7 @@ test('checkout opt-in restores an owned session and gives a new session a distin
   await service.call('agent', 'who', {}, host.stop)
   const existing = store.get('agent')
   const permissions: string[] = []
-  config.authorize = async (_, verb) => { permissions.push(verb) }
+  config.authorize = async (_: string, verb: string): Promise<void> => { permissions.push(verb) }
   assert.match((await passive('agent', randomUUID())).text, /connect/)
   assert.deepEqual(permissions, [])
   assert.deepEqual(store.get('agent'), existing)
@@ -236,17 +236,17 @@ test('checkout opt-in restores an owned session and gives a new session a distin
   assert.equal(store.has('c'), false)
 })
 
-test('cold start arms one retry watcher, rechecks access and stops on detach', async () => {
+test('cold start arms one retry watcher, rechecks access and stops on detach', async (): Promise<void> => {
   const { host, run, state, attached, service } = fixture()
   const watches = new Map<string, string>()
-  host.notices.watch = (id, generation) => { watches.set(id, generation) }
-  host.notices.unwatch = id => { watches.delete(id) }
+  host.notices.watch = (id: string, generation: string): void => { watches.set(id, generation) }
+  host.notices.unwatch = (id: string): void => { watches.delete(id) }
   state.fail = true
   await run(connect)
   assert.equal(watches.get('a'), attached[0].id)
   state.fail = false
   const authorize = host.authorize
-  host.authorize = async () => { throw Error('permission revoked') }
+  host.authorize = async (): Promise<void> => { throw Error('permission revoked') }
   await assert.rejects(service.connection('a', attached[0].id, host.stop))
   assert.equal(attached.length, 1)
   host.authorize = authorize
@@ -257,35 +257,35 @@ test('cold start arms one retry watcher, rechecks access and stops on detach', a
   await assert.rejects(service.connection('a', attached[0].id, host.stop))
 })
 
-test('cancel during first attachment cannot arm retries or opt in', async () => {
+test('cancel during first attachment cannot arm retries or opt in', async (): Promise<void> => {
   const { host, key } = fixture()
   const cancel = new AbortController()
   let writes = 0, watchers = 0
-  host.attach = async () => { cancel.abort(); throw Error('unreachable') }
-  host.preference = async () => { writes++; return true }
-  host.notices.watch = () => { watchers++ }
+  host.attach = async (): Promise<never> => { cancel.abort(); throw Error('unreachable') }
+  host.preference = async (): Promise<boolean> => { writes++; return true }
+  host.notices.watch = (): void => { watchers++ }
   await sessions(host).run(connect, cancel.signal, key, undefined, randomUUID())
   assert.deepEqual([writes, watchers], [0, 0])
 })
 
-test('a cancelled retry closes the late socket without starting another watcher', async () => {
+test('a cancelled retry closes the late socket without starting another watcher', async (): Promise<void> => {
   const { host, service, run, state, attached } = fixture()
   const cancel = new AbortController()
   let watches = 0
-  host.notices.watch = () => { watches++ }
+  host.notices.watch = (): void => { watches++ }
   state.fail = true
   await run(connect)
   state.fail = false
   const attach = host.attach!
-  host.attach = async (...args) => { cancel.abort(); return attach(...args) }
+  host.attach = async (...args: Parameters<typeof attach>): ReturnType<typeof attach> => { cancel.abort(); return attach(...args) }
   await assert.rejects(service.connection('a', attached[0].id, cancel.signal))
   assert.deepEqual([watches, state.closed], [1, 1])
 })
 
-test('detach before the first preview clears only the profile preference', async () => {
+test('detach before the first preview clears only the profile preference', async (): Promise<void> => {
   const { host, key, service, store, attached } = fixture()
   let enabled = true
-  host.preference = async (_, value) => { enabled = value ?? enabled; return enabled }
+  host.preference = async (_: string, value?: boolean): Promise<boolean> => { enabled = value ?? enabled; return enabled }
   const profile = randomUUID()
   for (const id of ['fresh', 'agent']) {
     if (id === 'agent') await service.call(id, 'who', {}, host.stop)
@@ -299,11 +299,11 @@ test('detach before the first preview clears only the profile preference', async
   }
 })
 
-test('an opted-in profile can opt out without the credential for another terminal’s mailbox', async () => {
+test('an opted-in profile can opt out without the credential for another terminal’s mailbox', async (): Promise<void> => {
   const { host, service, run, store, attached, commands } = fixture()
   const profile = randomUUID()
   let enabled = true
-  host.preference = async (id, value) => {
+  host.preference = async (id: string, value?: boolean): Promise<boolean> => {
     assert.equal(id, profile)
     enabled = value ?? enabled
     return enabled
@@ -315,34 +315,34 @@ test('an opted-in profile can opt out without the credential for another termina
   assert.match(result.text, /Automatic connection off/)
   assert.equal(store.get('a'), saved)
   assert.equal(service.current('a', attached[0].id), true)
-  assert.deepEqual(commands.map(([verb]) => verb), ['status'])
+  assert.deepEqual(commands.map(([verb]: [string, object]): string => verb), ['status'])
 })
 
-test('a cancelled automatic snapshot closes a late attachment without arming retries', async () => {
+test('a cancelled automatic snapshot closes a late attachment without arming retries', async (): Promise<void> => {
   const { host, state, key, service } = fixture()
   const cancel = new AbortController()
   const attach = host.attach!
   let watches = 0
-  host.preference = async () => true
-  host.attach = async (...args) => { cancel.abort(); return attach(...args) }
-  host.notices.watch = () => { watches++ }
+  host.preference = async (): Promise<boolean> => true
+  host.attach = async (...args: Parameters<typeof attach>): ReturnType<typeof attach> => { cancel.abort(); return attach(...args) }
+  host.notices.watch = (): void => { watches++ }
   await service.run({ ...connect, verb: 'snapshot' }, cancel.signal, key, undefined, randomUUID())
   assert.deepEqual([watches, state.closed], [0, 1])
 })
 
-test('detach finishes after preference removal starts even if the terminal closes', async () => {
+test('detach finishes after preference removal starts even if the terminal closes', async (): Promise<void> => {
   const { host, service, key, store } = fixture()
   const profile = randomUUID()
   const cancel = new AbortController()
-  host.preference = async (_, value) => { if (value === false) cancel.abort(); return !!value }
+  host.preference = async (_: string, value?: boolean): Promise<boolean> => { if (value === false) cancel.abort(); return !!value }
   await service.run(connect, host.stop, key, undefined, profile)
   await service.run({ ...connect, verb: 'detach' }, cancel.signal, key, undefined, profile)
   assert.equal(store.size, 0)
 })
 
-test('failure to save a preference still connects and warns the manager', async () => {
+test('failure to save a preference still connects and warns the manager', async (): Promise<void> => {
   const { host, service, key, attached } = fixture()
-  host.preference = async () => { throw Error('private storage error') }
+  host.preference = async (): Promise<boolean> => { throw Error('private storage error') }
   const reply = await service.run(connect, host.stop, key, undefined, randomUUID())
   assert.equal(attached.length, 1)
   assert.match(reply.text, /could not remember/)

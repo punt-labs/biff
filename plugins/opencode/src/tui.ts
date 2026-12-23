@@ -1,5 +1,5 @@
 import { Plugin } from '@opencode/plugin/tui'
-import type { KeymapCommand, KeymapLayer } from '@opencode/plugin/tui/context'
+import type { Context, KeymapCommand, KeymapLayer } from '@opencode/plugin/tui/context'
 import { address, request } from './mail.ts'
 import { actions, compose, parse, usage } from './actions.ts'
 import { Biff } from './rpc.ts'
@@ -11,7 +11,7 @@ const menu = [['', 'panel', 'Open keyboard panel'], ['', 'toggle', 'Toggle Biff 
 
 export default Plugin.define({
   id: 'biff.tui',
-  setup(ctx): Promise<() => void> | (() => void) {
+  setup(ctx: Context): Promise<() => void> | (() => void) {
     const { dialog, router } = ctx.ui
     const rpc = ctx.client.rpc(Biff)
     let contentWidth: number | undefined
@@ -19,7 +19,7 @@ export default Plugin.define({
     const [tokens, update] = ctx.storage.store<Record<string, string>>('mailboxes', { initial: {} })
     const [profile, saveProfile] = ctx.storage.store<{ id?: string }>('connection-profile', { initial: {} })
     async function ensureCredential(id: string): Promise<void> {
-      if (!tokens[id]) await update((draft): void => { draft[id] ??= crypto.randomUUID() })
+      if (!tokens[id]) await update((draft: Record<string, string>): void => { draft[id] ??= crypto.randomUUID() })
     }
     const recipients = new Map<string, string[]>()
     const inFlight = new Set<{ id: string }>()
@@ -51,7 +51,7 @@ export default Plugin.define({
         { location, signal: AbortSignal.timeout(4000) })
       return text
     })
-    listeners.push(ctx.data.on('server.connected', () => { void status.refresh() }))
+    listeners.push(ctx.data.on('server.connected', (): void => { void status.refresh() }))
     async function run(verb: string, input?: string, show?: (text: string) => void, cancel?: AbortSignal): Promise<void> {
       const sessionID = current()
       if (!sessionID) return notice('Open an existing session first.')
@@ -68,7 +68,7 @@ export default Plugin.define({
       const call = { id: sessionID }
       inFlight.add(call)
       try {
-        if (verb === 'connect' && !profile.id) await saveProfile((draft): void => { draft.id ??= crypto.randomUUID() })
+        if (verb === 'connect' && !profile.id) await saveProfile((draft: { id?: string }): void => { draft.id ??= crypto.randomUUID() })
         if (verb !== 'detach') await ensureCredential(sessionID)
         if (current() !== sessionID || !inFlight.has(call)) return
         const deadline = AbortSignal.timeout(60000)

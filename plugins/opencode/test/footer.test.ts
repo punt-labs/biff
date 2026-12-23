@@ -44,16 +44,16 @@ test('no polling when the host has no event stream', t => {
   assert.equal(interval.mock.callCount(), 0)
 })
 
-test('a dropped startup RPC retries without a notification and cancels on disposal', async t => {
+test('a dropped startup RPC retries without a notification and cancels on disposal', async (t: import('node:test').TestContext): Promise<void> => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
   let calls = 0
-  const watch = observe(() => 'a', async () => {
+  const watch = observe((): string => 'a', async (): Promise<string> => {
     if (++calls !== 2) throw Error('server restarting')
     return status
   })
   await watch.refresh()
   t.mock.timers.tick(1000)
-  await new Promise(resolve => setImmediate(resolve))
+  await new Promise<void>((resolve: () => void): void => { setImmediate(resolve) })
   assert.match(watch.text(), /4 unread/)
   await watch.refresh()
   watch.dispose()
@@ -61,10 +61,10 @@ test('a dropped startup RPC retries without a notification and cancels on dispos
   assert.equal(calls, 3)
 })
 
-test('changing sessions resets snapshot backoff', async t => {
+test('changing sessions resets snapshot backoff', async (t: import('node:test').TestContext): Promise<void> => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
   let key = 'first', attempts = 0
-  const view = observe(() => key, async () => {
+  const view = observe((): string => key, async (): Promise<string> => {
     if (key === 'second' && ++attempts === 2) return status
     throw Error('server offline')
   })
@@ -72,7 +72,7 @@ test('changing sessions resets snapshot backoff', async t => {
   key = 'second'
   await view.refresh()
   t.mock.timers.tick(500)
-  await new Promise(resolve => setImmediate(resolve))
+  await new Promise<void>((resolve: () => void): void => { setImmediate(resolve) })
   assert.match(view.text(), /4 unread/)
   view.dispose()
 })
@@ -127,10 +127,10 @@ test('denied snapshots stop background requests until another explicit action', 
   assert.match(watch.text(), /4 unread/)
 })
 
-test('an explicit recovery after denial can retry a dropped snapshot', async t => {
+test('an explicit recovery after denial can retry a dropped snapshot', async (t: import('node:test').TestContext): Promise<void> => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
   let attempts = 0
-  const view = observe(() => 'a', async () => {
+  const view = observe((): string => 'a', async (): Promise<string> => {
     if (++attempts === 1) return 'Access denied.'
     if (attempts === 2) throw Error('transport failed')
     return status
@@ -138,7 +138,7 @@ test('an explicit recovery after denial can retry a dropped snapshot', async t =
   await view.refresh()
   await view.refresh(true)
   t.mock.timers.tick(500)
-  await new Promise(resolve => setImmediate(resolve))
+  await new Promise<void>((resolve: () => void): void => { setImmediate(resolve) })
   assert.match(view.text(), /4 unread/)
   view.dispose()
 })

@@ -125,8 +125,11 @@ export default Plugin.define({
     const rpc = await ctx.rpc.register(Biff, {
       // This hint prevents unused credentials. The snapshot checks consent,
       // ownership and permissions again inside the session lock.
-      canResume: async ({ profile }) => await ctx.storage.get(preferenceKey(profile)) === true,
-      run: async ({ action, token, columns, profile }, context) => {
+      canResume: async ({ profile }: { profile: string }): Promise<boolean> =>
+        await ctx.storage.get(preferenceKey(profile)) === true,
+      run: async ({ action, token, columns, profile }: {
+        action: Action, token: string, columns?: number, profile?: string,
+      }, context: { signal: AbortSignal }): Promise<{ text: string, unsaved?: boolean }> => {
         const result = await agent.run(action, AbortSignal.any([context.signal, stop.signal]), token, columns, profile)
         if (action.verb === 'wake' && result.text.startsWith('Automatic wake ')) {
           await rpc.events.emit('changed', { sessionID: action.sessionID })
