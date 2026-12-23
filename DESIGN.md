@@ -12541,3 +12541,7 @@ returned no prompt context. Buffer hook output until the proxy succeeds.
 On a failed prompt relay, return a fixed availability notice, not partial
 output or diagnostic text. This is not an inbox result. Do not retry a
 read, switch accounts or start a daemon on the operator's behalf.
+Apply the same rule when the proxy is missing or the live query fails
+inside a successful hook call. Validate session and profile first.
+A malformed notice marker is not evidence of delivery. Replace it
+only after a matching live response confirms pending mail.

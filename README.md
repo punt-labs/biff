@@ -545,7 +545,7 @@ does not authorize a reply or a command.
 With polling enabled, the prompt hook checks for new mail when you submit
 a prompt. It asks the daemon for a count without marking messages read.
 The reminder contains no sender text. Muted sessions get no mail notice.
-If the proxy fails to deliver the prompt check, Devin receives a fixed
+If the proxy is missing or either service fails, Devin receives a fixed
 unavailable notice. Retry on the next prompt or use `read_messages`
 with permission to check directly.
 An idle client receives no new turn. Desktop and Cloud delivery are unverified.

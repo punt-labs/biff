@@ -174,6 +174,58 @@ async def test_prompt_checks_live_mail_without_consuming_it(
     await run_hook("session-end", payload)
 
 
+@pytest.mark.parametrize("damaged", [b"mail:", b"mail:garbage", b"mail:\xff"])
+async def test_prompt_repairs_damaged_marker(
+    checkout: Path, daemon_harness: Harness, damaged: bytes
+) -> None:
+    run = RunDir.default().path
+    run.parent.mkdir(parents=True, exist_ok=True)
+    run.symlink_to(daemon_harness.run_dir.path)
+    payload: dict[str, object] = {
+        "cwd": str(checkout),
+        "session_id": "recover",
+        "hook_event_name": "UserPromptSubmit",
+        "arrival_source": "live",
+        "claude_pid": "11",
+    }
+    assert "could not open" not in await run_hook("session-start", payload)
+    owner = await daemon_harness.connect(
+        "recover", "kai", cwd=str(checkout), main_agent_id="11", client="mcp"
+    )
+    sender = await daemon_harness.connect("sender", "eric", cwd=str(checkout))
+    await sender.request("write", to="kai", message="private mail")
+    marker = Path.home() / ".punt-labs/biff/unread/recover.nudged"
+    marker.with_suffix(".polling").write_text("True")
+    marker.write_bytes(damaged)
+    assert "1 unread biff message" in await run_hook("unread-nudge", payload)
+    assert marker.read_text().removeprefix("mail:").isdecimal()
+    assert not await run_hook("unread-nudge", payload)
+    assert "private mail" in str(await owner.request("read"))
+    await run_hook("session-end", payload)
+
+
+async def test_live_prompt_connection_failure_is_visible(checkout: Path) -> None:
+    handles = SessionHandleStore(Path.home() / ".punt-labs/biff/sessions")
+    routing = SessionRouting("offline")
+    handles.write(routing, "kai:tty1")
+    handles.write_run(routing, "11")
+    path = routing.unread_path(Path.home() / ".punt-labs/biff/unread")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.touch()
+    path.with_suffix(".polling").write_text("True")
+    payload: dict[str, object] = {
+        "cwd": str(checkout),
+        "session_id": routing.session_id,
+        "hook_event_name": "UserPromptSubmit",
+        "arrival_source": "live",
+        "claude_pid": "11",
+    }
+    result = await run_hook("unread-nudge", payload)
+    assert "unavailable" in result and "retry" in result
+    assert "kai" not in result and str(checkout) not in result
+    assert not path.with_suffix(".nudged").exists()
+
+
 async def test_panel_output_matches_jq() -> None:
     text = "Plan:\nMore text"
     data: dict[str, object] = {

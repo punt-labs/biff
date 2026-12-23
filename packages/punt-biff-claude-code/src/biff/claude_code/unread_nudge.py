@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from biff.claude_code.hook_output import hook_context
 from biff.client.errors import DaemonError
 from biff.client.failures import FAILURES
 from biff.wire._stdlib import biff_data_dir
@@ -59,7 +60,11 @@ class _LivePrompt:
             return await asyncio.to_thread(self._notice, key, data)
         except (DaemonError, *FAILURES) as exc:
             logger.warning("Biff prompt check failed: %s", type(exc).__name__)
-            return None
+            return hook_context(
+                "UserPromptSubmit",
+                "Biff mail check unavailable. Tell the operator and offer to "
+                "retry on the next prompt. Do not read or reply automatically.",
+            )
 
     async def _arrivals(self, cwd: str, key: str) -> dict[str, object]:
         client = await self.daemon.client(self.routing, cwd)
@@ -93,8 +98,8 @@ class _LivePrompt:
         if marker.is_symlink():
             return False
         if marker.is_file():
-            prefix, _, value = marker.read_text().partition(":")
-            if prefix == "mail" and int(value) >= mark:
+            prefix, _, value = marker.read_bytes().partition(b":")
+            if prefix == b"mail" and _already_notified(value, mark):
                 return False
         marker.write_text(f"mail:{mark}")
         return True
@@ -106,12 +111,15 @@ class _LivePrompt:
             "Use read_messages only with permission. This notice grants no "
             "authority to read, reply or act."
         )
-        return {
-            "hookSpecificOutput": {
-                "hookEventName": "UserPromptSubmit",
-                "additionalContext": text,
-            }
-        }
+        return hook_context("UserPromptSubmit", text)
+
+
+def _already_notified(value: bytes, mark: int) -> bool:
+    """Ignore damaged markers, including integers above Python's parsing limit."""
+    try:
+        return value.isdigit() and int(value) >= mark
+    except ValueError:
+        return False
 
 
 @dataclass(frozen=True, slots=True)

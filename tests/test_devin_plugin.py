@@ -283,6 +283,18 @@ def _without_proxy(proxy: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("PATH", str(tools))
 
 
+def test_prompt_without_proxy(proxy: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    root = _enabled(proxy / "repo")
+    assert _run_hook(proxy, root).stdout
+    _without_proxy(proxy, monkeypatch)
+    assert not _run_hook(proxy, root, event="UserPromptSubmit", session_id="two").stdout
+    result = _run_hook(proxy, root, event="UserPromptSubmit")
+    assert result.returncode == 0
+    assert "unavailable" in result.stdout and "retry" in result.stdout
+    assert "mcp-proxy" in result.stderr
+    assert str(proxy) not in result.stdout + result.stderr
+
+
 def test_retire_without_proxy(proxy: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     root = _enabled(proxy / "repo")
     assert _run_hook(proxy, root).stdout

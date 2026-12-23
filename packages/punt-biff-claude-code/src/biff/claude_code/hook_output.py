@@ -16,7 +16,9 @@ __all__ = [
     "read_hook_input",
 ]
 
-type _HookEvent = Literal["PostToolUse", "PreCompact", "SessionStart"]
+type _HookEvent = Literal[
+    "PostToolUse", "PreCompact", "SessionStart", "UserPromptSubmit"
+]
 
 logger = logging.getLogger(__name__)
 
