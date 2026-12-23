@@ -105,7 +105,14 @@ class NatsWall(SessionRows):
         await self._publish_wall_notification(self._repo_name)
 
     async def get_wall(self, *, repo: str | None = None) -> WallPost | None:
-        """Read the active wall, returning ``None`` if absent or expired.
+        """Return the active wall, if any."""
+        wall, _ = await self.wall_snapshot(repo=repo)
+        return wall
+
+    async def wall_snapshot(
+        self, *, repo: str | None = None
+    ) -> tuple[WallPost | None, int]:
+        """Read the active wall and its revision from the same KV entry.
 
         When *repo* is given, reads that repo's wall instead of this
         instance's own wall (cross-repo wall check, DES-030).
@@ -115,27 +122,25 @@ class NatsWall(SessionRows):
         try:
             entry = await self._link.tracked("kv.get", kv.get(key))
             if entry.value is None:
-                return None
+                return None, 0
             wall = WallPost.model_validate_json(entry.value)
         except BucketNotFoundError as exc:
             self._missing.gone(exc, self._kv_bucket)
-            return None
+            return None, 0
         except (KeyNotFoundError, ValidationError, ValueError):
-            return None
-        if wall.is_expired:
-            # Re-resolve the handle immediately before use (the same
-            # freshness discipline tracked callers follow): the
-            # ``kv.get`` above is a genuine ``await``, during which a
-            # concurrent wedge teardown could have discarded the client the
-            # outer ``kv`` is bound to, stranding this delete on a closed
-            # connection instead of rebuilding.
-            _, kv = await self._link.ensure_connected()
-            # Delete at the revision read: a wall posted since then is not
-            # ours to remove, so read again and return that one.
-            if await self._delete_at(kv, key, entry.revision):
-                return None
-            return await self.get_wall(repo=repo)
-        return wall
+            return None, 0
+        if not wall.is_expired:
+            return wall, entry.revision or 0
+        return await self._expire_wall(repo, key, entry.revision)
+
+    async def _expire_wall(
+        self, repo: str | None, key: str, revision: int | None
+    ) -> tuple[WallPost | None, int]:
+        """Reacquire the connection after the read and delete only that revision."""
+        _, kv = await self._link.ensure_connected()
+        if await self._delete_at(kv, key, revision):
+            return None, 0
+        return await self.wall_snapshot(repo=repo)
 
     async def set_wall_for_repo(self, repo: str, wall: WallPost | None) -> None:
         """Set or clear a wall for a specific repo (cross-repo broadcast).

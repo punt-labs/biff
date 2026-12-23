@@ -81,6 +81,16 @@ def test_socket_refuses_unsupported_account_before_attach(
     assert not rig.daemon.status().sessions
 
 
+def test_http_with_an_explicitly_runless_attachment(
+    client: TestClient, rig: DaemonRig
+) -> None:
+    headers = {**_HEADERS, "X-Biff-Run": ""}
+    response = client.post("/mcp", json=_WHO, headers=headers)
+    assert response.status_code == 200
+    (session,) = rig.daemon.status().sessions
+    assert session.run == ""
+
+
 def test_http(client: TestClient) -> None:
     response = client.post("/mcp", json=_INIT, headers=_HEADERS)
     assert response.json()["result"]["serverInfo"]["name"] == "biff"

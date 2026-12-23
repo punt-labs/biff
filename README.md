@@ -530,6 +530,8 @@ new work but still lets a matching end hook close the session. After
 24 hours, a matching prompt reports expiry without checking mail.
 Restart Devin and verify the mailbox. A matching end hook can only
 remove its own expired local record.
+When a resume changes the trace segment, the earlier run's prompt
+and exit hooks cannot claim a notice or close the resumed session.
 A separate record does not separate mailboxes: Devin can
 still register as Claude. Check the account before reading mail.
 
@@ -564,9 +566,10 @@ reading. A polling rule does not schedule a turn.
 Skills use model turns and require tool permission. A message or notice
 does not authorize a reply or a command.
 
-With polling enabled, the prompt hook checks for new mail when you submit
-a prompt. It asks the daemon for a count without marking messages read.
-The reminder contains no sender text. Muted sessions get no mail notice.
+With polling enabled, submitting a prompt checks for unread mail, queued
+Talk invitations and lines, and active wall posts from other sessions.
+The reminder contains no sender text. It does not mark mail read or
+drain Talk. Muted sessions get no arrival notice.
 If the proxy or its profile is missing, or either service fails, Devin
 receives a fixed unavailable notice. Retry on the next prompt or use `read_messages`
 with permission to check directly.

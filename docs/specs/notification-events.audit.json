@@ -1,16 +1,16 @@
 {
   "specification": "docs/specs/notification-events.tex",
   "testDirectory": "tests/",
-  "timestamp": "2026-12-19T18:49:02.427400+00:00",
+  "timestamp": "2026-12-23T03:53:15+00:00",
   "summary": {
-    "covered": 6,
-    "total": 6,
+    "covered": 7,
+    "total": 7,
     "percentage": 100
   },
   "byCategory": {
     "effect": {
-      "covered": 5,
-      "total": 5
+      "covered": 6,
+      "total": 6
     },
     "invariant": {
       "covered": 1,
@@ -18,6 +18,13 @@
     }
   },
   "constraints": [
+    {
+      "text": "A prompt observes the latest eligible revision per kind without consuming mail or draining Talk. A replacement line or wall gets a new revision even with identical or reversed clocks.",
+      "category": "effect",
+      "source": "Poll",
+      "coveredBy": "tests/test_plugins/test_daemon_hooks.py::test_live_prompt_reports_pending_activity_once; tests/test_talk_queue.py::TestPush::test_same_tick_replacement_has_a_new_mark; tests/test_nats_wall_expiry_race.py::test_wall_snapshot_pairs_replacement_with_its_store_revision; tests/test_relay_permissions.py::test_wall_clear_and_expiry_keep_only_the_revision",
+      "confidence": "high"
+    },
     {
       "text": "The first frame on every connection is a snapshot. REST polling observes the same revision without acknowledging a notice.",
       "category": "effect",

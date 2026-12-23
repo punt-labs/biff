@@ -17,9 +17,10 @@ def valid_directory(value: object) -> bool:
 
 
 def _validate_routing(headers: Headers) -> None:
-    for name in ("x-biff-session", "x-biff-run"):
-        if name in headers and not ID_RE.fullmatch(headers[name]):
-            raise ValueError("invalid session or run")
+    # Hello and the hook dispatcher validate the final session ID. MCP
+    # clients may explicitly send Hello's empty main_agent_id.
+    if (run := headers.get("x-biff-run")) and not ID_RE.fullmatch(run):
+        raise ValueError("invalid run")
     if "x-biff-cwd" in headers and not valid_directory(headers["x-biff-cwd"]):
         raise ValueError("invalid working directory")
 

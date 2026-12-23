@@ -11,7 +11,7 @@ dependency.
 from __future__ import annotations
 
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum, auto
 from typing import TYPE_CHECKING, Self
 
@@ -171,6 +171,9 @@ class TalkNotification:
     nfrom_key: str
     nto: str
     nbody: str
+    # Assigned by the receiving queue, never parsed from a peer. A cancelled
+    # read returns the same notification, including its original revision.
+    mark: int = field(default=0, compare=False, repr=False)
 
     @classmethod
     def from_payload(cls, raw: Mapping[str, object]) -> Self:

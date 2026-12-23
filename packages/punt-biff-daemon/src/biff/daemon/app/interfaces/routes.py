@@ -46,7 +46,7 @@ def _bind_identity(request: Request, payload: dict[str, object]) -> None:
 
 def _hook_run(request: Request) -> str:
     run = request.headers.get("x-biff-run", "")
-    if run and not run.isdecimal():
+    if "x-biff-run" in request.headers and not run.isdecimal():
         raise ValueError("invalid hook run")
     return run
 

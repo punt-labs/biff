@@ -451,10 +451,10 @@
   },
   "packages/punt-biff-claude-code/src/biff/claude_code/unread_nudge.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.33,
+    "avg_params": 1.06,
     "max_complexity": 9.0,
-    "avg_complexity": 3.33,
-    "module_size": 146.0,
+    "avg_complexity": 3.94,
+    "module_size": 179.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -1701,10 +1701,10 @@
   },
   "packages/punt-biff-daemon/src/biff/daemon/domain/relay_port.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.54,
+    "avg_params": 1.52,
     "max_complexity": 1.0,
     "avg_complexity": 1.0,
-    "module_size": 96.0,
+    "module_size": 100.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -1801,10 +1801,10 @@
   },
   "packages/punt-biff-daemon/src/biff/daemon/domain/talk_queue.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.58,
+    "avg_params": 0.54,
     "max_complexity": 5.0,
-    "avg_complexity": 2.25,
-    "module_size": 74.0,
+    "avg_complexity": 2.38,
+    "module_size": 86.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -1902,9 +1902,9 @@
   "packages/punt-biff-daemon/src/biff/daemon/mcp/proxy_identity.py": {
     "encapsulation_ratio": 1.0,
     "avg_params": 1.0,
-    "max_complexity": 6.0,
-    "avg_complexity": 4.33,
-    "module_size": 21.0,
+    "max_complexity": 5.0,
+    "avg_complexity": 4.0,
+    "module_size": 20.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -2054,7 +2054,7 @@
     "avg_params": 0.67,
     "max_complexity": 7.0,
     "avg_complexity": 2.17,
-    "module_size": 58.0,
+    "module_size": 60.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -3181,10 +3181,10 @@
   },
   "packages/punt-biff-daemon/src/biff/daemon/stores/nats_wtmp_wall.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.25,
+    "avg_params": 1.4,
     "max_complexity": 7.0,
-    "avg_complexity": 2.62,
-    "module_size": 89.0,
+    "avg_complexity": 2.4,
+    "module_size": 98.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -3871,10 +3871,10 @@
   },
   "packages/punt-biff-daemon/src/biff/relay/__init__.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.75,
+    "avg_params": 0.67,
     "max_complexity": 3.0,
-    "avg_complexity": 1.75,
-    "module_size": 40.0,
+    "avg_complexity": 1.83,
+    "module_size": 78.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -4894,7 +4894,7 @@
     "avg_params": 0.93,
     "max_complexity": 5.0,
     "avg_complexity": 2.0,
-    "module_size": 146.0,
+    "module_size": 147.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

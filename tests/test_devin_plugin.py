@@ -212,6 +212,19 @@ def test_session_lifetime_and_concurrent_launchers(proxy: Path) -> None:
     assert _stdio(proxy, root, _OTHER_TRACE).stdout.strip() == "two"
 
 
+def test_hooks_distinguish_runs_of_the_same_session(proxy: Path) -> None:
+    root = _enabled(proxy / "repo")
+    binary = proxy / "bin/mcp-proxy"
+    binary.write_text('#!/bin/sh\nprintf "%s" "$CLAUDE_PID"\n')
+    first = _run_hook(proxy, root).stdout
+    second = _run_hook(proxy, root, traceparent=_OTHER_TRACE).stdout
+    assert first.isdecimal() and second.isdecimal() and first != second
+    assert _run_hook(proxy, root, event="SessionEnd").stdout == first
+    for event in ("UserPromptSubmit", "SessionEnd"):
+        result = _run_hook(proxy, root, event=event, traceparent=_OTHER_TRACE)
+        assert result.stdout == second
+
+
 def test_prompt_names_the_event_without_forwarding_input(proxy: Path) -> None:
     root = _enabled(proxy / "repo")
     assert _run_hook(proxy, root).stdout

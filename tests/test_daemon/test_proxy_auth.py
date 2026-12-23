@@ -150,6 +150,7 @@ async def _ticket(client: AsyncClient, harness: Harness) -> str:
     [
         ({"X-Biff-User": "other"}, "{}"),
         ({"X-Biff-User": ""}, "{}"),
+        ({"X-Biff-Run": ""}, "{}"),
         ({"X-Biff-Run": "bad-run"}, "{}"),
         ({"X-Biff-Run": "1" * 129}, "{}"),
         ({"X-Biff-Session": "bad.session"}, "{}"),

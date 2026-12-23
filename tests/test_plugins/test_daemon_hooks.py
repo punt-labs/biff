@@ -6,15 +6,19 @@ import asyncio
 import json
 import os
 import subprocess
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
 
 from biff.claude_code.daemon_hooks import run_hook
 from biff.client.session_handle import SessionHandleStore
+from biff.relay import LocalRelay
 from biff.wire.run_dir import RunDir
 from biff.wire.session_routing import SessionRouting
+from biff.wire.unread import as_str_dict
 from tests.test_daemon.conftest import Harness
+from tests.test_daemon.talk_bus import TalkBus, TalkBusRelay
 from tests.test_plugins.hook_proxy import proxy_path
 from tests.test_session_init_hook import _HOOKS, _repo
 
@@ -174,6 +178,82 @@ async def test_prompt_checks_live_mail_without_consuming_it(
     assert "1 unread biff message" in await run_hook("unread-nudge", payload)
     assert "second arrival" in str(await owner.request("read"))
     assert not await run_hook("unread-nudge", payload)
+    await run_hook("session-end", payload)
+
+
+@pytest.mark.parametrize("kind", ["wall", "talk", "missing-row"])
+async def test_live_prompt_reports_pending_activity_once(
+    checkout: Path, daemon_harness: Harness, kind: str
+) -> None:
+    bus = TalkBus()
+    daemon_harness.factory.relay_type = lambda path: TalkBusRelay(path, bus)
+    run = RunDir.default().path
+    run.parent.mkdir(parents=True, exist_ok=True)
+    run.symlink_to(daemon_harness.run_dir.path)
+    payload: dict[str, object] = {
+        "cwd": str(checkout),
+        "session_id": "recipient",
+        "hook_event_name": "UserPromptSubmit",
+        "arrival_source": "live",
+        "claude_pid": "11",
+    }
+    assert "could not open" not in await run_hook("session-start", payload)
+    owner = await daemon_harness.connect(
+        "recipient", "kai", cwd=str(checkout), main_agent_id="11", client="mcp"
+    )
+    sender = await daemon_harness.connect("sender", "eric", cwd=str(checkout))
+    (Path.home() / ".punt-labs/biff/unread/recipient.polling").write_text("True")
+    if kind == "missing-row":
+        await owner.request("wall", message="own announcement", duration="1h")
+        status = as_str_dict(await owner.request("status"))
+        key = as_str_dict(status["data"])["session_key"]
+        assert isinstance(key, str)
+        await LocalRelay(daemon_harness.factory.built[0]).delete_session(key)
+        assert not await run_hook("unread-nudge", payload)
+    elif kind == "wall":
+        await owner.request("wall", message="my own post", duration="1h")
+        assert not await run_hook("unread-nudge", payload)
+        await sender.request("wall", message="private post", duration="1h")
+        await sender.request("write", to="kai", message="private letter")
+        await owner.request("mesg", value="n")
+        assert not await run_hook("unread-nudge", payload)
+        await owner.request("mesg", value="y")
+        notice = await run_hook("unread-nudge", payload)
+        assert "wall post" in notice and "1 unread biff message" in notice
+        assert "private" not in notice and "eric" not in notice
+        assert not await run_hook("unread-nudge", payload)
+        await sender.request("wall", message="replacement", duration="1h")
+        notice = await run_hook("unread-nudge", payload)
+        assert "wall post" in notice and "unread biff" not in notice
+        relay = LocalRelay(daemon_harness.factory.built[0])
+        current = await relay.get_wall()
+        assert current is not None
+        for age in (0, 60):
+            earlier = current.posted_at - timedelta(seconds=age)
+            await relay.set_wall(current.model_copy(update={"posted_at": earlier}))
+            assert "wall post" in await run_hook("unread-nudge", payload)
+            assert not await run_hook("unread-nudge", payload)
+        assert "private letter" in str(await owner.request("read"))
+    else:
+        await owner.request("tty", name="recipient")
+        await sender.request("tty", name="caller")
+        invite = await sender.request("talk", to="kai:recipient", message="")
+        assert "Invite sent" in str(invite)
+        notice = await run_hook("unread-nudge", payload)
+        assert "Talk invitation" in notice and "eric" not in notice
+        assert not await run_hook("unread-nudge", payload)
+        assert "eric" in str(await owner.request("talk_read"))
+        assert not await run_hook("unread-nudge", payload)
+        await owner.request("talk", to="eric:caller", message="")
+        await sender.request("talk_read")
+        for line in ("private first", "private second"):
+            await sender.request("talk", to="kai:recipient", message=line)
+            notice = await run_hook("unread-nudge", payload)
+            assert "Talk message" in notice and "private" not in notice
+            assert "no authority" in notice
+            assert not await run_hook("unread-nudge", payload)
+            assert line in str(await owner.request("talk_read"))
+        await owner.request("talk_end")
     await run_hook("session-end", payload)
 
 

@@ -1,5 +1,7 @@
 """Exercise declarations the proxy must not collapse to a single identity."""
 
+from __future__ import annotations
+
 import pytest
 from starlette.datastructures import Headers
 
@@ -18,7 +20,7 @@ def test_duplicate_routing_values_are_not_an_identity(name: str) -> None:
 
 @pytest.mark.parametrize(
     ("name", "value"),
-    [("User", "kai"), ("Cwd", "relative"), ("Cwd", "/work\x00/repo"), ("Run", "")],
+    [("User", "kai"), ("Cwd", "relative"), ("Cwd", "/work\x00/repo"), ("Run", "/")],
 )
 def test_invalid_routing_is_not_a_request_for_defaults(name: str, value: str) -> None:
     with pytest.raises(ValueError):

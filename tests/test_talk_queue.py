@@ -30,6 +30,27 @@ def _bodies(queue: TalkQueue) -> list[str]:
 
 
 class TestPush:
+    def test_interrupted_read_preserves_the_original_arrival(self) -> None:
+        queue = TalkQueue(3)
+        queue.push(_frame("message", "eric", "undelivered"))
+        before = queue.arrival_marks()
+        frames = [item.notif for item in queue.take_all()]
+        queue.requeue(frames)
+        assert "message" in before
+        assert queue.arrival_marks() == before
+
+    def test_same_tick_replacement_has_a_new_mark(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr("time.monotonic", lambda: 10.0)
+        queue = TalkQueue(1)
+        queue.push(_frame("message", "eric"))
+        first = queue.arrival_marks()["message"]
+        queue.take_all()
+        assert not queue.arrival_marks()
+        queue.push(_frame("message", "eric"))
+        assert queue.arrival_marks()["message"] > first
+
     def test_frames_wait_oldest_first(self) -> None:
         queue = TalkQueue(10)
         for body in ("a", "b", "c"):
