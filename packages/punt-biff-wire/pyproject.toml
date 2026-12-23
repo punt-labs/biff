@@ -1,6 +1,6 @@
 [project]
 name = "punt-biff-wire"
-version = "1.30.0"
+version = "1.31.0"
 description = "Wire types and pure rules shared by biffd and its clients."
 requires-python = ">=3.13"
 license = "MIT"

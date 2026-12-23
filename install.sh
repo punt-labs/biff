@@ -114,7 +114,7 @@ ok()   { printf '  %b✓%b %s\n' "$GREEN" "$NC" "$1"; }
 warn() { printf '  %b!%b %s\n' "$YELLOW" "$NC" "$1"; }
 fail() { printf '  %b✗%b %s\n' "$YELLOW" "$NC" "$1"; exit 1; }
 
-VERSION="1.30.0"
+VERSION="1.31.0"
 MARKETPLACE_REPO="https://github.com/punt-labs/claude-plugins.git"
 MARKETPLACE_NAME="punt-labs"
 PLUGIN_NAME="biff"

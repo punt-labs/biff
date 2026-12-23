@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [1.31.0] - 2026-12-22
+
 ### Added
 
 - Devin's `/biff:wake status` explains automatic turn availability and

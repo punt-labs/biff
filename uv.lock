@@ -1622,7 +1622,7 @@ wheels = [
 
 [[package]]
 name = "punt-biff"
-version = "1.30.0"
+version = "1.31.0"
 source = { editable = "." }
 dependencies = [
     { name = "cryptography" },
@@ -1736,7 +1736,7 @@ handoff-runtime = [{ name = "uv-build", specifier = "==0.13.9" }]
 
 [[package]]
 name = "punt-biff-claude-code"
-version = "1.30.0"
+version = "1.31.0"
 source = { editable = "packages/punt-biff-claude-code" }
 dependencies = [
     { name = "psutil" },
@@ -1761,7 +1761,7 @@ requires-dist = [
 
 [[package]]
 name = "punt-biff-cli"
-version = "1.30.0"
+version = "1.31.0"
 source = { editable = "packages/punt-biff-cli" }
 dependencies = [
     { name = "cryptography" },
@@ -1798,7 +1798,7 @@ requires-dist = [
 
 [[package]]
 name = "punt-biff-client"
-version = "1.30.0"
+version = "1.31.0"
 source = { editable = "packages/punt-biff-client" }
 dependencies = [
     { name = "fastmcp" },
@@ -1823,7 +1823,7 @@ requires-dist = [
 
 [[package]]
 name = "punt-biff-daemon"
-version = "1.30.0"
+version = "1.31.0"
 source = { editable = "packages/punt-biff-daemon" }
 dependencies = [
     { name = "anyio" },
@@ -1862,7 +1862,7 @@ requires-dist = [
 
 [[package]]
 name = "punt-biff-harness"
-version = "1.30.0"
+version = "1.31.0"
 source = { editable = "packages/punt-biff-harness" }
 dependencies = [
     { name = "nats-py", extra = ["nkeys"] },
@@ -1883,7 +1883,7 @@ requires-dist = [
 
 [[package]]
 name = "punt-biff-testing"
-version = "1.30.0"
+version = "1.31.0"
 source = { editable = "packages/punt-biff-testing" }
 dependencies = [
     { name = "fastmcp" },
@@ -1904,7 +1904,7 @@ requires-dist = [
 
 [[package]]
 name = "punt-biff-wire"
-version = "1.30.0"
+version = "1.31.0"
 source = { editable = "packages/punt-biff-wire" }
 dependencies = [
     { name = "nostr-sdk" },
