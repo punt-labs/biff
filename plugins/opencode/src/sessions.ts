@@ -120,7 +120,7 @@ export function sessions(host: Host): Sessions {
       if (resume) await host.authorize(id, 'snapshot', 'connect', signal)
       else if (verb === 'wake') await host.authorize(id, 'snapshot', 'wake', signal)
       else await host.authorize(id, verb, 'to' in action ? action.to : undefined, signal)
-      if (prior && !prior.owner) await host.authorize(id, 'pair', undefined, signal)
+      if (verb === 'connect' && prior && !prior.owner) await host.authorize(id, 'pair', undefined, signal)
     }
     catch { return 'Access denied. Check session, Biff activation and permissions.' }
     signal.throwIfAborted()

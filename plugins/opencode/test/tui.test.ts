@@ -11,14 +11,17 @@ function terminal(connected = true): {
   panels: string[]
   state: { id: string, switchOnReply: boolean, fail: boolean }
   entries: readonly KeymapCommand[]
+  listeners: Set<string>
+  dispose(): void
 } {
   const calls: { action: object, token: string }[] = []
   const alerts: string[] = []
   const panels: string[] = []
   const state = { id: 'session1', switchOnReply: false, fail: false }
   let entries: readonly KeymapCommand[] = []
+  const listeners = new Set<string>()
   const context = {
-    data: { on: () => () => {} },
+    data: { on: (name: string) => { listeners.add(name); return () => listeners.delete(name) } },
     storage: { store: (key: string) => key === 'sidebar' ? [{ open: true }, async () => {}]
       : [connected ? { session1: 'client-key' } : {}] },
     location: { directory: '/repo' }, renderer: { width: 120 },
@@ -34,10 +37,18 @@ function terminal(connected = true): {
     } }) },
     keymap: { layer: (factory: () => KeymapLayer) => { entries = factory().commands! } },
   }
-  tui.setup(context as unknown as Parameters<typeof tui.setup>[0])
+  const cleanup = tui.setup(context as unknown as Parameters<typeof tui.setup>[0])
   const run = (verb: string, input?: string) => entries.find(e => e.id === `biff.${verb}`)!.run(input)
-  return { run, alerts, calls, panels, state, entries: entries as readonly KeymapCommand[] }
+  return { run, alerts, calls, panels, state, entries: entries as readonly KeymapCommand[], listeners,
+    dispose: () => { if (typeof cleanup === 'function') cleanup() } }
 }
+
+test('disposing a terminal without slots removes the reconnect listener', () => {
+  const ui = terminal()
+  assert.ok(ui.listeners.has('server.connected'))
+  ui.dispose()
+  assert.equal(ui.listeners.size, 0)
+})
 
 test('slash-only registration and immediate actions including write and read', async () => {
   const { entries, calls, run, alerts } = terminal()

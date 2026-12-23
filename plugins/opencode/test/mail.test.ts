@@ -226,7 +226,10 @@ test('checkout opt-in restores an owned session and gives a new session a distin
   assert.notEqual(attached[2].id, attached[0].id)
   await service.call('agent', 'who', {}, host.stop)
   const existing = store.get('agent')
+  const permissions: string[] = []
+  config.authorize = async (_, verb) => { permissions.push(verb) }
   assert.match((await passive('agent', randomUUID())).text, /connect/)
+  assert.deepEqual(permissions, [])
   assert.deepEqual(store.get('agent'), existing)
   await next.run({ sessionID: 'b', verb: 'detach' }, host.stop, other, undefined, profile)
   assert.match((await passive('c', randomUUID())).text, /connect/)

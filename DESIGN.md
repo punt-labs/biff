@@ -12735,3 +12735,8 @@ The first attachment may fail before the event subscription starts. Arm the
 same retry loop used for a lost connection, preserving the session and run.
 Retry only attachment and read-only display requests. Detach clears the
 checkout preference and cancels the current subscription before ending it.
+
+We rejected connecting every enabled checkout by default because a shared
+marker cannot express one terminal user's intent. Saving only the session
+binding loses that choice on a new session. Reusing a single checkout mailbox
+would give unrelated sessions access to each other's directed messages.

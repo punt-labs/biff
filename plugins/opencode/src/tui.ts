@@ -11,7 +11,7 @@ const menu = [['', 'panel', 'Open keyboard panel'], ['', 'toggle', 'Toggle Biff 
 
 export default Plugin.define({
   id: 'biff.tui',
-  setup(ctx): Promise<() => void> | void {
+  setup(ctx): Promise<() => void> | (() => void) {
     const { dialog, router } = ctx.ui
     const rpc = ctx.client.rpc(Biff)
     let contentWidth: number | undefined
@@ -99,6 +99,12 @@ export default Plugin.define({
       slash: { name: `biff/${verb}`, ...(usage.has(verb) ? { arguments: true } : {}) },
       run: (input?: string): Promise<void> => run(verb, input ?? ''),
     }))] }))
+    function cleanup(): void {
+      for (const remove of listeners) remove()
+      inFlight.clear()
+      recipients.clear()
+      status.dispose()
+    }
     if (typeof ctx.ui.slot === 'function') {
       return import('./renderer.ts').then(({ textNode, statusNode, activity }): () => void => {
         const removeActivity = activity(ctx, (width: number): void => { contentWidth = width })
@@ -107,15 +113,13 @@ export default Plugin.define({
             () => { void run('toggle') }))
         const unsubscribe = listen(rpc.events, current, status.refresh)
         return (): void => {
-          for (const remove of listeners) remove()
-          inFlight.clear()
-          recipients.clear()
+          cleanup()
           unsubscribe()
           removeActivity()
           dispose()
-          status.dispose()
         }
-      })
+      }).catch((error: unknown): never => { cleanup(); throw error })
     }
+    return cleanup
   },
 })
