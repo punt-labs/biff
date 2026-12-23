@@ -15,6 +15,7 @@ from biff.daemon.operations.handshake import ServerHandshake
 from biff.daemon.operations.request_answerer import REPLACED_REASON, RequestAnswerer
 from biff.daemon.operations.subscribing import ArrivalSubscriber
 from biff.daemon.operations.wire import POLICY_VIOLATION, Wire
+from biff.wire.frame_base import PROTOCOL_VERSION
 from biff.wire.frame_client import Subscribe
 from biff.wire.frames import FrameError, Frames
 
@@ -24,6 +25,7 @@ if TYPE_CHECKING:
     from biff.daemon.operations.attachment import Attachment
     from biff.daemon.operations.core import DaemonCore
     from biff.daemon.operations.wire import Socket
+    from biff.wire.frames import AnyFrame
 
 __all__ = ["ConnectionHandler"]
 
@@ -59,6 +61,8 @@ class ConnectionHandler:
         ws: Socket,
         peer: object,
         bindings: MutableMapping[str, tuple[Attachment, RequestAnswerer]],
+        *,
+        root: bool = False,
     ) -> None:
         """Serve *ws* until it closes."""
         wire = Wire(ws)
@@ -73,28 +77,55 @@ class ConnectionHandler:
         attachment.on_ended(partial(self._end_ended, wire))
         answerer = RequestAnswerer(attachment, self._core)
         bindings[key] = attachment, answerer
+        # HTTP and socket request IDs have separate acknowledgement queues.
+        queries = RequestAnswerer(attachment, self._core) if root else None
         try:
-            await self._serve(wire, attachment)
+            await self._serve(wire, attachment, queries)
         except ConnectionClosed:
             logger.debug("connection closed by the client", exc_info=True)
         finally:
             bindings.pop(key, None)
+            if queries is not None:
+                queries.detach()
             answerer.detach()
             self._core.sessions.release(attachment)
 
-    async def _serve(self, wire: Wire, attachment: Attachment) -> None:
-        """Keep the binding live and accept subscriptions only."""
+    async def _serve(
+        self, wire: Wire, attachment: Attachment, queries: RequestAnswerer | None
+    ) -> None:
+        """Keep subscriptions live. Only the original root endpoint carries queries."""
         subscriber = ArrivalSubscriber(wire, attachment, self._core)
         async for raw in wire:
             try:
-                frame = Frames.decode(raw if isinstance(raw, str) else raw.decode())
+                frame = self._decode(raw)
             except (FrameError, UnicodeDecodeError):
                 await wire.close(POLICY_VIOLATION, "malformed frame")
                 return
-            if not isinstance(frame, Subscribe):
+            if isinstance(frame, Subscribe):
+                await wire.send(subscriber.start(frame))
+            elif not await self._query(wire, queries, frame):
                 await wire.close(POLICY_VIOLATION, f"unexpected {frame.type} frame")
                 return
-            await wire.send(subscriber.start(frame))
+
+    @staticmethod
+    def _decode(raw: str | bytes) -> AnyFrame:
+        frame = Frames.decode(raw if isinstance(raw, str) else raw.decode())
+        if frame.version != PROTOCOL_VERSION:
+            raise FrameError("protocol version changed after hello")
+        return frame
+
+    @staticmethod
+    async def _query(
+        wire: Wire, queries: RequestAnswerer | None, frame: AnyFrame
+    ) -> bool:
+        if queries is None:
+            return False
+        if frame.type == "request":
+            await wire.send(await queries.prepare(frame, query_only=True))
+            return True
+        if frame.type == "ack":
+            return await queries.confirm(frame)
+        return False
 
     @staticmethod
     def _end_replaced(wire: Wire) -> None:

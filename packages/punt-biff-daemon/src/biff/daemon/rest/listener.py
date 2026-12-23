@@ -197,7 +197,12 @@ class Listener:
 
     async def _session(self, ws: WebSocket) -> None:
         await ws.accept()
-        await self._handler.handle(SessionSocket(ws), ws.client, self._rest.bindings)
+        await self._handler.handle(
+            SessionSocket(ws),
+            ws.client,
+            self._rest.bindings,
+            root=ws.scope["path"] == "/",
+        )
 
     def close(self) -> None:
         """Stop accepting clients and wake all open connections."""

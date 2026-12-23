@@ -26,6 +26,9 @@ __all__ = ["REPLACED_REASON", "RequestAnswerer"]
 logger = logging.getLogger(__name__)
 
 REPLACED_REASON: Final = "session replaced by a newer run; reconnect"
+_QUERIES = frozenset(
+    {"read", "who", "finger", "last", "arrivals", "status", "session_ls"}
+)
 
 
 @final
@@ -53,6 +56,11 @@ class RequestAnswerer:
         self._ending = set()
         return self
 
+    @staticmethod
+    def is_query(request: Request) -> bool:
+        """Identify operations that do not require an HTTP idempotency key."""
+        return request.method in _QUERIES
+
     def submit(self, request: Request) -> asyncio.Task[Reply]:
         """Tie an end waiting for other operations to the lifetime of the caller."""
         session = self._attachment.session.session_id
@@ -76,8 +84,14 @@ class RequestAnswerer:
                 len(self._acks),
             )
 
-    async def prepare(self, request: Request) -> Reply:
+    async def prepare(self, request: Request, *, query_only: bool = False) -> Reply:
         """Build a bounded reply and hold its receipt until the client confirms."""
+        if query_only and not self.is_query(request):
+            return self.failure(
+                request.id,
+                ErrorCode.UNKNOWN_METHOD,
+                "This operation requires the current Biff client. Restart the session.",
+            )
         reply, acknowledge = await self._answer(request)
         if (size := len(Frames.encode(reply).encode())) > MAX_FRAME_BYTES:
             msg = (

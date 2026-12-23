@@ -22,8 +22,9 @@ from biff.client.errors import ConnectionLostError, DaemonError, UnprovenDaemonE
 from biff.client.identity import ClientIdentity
 from biff.daemon.domain.refusal import HandshakeRefusedError
 from biff.daemon.operations.handshake import ServerHandshake
+from biff.wire.frame_ack import Ack
 from biff.wire.frame_base import PROTOCOL_VERSION
-from biff.wire.frame_client import Hello, Request
+from biff.wire.frame_client import Hello, Request, Subscribe
 from biff.wire.frame_proof import Challenge, Handshake, Proof
 from biff.wire.frame_reply import ErrorCode, Reply
 from biff.wire.frames import Frames
@@ -64,8 +65,8 @@ class Opened:
         return Hello.model_validate(fields)
 
 
-async def _open(harness: Harness) -> Opened:
-    ws = await connect(f"ws://127.0.0.1:{harness.daemon.port}/")
+async def _open(harness: Harness, path: str = "/") -> Opened:
+    ws = await connect(f"ws://127.0.0.1:{harness.daemon.port}{path}")
     challenge = Challenge.fresh()
     await ws.send(Frames.encode(challenge))
     proof = Frames.decode(str(await ws.recv()))
@@ -202,6 +203,69 @@ async def test_request_before_hello_changes_no_state(harness: Harness) -> None:
     request = Request(id=1, method="plan", params={"message": "sneaky"})
     await _closes_with(opened.ws, Frames.encode(request))
     assert _no_state(harness)
+
+
+async def _reply(ws: ClientConnection, identifier: int) -> Reply:
+    async with asyncio.timeout(5):
+        while True:
+            frame = Frames.decode(str(await ws.recv()))
+            if isinstance(frame, Reply):
+                assert frame.id == identifier
+                return frame
+
+
+async def test_running_mcp_channel_survives_daemon_upgrade(harness: Harness) -> None:
+    opened = await _open(harness)
+    ws = opened.ws
+    async with ws:
+        await ws.send(
+            Frames.encode(opened.hello(harness.run_dir.read_token(), client="mcp"))
+        )
+        assert (await _reply(ws, 0)).error is None
+        await ws.send(Frames.encode(Request(id=1, method="status")))
+        assert "kai:" in str((await _reply(ws, 1)).result)
+        await ws.send(Frames.encode(Subscribe(id=2)))
+        assert (await _reply(ws, 2)).result == {"subscribed": True}
+        sender = await harness.connect("s-eric", "eric")
+        await sender.request("write", to="kai", message="across the upgrade")
+        await ws.send(Frames.encode(Request(id=3, method="arrivals")))
+        assert '"unread": 1' in json.dumps((await _reply(ws, 3)).result)
+        await ws.send(Frames.encode(Request(id=4, method="read")))
+        mail = await _reply(ws, 4)
+        assert mail.needs_ack and "across the upgrade" in str(mail.result)
+        await ws.send(Frames.encode(Ack(id=4)))
+        await ws.send(Frames.encode(Request(id=5, method="read")))
+        assert "across the upgrade" not in str((await _reply(ws, 5)).result)
+
+
+async def test_root_cannot_change_state_without_idempotency_key(
+    harness: Harness,
+) -> None:
+    opened = await _open(harness)
+    ws = opened.ws
+    async with ws:
+        await ws.send(Frames.encode(opened.hello(harness.run_dir.read_token())))
+        assert (await _reply(ws, 0)).error is None
+        request = Request(id=1, method="plan", params={"message": "unauthorized"})
+        await ws.send(Frames.encode(request))
+        assert (await _reply(ws, 1)).error is not None
+        await ws.send(Frames.encode(Request(id=2, method="who")))
+        roster = await _reply(ws, 2)
+        assert roster.error is None and "unauthorized" not in str(roster.result)
+
+
+async def test_current_session_still_rejects_socket_requests(harness: Harness) -> None:
+    opened = await _open(harness, "/session")
+    hello = Frames.encode(opened.hello(harness.run_dir.read_token()))
+    status = Frames.encode(Request(id=1, method="status"))
+    assert await _closes_with(opened.ws, hello, status) == 1008
+
+
+async def test_root_rejects_query_version_change(harness: Harness) -> None:
+    opened = await _open(harness)
+    hello = Frames.encode(opened.hello(harness.run_dir.read_token()))
+    request = Request(id=1, method="status", version=PROTOCOL_VERSION + 1)
+    assert await _closes_with(opened.ws, hello, Frames.encode(request)) == 1008
 
 
 async def test_garbage_before_hello_closes_the_connection(harness: Harness) -> None:
