@@ -95,6 +95,7 @@
     "biff.daemon.operations.relays",
     "biff.daemon.operations.request_answerer",
     "biff.daemon.operations.resolver",
+    "biff.daemon.operations.session_admission",
     "biff.daemon.operations.session_drain",
     "biff.daemon.operations.session_end",
     "biff.daemon.operations.session_fetch",

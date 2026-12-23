@@ -1512,8 +1512,11 @@ A client opens a connection.  It is not yet bound to any session.
   durable' = durable
 \end{schema}
 
-A request, or a \texttt{hello} with a wrong token, on a connection that has
-no valid \texttt{hello}.  The daemon closes the connection and changes
+A request, or a refused \texttt{hello}, on a connection that has
+no valid \texttt{hello}.  Refusal includes a wrong token or a mailbox
+expectation that disagrees with the resolved or held session. This
+operation precedes creation, attachment and run replacement.
+The daemon closes the connection and changes
 nothing else: every component of the session layer other than the
 rejected connection itself is as it was.  This is invariant~2 of DES-095.
 
@@ -1540,7 +1543,11 @@ rejected connection itself is as it was.  This is invariant~2 of DES-095.
 \end{schema}
 
 The first \texttt{hello} for a session id creates its record, bound to the
-run it names.
+run it names. A prompt with \texttt{current\_run\_only} admits only
+$HelloAttach$. An absent or different run follows $RequestBeforeHello$
+instead of $HelloCreate$ or $HelloNewRun$. The same restriction applies
+to a proxy reconnect with a registration reference. A mismatched or
+expired reference, or a bare session id in its place, is refused.
 
 \begin{schema}{HelloAttach}
   \Delta DaemonSide \\

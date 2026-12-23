@@ -539,8 +539,10 @@ Restart Devin and verify the mailbox. A matching end hook can only
 remove its own expired local record.
 When a resume changes the trace segment, the earlier run's prompt
 and exit hooks cannot claim a notice or close the resumed session.
-A separate record does not separate mailboxes: Devin can
-still register as Claude. Check the account before reading mail.
+Matching plugin and daemon builds refuse to register a Devin hook
+under a different account. This does not assign Devin an account.
+If the checkout defaults to Claude and no Devin session is attached,
+the mailbox stays unavailable. Check the account before reading mail.
 
 When Devin lists names and versions without sources, Biff offers to update
 Devin and check again. Updating the official Biff plugin requires separate
@@ -584,8 +586,10 @@ asks Devin to block the call if the startup record is missing, expired,
 for another run or not for `devin`. On an open connection this check
 allows status, roster, history and polling diagnostics. Use matching
 plugin and daemon builds: older daemons may not confirm registration.
-The local checks do not prove account ownership or recheck the account
-when a running proxy reconnects. If `status`
+Each proxy reconnect needs the registration issued at startup. It
+expires after 24 hours and does not survive a new startup, session
+exit or daemon restart. Restart Devin to obtain a new registration.
+This check does not prove account ownership. If `status`
 shows Claude, do not use that mailbox. With matching builds, a prompt
 check for a different account reports that the mailbox is unavailable
 instead of showing the other account's unread count.

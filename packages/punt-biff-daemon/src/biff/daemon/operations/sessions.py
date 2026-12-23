@@ -16,6 +16,7 @@ from biff.daemon.domain.run_ledger import RunLedger
 from biff.daemon.domain.session_key import SessionKey
 from biff.daemon.domain.tasks import spawn_supervised
 from biff.daemon.operations.attachment import Attachment
+from biff.daemon.operations.session_admission import check_held, check_new
 from biff.daemon.operations.session_hold import SessionHold, SessionLife
 from biff.wire.frame_reply import ErrorCode
 from biff.wire.session_id import CLAUDE_CODE_ROLE, CLI_ROLE, derive_routing_id
@@ -279,6 +280,7 @@ class Session:
             RefusalError: *run* is the id of a run that was replaced.
         """
         if self._runs.admit(self._session_id, run):
+            self._life.proxy.invalidate()
             for held in tuple(self._attachments):
                 if held.replaced_by(run):
                     held.replace()
@@ -380,6 +382,7 @@ class SessionTable:
         relays: RelayPool,
         *,
         restoring: bool = False,
+        registration: str | None = None,
     ) -> Attachment:
         """Attach the connection *hello* describes to its session.
 
@@ -401,6 +404,7 @@ class SessionTable:
             session = self._sessions.get(key)
             reopened = session is not None
             if session is None:
+                check_new(hello, resolved.config.user, key, registration)
                 relay = relays.acquire(resolved)  # refuses before anything is kept
                 with self._records.kept_while_opening(
                     hello, keep=key.role != CLI_ROLE and not restoring
@@ -426,6 +430,7 @@ class SessionTable:
                 if self._sink is not None:
                     session.outbox.seal(partial(self._sink, session))
             else:
+                self._check_held(session, hello, registration)
                 session.check_same(resolved, named=bool(hello.user))
                 if session.is_dormant:
                     await session.revive()
@@ -435,6 +440,16 @@ class SessionTable:
             if reopened and key.role != CLI_ROLE:
                 self._records.attached(key, session.run)
             return attachment
+
+    @staticmethod
+    def _check_held(session: Session, hello: Hello, registration: str | None) -> None:
+        # Wire clients have no proxy field. A bare proxy ID supplies "".
+        if registration is not None and not session.life.proxy.admits(
+            registration, hello, session.cwd, session.run
+        ):
+            msg = "MCP registration no longer matches the live run"
+            raise RefusalError.of(ErrorCode.SESSION_CONFLICT, msg)
+        check_held(hello, session.context.session_key, session.cwd, session.run)
 
     def release(self, attachment: Attachment) -> None:
         """Let go of a connection; a harness session left with none is dormant now."""
@@ -470,6 +485,7 @@ class SessionTable:
             if session is None:
                 msg = f"biffd holds no session {hello.session_id}; nothing to end"
                 raise RefusalError.of(ErrorCode.SESSION_ENDED, msg)
+            self._check_held(session, hello, None)
             session.check_ends_for(hello)
             return session.attach_as(hello.main_agent_id)
 

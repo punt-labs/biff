@@ -23,6 +23,7 @@ from biff.daemon.stores.durable_file import replace_durably
 from biff.daemon.stores.harness_records import HarnessRecords
 from biff.daemon.stores.server import SESSION_SWEEP_SECONDS, BiffDaemon
 from biff.relay import LocalRelay
+from biff.wire.models import Message
 from biff.wire.session_id import CLAUDE_CODE_ROLE
 from tests.test_daemon.claude_seats import ConsumingLogging, seat, until
 from tests.test_daemon.conftest import FakeResolver
@@ -170,6 +171,47 @@ async def _connect(
     )
     harness.clients.append(client)
     return client
+
+
+async def test_reconnect_preserves_only_live_runs_and_counts_offline_mail(
+    harness: Harness,
+) -> None:
+    first = await seat(harness, "active", run="a2")
+    await seat(harness, "peer")
+    ended = await seat(harness, "ended")
+    await ended.client.request("end")
+    await first.viewer.deliver(
+        Message(from_user="eric", to_user=first.key, body="before")
+    )
+    await first.client.subscribe()
+    assert (await asyncio.wait_for(first.client.next_event(), timeout=5)).data == {
+        "count": 1
+    }
+    await first.client.close()
+    await until(lambda: harness.daemon.status().sessions[0].attached == 0)
+    again = await _connect(harness, harness.daemon, "active", run="a2")
+    await again.subscribe()
+    assert (await asyncio.wait_for(again.next_event(), timeout=5)).data == {"count": 1}
+    await _kill(harness.daemon)
+    assert _records(harness) == ["active", "peer"]
+    await first.viewer.deliver(
+        Message(from_user="eric", to_user=first.key, body="offline")
+    )
+    restarted = await _start(harness)
+    try:
+        assert {
+            row.session_id: (row.run, row.attached)
+            for row in restarted.status().sessions
+        } == {"active": ("a2", 0), "peer": ("a1", 0)}
+        assert _records(harness) == ["active", "peer"]
+        current = await _connect(harness, restarted, "active", run="a2")
+        await current.subscribe()
+        summary = await asyncio.wait_for(current.next_event(), timeout=5)
+        assert (summary.kind, summary.data) == ("unread", {"count": 2})
+        mail = str(await current.request("read"))
+        assert "before" in mail and "offline" in mail
+    finally:
+        await restarted.stop()
 
 
 async def test_unread_session_mail_reaches_the_mailbox_after_a_daemon_restart(

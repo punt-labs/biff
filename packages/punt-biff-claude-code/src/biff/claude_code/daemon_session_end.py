@@ -88,6 +88,7 @@ class DaemonSessionCloser:
                     routing,
                     daemon.cwd_of(data),
                     ends=True,
+                    expected_session_key=daemon.expectation(data),
                 )
                 try:
                     sent = True

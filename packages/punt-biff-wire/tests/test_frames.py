@@ -41,6 +41,20 @@ def test_an_ordinary_hello_carries_every_field() -> None:
     sent = json.loads(Frames.encode(hello))
 
     assert (sent["ends"], sent["relay"]) == (False, {})
+    assert "expected_session_key" not in sent
+    assert "current_run_only" not in sent
+
+
+def test_guarded_hello_round_trips_without_selecting_a_user() -> None:
+    hello = Hello(
+        mac="ab" * 32,
+        client="hook",
+        session_id="s1",
+        cwd="/repo",
+        expected_session_key="kai:abc",
+    )
+    assert Frames.decode(Frames.encode(hello)) == hello
+    assert not hello.user
 
 
 def test_an_ending_hello_carries_ends_and_round_trips() -> None:
