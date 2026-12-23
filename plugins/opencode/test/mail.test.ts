@@ -282,6 +282,35 @@ test('a cancelled retry closes the late socket without starting another watcher'
   assert.deepEqual([watches, state.closed], [1, 1])
 })
 
+test('an authorized detach interrupts a stalled retry handshake', async (): Promise<void> => {
+  const { host, service, run, state, attached } = fixture()
+  state.fail = true
+  await run(connect)
+  state.fail = false
+  const attach = host.attach!
+  let started!: () => void
+  const entered = new Promise<void>((resolve: () => void): void => { started = resolve })
+  let fail!: (error: Error) => void
+  const stalled = new Promise<never>((_: unknown, reject: (error: Error) => void): void => { fail = reject })
+  host.attach = async (identity: Identity, signal: AbortSignal, ends?: boolean): ReturnType<typeof attach> => {
+    if (ends) return attach(identity, signal, true)
+    started()
+    signal.addEventListener('abort', (): void => fail(Error('cancelled')), { once: true })
+    return stalled
+  }
+  const retry = assert.rejects(service.connection('a', attached[0].id, host.stop))
+  await entered
+  const authorize = host.authorize
+  host.authorize = async (): Promise<void> => { throw Error('denied') }
+  assert.match((await run({ ...connect, verb: 'detach' })).text, /denied/)
+  assert.equal(service.current('a', attached[0].id), true)
+  host.authorize = authorize
+  const detach = run({ ...connect, verb: 'detach' })
+  await new Promise<void>((resolve: () => void): void => { setImmediate(resolve) })
+  try { assert.equal(service.current('a', attached[0].id), false) }
+  finally { fail(Error('timeout')); await retry; await detach }
+})
+
 test('detach before the first preview clears only the profile preference', async (): Promise<void> => {
   const { host, key, service, store, attached } = fixture()
   let enabled = true
