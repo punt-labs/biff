@@ -204,6 +204,7 @@
   "biff.daemon.mcp.connection": "daemon_entry",
   "biff.daemon.mcp.host": "daemon_entry",
   "biff.daemon.mcp.http_lease": "daemon_entry",
+  "biff.daemon.mcp.proxy_identity": "daemon_entry",
   "biff.daemon.mcp.settings": "daemon_entry",
   "biff.daemon.mcp.transport": "daemon_entry",
   "biff.daemon.operations": "daemon_domain",

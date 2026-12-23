@@ -26,7 +26,7 @@ logger = logging.getLogger(__name__)
 OWNER_SERVICE = "biff-owner"
 AGENT_SERVICE = "biff-agent"
 AGENT_IDENTITY_MOUNT = Path("/run/agent-identity")
-_AGENT_ENV_MARKERS = ("CLAUDECODE", "OPENCODE")
+_AGENT_ENV_MARKERS = ("CLAUDECODE", "OPENCODE", "DEVIN_TRACEPARENT")
 _KEY_BYTES = 32
 
 
@@ -42,8 +42,8 @@ class CallerKind(Enum):
     ) -> Self:
         """Classify the process by the markers a coding agent leaves.
 
-        Claude Code and opencode export a marker variable to every command
-        they run, and an agent image mounts the agent's identity.  This is a
+        Claude Code, OpenCode and Devin leave environment markers, and
+        an agent image mounts the agent's identity.  This is a
         refusal biff makes on its own; it does not stop a process that hides
         its markers.  The owner vault does: it asks the person.
         """

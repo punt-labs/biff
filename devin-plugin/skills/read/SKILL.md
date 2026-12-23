@@ -22,6 +22,11 @@ Never switch to a different mailbox or use a shell command. Use
 - Anything else: show `/biff:read [status | force | off | duration]`
   without calling any tool.
 
+Before checking mail, call tool `status` with empty arguments. Require a
+`Biff mailbox:` address matching the intended account and session. Stop
+on `not attached`, an unavailable or missing address, a mismatch, or a
+denied check. Never assume Claude's mailbox belongs to Devin.
+
 To check mail now, call `read_messages` with empty arguments. This marks
 mail as read and can affect other sessions on the account. Return the
 tool output verbatim; surface errors rather than treating them as an empty

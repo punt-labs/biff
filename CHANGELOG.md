@@ -20,9 +20,17 @@
 
 ### Fixed
 
+- `/biff:status` shows the mailbox attached to the MCP connection. The
+  Devin read skill checks the address before consuming mail. Biff rejects
+  unsupported mailbox declarations and conflicting proxy identities
+  instead of silently accepting a different account or directory.
+- Biff refuses owner key creation and signing in shells marked by Devin,
+  as it does for Claude Code and OpenCode.
 - MCP startup instructions and the checkout guide now distinguish
   scheduled checks from a saved interval. A notice does not authorize
   a read or reply.
+- Devin reports an expired session at the next matching prompt instead
+  of silently skipping the mail check. Restart Devin to reconnect.
 - Devin's `/biff:read` skill asks for a user invocation and shows usage
   instead of reading shared mail on unrecognized input.
 - If `devin.toml` disappears during a session, the next prompt reports

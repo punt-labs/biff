@@ -12395,6 +12395,22 @@ repositories or write configuration into them. A shared account is not
 proof of mailbox isolation, and a checkout marker is not owner consent.
 The experimental watcher in DES-148 is not launched by these hooks.
 
+**Mailbox decision (2026-12-23).** Reject `X-Biff-User` and ambiguous
+session, run or checkout declarations before dispatch. A single-use
+ticket authenticates the connection, not the requested mailbox. Honor
+an absent run on MCP, including an empty value as in `Hello`. A hook
+that declares a run must supply a decimal identifier.
+
+**Alternatives.** Trusting a profile name or a user header would let
+the caller choose an account. Ignoring a mailbox request would risk
+reading another account. Neither is an authorization check.
+
+**Outcome.** `status` reports the attached address without fetching
+mail. Two test sessions showed different addresses and a directed
+message remained available after the check. This does not establish
+native account selection. After local expiry a matching prompt reports
+the need to restart without renewing the record or contacting Biff.
+
 ### Original transport decision
 
 **Decision.** Devin CLI declares a stdio MCP server whose wrapper launches
