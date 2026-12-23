@@ -268,6 +268,23 @@ test('cancel during first attachment cannot arm retries or opt in', async () => 
   assert.deepEqual([writes, watchers], [0, 0])
 })
 
+test('detach before the first preview clears only the profile preference', async () => {
+  const { host, key, service, store, attached } = fixture()
+  let enabled = true
+  host.preference = async (_, value) => { enabled = value ?? enabled; return enabled }
+  const profile = randomUUID()
+  for (const id of ['fresh', 'agent']) {
+    if (id === 'agent') await service.call(id, 'who', {}, host.stop)
+    enabled = true
+    const prior = store.get(id)
+    const count = attached.length
+    await service.run({ sessionID: id, verb: 'detach' }, host.stop, key, undefined, profile)
+    assert.equal(enabled, false)
+    assert.equal(store.get(id), prior)
+    assert.equal(attached.length, count)
+  }
+})
+
 test('a cancelled automatic snapshot closes a late attachment without arming retries', async () => {
   const { host, state, key, service } = fixture()
   const cancel = new AbortController()

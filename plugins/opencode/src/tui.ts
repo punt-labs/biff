@@ -60,7 +60,7 @@ export default Plugin.define({
         return
       }
       if (verb === 'panel') { ctx.ui.panel.open(panelName); return }
-      if (!tokens[sessionID] && verb !== 'connect') return notice('Run /biff/connect first.')
+      if (!tokens[sessionID] && verb !== 'connect' && !(verb === 'detach' && profile.id)) return notice('Run /biff/connect first.')
       const prepared = input === undefined ? await compose(verb, dialog, recipients.get(sessionID) ?? []) : parse(verb, input)
       if (current() !== sessionID || cancel?.aborted || !prepared) return
       if (typeof prepared === 'string') return notice(prepared)
@@ -69,11 +69,11 @@ export default Plugin.define({
       inFlight.add(call)
       try {
         if (verb === 'connect' && !profile.id) await saveProfile((draft): void => { draft.id ??= crypto.randomUUID() })
-        await ensureCredential(sessionID)
+        if (verb !== 'detach') await ensureCredential(sessionID)
         if (current() !== sessionID || !inFlight.has(call)) return
         const deadline = AbortSignal.timeout(60000)
         const columns = ctx.renderer && Math.max(16, Math.min(1024, ctx.renderer.width - 12, (contentWidth ?? ctx.renderer.width) - 8))
-        const result = await rpc.run({ action, token: tokens[sessionID], columns,
+        const result = await rpc.run({ action, token: tokens[sessionID] ?? crypto.randomUUID(), columns,
           ...(verb === 'connect' || verb === 'detach' ? { profile: profile.id } : {}) }, { location: ctx.location ?? ctx.data.location.default(),
           signal: cancel ? AbortSignal.any([cancel, deadline]) : deadline })
         if (!inFlight.has(call)) return

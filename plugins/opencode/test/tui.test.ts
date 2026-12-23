@@ -67,6 +67,13 @@ test('disposing a terminal without slots removes the reconnect listener', () => 
   assert.equal(ui.listeners.size, 0)
 })
 
+test('a fresh terminal can turn off checkout auto-connect before its first preview', async () => {
+  const ui = terminal(false)
+  await ui.run('detach')
+  assert.deepEqual(ui.calls.map(call => call.action), [{ sessionID: 'session1', verb: 'detach' }])
+  ui.dispose()
+})
+
 test('slash-only registration and immediate actions including write and read', async () => {
   const { entries, calls, run, alerts } = terminal()
   const expected = ['biff', 'biff/panel', 'biff/toggle', ...actions.map(([, verb]) => `biff/${verb}`)]

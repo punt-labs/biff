@@ -111,9 +111,13 @@ export function sessions(host: Host): Sessions {
     const owner = createHash('sha256').update(token).digest('hex')
     const prior = await lookup(id)
     if (prior?.owner && prior.owner !== owner) return 'Access denied. Use the original terminal profile.'
+    // A profile preference can never pair with an existing agent mailbox.
+    // An unpaired terminal may turn its own preference off without touching mail.
+    const forgetOnly = verb === 'detach' && profile && host.preference && !prior?.owner
+    if (prior && !prior.owner && verb !== 'connect' && !forgetOnly) return 'Run /biff/connect first.'
     const resume = verb === 'snapshot' && !live.has(id) && !generations.has(id) &&
       (!prior || prior.owner === owner) && profile && await host.preference?.(profile)
-    if (!prior?.owner && verb !== 'connect' && !resume) return 'Run /biff/connect first.'
+    if (!prior?.owner && verb !== 'connect' && !resume && !forgetOnly) return 'Run /biff/connect first.'
     signal.throwIfAborted()
     delivery.paired = !!prior?.owner
     if (verb === 'wake' && revoke(id)) {
@@ -149,8 +153,6 @@ export function sessions(host: Host): Sessions {
       signal.throwIfAborted()
       return JSON.stringify({ ...data, wake: waking.has(id), delivery: host.notices.status(id).mode })
     }
-    if (!prior?.owner) await host.set(id, { ...saved, owner })
-    delivery.paired = true
     if (verb === 'detach') {
       signal.throwIfAborted()
       delivery.dispatched = true
@@ -158,11 +160,14 @@ export function sessions(host: Host): Sessions {
         try { await host.preference?.(profile, false) }
         catch { return 'Could not clear automatic connection. Retry /biff/detach.' }
       }
+      if (forgetOnly) return 'Automatic connection off. No paired mailbox to end.'
       try { return await end(id, saved) }
       catch {
         return 'Detach uncertain. Notifications are paused. Check biff who before reconnecting or retrying detach.'
       }
     }
+    if (!prior?.owner) await host.set(id, { ...saved, owner })
+    delivery.paired = true
     const current = verb === 'connect' ? await join(id, saved, signal) : await open(id, saved)
     signal.throwIfAborted()
     delivery.dispatched = true
