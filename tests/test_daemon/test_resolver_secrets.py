@@ -17,7 +17,8 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-_HIDDEN: Final = "SECRETTOKEN123"
+# No all-digit triples: diagnostics include pytest's numbered directory.
+_HIDDEN: Final = "SECRETTOKEN1Q3"
 
 # Each is a config.yaml a person could write while a token was in reach.
 _BAD_CONFIGS: Final = {
