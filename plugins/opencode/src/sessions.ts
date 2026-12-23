@@ -50,7 +50,7 @@ export function sessions(host: Host): Sessions {
     locks.set(id, result)
     try { return await result } finally { if (locks.get(id) === result) locks.delete(id) }
   }
-  async function open(id: string, saved: Record, signal: AbortSignal = host.stop): Promise<Live> {
+  async function open(id: string, saved: Record, signal: AbortSignal): Promise<Live> {
     host.stop.throwIfAborted()
     signal.throwIfAborted()
     const previous = live.get(id)
@@ -94,7 +94,7 @@ export function sessions(host: Host): Sessions {
       return 'Session already ended.'
     } finally { client?.close() }
   }
-  async function join(id: string, saved: Record, signal: AbortSignal = host.stop): Promise<Live | undefined> {
+  async function join(id: string, saved: Record, signal: AbortSignal): Promise<Live | undefined> {
     try { return await open(id, saved, signal) }
     catch {
       // A first failure has no subscription yet. Use the same bounded backoff
@@ -168,7 +168,7 @@ export function sessions(host: Host): Sessions {
     }
     if (!prior?.owner) await host.set(id, { ...saved, owner })
     delivery.paired = true
-    const current = verb === 'connect' ? await join(id, saved, signal) : await open(id, saved)
+    const current = verb === 'connect' ? await join(id, saved, signal) : await open(id, saved, signal)
     signal.throwIfAborted()
     delivery.dispatched = true
     let warning = ''
@@ -232,7 +232,7 @@ export function sessions(host: Host): Sessions {
         if (!saved || saved.id !== generation || generations.get(id) !== generation) throw Error('Expired session')
         if (!live.has(id) && saved.owner) await host.authorize(id, 'snapshot', 'connect', signal)
         signal.throwIfAborted()
-        const { client } = await open(id, saved)
+        const { client } = await open(id, saved, signal)
         return { port: Number(client.host.split(':')[1]), binding: client.binding }
       })
     },
@@ -255,7 +255,7 @@ export function sessions(host: Host): Sessions {
           saved = { id: randomUUID(), run: randomUUID(), user: host.user }
           await host.set(id, saved)
         }
-        const { client } = await open(id, saved)
+        const { client } = await open(id, saved, signal)
         return client.call(name, args, signal)
       })
     },

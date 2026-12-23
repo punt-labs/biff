@@ -268,6 +268,20 @@ test('cancel during first attachment cannot arm retries or opt in', async () => 
   assert.deepEqual([writes, watchers], [0, 0])
 })
 
+test('a cancelled retry closes the late socket without starting another watcher', async () => {
+  const { host, service, run, state, attached } = fixture()
+  const cancel = new AbortController()
+  let watches = 0
+  host.notices.watch = () => { watches++ }
+  state.fail = true
+  await run(connect)
+  state.fail = false
+  const attach = host.attach!
+  host.attach = async (...args) => { cancel.abort(); return attach(...args) }
+  await assert.rejects(service.connection('a', attached[0].id, cancel.signal))
+  assert.deepEqual([watches, state.closed], [1, 1])
+})
+
 test('detach before the first preview clears only the profile preference', async () => {
   const { host, key, service, store, attached } = fixture()
   let enabled = true
