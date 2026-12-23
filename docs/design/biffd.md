@@ -84,6 +84,19 @@ Confirm a delivered read with `POST /acks/{id}`. A failed confirmation returns
 503 and can be retried. Completed replies expire five minutes after dispatch;
 reusing an expired key returns 410. Restarting the daemon clears retry history.
 
+**Running clients during upgrades.** The 1.28.1 client opens `/`, asks for
+`status`, subscribes and reads `arrivals`. It speaks protocol 3, as do clients
+using `/session`. Accepting its hello and closing on its first query sent each
+running client into a reconnect loop. A version rejection would also interrupt
+clients that still have a valid subscription protocol.
+
+Keep `/session` restricted to subscriptions after hello. On `/`, use the
+authenticated attachment and the same query list as HTTP. Handle a read
+receipt before the next query and keep WebSocket receipt IDs separate from
+HTTP IDs. A command requiring an idempotency key gets an error reply on `/`;
+the daemon keeps the socket open and never dispatches the command. Restart
+the host session to use the current client for writes.
+
 **Events.** `biff watch` opens `/events`. Reuse the same watcher ID across
 reconnects for an hour after disconnect. The initial snapshot does not acknowledge
 a notice. The daemon retries the outstanding number until acknowledged. A Claude

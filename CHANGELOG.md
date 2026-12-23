@@ -12,6 +12,9 @@
 
 ### Fixed
 
+- Keep active Biff 1.28.1 channels connected across daemon upgrades. The
+  original WebSocket endpoint accepts authenticated queries, subscriptions
+  and read receipts. Commands that require an idempotency key use HTTP.
 - With polling enabled, Devin's prompt hook checks the session's live
   unread count without reading messages. It repairs damaged notice
   markers and reports a missing proxy or failed check as unavailable.

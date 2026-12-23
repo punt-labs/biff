@@ -620,6 +620,10 @@ plugin cannot connect. See [daemon interfaces](docs/design/tool-architecture.md)
 
 ## Channels (Claude Code)
 
+An active 1.28.1 channel can keep receiving notices and reading mail after a
+daemon upgrade. New sessions use the current client for writes. If an older
+session reports that a command needs the current client, restart that session.
+
 With channels, new mail, walls and talk reach a Claude Code session on their
 own, as short channel events, so nobody has to poll. An event is a one-line
 summary, never a message body; it names the biff tool (`read_messages`,
