@@ -257,6 +257,36 @@ test('cold start arms one retry watcher, rechecks access and stops on detach', a
   await assert.rejects(service.connection('a', attached[0].id, host.stop))
 })
 
+test('cancel during first attachment cannot arm retries or opt in', async () => {
+  const { host, key } = fixture()
+  const cancel = new AbortController()
+  let writes = 0, watchers = 0
+  host.attach = async () => { cancel.abort(); throw Error('unreachable') }
+  host.preference = async () => { writes++; return true }
+  host.notices.watch = () => { watchers++ }
+  await sessions(host).run(connect, cancel.signal, key, undefined, randomUUID())
+  assert.deepEqual([writes, watchers], [0, 0])
+})
+
+test('detach finishes after preference removal starts even if the terminal closes', async () => {
+  const { host, service, key, store } = fixture()
+  const profile = randomUUID()
+  const cancel = new AbortController()
+  host.preference = async (_, value) => { if (value === false) cancel.abort(); return !!value }
+  await service.run(connect, host.stop, key, undefined, profile)
+  await service.run({ ...connect, verb: 'detach' }, cancel.signal, key, undefined, profile)
+  assert.equal(store.size, 0)
+})
+
+test('failure to save a preference still connects and warns the manager', async () => {
+  const { host, service, key, attached } = fixture()
+  host.preference = async () => { throw Error('private storage error') }
+  const reply = await service.run(connect, host.stop, key, undefined, randomUUID())
+  assert.equal(attached.length, 1)
+  assert.match(reply.text, /could not remember/)
+  assert.doesNotMatch(reply.text, /private/)
+})
+
 test('an interrupted detach retains ownership and never transfers a mailbox', async () => {
   const { run, state, attached, host } = fixture()
   await run(connect)

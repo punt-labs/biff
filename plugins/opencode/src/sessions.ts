@@ -50,13 +50,18 @@ export function sessions(host: Host): Sessions {
     locks.set(id, result)
     try { return await result } finally { if (locks.get(id) === result) locks.delete(id) }
   }
-  async function open(id: string, saved: Record): Promise<Live> {
+  async function open(id: string, saved: Record, signal: AbortSignal = host.stop): Promise<Live> {
     host.stop.throwIfAborted()
+    signal.throwIfAborted()
     const previous = live.get(id)
     if (previous?.identity.id === saved.id && !previous.client.signal.aborted) return previous
     previous?.client.close()
     const identity = { id: saved.id, run: saved.run, user: saved.user, cwd: host.cwd }
     const client = await (host.attach ?? attach)(identity, host.stop)
+    if (signal.aborted || host.stop.aborted) {
+      client.close()
+      throw Error('Attachment cancelled')
+    }
     const current = { identity, client }
     live.set(id, current)
     generations.set(id, saved.id)
@@ -89,16 +94,16 @@ export function sessions(host: Host): Sessions {
       return 'Session already ended.'
     } finally { client?.close() }
   }
-  async function join(id: string, saved: Record): Promise<Live> {
-    try { return await open(id, saved) }
-    catch (error) {
+  async function join(id: string, saved: Record, signal: AbortSignal = host.stop): Promise<Live | undefined> {
+    try { return await open(id, saved, signal) }
+    catch {
       // A first failure has no subscription yet. Use the same bounded backoff
       // as a dropped subscription, without ever replaying a user command.
-      if (!host.stop.aborted) {
-        generations.set(id, saved.id)
-        host.notices.watch(id, saved.id)
-      }
-      throw error
+      signal.throwIfAborted()
+      host.stop.throwIfAborted()
+      generations.set(id, saved.id)
+      host.notices.watch(id, saved.id)
+      return undefined
     }
   }
   async function terminal(action: Action, signal: AbortSignal, token: string, delivery: Delivery, profile?: string): Promise<string> {
@@ -145,19 +150,29 @@ export function sessions(host: Host): Sessions {
       return JSON.stringify({ ...data, wake: waking.has(id), delivery: host.notices.status(id).mode })
     }
     if (!prior?.owner) await host.set(id, { ...saved, owner })
-    if (profile && (verb === 'connect' || verb === 'detach')) await host.preference?.(profile, verb === 'connect')
     delivery.paired = true
     if (verb === 'detach') {
       signal.throwIfAborted()
       delivery.dispatched = true
+      if (profile) {
+        try { await host.preference?.(profile, false) }
+        catch { return 'Could not clear automatic connection. Retry /biff/detach.' }
+      }
       try { return await end(id, saved) }
       catch {
         return 'Detach uncertain. Notifications are paused. Check biff who before reconnecting or retrying detach.'
       }
     }
-    const { client } = verb === 'connect' ? await join(id, saved) : await open(id, saved)
+    const current = verb === 'connect' ? await join(id, saved, signal) : await open(id, saved)
     signal.throwIfAborted()
     delivery.dispatched = true
+    let warning = ''
+    if (profile && verb === 'connect') {
+      try { await host.preference?.(profile, true) }
+      catch { warning = '\nBiff could not remember this checkout. Retry /biff/connect.' }
+    }
+    if (!current) return `Biff unavailable. Reconnecting…${warning}`
+    const { client } = current
     if (verb === 'wake') {
       waking.set(id, new AbortController())
       return 'Automatic wake on. Any relay sender can spend model turns until detach or plugin restart. Run /biff/wake to stop.'
@@ -176,7 +191,7 @@ export function sessions(host: Host): Sessions {
       }
     }
     const more = result.more ? `\n${result.more} more unread. Read again for the next batch.` : ''
-    const text = clean(result.text) + more
+    const text = clean(result.text) + more + warning
     if (verb !== 'status') return text
     const status = host.notices.status(id)
     const mode = `automatic wake: ${waking.has(id) ? 'on' : 'off'}`
