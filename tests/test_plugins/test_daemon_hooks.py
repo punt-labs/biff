@@ -165,6 +165,17 @@ async def test_prompt_checks_live_mail_without_consuming_it(
     if not display:
         polling.with_suffix(".json").unlink()
     assert not await run_hook("unread-nudge", {**payload, "claude_pid": "12"})
+    warning = await run_hook("unread-nudge", payload)
+    assert "unavailable" in warning and "unread" not in warning
+    handles = SessionHandleStore(Path.home() / ".punt-labs/biff/sessions")
+    routing = SessionRouting("prompt-owner")
+    wrong = routing.session_key("other")
+    handles.write(routing, wrong)
+    warning = await run_hook("unread-nudge", {**payload, "expected_session_key": wrong})
+    assert "unavailable" in warning and "unread" not in warning
+    handles.write(routing, routing.session_key("kai"))
+    assert not polling.with_suffix(".nudged").exists()
+    payload["expected_session_key"] = routing.session_key("kai")
     for expected in ("", None, "other:wrong"):
         mismatch = {**payload, "expected_session_key": expected}
         warning = await run_hook("unread-nudge", mismatch)
@@ -198,6 +209,7 @@ async def test_live_prompt_reports_pending_activity_once(
     payload: dict[str, object] = {
         "cwd": str(checkout),
         "session_id": "recipient",
+        "expected_session_key": SessionRouting("recipient").session_key("kai"),
         "hook_event_name": "UserPromptSubmit",
         "arrival_source": "live",
         "claude_pid": "11",
@@ -272,6 +284,7 @@ async def test_prompt_repairs_damaged_marker(
     payload: dict[str, object] = {
         "cwd": str(checkout),
         "session_id": "recover",
+        "expected_session_key": SessionRouting("recover").session_key("kai"),
         "hook_event_name": "UserPromptSubmit",
         "arrival_source": "live",
         "claude_pid": "11",
@@ -305,6 +318,7 @@ async def test_live_prompt_connection_failure_is_visible(checkout: Path) -> None
         "cwd": str(checkout),
         "session_id": routing.session_id,
         "hook_event_name": "UserPromptSubmit",
+        "expected_session_key": "kai:tty1",
         "arrival_source": "live",
         "claude_pid": "11",
     }

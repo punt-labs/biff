@@ -57,7 +57,7 @@ class _LivePrompt:
             if not key:
                 return None
             # An expectation may veto a check, never select the mailbox.
-            if payload.get("expected_session_key", key) != key:
+            if payload.get("expected_session_key") != key:
                 return hook_context(
                     "UserPromptSubmit",
                     "Biff mail check unavailable: the mailbox does not match this "
@@ -79,7 +79,8 @@ class _LivePrompt:
         client = await self.daemon.client(self.routing, cwd)
         try:
             if _facts(await client.request("status")).get("session_key") != key:
-                return {}
+                msg = "attached mailbox differs from the polling handle"
+                raise ValueError(msg)
             return _facts(await client.request("arrivals"))
         finally:
             await client.close()

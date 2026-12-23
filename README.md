@@ -575,14 +575,16 @@ account ownership or protect a client that skips hooks. If `status`
 shows Claude, do not use that mailbox. With matching builds, a prompt
 check for a different account reports that the mailbox is unavailable
 instead of showing the other account's unread count.
+The check also reports unavailable if an older plugin omits the
+expected mailbox or the service reports a different one.
 
 With polling enabled, submitting a prompt checks for unread mail, queued
 Talk invitations and lines, and active wall posts from other sessions.
 The reminder contains no sender text. It does not mark mail read or
 drain Talk. Muted sessions get no arrival notice.
 If the proxy or its profile is missing, or either service fails, Devin
-receives a fixed unavailable notice. Retry on the next prompt or use `read_messages`
-with permission to check directly.
+receives a fixed unavailable notice. Retry on the next prompt. Only use
+`read_messages` after verifying the mailbox and obtaining permission.
 An idle client receives no new turn. Desktop and Cloud delivery are unverified.
 
 Automatic wake is off. Neither `.punt-labs/biff/wake` nor a local count
