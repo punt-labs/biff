@@ -240,7 +240,14 @@ def relay(event: str, home: Path, root: Path, path: Path) -> None:
         if check_record(path, root) != sid:
             raise RefusedError("session id mismatch; restart Devin")
         enabled(root)
-    check_profile(home / ".punt-labs/mcp-proxy/devin.toml")
+    try:
+        check_profile(home / ".punt-labs/mcp-proxy/devin.toml")
+    except FileNotFoundError as exc:
+        if event != "unread-nudge":
+            raise
+        source = "bundled" if exc.filename == str(PROFILE) else "installed"
+        unavailable(f"missing {source} devin.toml")
+        return
     # Never forward prompt text, tool arguments or client-supplied account fields.
     body = {"session_id": sid, "cwd": str(root)}
     if event == "unread-nudge":
@@ -266,20 +273,23 @@ def forward(
     except (RefusedError, OSError, subprocess.SubprocessError) as exc:
         if event != "unread-nudge":
             raise
-        sys.stderr.write(
-            f"biff: mcp-proxy mail check failed ({type(exc).__name__}); "
-            "check biff doctor\n"
-        )
-        notice = {
-            "hookEventName": "UserPromptSubmit",
-            "additionalContext": (
-                "Biff mail check unavailable. Report this to the operator and "
-                "offer to retry on the next prompt. Do not read or reply automatically."
-            ),
-        }
-        sys.stdout.write(json.dumps({"hookSpecificOutput": notice}) + "\n")
+        unavailable(type(exc).__name__)
     else:
         sys.stdout.buffer.write(result.stdout)
+
+
+def unavailable(reason: str) -> None:
+    sys.stderr.write(
+        f"biff: mcp-proxy mail check failed ({reason}); check biff doctor\n"
+    )
+    notice = {
+        "hookEventName": "UserPromptSubmit",
+        "additionalContext": (
+            "Biff mail check unavailable. Report this to the operator and "
+            "offer to retry on the next prompt. Do not read or reply automatically."
+        ),
+    }
+    sys.stdout.write(json.dumps({"hookSpecificOutput": notice}) + "\n")
 
 
 def run(event: str) -> None:

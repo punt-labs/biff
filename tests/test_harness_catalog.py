@@ -157,7 +157,7 @@ def test_catalog(host: str) -> None:
                 "session-attribution",
                 "lifecycle-hooks",
                 "output-carry",
-                "synthetic-wake",
+                "simulated-wake-consent",
             ]
         )
         assert (ROOT / entry["published_root"] / "LICENSE").read_bytes() == (
@@ -425,6 +425,7 @@ def _devin(root: Path, version: str) -> None:
         "mesg",
         "status",
         "talk",
+        "wake",
     ]
     _inventory(
         root,
@@ -451,6 +452,10 @@ def _devin(root: Path, version: str) -> None:
         text = _text(root / f"skills/{name}/SKILL.md")
         prefix, meta, body = text.split("---", 2)
         assert not prefix and body.strip() and yaml.safe_load(meta)["name"] == name
+        if name in {"read", "wake"}:
+            metadata = yaml.safe_load(meta)
+            assert metadata.get("triggers") == ["user"]
+            assert "permissions" not in metadata and "allowed-tools" not in metadata
     servers = json.loads(_text(root / ".mcp.json"))["mcpServers"]
     assert set(servers) == {"biff"}
     server = servers["biff"]
