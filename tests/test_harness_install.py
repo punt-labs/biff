@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from biff.cli.devin_install import DEVIN_CURRENT
+from biff.cli.devin_upgrade import DEVIN_CURRENT
 from biff.cli.harness_install import HarnessInstall
 from biff.cli.harness_receipt import HarnessReceipt
 from biff.cli.pi_bundle import PiBundle
@@ -760,6 +760,30 @@ def test_devin_upgrade_preserves_explicit_scope(hosts: Hosts) -> None:
     assert not hosts.mutations
 
 
+@pytest.mark.parametrize("when", ["confirmation", "update"])
+@pytest.mark.parametrize("entry", ["  • biff v1.1.0", "  • other v1.1.0"])
+def test_devin_manager_account_changed(
+    hosts: Hosts, monkeypatch: pytest.MonkeyPatch, when: str, entry: str
+) -> None:
+    hosts.installed["devin"] = f"Installed plugins\n{entry}"
+
+    def accept(_prompt: str) -> bool:
+        if when == "confirmation":
+            hosts.auth = "Logged in as someone else"
+        return True
+
+    def update(argv: tuple[str, ...]) -> str:
+        hosts.mutations.append(" ".join(argv))
+        hosts.auth = "Logged in as someone else"
+        hosts.installed["devin"] = f"biff v1.2.3 {DEVIN_SOURCE}"
+        return ""
+
+    monkeypatch.setattr(hosts, "mutate", update)
+    result = installer("devin").upgrade(accept, dry_run=False)
+    assert "account changed" in result
+    assert hosts.mutations == ([] if when == "confirmation" else ["devin update"])
+
+
 def test_devin_account_changed_at_confirmation(hosts: Hosts) -> None:
     hosts.installed["devin"] = f"biff v1.0.0 {DEVIN_SOURCE}"
 
@@ -770,6 +794,15 @@ def test_devin_account_changed_at_confirmation(hosts: Hosts) -> None:
     result = installer("devin").upgrade(accept, dry_run=False)
     assert "changed" in result
     assert not hosts.mutations
+
+
+def test_no_external_updates_inside_rollback_window(hosts: Hosts) -> None:
+    plan = installer("claude")
+    plan.install()
+    with pytest.raises(RuntimeError, match="rollback"):
+        plan.upgrade(bool, dry_run=False)
+    plan.rollback()
+    assert "claude" not in hosts.installed
 
 
 def test_native_claude_upgrade(hosts: Hosts) -> None:

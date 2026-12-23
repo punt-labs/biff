@@ -7,7 +7,7 @@ from contextlib import ExitStack, chdir
 from dataclasses import dataclass, replace
 from importlib.metadata import version as pkg_version
 from pathlib import Path
-from typing import final
+from typing import TYPE_CHECKING, final
 
 import typer
 
@@ -17,10 +17,13 @@ from biff.cli.daemon_doctor import DaemonDiagnostics
 from biff.cli.enablement_report import EnablementReport
 from biff.cli.harness_install import HarnessInstall
 from biff.cli.install import Host, InstallPlan, MachineScope
+from biff.cli.install_updates import InstallConsent, InstallUpdates
 from biff.cli.runtime import CliInvocation
 from biff.commands.doctor import installed_plugin_version
 from biff.wire.git_root import find_git_root
-from biff.wire.marker_paths import Scope
+
+if TYPE_CHECKING:
+    from biff.wire.marker_paths import Scope
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,6 +54,9 @@ class _BiffInstall:
 
     def _native(self, *, recorded: bool = False) -> HarnessInstall:
         paths = self.plan.executables()
+        for host in self.plan.hosts:
+            if host.external:
+                paths.pop(host.name)
         return HarnessInstall(
             tuple(paths),
             executables=paths,
@@ -84,63 +90,49 @@ class _BiffInstall:
 
     def _verify(self, native: HarnessInstall, *, managed: bool = False) -> None:
         native.verify(managed=managed)
+        for host in self.plan.hosts:
+            if host.external:
+                self._updates(dry_run=True).verify_external(host)
+        self._verify_profiles()
+
+    def _verify_profiles(self) -> None:
         bridges = BridgePlan.resolve(tuple(self.plan.executables())).bridges
         if "devin" in bridges:
             MachineScope.profile("check-devin")
         if set(bridges) - {"devin"}:
             MachineScope.profile("check")
 
-    def apply(self, *, dry_run: bool) -> None:
-        """Show the plan and reject unmet requirements before provisioning."""
-        if not self.plan.explicit:
-            hosts = tuple(self._eligible(h, dry_run=dry_run) for h in self.plan.hosts)
-            selected = replace(self, plan=InstallPlan(hosts, explicit=False))
-            selected._apply(dry_run=dry_run)
-            return
-        self._apply(dry_run=dry_run)
+    def _manager(self, host: Host) -> HarnessInstall:
+        return replace(self, plan=InstallPlan((host,), explicit=False))._native()
 
-    def _eligible(self, host: Host, *, dry_run: bool) -> Host:
-        if host.reason:
-            return host
-        selected = replace(self, plan=InstallPlan((host,), explicit=False))
-        if reason := selected._native().preflight(automatic=True, dry_run=dry_run):
-            return replace(host, reason=f"skipped ({reason})")
-        return host
+    def _updates(self, *, dry_run: bool, interactive: bool = False) -> InstallUpdates:
+        return InstallUpdates(self._manager, InstallConsent(interactive), dry_run)
+
+    def apply(self, *, dry_run: bool, interactive: bool = False) -> None:
+        """Check selection and offer native updates before provisioning Biff."""
+        updates = self._updates(dry_run=dry_run, interactive=interactive)
+        selected = replace(self, plan=updates.resolve(self.plan))
+        selected._apply(dry_run=dry_run)
 
     def _apply(self, *, dry_run: bool) -> None:
         self._preview(self.plan.output().heading(dry_run=dry_run))
-        native = self._native()
-        if self.plan.explicit:
-            native.preflight(dry_run=dry_run)
-        bridges = self._proxy_check()
         if dry_run:
             typer.echo("No changes made. Omit --dry-run to apply.")
             return
+        native = self._native()
+        bridges = BridgePlan.resolve(tuple(self.plan.executables()))
         if bridges.bridges:
             MachineScope.ensure_proxy()
+            self._check_profiles(bridges)
         self._install(native, bridges)
 
-    def _proxy_check(self) -> BridgePlan:
-        bridges = BridgePlan.resolve(tuple(self.plan.executables()))
-        try:
-            bridges.preflight()
-        except ValueError as exc:
-            raise RuntimeError(str(exc)) from exc
-        self._check_profile(bridges)
-        return bridges
-
-    def _check_profile(self, bridges: BridgePlan) -> None:
+    def _check_profiles(self, bridges: BridgePlan) -> None:
+        """Recheck after external commands that can also write proxy profiles."""
         for host in self.plan.hosts:
-            if host.name in bridges.bridges:
-                self._require_proxy(host)
-
-    @staticmethod
-    def _require_proxy(host: Host) -> None:
-        if host.reason:
-            return
-        refusal = MachineScope.proxy_check(host)
-        if refusal:
-            raise RuntimeError(f"{host.name}: {refusal}")
+            if host.name in bridges.bridges and (
+                error := MachineScope.proxy_check(host)
+            ):
+                raise RuntimeError(f"{host.name}: {error}")
 
     def _install(self, native: HarnessInstall, bridges: BridgePlan) -> None:
         claude = "claude" in self.plan.executables()
@@ -293,15 +285,23 @@ class AdminCommands:
 
     @staticmethod
     def install_plugin(
-        plugins: str | None, *, dry_run: bool, devin_scope: str = "local"
+        plugins: str | None,
+        *,
+        dry_run: bool,
+        devin_scope: str = "local",
+        interactive: bool = False,
     ) -> None:
         """Install Biff for the selected local hosts."""
         try:
             if dry_run:
-                _BiffInstall.select(plugins, devin_scope).apply(dry_run=True)
+                _BiffInstall.select(plugins, devin_scope).apply(
+                    dry_run=True, interactive=interactive
+                )
                 return
             with MachineScope.transaction():
-                _BiffInstall.select(plugins, devin_scope).apply(dry_run=False)
+                _BiffInstall.select(plugins, devin_scope).apply(
+                    dry_run=False, interactive=interactive
+                )
         except ValueError as exc:
             raise typer.BadParameter(str(exc)) from exc
         except (OSError, RuntimeError, subprocess.TimeoutExpired) as exc:

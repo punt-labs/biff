@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import ClassVar
 
 
 class UpgradeDecisionError(PermissionError):
@@ -15,6 +16,7 @@ class UpgradeDecisionError(PermissionError):
 class NativeUpgrade:
     """One decision per command, with no interactive work during previews."""
 
+    VERSION: ClassVar[str] = r"[0-9]+\.[0-9]+\.[0-9]+(?:[-+][a-zA-Z0-9.-]+)?"
     confirm: Callable[[str], bool]
     dry_run: bool
 

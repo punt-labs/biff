@@ -47,6 +47,8 @@ class Host:
     executable: str = ""
     version: str = ""
     reason: str = ""
+    action: str = ""
+    external: bool = False
 
     @staticmethod
     def find(name: str) -> str | None:
@@ -210,13 +212,18 @@ class MachineScope:
         """Allow a missing dependency; refuse incompatible independent installs."""
         try:
             ProxyInstaller.preflight()
-            if host.name == "devin":
-                InstallRecovery.check_devin(required=False)
-            else:
-                _ProxyProfile().snapshot()
+            MachineScope.check_profile(host.name)
         except (ValueError, OSError, subprocess.TimeoutExpired) as exc:
             return f"blocked ({exc})"
         return ""
+
+    @staticmethod
+    def check_profile(name: str) -> None:
+        """Reject conflicting profiles before upgrading a shared executable."""
+        if name == "devin":
+            InstallRecovery.check_devin(required=False)
+        else:
+            _ProxyProfile().snapshot()
 
     @staticmethod
     def has_legacy_plugin(version: str | None) -> bool:
@@ -280,7 +287,10 @@ class MachineScope:
             typer.echo(f"Could not create biff's home directory: {exc}", err=True)
             raise typer.Exit(code=1) from exc
         outcome = _ServiceInstall.register(undo)
-        typer.echo(outcome.message, err=outcome.status not in ("done", "no_manager"))
+        if outcome.status in ("no_manager", "unreachable"):
+            typer.echo("No user service manager. Biff starts biffd on demand.")
+        else:
+            typer.echo(outcome.message, err=outcome.status != "done")
         return outcome.status == "failed"
 
     @staticmethod

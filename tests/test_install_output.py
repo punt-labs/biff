@@ -9,7 +9,8 @@ import pytest
 import typer
 
 from biff.cli.install import Host, InstallPlan
-from biff.cli.install_output import InstallConsent, InstallOutput
+from biff.cli.install_output import InstallOutput
+from biff.cli.install_updates import InstallConsent
 
 
 class Terminal(io.StringIO):
@@ -61,7 +62,7 @@ def test_preview_at_narrow_width(monkeypatch: pytest.MonkeyPatch) -> None:
     assert all(len(line) <= 42 for line in lines)
     assert "\x1b" not in text
     assert "Claude Code Not found" in text
-    assert "Devin preserved local checkout" in text
+    assert "Devin skipped (Devin: preserved local checkout)" in text
     assert "Pi 1.9.0 ✓ Selected" in text
     assert "OpenCode ineligible (identity)" in text
 

@@ -10,9 +10,9 @@ from functools import partial
 from pathlib import Path
 from typing import Self, final
 
-from pydantic import TypeAdapter
-
-from biff.cli.devin_install import DevinRegistration, DevinUpgrade
+from biff.cli.claude_install import PLUGIN, ClaudeRegistration
+from biff.cli.devin_install import DevinRegistration
+from biff.cli.devin_upgrade import DevinUpgrade
 from biff.cli.harness_receipt import HarnessReceipt
 from biff.cli.native_package import NativePackage
 from biff.cli.native_upgrade import NativeUpgrade, UpgradeDecisionError
@@ -25,11 +25,6 @@ __all__ = ["HarnessInstall"]
 
 class _HostUnavailableError(RuntimeError):
     """The host is present but policy or login prevents an automatic install."""
-
-
-_MARKET = "https://github.com/punt-labs/claude-plugins.git"
-_CLAUDE = "biff@punt-labs"
-_VERSION = r"[0-9]+\.[0-9]+\.[0-9]+(?:[-+][a-zA-Z0-9.-]+)?"
 
 
 @dataclass(frozen=True, slots=True)
@@ -91,7 +86,7 @@ class _Package:
         if not hits:
             return ""
         pin = hits[0].strip()
-        if not re.fullmatch(rf"{re.escape(package)}@{_VERSION}", pin):
+        if not re.fullmatch(rf"{re.escape(package)}@{NativeUpgrade.VERSION}", pin):
             raise NativePackage.UserInstallationError(
                 f"{self.name}: preserve user installation of {package}"
             )
@@ -134,52 +129,6 @@ class _Native:
                 f"{self._package.name}: failed {' '.join(argv)}: {exc}"
             ) from exc
 
-    def _list(self, *args: str) -> list[dict[str, object]]:
-        try:
-            return TypeAdapter(list[dict[str, object]]).validate_json(self.run(*args))
-        except ValueError as exc:
-            raise RuntimeError(f"Invalid {self._package.name} inventory") from exc
-
-    def marketplace(self) -> bool:
-        """Refuse to redirect a named marketplace to a different source."""
-        rows = self._list("plugin", "marketplace", "list", "--json")
-        matches = [row for row in rows if row.get("name") == "punt-labs"]
-        if not matches:
-            return False
-        if len(matches) != 1 or not self._trusted_market(matches[0]):
-            raise RuntimeError(
-                f"{self._package.name}: Check punt-labs marketplace: expected {_MARKET}"
-            )
-        return True
-
-    @staticmethod
-    def _trusted_market(row: dict[str, object]) -> bool:
-        if row.get("source") == "github":
-            return (
-                row.get("repo") == "punt-labs/claude-plugins"
-                and row.get("url", _MARKET) == _MARKET
-            )
-        return (
-            row.get("source", "git") == "git"
-            and row.get("url") == _MARKET
-            and "repo" not in row
-        )
-
-    def _claude(self) -> str:
-        rows = self._list("plugin", "list", "--json")
-        matches = [row for row in rows if str(row.get("id")).split("@")[0] == "biff"]
-        if not matches:
-            return ""
-        if len(matches) != 1 or matches[0].get("id") != _CLAUDE:
-            raise _HostUnavailableError("Claude: ambiguous or unofficial Biff source")
-        row = matches[0]
-        if row.get("scope") != "user" or row.get("enabled") is not True:
-            raise _HostUnavailableError("Claude: disabled or managed scope")
-        version = str(row.get("version"))
-        if not re.fullmatch(_VERSION, version):
-            raise RuntimeError(f"{self._package.name}: invalid plugin version")
-        return version
-
     def upgrade(self, request: NativeUpgrade, release: str) -> str:
         """Refresh an official plugin before starting the rollback journal."""
         if self._package.name == "devin":
@@ -187,7 +136,9 @@ class _Native:
                 self._package.target, self._receipt.owned()
             )
         if self._package.name == "claude":
-            self._upgrade_claude(request)
+            ClaudeRegistration(self.run).upgrade(
+                request, self._package.target, self._receipt
+            )
         return ""
 
     def _login(self) -> None:
@@ -195,34 +146,6 @@ class _Native:
         argv = (self._package.executable, "auth", "login")
         if ProcessRun(argv, timeout=None, cwd=Path.home()).exit_status():
             raise PermissionError("Devin: auth login failed")
-
-    def _upgrade_claude(self, request: NativeUpgrade) -> None:
-        current = self._claude()
-        target = self._package.target
-        if not request.stale(current, target):
-            return
-        owned = self._receipt.owned()
-        if owned and owned != current:
-            raise PermissionError("Claude: plugin differs from installation receipt")
-        self._require_market()
-        request.authorize(
-            f"refresh the punt-labs marketplace and update user {_CLAUDE} "
-            f"from {current} to the latest release (expected {target})"
-        )
-        self._require_market()
-        self.check(current)
-        self.run("plugin", "marketplace", "update", "punt-labs")
-        self._require_market()
-        if self._claude() == current:
-            self.run("plugin", "update", _CLAUDE, "--scope", "user")
-            self._require_market()
-        self.check(target)
-        if owned:
-            self._receipt.record(target)
-
-    def _require_market(self) -> None:
-        if not self.marketplace():
-            raise PermissionError("Claude: missing punt-labs marketplace")
 
     def _devin(self, *, preflight: bool) -> str:
         try:
@@ -235,7 +158,7 @@ class _Native:
     def current(self, *, preflight: bool = False, rollback: bool = False) -> str:
         """Read the host inventory; match whole package names and exact pins."""
         if self._package.name == "claude":
-            return self._claude()
+            return ClaudeRegistration(self.run).current()
         if self._package.name == "devin":
             return self._devin(preflight=preflight)
         if self._package.name == "pi":
@@ -283,7 +206,7 @@ class _Native:
             self._package.asset.activate(target)
             return
         commands = {
-            "claude": ("plugin", "install", _CLAUDE, "--scope", "user"),
+            "claude": ("plugin", "install", PLUGIN, "--scope", "user"),
             "devin": (
                 "plugins",
                 "install",
@@ -308,7 +231,7 @@ class _Native:
             self._receipt.check_scope()
             self._package.asset.discard(target)
             return
-        claude = ("plugin", "uninstall", _CLAUDE, "--scope", "user", "--keep-data")
+        claude = ("plugin", "uninstall", PLUGIN, "--scope", "user", "--keep-data")
         commands = {
             "claude": claude,
             "devin": ("plugins", "remove", "biff", DevinRegistration(target).flag()),
@@ -345,20 +268,10 @@ class _Native:
         if before:
             self.add(before)
 
-    def undo_market(self) -> None:
-        """Undo registration only when no plugin still uses this marketplace."""
-        if self._package.name != "claude":
-            raise RuntimeError("Only Claude Code can remove its marketplace")
-        if self.marketplace() and not any(
-            str(row.get("id")).endswith("@punt-labs")
-            for row in self._list("plugin", "list", "--json")
-        ):
-            self.run("plugin", "marketplace", "remove", "punt-labs")
-
     def preflight(self, *, dry_run: bool) -> None:
         """Do not adopt an installation made outside this installer."""
         if self._package.name == "claude":
-            self.marketplace()
+            ClaudeRegistration(self.run).marketplace()
         owned = self._receipt.owned()
         current = self.current(preflight=dry_run or self._package.name != "devin")
         self._package.check_upgrade(current)
@@ -392,9 +305,8 @@ class _Native:
             raise RuntimeError(
                 f"{self._package.name}: preserve user installation {before}"
             )
-        if self._package.name == "claude" and not self.marketplace():
-            undo.append(self.undo_market)
-            self.run("plugin", "marketplace", "add", _MARKET)
+        if self._package.name == "claude":
+            ClaudeRegistration(self.run).ensure_market(undo)
         undo.append(partial(self.restore, before, owned))
         self._retire_pi(before)
         self.add(self._package.target)
@@ -468,7 +380,9 @@ class HarnessInstall:
             raise RuntimeError(f"Unknown plugin selection: {selected}")
         if len(set(selected)) != len(selected):
             raise RuntimeError(f"Duplicate plugin selection: {selected}")
-        if not all(re.fullmatch(_VERSION, v) for v in (version, claude_version)):
+        if not all(
+            re.fullmatch(NativeUpgrade.VERSION, v) for v in (version, claude_version)
+        ):
             raise RuntimeError("Expected explicit Biff and Claude release versions")
         self = super().__new__(cls)
         paths = {n: n for n in selected} if executables is None else executables
@@ -480,11 +394,13 @@ class HarnessInstall:
     @staticmethod
     def remove_legacy_claude(executable: str) -> bool:
         """Return whether removal of a pre-receipt user plugin failed."""
-        args = (executable, "plugin", "uninstall", _CLAUDE, "--scope", "user")
+        args = (executable, "plugin", "uninstall", PLUGIN, "--scope", "user")
         return Supervisor.run_visible(*args) != 0
 
     def upgrade(self, confirm: Callable[[str], bool], *, dry_run: bool) -> str:
         """Return the skip reason, or an empty string to continue to preflight."""
+        if self._undo:
+            raise RuntimeError("Cannot upgrade with pending rollback actions")
         (host,) = self._hosts
         try:
             return host.upgrade(NativeUpgrade(confirm, dry_run), self._release)
@@ -500,7 +416,11 @@ class HarnessInstall:
         try:
             for host in self._hosts:
                 host.preflight(dry_run=dry_run)
-        except (_HostUnavailableError, NativePackage.UserInstallationError) as exc:
+        except (
+            _HostUnavailableError,
+            ClaudeRegistration.UnavailableError,
+            NativePackage.UserInstallationError,
+        ) as exc:
             if automatic:
                 return str(exc)
             raise

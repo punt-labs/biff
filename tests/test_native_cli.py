@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import sys
 from importlib.metadata import version
 from pathlib import Path
@@ -30,6 +31,10 @@ if args[0] == "--version":
 if args[0] == "--help":
     print("pi - AI coding assistant")
     sys.exit()
+if args == ["auth", "login"]:
+    assert sys.stdin.isatty()
+    (home / "logout").unlink()
+    sys.exit()
 assert sys.stdin.read() == ""
 assert Path(sys.argv[0]).name.startswith("custom-")
 installed = home / name
@@ -46,6 +51,8 @@ if args[:2] == ["plugin", "marketplace"]:
         print(json.dumps([row] if row else []))
     elif args[2] == "add":
         market.write_text(args[3])
+    elif args[2] == "update":
+        assert args[3] == "punt-labs" and market.exists()
     else:
         market.unlink()
 elif args == ["plugin", "list", "--json"]:
@@ -53,6 +60,11 @@ elif args == ["plugin", "list", "--json"]:
     print(json.dumps([row] if value else []))
 elif args == ["auth", "status"]:
     print("Not logged in" if (home / "logout").exists() else "Logged in")
+elif args == ["update"]:
+    assert value.startswith("Installed plugins")
+    installed.write_text("biff v1.0.0 https://github.com/punt-labs/biff#devin-plugin")
+elif args == ["plugins", "update", "biff"]:
+    installed.write_text(value.replace("1.0.0", release))
 elif args == ["plugins", "install", "--help"]:
     print("--local --cloud")
 elif args[0] == "debug":
@@ -184,6 +196,85 @@ def test_cloud_requires_policy_before_mutation(native: Path) -> None:
 def test_noninteractive_disables_git_prompts(native: Path) -> None:
     (native / "check-prompts").touch()
     cli("install", "--plugins", "devin", "--non-interactive")
+
+
+def test_current_external_devin_gets_a_bridge_without_adoption(native: Path) -> None:
+    row = f"biff v{version('punt-biff')} https://github.com/punt-labs/biff#devin-plugin"
+    registration = native / "devin"
+    registration.write_text(row)
+    for _ in range(2):
+        output = cli("install", "--plugins", "devin", "--non-interactive")
+        assert "managed by Devin" in output
+        assert "Verified bridges: devin" in output
+        assert (native / ".punt-labs/mcp-proxy/devin.toml").is_file()
+        assert not (native / ".punt-labs/biff/plugins/devin.json").exists()
+    cli("uninstall", "--plugins", "devin")
+    assert registration.read_text() == row
+
+
+def test_no_terminal_keeps_old_proxy_and_installs_direct_hosts(native: Path) -> None:
+    proxy = native / "bin/mcp-proxy"
+    binary(proxy, "mcp-proxy 0.6.0")
+    before = proxy.read_bytes()
+    output = cli("install", "--non-interactive")
+    assert "Verified: Pi, OpenCode" in output
+    assert "mcp-proxy" in output
+    assert not (native / "claude").exists()
+    assert not (native / "devin").exists()
+    assert proxy.read_bytes() == before
+    assert "mcp-proxy" in cli("install", "--plugins", "claude", code=1)
+    assert proxy.read_bytes() == before
+
+
+@pytest.mark.subprocess
+@pytest.mark.skipif(sys.platform != "linux", reason="util-linux script")
+def test_piped_install_confirms_native_updates_in_one_run(native: Path) -> None:
+    tool = shutil.which("script", path=os.defpath)
+    if not tool:
+        pytest.skip("no terminal recorder")
+    folder = native / "bin"
+    release = version("punt-biff")
+    (folder / "biff").symlink_to(Path(sys.executable).with_name("biff"))
+    uv = folder / "uv"
+    uv.write_text(
+        '#!/bin/sh\ncase "$*" in\n'
+        '"tool dir --bin") echo "$HOME/bin";;\n'
+        f'"tool list") echo "punt-biff v{release}";;\n*) exit 3;;\nesac\n'
+    )
+    uv.chmod(0o700)
+    (native / "market").write_text("github")
+    (native / "claude").write_text("1.0.0")
+    (native / "logout").touch()
+    (native / "devin").write_text("Installed plugins\n  • biff v1.0.0")
+    (native / "install.sh").write_bytes(
+        (Path(__file__).parents[1] / "install.sh").read_bytes()
+    )
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if k.startswith("BIFF_") and k.endswith("_BIN")
+    }
+    env.update(
+        HOME=str(native),
+        PATH=f"{folder}:{os.defpath}",
+        SHELL="/bin/sh",
+        NO_COLOR="1",
+        PUNT_TELEMETRY="off",
+    )
+    for answers in ("y\ny\ny\ny\n", "n\n"):
+        result = ProcessRun(
+            [tool, "-qefc", "cat install.sh | sh", "/dev/null"],
+            cwd=native,
+            env=env,
+            stdin=answers,
+            timeout=90,
+        ).capture_merged_text()
+        assert result.returncode == 0, result.stdout
+        assert result.stdout.count("[y/N]") == answers.count("y"), result.stdout
+        assert "Verified: Claude Code, Devin, Pi, OpenCode" in result.stdout
+        assert (native / "claude").read_text() == release
+        assert f"v{release}" in (native / "devin").read_text()
+        assert not (native / ".punt-labs/biff/plugins/devin.json").exists()
 
 
 @pytest.mark.parametrize("command", ["install", "doctor"])

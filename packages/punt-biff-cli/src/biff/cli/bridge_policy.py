@@ -31,6 +31,10 @@ _PROFILE = {
 }
 
 
+class OutdatedProxyError(ValueError):
+    """Indicate an online upgrade that the pinned distribution can satisfy."""
+
+
 class _Policy(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid", frozen=True)
 
@@ -153,7 +157,7 @@ class BridgePlan:
             self._policy.check_profile("devin" if host == "devin" else "biff")
         floor = self._policy.floor(self.bridges)
         if shutil.which("mcp-proxy"):
-            self._check_version(floor)
+            self._check_version(floor, online=not self._policy.offline)
         elif self._policy.offline:
             msg = "no-bridge: install mcp-proxy before running offline"
             raise ValueError(msg)
@@ -176,12 +180,14 @@ class BridgePlan:
         return tuple(map(int, match.groups())) if match else ()
 
     @staticmethod
-    def _check_version(floor: tuple[int, ...]) -> None:
+    def _check_version(floor: tuple[int, ...], *, online: bool = False) -> None:
         if BridgePlan._installed_version() < floor:
             minimum = ".".join(map(str, floor))
             msg = (
                 f"proxy-too-old: install mcp-proxy >= {minimum} with profile version 1"
             )
+            if online and floor == _FLOOR:
+                raise OutdatedProxyError(msg)
             raise ValueError(msg)
 
     def verify(self) -> None:

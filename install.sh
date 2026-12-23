@@ -4,6 +4,8 @@
 #   curl -fsSL https://raw.githubusercontent.com/punt-labs/biff/<SHA>/install.sh | sh
 #   curl -fsSL .../install.sh | sh -s -- --no-plugin   # CLI only, skip the plugin
 set -eu
+# Prevent a group-writable bin directory without relaxing a stricter user mask.
+umask go-w
 
 usage() {
   cat <<'EOF'
@@ -257,7 +259,12 @@ case "$HELP" in
   *--plugins*)
     # The CLI runs doctor inside the transaction, before it commits. A second
     # invocation would test the caller's repository and already excluded hosts.
-    "$BINARY" install "$@" </dev/null || fail 'Biff installation failed; see the preceding diagnostic.'
+    # A native sign-in opened after consent needs the terminal, not script bytes.
+    input=/dev/null
+    if [ "$NONINTERACTIVE" = 0 ] && [ -t 2 ] && ( : </dev/tty ) 2>/dev/null; then
+      input=/dev/tty
+    fi
+    "$BINARY" install "$@" <"$input" || fail 'Biff installation failed; see the preceding diagnostic.'
     save_proxy_bin
     ok 'Biff installation verified.'
     exit 0 ;;

@@ -10,9 +10,6 @@ from typing import ClassVar
 import typer
 
 from biff.cli.harness_receipt import HarnessReceipt
-from biff.cli.native_upgrade import NativeUpgrade
-
-DEVIN_CURRENT = "Devin: current (managed by Devin)"
 
 
 @dataclass(frozen=True, slots=True)
@@ -137,98 +134,3 @@ class DevinRegistration:
             f"devin: present=true installable=true installed={installed} "
             f"active={active} authenticated=true"
         )
-
-
-@dataclass(frozen=True, slots=True)
-class DevinUpgrade:
-    """Offer each native action once, checking the resulting inventory each time."""
-
-    run: Callable[..., str]
-    login: Callable[[], None]
-    request: NativeUpgrade
-    release: str
-
-    def apply(self, target: str, owned: str) -> str:
-        """An unscoped source proves provenance but cannot establish ownership."""
-        if target != DevinRegistration.SOURCE or owned not in ("", target):
-            return ""
-        self._authenticate()
-        line = self._probe_manager()
-        if not line:
-            return ""
-        source = re.escape(target)
-        canonical = re.fullmatch(
-            rf"\s*biff\s+v?([0-9.]+)\s+https://github.com/{source}\s*", line
-        )
-        if canonical:
-            self._update(line, canonical, unscoped=True)
-            return "" if owned else DEVIN_CURRENT
-        DevinRegistration(target).verify(line)
-        local = re.fullmatch(
-            rf"\s*(?:•\s+)?biff\s+\(local\)\s+v?([0-9.]+)\s+{source}(?:\s+active)?\s*",
-            line,
-        )
-        if local:
-            self._update(line, local, unscoped=False)
-        return ""
-
-    def _authenticate(self) -> None:
-        status = self.run("auth", "status")
-        if re.search(r"(?im)^logged in\b", status):
-            return
-        if self.signed_out(status):
-            self.request.authorize("run devin auth login (Devin unauthenticated)")
-            self.login()
-            self._check_login()
-            return
-        raise PermissionError("Devin: cannot confirm sign-in")
-
-    @staticmethod
-    def signed_out(status: str) -> bool:
-        """Only an explicit negative status warrants offering login."""
-        return bool(
-            re.search(r"(?im)^(?:not logged in|signed out|logged out)\b", status)
-        )
-
-    def _check_login(self) -> str:
-        match = re.search(r"(?im)^logged in\b.*", self.run("auth", "status"))
-        if not match:
-            raise PermissionError("Devin: still unauthenticated")
-        return match.group()
-
-    def _probe_manager(self) -> str:
-        inventory = self.run("plugins", "list")
-        line = HarnessReceipt.devin_entry(inventory, DevinRegistration.SOURCE)
-        if not DevinRegistration.version_only(inventory, line):
-            return line
-        self.request.authorize("run devin update (plugin list omits sources)")
-        self.run("update")
-        refreshed = self._probe()
-        if line and not refreshed:
-            raise PermissionError("Devin: Biff missing after devin update")
-        return refreshed
-
-    def _probe(self, account: str = "") -> str:
-        actual = self._check_login()
-        if account and actual != account:
-            raise PermissionError("Devin: account changed during upgrade")
-        return DevinRegistration.entry(self.run("plugins", "list"))
-
-    def _update(self, line: str, match: re.Match[str], *, unscoped: bool) -> None:
-        current = match.group(1)
-        if not self.request.stale(current, self.release):
-            return
-        account = self._check_login()
-        warning = "; scope unknown, may update your Devin account" if unscoped else ""
-        self.request.authorize(
-            f"run devin plugins update biff from {current} to latest HEAD "
-            f"(expected {self.release}){warning}"
-        )
-        if self._probe(account) != line:
-            raise PermissionError("Devin: Biff registration changed before update")
-        self.run("plugins", "update", "biff")
-        after = match.re.fullmatch(self._probe(account))
-        if not after or after.group(1) != self.release:
-            raise PermissionError(
-                f"Devin: cannot verify Biff {self.release} and source after update"
-            )

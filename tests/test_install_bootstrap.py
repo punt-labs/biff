@@ -102,6 +102,21 @@ def test_piped_minimal_shell(
     assert shell.strip() == f"{tools}:{local}"
 
 
+@pytest.mark.parametrize(("mask", "expected"), [("002", 0o755), ("077", 0o700)])
+def test_private_bootstrap_directories(home: Path, mask: str, expected: int) -> None:
+    uv = home / "tools/uv"
+    uv.write_text(uv.read_text() + '\nmkdir -p "$HOME/.local/bin"\n')
+    proc = ProcessRun(
+        ["/bin/sh", "-s"],
+        cwd=home,
+        stdin=f"umask {mask}\n" + SCRIPT.read_text(),
+        env=dict(os.environ),
+        timeout=10,
+    ).capture_text()
+    assert proc.returncode == 0, proc.stderr
+    assert (home / ".local/bin").stat().st_mode & 0o777 == expected
+
+
 def test_partial_download_never_executes(
     home: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

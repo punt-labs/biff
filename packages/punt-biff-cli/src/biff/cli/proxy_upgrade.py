@@ -8,6 +8,7 @@ import shutil
 import stat
 import subprocess
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import final
@@ -19,8 +20,13 @@ __all__ = ["ProxyUpgrade"]
 
 
 @final
+@dataclass(frozen=True, slots=True)
 class ProxyUpgrade:
     """Leave absent proxies to normal provisioning and foreign ones alone."""
+
+    path: Path
+    original: os.stat_result
+    brew: str
 
     @classmethod
     def prepare(cls, confirm: Callable[[str], bool], *, dry_run: bool) -> str:
@@ -34,47 +40,52 @@ class ProxyUpgrade:
             version = ProxyInstaller.outdated_version()
             if not version:
                 return ""
-            brew = cls._manager(path, original)
-            method = "brew" if brew else "verified download"
-            action = f"upgrade {version} at {path} via {method}"
-            if dry_run:
-                return f"would {action}"
-            if not confirm(f"{action}?"):
-                return "mcp-proxy upgrade declined"
-            cls._unchanged(path, original, brew)
-            if brew:
-                cls._brew(brew)
-            else:
-                cls._local(path, original)
+            change = cls(path, original, cls._manager(path, original))
+            return change._offer(confirm, version, dry_run=dry_run)
         except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
             return f"cannot upgrade mcp-proxy: {exc}"
+
+    def _offer(
+        self, confirm: Callable[[str], bool], version: str, *, dry_run: bool
+    ) -> str:
+        method = "brew" if self.brew else "verified download"
+        action = f"upgrade {version} at {self.path} via {method}"
+        if dry_run:
+            return f"would {action}"
+        if not confirm(f"{action}?"):
+            return "mcp-proxy upgrade declined"
+        self._unchanged()
+        if self.brew:
+            self._brew(self.brew)
+        else:
+            self._local()
         return ""
 
-    @classmethod
-    def _unchanged(cls, path: Path, original: os.stat_result, brew: str) -> None:
+    def _unchanged(self) -> None:
+        path, original = self.path, self.original
         current = path.lstat()
         if not all(
             (
                 shutil.which("mcp-proxy") == str(path),
                 os.path.samestat(current, original),
                 current.st_ctime_ns == original.st_ctime_ns,
-                cls._manager(path, current) == brew,
+                self._manager(path, current) == self.brew,
             )
         ):
             msg = f"executable changed during upgrade: {path}"
             raise ValueError(msg)
 
-    @classmethod
-    def _local(cls, path: Path, original: os.stat_result) -> None:
+    def _local(self) -> None:
+        path = self.path
         with TemporaryDirectory(dir=path.parent) as folder:
             staged = ProxyInstaller.stage_release(Path(folder))
-            cls._unchanged(path, original, "")
+            self._unchanged()
             backup = staged.with_name("original")
             os.link(path, backup, follow_symlinks=False)
-            if not os.path.samestat(backup.lstat(), original):
+            if not os.path.samestat(backup.lstat(), self.original):
                 msg = f"executable changed during upgrade: {path}"
                 raise ValueError(msg)
-            cls._replace(staged, path, backup)
+            self._replace(staged, path, backup)
 
     @staticmethod
     def _replace(staged: Path, path: Path, backup: Path) -> None:

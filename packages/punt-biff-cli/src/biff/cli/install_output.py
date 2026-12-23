@@ -9,7 +9,6 @@ from contextlib import contextmanager, redirect_stdout
 from dataclasses import dataclass
 from importlib.metadata import version
 from io import StringIO
-from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar
 
 import typer
@@ -19,34 +18,8 @@ from rich.text import Text
 
 if TYPE_CHECKING:
     from collections.abc import Generator
-    from typing import TextIO
 
     from biff.cli.install import Host, InstallPlan
-
-
-@dataclass(frozen=True, slots=True)
-class InstallConsent:
-    """Read an explicit yes from the foreground terminal, never the script pipe."""
-
-    interactive: bool
-
-    @staticmethod
-    def _terminal() -> TextIO:
-        if os.tcgetpgrp(sys.stderr.fileno()) != os.getpgrp():
-            raise OSError("background installation")
-        return Path("/dev/tty").open(encoding="utf-8")
-
-    def confirm(self, question: str) -> bool:
-        """Decline on EOF, redirection, disabled prompts or no controlling terminal."""
-        if not self.interactive or not sys.stderr.isatty():
-            return False
-        try:
-            with self._terminal() as terminal:
-                message = "".join(c if c.isprintable() else " " for c in question)
-                typer.echo(f"{message} [y/N] ", err=True, nl=False)
-                return terminal.readline().strip().casefold() in {"yes", "y"}
-        except (OSError, UnicodeError):
-            return False
 
 
 @dataclass(frozen=True, slots=True)
@@ -101,21 +74,23 @@ class InstallOutput:
         names = ",".join(self.plan.executables()) or "none"
         typer.echo(f"Biff {version('punt-biff')} · {action}\nSelected plugins: {names}")
         for host in self.plan.hosts:
-            typer.echo(
-                f"{host.name}: {host.reason or 'selected'} {host.version}".rstrip()
-            )
+            status = self._label(host)
+            typer.echo(f"{host.name}: {status} {host.version}".rstrip())
+
+    @staticmethod
+    def _label(host: Host) -> str:
+        return host.reason or host.action or "selected"
 
     @staticmethod
     def _status(host: Host) -> Text:
+        if host.action:
+            return Text(host.action, style="cyan")
         if not host.reason:
             return Text("✓ Selected", style="green")
         labels = {"missing": "Not found", "skipped": "Not selected"}
         if host.reason in labels:
             return Text(labels[host.reason], style="dim")
-        reason = host.reason
-        if reason.startswith("skipped ("):
-            reason = reason[9:-1]
-        return Text(reason.removeprefix(host.name.capitalize() + ": "), style="yellow")
+        return Text(host.reason, style="yellow")
 
     @staticmethod
     @contextmanager

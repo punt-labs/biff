@@ -197,6 +197,8 @@ def test_legacy_cli_only(home: Path) -> None:
     result = CliRunner().invoke(app, ["install", "--no-plugin"])
     assert result.exit_code == 0
     assert "Installed (CLI-only)" in result.output
+    assert "start it yourself" not in result.output
+    assert "on demand" in result.output
     assert not (home / "actions").exists()
 
 
