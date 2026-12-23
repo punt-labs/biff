@@ -299,6 +299,25 @@ test('detach before the first preview clears only the profile preference', async
   }
 })
 
+test('an opted-in profile can opt out without the credential for another terminal’s mailbox', async () => {
+  const { host, service, run, store, attached, commands } = fixture()
+  const profile = randomUUID()
+  let enabled = true
+  host.preference = async (id, value) => {
+    assert.equal(id, profile)
+    enabled = value ?? enabled
+    return enabled
+  }
+  await run(connect)
+  const saved = store.get('a')
+  const result = await service.run({ ...connect, verb: 'detach' }, host.stop, randomUUID(), undefined, profile)
+  assert.equal(enabled, false)
+  assert.match(result.text, /Automatic connection off/)
+  assert.equal(store.get('a'), saved)
+  assert.equal(service.current('a', attached[0].id), true)
+  assert.deepEqual(commands.map(([verb]) => verb), ['status'])
+})
+
 test('a cancelled automatic snapshot closes a late attachment without arming retries', async () => {
   const { host, state, key, service } = fixture()
   const cancel = new AbortController()
