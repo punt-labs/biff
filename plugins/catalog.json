@@ -53,7 +53,7 @@
       "target_tier": 2,
       "verified_tier": null,
       "artifact_check": true,
-      "tested_capabilities": ["release-archive", "session-bootstrap", "session-attribution", "lifecycle-hooks", "output-carry", "synthetic-wake"]
+      "tested_capabilities": ["release-archive", "session-bootstrap", "session-attribution", "lifecycle-hooks", "output-carry", "simulated-wake-consent"]
     },
     "pi": {
       "source": "plugins/pi",

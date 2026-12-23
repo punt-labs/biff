@@ -9,6 +9,9 @@
 
 ### Security
 
+- The Devin wake helper no longer resumes a session from a display file
+  or guesses Cloud access from a session name. Automatic turns stay off.
+  Upgrading does not stop a watcher already running from an older version.
 - Devin starts Biff only in the enabled Git checkout. It keeps session
   records under the user's home, rejects redirected or writable state
   and ignores checkout requests to start unattended turns. Startup needs

@@ -556,100 +556,44 @@ def _watcher(tmp_path: Path, session: str, unread: Path, devin: Path):
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node is required")
-def test_watcher_injects_once_for_an_unchanged_count(tmp_path: Path) -> None:
-    """A nonzero unread count triggers one resume injection, not a loop."""
+def test_display_file_never_authorizes_a_turn(tmp_path: Path) -> None:
+    """Neither old launch arguments nor checkout files grant paid turns."""
+    marker = tmp_path / ".punt-labs/biff/wake"
+    marker.parent.mkdir(parents=True)
+    marker.touch()
     unread = tmp_path / "unread.json"
-    unread.write_text(json.dumps({"count": 2, "biff_enabled": True}))
-    watcher = _watcher(tmp_path, "test-session", unread, _stub_devin(tmp_path))
-    calls = tmp_path / "devin-calls"
-    try:
-        deadline = time.time() + 10
-        while time.time() < deadline and not calls.exists():
-            time.sleep(0.05)
-        assert calls.exists()
-        time.sleep(0.3)  # several polls pass; the count never changes
-        lines = calls.read_text().strip().splitlines()
-        assert len(lines) == 1
-        args = lines[0]
-        assert "-p" in args and "-r" in args and "test-session" in args
-        assert "2 unread messages" in args
-    finally:
-        watcher.terminate()
-        watcher.wait(timeout=10)
-    assert watcher.returncode == 0 or watcher.returncode == -15
+    unread.write_text('{"count":1,"biff_enabled":true}')
+    stub = _stub_devin(tmp_path)
+    for sid in ("sibling", "devin-not-a-host-assertion"):
+        watcher = _watcher(tmp_path, sid, unread, stub)
+        try:
+            assert watcher.wait(timeout=2) == 0
+        finally:
+            if watcher.poll() is None:
+                watcher.terminate()
+                watcher.wait(timeout=10)
+            assert not (tmp_path / "devin-calls").exists()
+        marker.unlink(missing_ok=True)
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node is required")
-def test_watcher_reinjects_after_the_inbox_drains(tmp_path: Path) -> None:
-    """A drained-then-refilled inbox earns a second injection."""
-    unread = tmp_path / "unread.json"
-    unread.write_text(json.dumps({"count": 1}))
-    watcher = _watcher(tmp_path, "test-session", unread, _stub_devin(tmp_path))
-    calls = tmp_path / "devin-calls"
-    try:
-        deadline = time.time() + 10
-        while time.time() < deadline and not calls.exists():
-            time.sleep(0.05)
-        assert calls.exists()
-        # The watcher treats partial JSON as the end of the session. Publish
-        # complete snapshots so a poll can never observe a truncated file.
-        staged = unread.with_suffix(".tmp")
-        staged.write_text(json.dumps({"count": 0}))
-        staged.replace(unread)
-        time.sleep(0.3)  # the watcher must observe the drain first
-        staged.write_text(json.dumps({"count": 1}))
-        staged.replace(unread)
-        deadline = time.time() + 10
-        while (
-            time.time() < deadline and len(calls.read_text().strip().splitlines()) < 2
-        ):
-            time.sleep(0.05)
-        lines = calls.read_text().strip().splitlines()
-        assert len(lines) == 2
-        assert all("1 unread message" in line for line in lines)
-    finally:
-        watcher.terminate()
-        watcher.wait(timeout=10)
-
-
-@pytest.mark.skipif(shutil.which("node") is None, reason="node is required")
-def test_watcher_uses_cloud_for_devin_ids(tmp_path: Path) -> None:
-    """A devin- session id resumes through the cloud flag."""
-    unread = tmp_path / "unread.json"
-    unread.write_text(json.dumps({"count": 1}))
-    watcher = _watcher(tmp_path, "devin-deadbeef", unread, _stub_devin(tmp_path))
-    calls = tmp_path / "devin-calls"
-    deadline = time.time() + 10
-    while time.time() < deadline and not calls.exists():
-        time.sleep(0.05)
-    assert calls.exists()
-    watcher.wait(timeout=10)
-    assert "--cloud" in calls.read_text()
-
-
-@pytest.mark.skipif(shutil.which("node") is None, reason="node is required")
-def test_watcher_survives_a_locked_session(tmp_path: Path) -> None:
-    """session_locked means live: retry on cooldown instead of exiting."""
-    unread = tmp_path / "unread.json"
-    unread.write_text(json.dumps({"count": 3}))
-    devin = _stub_devin(tmp_path, 'echo "session_locked" >&2; exit 1')
-    watcher = _watcher(tmp_path, "live-session", unread, devin)
-    try:
-        time.sleep(0.5)
-        assert watcher.poll() is None
-    finally:
-        watcher.terminate()
-        watcher.wait(timeout=10)
-
-
-@pytest.mark.skipif(shutil.which("node") is None, reason="node is required")
-def test_watcher_exits_without_an_unread_file(tmp_path: Path) -> None:
-    """A missing unread file means the session was cleaned up: exit."""
-    watcher = _watcher(
-        tmp_path, "gone-session", tmp_path / "absent.json", _stub_devin(tmp_path)
+def test_wake_host_contract(tmp_path: Path) -> None:
+    """The host simulator records only explicitly permitted submissions."""
+    subprocess.run(  # noqa: S603
+        [
+            shutil.which("node") or "node",
+            "--experimental-strip-types",
+            str(Path(__file__).parent / "fixtures/devin_wake.mjs"),
+            str(_stub_devin(tmp_path)),
+        ],
+        cwd=tmp_path,
+        check=True,
+        timeout=10,
     )
-    watcher.wait(timeout=10)
-    assert watcher.returncode == 0
+    calls = (tmp_path / "devin-calls").read_text().splitlines()
+    assert len(calls) == 5
+    assert all(line.startswith("one Biff: mail is pending.") for line in calls)
+    assert all("sender-controlled" not in line for line in calls)
 
 
 @pytest.mark.parametrize(

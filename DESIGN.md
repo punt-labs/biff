@@ -12469,6 +12469,18 @@ Keep scheduling in the plugin, not the daemon. Do not enable the
 experiment for unattended use. Require a real arrival, revocable permission
 for the intended session and a confirmed read before claiming wake.
 
+**Revocation (2026-12-23).** A display count and a checkout file cannot
+identify the operator or prove a pending delivery. Do not accept the old
+command-line launch arguments as consent. Hold permission in memory for
+one authenticated session and run. Recheck that permission after each
+asynchronous lookup, including retries. Only a definite refusal before
+submission permits a retry. Never retry an ambiguous outcome.
+
+The plugin needs a trusted host to attest owner action, mailbox, idle
+state and tool permission. Until those signals are available together,
+the policy runs only with a test host. The installed plugin does not
+initiate turns. This leaves explicit reads and prompt notices independent.
+
 ### Original experiment
 
 **Topic:** Whether Biff can start a turn in a Devin session when mail

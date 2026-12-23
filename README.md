@@ -548,7 +548,10 @@ The reminder contains no sender text. A muted session or unavailable
 daemon can leave the prompt silent. Use `read_messages` to check directly.
 An idle client receives no new turn. Desktop and Cloud delivery are unverified.
 
-Startup ignores `.punt-labs/biff/wake`. The experimental Node helper
+Automatic wake is off. Neither `.punt-labs/biff/wake` nor a local count
+can authorize a turn. The bundled TypeScript module has no command-line
+launcher. Its consent checks have been tested with a simulated host only.
+The experimental Node helper
 in [v1.29.1](https://github.com/punt-labs/biff/tree/v1.29.1/devin-plugin)
 can spend unattended turns. Removing the marker does not stop a running
 watcher from that version.
