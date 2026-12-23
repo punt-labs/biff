@@ -68,6 +68,34 @@ Check asynchronous start and `source: resume` after sleep. Observe the
 roster and pending mail from an independent client after the worker is
 lost; neither `Stop` nor a local `SessionEnd` proves Cloud cleanup.
 
+### Devin delivery and installation evidence
+
+Keep host probes, transport fixtures and release acceptance separate.
+Neither a successful proxy connection nor a passing registrar check
+proves which mailbox a signed-in agent owns.
+
+| Pair or scope | Observed on Linux | Not established |
+| --- | --- | --- |
+| Devin and OpenCode | Packaged hooks and stdio exchanged mail with installed OpenCode. The four-account fixture also checks replies through a native OpenCode attachment. | Two signed-in hosts; automatic Devin turns. |
+| Devin and Claude | Two simulated Devin sessions left Claude mail untouched. Claude could not read their directed or returned mail. | Native Claude Code and Devin running together without fixture attachments. |
+| Devin and human CLI | `biff --user kai read` retrieved its own mail after both Devin reads returned empty. It left Devin mail unread. | Cross-machine delivery or remote authorization. |
+| Devin and Devin | Both addresses showed the expected manager. Only the recipient read a directed item. Its unread mail returned on exit. | Shared mail can repeat before read confirmation. |
+| Devin and Pi | No installed pairing result. | Both directions. |
+| Machine-local CLI | Signed-out `devin auth status` exited zero. Plugin listing and the explicit Biff install preview refused until login. No profile or checkout activation appeared. | Released signed-in Biff installation, repair and rollback. |
+| Personal sync, managed policy, Desktop and Cloud | No installation or delivery result. | Each needs independent evidence. Keep Cloud installation blocked. |
+
+The [four-account fixture](plugins/opencode/README.md) uses a private
+daemon, the real proxy and **pre-attached** test accounts. At `fd28632a`
+the observer saw the numbered event within 968 ms. The next prompt check
+took 422 ms. These are one run's timings, not delivery deadlines.
+The observer is not a Devin event subscription.
+
+For release acceptance, record the commit and compare installed files
+with that tag, not just the version string. The signed `v1.30.0` commit
+`febea621` contains the shell hook, not the isolated Python launcher.
+The signed-out dry run used wheels from `b490463e` with Devin CLI
+3000.17.20. Do not label a candidate wheel as a released installation.
+
 ## Trigger map (TST-1, TST-3)
 
 | Trigger | Entry point and runner | Budget target | Result |
