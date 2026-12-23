@@ -39,7 +39,8 @@ export default Plugin.define({
       const key = profile.id ?? (id && tokens[id])
       return id && key ? `${id}:${key}` : undefined
     }, async (): Promise<string> => {
-      const sessionID = current()!
+      const sessionID = current()
+      if (!sessionID) return ''
       const action = request.parse({ sessionID, verb: 'snapshot' })
       const location = ctx.location ?? ctx.data.location.default()
       if (!tokens[sessionID] && (!profile.id || !await rpc.canResume({ profile: profile.id },
@@ -47,7 +48,9 @@ export default Plugin.define({
       if (current() !== sessionID) return ''
       await ensureCredential(sessionID)
       if (current() !== sessionID) return ''
-      const { text } = await rpc.run({ action, token: tokens[sessionID], profile: profile.id },
+      const token = tokens[sessionID]
+      if (!token) return 'Run /biff/connect first.'
+      const { text } = await rpc.run({ action, token, profile: profile.id },
         { location, signal: AbortSignal.timeout(4000) })
       return text
     })
@@ -77,7 +80,7 @@ export default Plugin.define({
           ...(verb === 'connect' || verb === 'detach' ? { profile: profile.id } : {}) }, { location: ctx.location ?? ctx.data.location.default(),
           signal: cancel ? AbortSignal.any([cancel, deadline]) : deadline })
         if (!inFlight.has(call)) return
-        if (verb === 'who') recipients.set(sessionID, result.text.split('\n').map(line => line.trim().split(/\s+/)[0])
+        if (verb === 'who') recipients.set(sessionID, result.text.split('\n').map((line: string): string => line.trim().split(/\s+/, 1)[0] ?? '')
           .filter(value => address.safeParse(value).success))
         if (verb === 'detach') recipients.delete(sessionID)
         if (current() !== sessionID) return
