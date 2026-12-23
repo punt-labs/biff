@@ -1501,10 +1501,10 @@
   },
   "packages/punt-biff-daemon/src/biff/daemon/app/interfaces/routes.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.86,
+    "avg_params": 1.64,
     "max_complexity": 6.0,
-    "avg_complexity": 3.43,
-    "module_size": 94.0,
+    "avg_complexity": 3.27,
+    "module_size": 111.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -1883,8 +1883,8 @@
     "encapsulation_ratio": 1.0,
     "avg_params": 0.64,
     "max_complexity": 7.0,
-    "avg_complexity": 2.12,
-    "module_size": 261.0,
+    "avg_complexity": 2.32,
+    "module_size": 269.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -1895,6 +1895,16 @@
     "max_complexity": 5.0,
     "avg_complexity": 3.33,
     "module_size": 86.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
+  "packages/punt-biff-daemon/src/biff/daemon/mcp/proxy_identity.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 1.25,
+    "max_complexity": 5.0,
+    "avg_complexity": 3.75,
+    "module_size": 26.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -1913,8 +1923,8 @@
     "encapsulation_ratio": 1.0,
     "avg_params": 1.15,
     "max_complexity": 7.0,
-    "avg_complexity": 3.0,
-    "module_size": 181.0,
+    "avg_complexity": 2.77,
+    "module_size": 176.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -2091,10 +2101,10 @@
   },
   "packages/punt-biff-daemon/src/biff/daemon/operations/cli_context.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.75,
+    "avg_params": 0.6,
     "max_complexity": 2.0,
-    "avg_complexity": 1.5,
-    "module_size": 54.0,
+    "avg_complexity": 1.6,
+    "module_size": 60.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

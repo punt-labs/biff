@@ -125,6 +125,15 @@ agent". Separating an agent from the keys, and one agent from another, is the
 job of the per-client tokens and signing rules in
 [trust-model.md](trust-model.md).
 
+**Mailbox checks.** A proxy ticket does not authorize a mailbox choice.
+Reject `X-Biff-User` on hooks and MCP, including empty values, rather
+than silently reading the default account. Reject duplicate hook fields
+and conflicting session or directory declarations before dispatch.
+The hook run comes only from the proxy. The MCP `status` tool reports
+the attached session's current address, not the checkout's configured
+default. This can reveal a mismatch before a read. It neither grants
+access nor establishes which account a signed-in agent owns.
+
 ### Frames
 
 Every frame is a JSON object with a protocol `version`.

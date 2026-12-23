@@ -377,6 +377,7 @@ def test_doctor_distinguishes_devin_receipt_from_delivery(native: Path) -> None:
         assert "Devin CLI 3000.17.20" in report
         assert "read_messages" in report
         assert "verify the mailbox" in report
+        assert "/biff:status" in report
         assert "not a timer" in report
         assert "wake unverified" in report
     (native / ".punt-labs/mcp-proxy/devin.toml").unlink()

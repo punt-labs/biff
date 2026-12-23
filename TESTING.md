@@ -90,6 +90,20 @@ the observer saw the numbered event within 968 ms. The next prompt check
 took 422 ms. These are one run's timings, not delivery deadlines.
 The observer is not a Devin event subscription.
 
+With two pre-attached test sessions on the same `devin` account, wait
+for the receiving session to report a pending Talk line before submitting
+a prompt. The sender's return does not establish receipt. In a private
+NATS run at `4fcaf906`, both directions produced a body-free notice,
+an empty repeat prompt and one explicit read. The invitation and wall
+post also produced one notice each. This tests the packaged hook,
+not live operator display or idle delivery.
+
+`test_lost_worker_returns_only_its_mail_at_retention` disconnects one
+client without an end hook. It checks a pending read and another message
+sent after disconnect. The sibling receives both once after forced
+expiry. The test uses a local relay and a second relay that consumes
+messages on fetch. It does not measure Cloud cleanup time.
+
 The Pi run used commit `0e4e2927`, Pi 1.9.0 in RPC mode without a model,
 and the unpacked `@punt-labs/biff-pi` 1.30.0 tarball in a disposable home.
 Both clients saw each other in `who`. Devin retrieved Pi's plan with

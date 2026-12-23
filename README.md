@@ -416,6 +416,11 @@ Without `-s`, a command runs as the first of: `BIFF_SESSION`; this repo's defaul
 
 ### Keys and agent attestation
 
+Run owner commands from your own shell. Biff refuses them when it sees
+`CLAUDECODE`, `OPENCODE`, or `DEVIN_TRACEPARENT` set to a nonempty value.
+These markers can prevent mistakes. They do not prove identity or
+replace the vault's check for your presence.
+
 Each person and each agent has one Nostr key. You sign each agent's public key, and the signature expires: 24 hours by default, 7 days with `--image` for an agent image, or set `BIFF_ATTESTATION_HOURS`. A receiver checks the expiry on its own clock.
 
 ```bash
@@ -522,7 +527,9 @@ The start hook records the physical checkout and session ID under
 `DEVIN_TRACEPARENT` to find its record and runs `mcp-proxy --config devin`.
 It rejects missing, conflicting or unsafe state. Disabling Biff blocks
 new work but still lets a matching end hook close the session. After
-24 hours, the hook can only remove its own expired local record.
+24 hours, a matching prompt reports expiry without checking mail.
+Restart Devin and verify the mailbox. A matching end hook can only
+remove its own expired local record.
 When a resume changes the trace segment, the earlier run's prompt
 and exit hooks cannot claim a notice or close the resumed session.
 A separate record does not separate mailboxes: Devin can
@@ -539,7 +546,10 @@ contains the proxy and hooks, not the experimental wake watcher.
 Use the plugin skills during a turn. Check the mailbox identity before
 reading. A polling rule does not schedule a turn.
 
-- `/biff:status` checks activation. `/biff:who`, `/biff:finger kai`
+- `/biff:status` checks activation and shows the attached mailbox.
+  Stop if the address is missing or wrong. The address identifies the
+  destination of a read, not who authorized it.
+- `/biff:who`, `/biff:finger kai`
   and `/biff:last` show presence and history.
 - `/biff:tty review` names this session. `/biff:plan reviewing tests`
   publishes a one-line status. `/biff:mesg off` blocks incoming messages.

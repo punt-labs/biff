@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 import hmac
 from dataclasses import dataclass
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 import anyio
@@ -21,6 +20,7 @@ from biff.daemon.domain.refusal import RefusalError
 from biff.daemon.domain.relay_errors import RELAY_ERRORS
 from biff.daemon.mcp.host import Host
 from biff.daemon.mcp.http_lease import HttpLeases
+from biff.daemon.mcp.proxy_identity import validate_headers
 from biff.wire.frame_client import Hello
 
 if TYPE_CHECKING:
@@ -157,14 +157,9 @@ class _Endpoint:
 
     async def host(self, headers: Headers) -> Host:
         """Authenticate separately; no legacy wire challenge crosses this boundary."""
-        if any(
-            len(headers.getlist(name)) > 1
-            for name in ("x-biff-session", "x-biff-cwd", "x-biff-run")
-        ):
-            msg = "duplicate identity header"
-            raise ValueError(msg)
+        validate_headers(headers)
         cwd = headers.get("x-biff-cwd", "")
-        if not Path(cwd).is_absolute() or "\x00" in cwd:
+        if not cwd:
             msg = "expected an absolute X-Biff-Cwd"
             raise ValueError(msg)
         hello = Hello(
