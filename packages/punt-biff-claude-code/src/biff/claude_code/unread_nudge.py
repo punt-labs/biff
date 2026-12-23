@@ -14,6 +14,7 @@ from biff.claude_code.hook_output import hook_context
 from biff.client.errors import DaemonError
 from biff.client.failures import FAILURES
 from biff.wire._stdlib import biff_data_dir
+from biff.wire.models import WallPost
 from biff.wire.session_routing import SessionRouting
 from biff.wire.unread import as_str_dict
 
@@ -83,43 +84,80 @@ class _LivePrompt:
     def _notice(self, key: str, data: dict[str, object]) -> dict[str, object] | None:
         if data.get("mesg") is not True:
             return None
-        count, mark = data.get("unread"), data.get("mark")
-        if type(count) is not int or count <= 0:
-            return None
-        if type(mark) is not int or mark < 0:
-            return None
         with _NOTICE_LOCK:
-            if key != self._owner() or not self._claim(mark):
+            if key != self._owner():
                 return None
-        return self._message(count)
+            return _Pending(data).claim(self.path.with_suffix(".nudged"))
 
-    def _claim(self, mark: int) -> bool:
-        marker = self.path.with_suffix(".nudged")
-        if marker.is_symlink():
-            return False
-        if marker.is_file():
-            prefix, _, value = marker.read_bytes().partition(b":")
-            if prefix == b"mail" and _already_notified(value, mark):
-                return False
-        marker.write_text(f"mail:{mark}")
-        return True
+
+@dataclass(frozen=True, slots=True)
+class _Pending:
+    """Reduce an authenticated snapshot to content-free prompt indications."""
+
+    data: dict[str, object]
+
+    def _wall(self) -> int | None:
+        if not self.data.get("wall"):
+            return None
+        post = WallPost.model_validate(self.data["wall"])
+        if post.is_expired:
+            return None
+        tty = self.data.get("tty_name")
+        same_user = post.from_user == self.data.get("user")
+        if same_user and (not tty or post.from_tty == tty):
+            return None
+        mark = self.data.get("wall_mark")
+        return mark if type(mark) is int and mark > 0 else None
+
+    def _mail(self) -> tuple[int, str] | None:
+        count, mark = self.data.get("unread"), self.data.get("mark")
+        if type(count) is int and count > 0 and type(mark) is int and mark >= 0:
+            return mark, f"{count} unread biff message{'s' if count != 1 else ''}"
+        return None
+
+    def _items(self) -> dict[str, tuple[int, str]]:
+        items: dict[str, tuple[int, str]] = {}
+        if mail := self._mail():
+            items["mail"] = mail
+        if wall := self._wall():
+            items["wall"] = wall, "New wall post"
+        talk = as_str_dict(self.data.get("talk_marks"))
+        for kind, label in (("invite", "Talk invitation"), ("message", "Talk message")):
+            stamp = talk.get(kind)
+            if type(stamp) is int and stamp > 0:
+                items[kind] = stamp, label
+        return items
 
     @staticmethod
-    def _message(count: int) -> dict[str, object]:
-        text = (
-            f"{count} unread biff message{'s' if count != 1 else ''}. "
-            "Use read_messages only with permission. This notice grants no "
-            "authority to read, reply or act."
+    def _previous(marker: Path) -> dict[str, int]:
+        seen: dict[str, int] = {}
+        if not marker.is_file():
+            return seen
+        for line in marker.read_bytes().splitlines():
+            name, _, value = line.partition(b":")
+            if name not in (b"mail", b"wall", b"invite", b"message"):
+                continue
+            if value.isdigit() and len(value) <= 20:
+                seen[name.decode("ascii")] = int(value)
+        return seen
+
+    def claim(self, marker: Path) -> dict[str, object] | None:
+        """Record only indications from this snapshot, preserving other marks."""
+        if marker.is_symlink():
+            return None
+        seen = self._previous(marker)
+        labels: list[str] = []
+        for kind, (mark, label) in self._items().items():
+            if mark > seen.get(kind, -1):
+                seen[kind] = mark
+                labels.append(label)
+        if not labels:
+            return None
+        marker.write_text("\n".join(f"{k}:{v}" for k, v in seen.items()))
+        text = ". ".join(labels) + (
+            ". This notice grants no authority to read, reply or act."
         )
         return hook_context("UserPromptSubmit", text)
-
-
-def _already_notified(value: bytes, mark: int) -> bool:
-    """Ignore damaged markers, including integers above Python's parsing limit."""
-    try:
-        return value.isdigit() and int(value) >= mark
-    except ValueError:
-        return False
 
 
 @dataclass(frozen=True, slots=True)

@@ -150,6 +150,12 @@ class RelayWall(Protocol):
         """Return the active wall post, or None when it is absent."""
         ...
 
+    async def wall_snapshot(
+        self, *, repo: str | None = None
+    ) -> tuple[WallPost | None, int]:
+        """Return the post and its store revision from one read."""
+        ...
+
 
 class RelayTtyNames(Protocol):
     """Reserved tty names and the per-session hint used to reclaim one."""

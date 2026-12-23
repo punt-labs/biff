@@ -1,0 +1,55 @@
+"""Exercise two runs of one Devin session through the installed proxy."""
+
+from __future__ import annotations
+
+import asyncio
+import shutil
+from pathlib import Path
+
+import pytest
+
+from biff.wire.run_dir import RunDir
+from tests.test_daemon.conftest import Harness
+from tests.test_devin_plugin import _OTHER_TRACE, TRACEPARENT, _enabled, _run_hook
+
+
+@pytest.mark.skipif(shutil.which("mcp-proxy") is None, reason="requires mcp-proxy")
+@pytest.mark.parametrize("late_prompt", [True, False])
+async def test_late_end_cannot_close_a_resumed_devin_session(
+    tmp_path: Path, daemon_harness: Harness, *, late_prompt: bool
+) -> None:
+    home = tmp_path / "home"
+    assert home == Path.home()
+    for directory in (home, home / ".punt-labs", home / ".punt-labs/biff"):
+        directory.mkdir(exist_ok=True, mode=0o700)
+        directory.chmod(0o700)
+    run = RunDir.default().path
+    run.mkdir(mode=0o700)
+    for source in (daemon_harness.run_dir.token_path, daemon_harness.run_dir.port_path):
+        (run / source.name).hardlink_to(source)
+    root = _enabled(tmp_path / "workspace")
+    session = "resumed-devin"
+
+    async def hook(trace: str, event: str) -> str:
+        result = await asyncio.to_thread(
+            _run_hook, home, root, traceparent=trace, session_id=session, event=event
+        )
+        assert not result.stderr, result.stderr
+        assert "could not open" not in result.stdout
+        return result.stdout
+
+    handle = home / ".punt-labs/biff/sessions" / session / "handle"
+    await hook(TRACEPARENT, "SessionStart")
+    first = handle.read_text()
+    await hook(_OTHER_TRACE, "SessionStart")
+    assert handle.read_text() == first
+    sender = await daemon_harness.connect("sender", "eric", cwd=str(root))
+    await sender.request("write", to="kai", message="private letter")
+    (daemon_harness.unread_dir / f"{session}.polling").write_text("True")
+    if late_prompt:
+        assert not await hook(TRACEPARENT, "UserPromptSubmit")
+    await hook(TRACEPARENT, "SessionEnd")
+    assert handle.read_text() == first
+    assert "1 unread biff message" in await hook(_OTHER_TRACE, "UserPromptSubmit")
+    await hook(_OTHER_TRACE, "SessionEnd")
+    assert not handle.exists()
