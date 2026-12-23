@@ -5,7 +5,13 @@ from __future__ import annotations
 import pytest
 from starlette.datastructures import Headers
 
-from biff.daemon.mcp.proxy_identity import validate_headers
+from biff.daemon.mcp.proxy_identity import valid_directory, validate_headers
+
+
+@pytest.mark.parametrize("value", [None, 1, "", "relative", "/work\x00/repo"])
+def test_directory_requires_an_absolute_path_string(value: object) -> None:
+    assert not valid_directory(value)
+    assert valid_directory('/work/a "quoted" path')
 
 
 @pytest.mark.parametrize("name", ["session", "run", "cwd"])
@@ -20,7 +26,14 @@ def test_duplicate_routing_values_are_not_an_identity(name: str) -> None:
 
 @pytest.mark.parametrize(
     ("name", "value"),
-    [("User", "kai"), ("Cwd", "relative"), ("Cwd", "/work\x00/repo"), ("Run", "/")],
+    [
+        ("User", "kai"),
+        ("Cwd", "relative"),
+        ("Cwd", "/work\x00/repo"),
+        ("Run", "/"),
+        ("Session", "../session"),
+        ("Session", ""),
+    ],
 )
 def test_invalid_routing_is_not_a_request_for_defaults(name: str, value: str) -> None:
     with pytest.raises(ValueError):

@@ -16,13 +16,20 @@ def valid_directory(value: object) -> bool:
     return isinstance(value, str) and "\x00" not in value and Path(value).is_absolute()
 
 
-def _validate_routing(headers: Headers) -> None:
-    # Hello and the hook dispatcher validate the final session ID. MCP
-    # clients may explicitly send Hello's empty main_agent_id.
-    if (run := headers.get("x-biff-run")) and not ID_RE.fullmatch(run):
+def _single(headers: Headers, name: str) -> str | None:
+    values = headers.getlist(name)
+    if len(values) > 1:
+        raise ValueError("duplicate identity header")
+    return values[0] if values else None
+
+
+def _validate_ids(headers: Headers) -> None:
+    session = _single(headers, "x-biff-session")
+    if session is not None and not ID_RE.fullmatch(session):
+        raise ValueError("invalid session")
+    # MCP clients may explicitly send Hello's empty main_agent_id.
+    if (run := _single(headers, "x-biff-run")) and not ID_RE.fullmatch(run):
         raise ValueError("invalid run")
-    if "x-biff-cwd" in headers and not valid_directory(headers["x-biff-cwd"]):
-        raise ValueError("invalid working directory")
 
 
 def validate_headers(headers: Headers) -> None:
@@ -36,7 +43,7 @@ def validate_headers(headers: Headers) -> None:
     """
     if "x-biff-user" in headers:
         raise ValueError("unsupported mailbox declaration")
-    for name in ("x-biff-session", "x-biff-run", "x-biff-cwd"):
-        if len(headers.getlist(name)) > 1:
-            raise ValueError("duplicate identity header")
-    _validate_routing(headers)
+    _validate_ids(headers)
+    cwd = _single(headers, "x-biff-cwd")
+    if cwd is not None and not valid_directory(cwd):
+        raise ValueError("invalid working directory")
