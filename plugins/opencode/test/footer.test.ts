@@ -44,6 +44,39 @@ test('no polling when the host has no event stream', t => {
   assert.equal(interval.mock.callCount(), 0)
 })
 
+test('a dropped startup RPC retries without a notification and cancels on disposal', async (t: import('node:test').TestContext): Promise<void> => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  let calls = 0
+  const watch = observe((): string => 'a', async (): Promise<string> => {
+    if (++calls !== 2) throw Error('server restarting')
+    return status
+  })
+  await watch.refresh()
+  t.mock.timers.tick(1000)
+  await new Promise<void>((resolve: () => void): void => { setImmediate(resolve) })
+  assert.match(watch.text(), /4 unread/)
+  await watch.refresh()
+  watch.dispose()
+  t.mock.timers.tick(60000)
+  assert.equal(calls, 3)
+})
+
+test('changing sessions resets snapshot backoff', async (t: import('node:test').TestContext): Promise<void> => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  let key = 'first', attempts = 0
+  const view = observe((): string => key, async (): Promise<string> => {
+    if (key === 'second' && ++attempts === 2) return status
+    throw Error('server offline')
+  })
+  await view.refresh()
+  key = 'second'
+  await view.refresh()
+  t.mock.timers.tick(500)
+  await new Promise<void>((resolve: () => void): void => { setImmediate(resolve) })
+  assert.match(view.text(), /4 unread/)
+  view.dispose()
+})
+
 test('the sidebar distinguishes active wake from stale read-only polling', () => {
   const state = { ...JSON.parse(status), wake: true, enabled: true, delivery: 'push' }
   const view = (): string => rows(state, 'sidebar', 37).flat().map(s => s.text).join('')
@@ -92,6 +125,22 @@ test('denied snapshots stop background requests until another explicit action', 
   assert.equal(watch.text(), 'Biff access denied')
   await watch.refresh(true)
   assert.match(watch.text(), /4 unread/)
+})
+
+test('an explicit recovery after denial can retry a dropped snapshot', async (t: import('node:test').TestContext): Promise<void> => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  let attempts = 0
+  const view = observe((): string => 'a', async (): Promise<string> => {
+    if (++attempts === 1) return 'Access denied.'
+    if (attempts === 2) throw Error('transport failed')
+    return status
+  })
+  await view.refresh()
+  await view.refresh(true)
+  t.mock.timers.tick(500)
+  await new Promise<void>((resolve: () => void): void => { setImmediate(resolve) })
+  assert.match(view.text(), /4 unread/)
+  view.dispose()
 })
 
 test('a denial while viewing another tab revokes the old preview', async () => {

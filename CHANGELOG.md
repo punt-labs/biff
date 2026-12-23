@@ -4,6 +4,10 @@
 
 ### Fixed
 
+- OpenCode remembers `/biff/connect` per checkout and terminal profile.
+  Reopening a session restores its mailbox. New sessions get separate
+  mailboxes. Connection retries now cover daemon startup and restarts.
+  `/biff/detach` clears the preference. Wake stays off after plugin reload.
 - Biff refuses a Devin hook that expects a different mailbox before
   creating a presence entry, replacing a run or closing the session.
   Prompt checks cannot start a session. Reconnecting proxies must

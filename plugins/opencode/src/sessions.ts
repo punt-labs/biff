@@ -11,6 +11,7 @@ type Host = {
   user: string
   get(id: string): Promise<unknown>
   set(id: string, value: Record | null): Promise<void>
+  preference?(profile: string, value?: boolean): Promise<boolean>
   authorize(id: string, verb: string, to: string | undefined, signal: AbortSignal): Promise<void>
   record?(action: Action, text: string, columns?: number, id?: string): Promise<void>
   stop: AbortSignal
@@ -19,7 +20,7 @@ type Host = {
 }
 
 type Live = { identity: Identity, client: Attachment }
-type Delivery = { paired: boolean, dispatched?: boolean, confirm?: () => Promise<void>, messageID?: string }
+type Delivery = { paired: boolean, dispatched?: boolean, detachGrant?: string, confirm?: () => Promise<void>, messageID?: string }
 const batch = z.array(z.object({ id: z.uuid() })).min(1)
 type TerminalReply = { text: string, unsaved?: boolean }
 export interface Sessions {
@@ -30,13 +31,14 @@ export interface Sessions {
   consent(id: string, generation: string): AbortSignal | undefined
   poll(id: string, generation: string, signal: AbortSignal): Promise<void>
   call(id: string, name: string, args: { [key: string]: unknown }, signal: AbortSignal): Promise<ToolResult>
-  run(action: Action, signal: AbortSignal, token: string, columns?: number): Promise<TerminalReply>
+  run(action: Action, signal: AbortSignal, token: string, columns?: number, profile?: string): Promise<TerminalReply>
   remove(id: string): Promise<void>
 }
 
 export function sessions(host: Host): Sessions {
   const live = new Map<string, { identity: Identity, client: Attachment }>()
   const generations = new Map<string, string>()
+  const retries = new Map<string, { owner: string, generation: string, cancel: AbortController }>()
   // Consent belongs to one paired session run and never survives server reload.
   const waking = new Map<string, AbortController>()
   function revoke(id: string): boolean {
@@ -49,13 +51,25 @@ export function sessions(host: Host): Sessions {
     locks.set(id, result)
     try { return await result } finally { if (locks.get(id) === result) locks.delete(id) }
   }
-  async function open(id: string, saved: Record): Promise<Live> {
+  async function open(id: string, saved: Record, signal: AbortSignal): Promise<Live> {
     host.stop.throwIfAborted()
+    signal.throwIfAborted()
     const previous = live.get(id)
     if (previous?.identity.id === saved.id && !previous.client.signal.aborted) return previous
     previous?.client.close()
     const identity = { id: saved.id, run: saved.run, user: saved.user, cwd: host.cwd }
-    const client = await (host.attach ?? attach)(identity, host.stop)
+    // Request cancellation owns the handshake only. Once attached the socket
+    // belongs to the plugin, so the original RPC deadline cannot close it.
+    const handshake = new AbortController()
+    const cancel = (): void => handshake.abort()
+    signal.addEventListener('abort', cancel, { once: true })
+    let client: Attachment
+    try { client = await (host.attach ?? attach)(identity, AbortSignal.any([host.stop, handshake.signal])) }
+    finally { signal.removeEventListener('abort', cancel) }
+    if (signal.aborted || host.stop.aborted) {
+      client.close()
+      throw Error('Attachment cancelled')
+    }
     const current = { identity, client }
     live.set(id, current)
     generations.set(id, saved.id)
@@ -88,12 +102,39 @@ export function sessions(host: Host): Sessions {
       return 'Session already ended.'
     } finally { client?.close() }
   }
-  async function terminal(action: Action, signal: AbortSignal, token: string, delivery: Delivery): Promise<string> {
+  async function join(id: string, saved: Record, signal: AbortSignal): Promise<Live | undefined> {
+    try { return await open(id, saved, signal) }
+    catch {
+      // A first failure has no subscription yet. Use the same bounded backoff
+      // as a dropped subscription, without ever replaying a user command.
+      signal.throwIfAborted()
+      host.stop.throwIfAborted()
+      generations.set(id, saved.id)
+      host.notices.watch(id, saved.id)
+      return undefined
+    }
+  }
+  async function terminal(action: Action, signal: AbortSignal, token: string, delivery: Delivery, profile?: string): Promise<string> {
     const { sessionID: id, verb } = action
     const owner = createHash('sha256').update(token).digest('hex')
     const prior = await lookup(id)
+    // A terminal can revoke its own opt-in without knowing any mailbox secret.
+    // Do not open, end, record a result in, or otherwise touch that mailbox.
+    if (verb === 'detach' && profile && host.preference && prior?.owner !== owner) {
+      signal.throwIfAborted()
+      try { await host.authorize(id, 'detach', undefined, signal) }
+      catch { return 'Access denied. Check session, Biff activation and permissions.' }
+      signal.throwIfAborted()
+      try { await host.preference(profile, false) }
+      catch { return 'Could not clear automatic connection. Retry /biff/detach.' }
+      return 'Automatic connection off. No paired mailbox to end.'
+    }
     if (prior?.owner && prior.owner !== owner) return 'Access denied. Use the original terminal profile.'
-    if (!prior?.owner && verb !== 'connect') return 'Run /biff/connect first.'
+    // A profile preference can never pair with an existing agent mailbox.
+    if (prior && !prior.owner && verb !== 'connect') return 'Run /biff/connect first.'
+    const resume = verb === 'snapshot' && !live.has(id) && !generations.has(id) &&
+      (!prior || prior.owner === owner) && profile && await host.preference?.(profile)
+    if (!prior?.owner && verb !== 'connect' && !resume) return 'Run /biff/connect first.'
     signal.throwIfAborted()
     delivery.paired = !!prior?.owner
     if (verb === 'wake' && revoke(id)) {
@@ -102,15 +143,22 @@ export function sessions(host: Host): Sessions {
     }
     try {
       signal.throwIfAborted()
-      if (verb === 'wake') await host.authorize(id, 'snapshot', 'wake', signal)
-      else await host.authorize(id, verb, 'to' in action ? action.to : undefined, signal)
-      if (prior && !prior.owner) await host.authorize(id, 'pair', undefined, signal)
+      if (resume) await host.authorize(id, 'snapshot', 'connect', signal)
+      else if (verb === 'wake') await host.authorize(id, 'snapshot', 'wake', signal)
+      else if (verb !== 'detach' || !prior || delivery.detachGrant !== prior.id) {
+        await host.authorize(id, verb, 'to' in action ? action.to : undefined, signal)
+      }
+      if (verb === 'connect' && prior && !prior.owner) await host.authorize(id, 'pair', undefined, signal)
     }
     catch { return 'Access denied. Check session, Biff activation and permissions.' }
     signal.throwIfAborted()
+    const saved = prior ?? { id: randomUUID(), run: randomUUID(), user: host.user }
     if (verb === 'snapshot') {
-      const current = live.get(id)
-      if (!current || current.identity.id !== prior?.id) return 'Biff unavailable. Run /biff/connect.'
+      if (resume && !prior) await host.set(id, { ...saved, owner })
+      signal.throwIfAborted()
+      const current = resume ? await join(id, saved, signal) : live.get(id)
+      if (!current && generations.has(id)) return 'Biff unavailable. Reconnecting…'
+      if (!current || current.identity.id !== saved.id) return 'Biff unavailable. Run /biff/connect.'
       const data = await current.client.snapshot()
       const permitted = async (scope: string): Promise<boolean> => {
         try { await host.authorize(id, 'snapshot', scope, signal); return true }
@@ -124,20 +172,30 @@ export function sessions(host: Host): Sessions {
       signal.throwIfAborted()
       return JSON.stringify({ ...data, wake: waking.has(id), delivery: host.notices.status(id).mode })
     }
-    const saved = prior ?? { id: randomUUID(), run: randomUUID(), user: host.user }
-    if (!prior?.owner) await host.set(id, { ...saved, owner })
-    delivery.paired = true
     if (verb === 'detach') {
       signal.throwIfAborted()
       delivery.dispatched = true
+      if (profile) {
+        try { await host.preference?.(profile, false) }
+        catch { return 'Could not clear automatic connection. Retry /biff/detach.' }
+      }
       try { return await end(id, saved) }
       catch {
         return 'Detach uncertain. Notifications are paused. Check biff who before reconnecting or retrying detach.'
       }
     }
-    const { client } = await open(id, saved)
+    if (!prior?.owner) await host.set(id, { ...saved, owner })
+    delivery.paired = true
+    const current = verb === 'connect' ? await join(id, saved, signal) : await open(id, saved, signal)
     signal.throwIfAborted()
     delivery.dispatched = true
+    let warning = ''
+    if (profile && verb === 'connect') {
+      try { await host.preference?.(profile, true) }
+      catch { warning = '\nBiff could not remember this checkout. Retry /biff/connect.' }
+    }
+    if (!current) return `Biff unavailable. Reconnecting…${warning}`
+    const { client } = current
     if (verb === 'wake') {
       waking.set(id, new AbortController())
       return 'Automatic wake on. Any relay sender can spend model turns until detach or plugin restart. Run /biff/wake to stop.'
@@ -156,7 +214,7 @@ export function sessions(host: Host): Sessions {
       }
     }
     const more = result.more ? `\n${result.more} more unread. Read again for the next batch.` : ''
-    const text = clean(result.text) + more
+    const text = clean(result.text) + more + warning
     if (verb !== 'status') return text
     const status = host.notices.status(id)
     const mode = `automatic wake: ${waking.has(id) ? 'on' : 'off'}`
@@ -189,10 +247,15 @@ export function sessions(host: Host): Sessions {
     async connection(id: string, generation: string, signal: AbortSignal): Promise<{ port: number, binding: string }> {
       return serialized(id, async () => {
         const saved = await lookup(id)
-        if (!saved || saved.id !== generation) throw Error('Expired session')
+        if (!saved || saved.id !== generation || generations.get(id) !== generation) throw Error('Expired session')
+        if (!live.has(id) && saved.owner) await host.authorize(id, 'snapshot', 'connect', signal)
         signal.throwIfAborted()
-        const { client } = await open(id, saved)
-        return { port: Number(client.host.split(':')[1]), binding: client.binding }
+        const cancel = new AbortController()
+        if (!live.has(id) && saved.owner) retries.set(id, { owner: saved.owner, generation, cancel })
+        try {
+          const { client } = await open(id, saved, AbortSignal.any([signal, cancel.signal]))
+          return { port: Number(client.host.split(':')[1]), binding: client.binding }
+        } finally { retries.delete(id) }
       })
     },
     current(id: string, generation: string): boolean { return generations.get(id) === generation },
@@ -214,16 +277,29 @@ export function sessions(host: Host): Sessions {
           saved = { id: randomUUID(), run: randomUUID(), user: host.user }
           await host.set(id, saved)
         }
-        const { client } = await open(id, saved)
+        const { client } = await open(id, saved, signal)
         return client.call(name, args, signal)
       })
     },
-    async run(action: Action, signal: AbortSignal, token: string, columns?: number): Promise<TerminalReply> {
+    async run(action: Action, signal: AbortSignal, token: string, columns?: number, profile?: string): Promise<TerminalReply> {
+      const delivery: Delivery = { paired: false }
+      const retry = retries.get(action.sessionID)
+      if (action.verb === 'detach' && retry && retry.owner === createHash('sha256').update(token).digest('hex')) {
+        try {
+          await host.authorize(action.sessionID, 'detach', undefined, signal)
+          signal.throwIfAborted()
+        } catch { return { text: 'Access denied. Check session, Biff activation and permissions.', unsaved: true } }
+        if (retries.get(action.sessionID) === retry) {
+          delivery.detachGrant = retry.generation
+          retry.cancel.abort()
+        }
+      }
       return serialized(action.sessionID, async () => {
         let text: string
-        const delivery: Delivery = { paired: false }
-        try { text = await terminal(action, signal, token, delivery) }
-        catch { text = ['write', 'talk'].includes(action.verb) ? 'Delivery unknown. Check before retrying.'
+        try { text = await terminal(action, signal, token, delivery, profile) }
+        catch { text = (action.verb === 'connect' || action.verb === 'snapshot') && generations.has(action.sessionID)
+          ? 'Biff unavailable. Reconnecting…'
+          : ['write', 'talk'].includes(action.verb) ? 'Delivery unknown. Check before retrying.'
           : 'Biff unavailable. Check the agent identity, biff doctor and daemon status.' }
         if (action.verb === 'snapshot') return { text }
         if (!delivery.paired || (signal.aborted && !delivery.dispatched)) return { text, unsaved: true }

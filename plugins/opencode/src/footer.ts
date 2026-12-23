@@ -30,6 +30,7 @@ export type Rows = Segment[][]
 export type Placement = 'sidebar' | 'compact'
 
 function parse(text: string): State | string {
+  if (text === 'Biff unavailable. Reconnecting…') return 'Biff reconnecting…'
   if (text === 'Run /biff/connect first.' || text === 'Biff unavailable. Run /biff/connect.') return '/biff/connect'
   if (text.startsWith('Access denied')) return 'Biff access denied'
   try {
@@ -141,6 +142,10 @@ export function observe(identity: () => string | undefined, fetch: () => Promise
   const denied = new Set<string>()
   let active: { key: string, dirty: boolean } | undefined
   let expiry: ReturnType<typeof setTimeout> | undefined
+  let retry: ReturnType<typeof setTimeout> | undefined
+  let backoff = 500
+  let retryKey: string | undefined
+  let disposed = false
   function replace(key: string, state: State | string): void {
     clearTimeout(expiry)
     if (typeof state !== 'string' && state.wall && state.expiresAt != null) {
@@ -162,8 +167,10 @@ export function observe(identity: () => string | undefined, fetch: () => Promise
     const value = last()
     return value?.key === key ? value.state : 'Biff …'
   }
-  return {
+  const view: Footer = {
     dispose(): void {
+      disposed = true
+      clearTimeout(retry)
       active = undefined
       clearTimeout(expiry)
       denied.clear()
@@ -172,7 +179,11 @@ export function observe(identity: () => string | undefined, fetch: () => Promise
     text: (): string => detail(current()),
     rows: (placement: Placement, width: number, open?: boolean): Rows => rows(current(), placement, width, open),
     async refresh(explicit = false): Promise<void> {
+      if (disposed) return
+      clearTimeout(retry)
       const key = identity()
+      if (retryKey !== key || explicit) backoff = 500
+      retryKey = key
       if (!key || (!explicit && denied.has(key))) return
       if (key === active?.key && !explicit) {
         active.dirty = true
@@ -183,8 +194,20 @@ export function observe(identity: () => string | undefined, fetch: () => Promise
       do {
         pending.dirty = false
         let reply: string
-        try { reply = await fetch() } catch { reply = '' }
+        try { reply = await fetch() } catch {
+          if (active !== pending) return
+          active = undefined
+          if (identity() !== key) return
+          replace(key, 'Biff unavailable')
+          if (explicit) denied.delete(key)
+          retry = setTimeout((): void => {
+            if (identity() === key) void view.refresh()
+          }, backoff)
+          backoff = Math.min(30000, backoff * 2)
+          return
+        }
         if (active !== pending) return
+        backoff = 500
         // A transport failure can recover on the next event. Only an explicit denial
         // should suppress further background requests until the user acts.
         if (reply.startsWith('Access denied')) {
@@ -199,4 +222,5 @@ export function observe(identity: () => string | undefined, fetch: () => Promise
       active = undefined
     },
   }
+  return view
 }
