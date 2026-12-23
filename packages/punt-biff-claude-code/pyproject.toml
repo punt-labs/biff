@@ -1,6 +1,6 @@
 [project]
 name = "punt-biff-claude-code"
-version = "1.30.0"
+version = "1.31.0"
 description = "The Claude Code harness: hooks, installer, status line and launch support for Biff."
 requires-python = ">=3.13"
 license = "MIT"

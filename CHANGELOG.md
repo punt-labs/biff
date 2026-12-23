@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [1.31.0] - 2026-12-22
+
 ### Changed
 
 - The installer offers to update an older MCP Proxy, the Claude Code user
