@@ -9,6 +9,9 @@
 
 ### Fixed
 
+- MCP startup instructions and the checkout guide now distinguish
+  scheduled checks from a saved interval. A notice does not authorize
+  a read or reply.
 - Devin's `/biff:read` skill asks for a user invocation and shows usage
   instead of reading shared mail on unrecognized input.
 - With polling enabled, Devin's prompt hook checks the session's live
