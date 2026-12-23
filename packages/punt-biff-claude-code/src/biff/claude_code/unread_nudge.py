@@ -106,7 +106,8 @@ class _Pending:
         same_user = post.from_user == self.data.get("user")
         if same_user and (not tty or post.from_tty == tty):
             return None
-        return int(post.posted_at.timestamp() * 1_000_000)
+        mark = self.data.get("wall_mark")
+        return mark if type(mark) is int and mark > 0 else None
 
     def _mail(self) -> tuple[int, str] | None:
         count, mark = self.data.get("unread"), self.data.get("mark")

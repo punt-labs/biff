@@ -19,10 +19,10 @@
   },
   "constraints": [
     {
-      "text": "A prompt observes the latest eligible revision per kind, without consuming mail or draining Talk. A replacement line gets a new revision even at the same clock tick.",
+      "text": "A prompt observes the latest eligible revision per kind without consuming mail or draining Talk. A replacement line or wall gets a new revision even with identical or reversed clocks.",
       "category": "effect",
       "source": "Poll",
-      "coveredBy": "tests/test_plugins/test_daemon_hooks.py::test_live_prompt_reports_pending_activity_once; tests/test_talk_queue.py::TestPush::test_same_tick_replacement_has_a_new_mark",
+      "coveredBy": "tests/test_plugins/test_daemon_hooks.py::test_live_prompt_reports_pending_activity_once; tests/test_talk_queue.py::TestPush::test_same_tick_replacement_has_a_new_mark; tests/test_nats_wall_expiry_race.py::test_wall_snapshot_pairs_replacement_with_its_store_revision; tests/test_relay_permissions.py::test_wall_clear_and_expiry_keep_only_the_revision",
       "confidence": "high"
     },
     {

@@ -92,6 +92,24 @@ async def test_session_and_wall_files_are_0600(relay_dir: Path) -> None:
     assert _mode(relay_dir / "wall.json") == 0o600
 
 
+async def test_wall_clear_and_expiry_keep_only_the_revision(relay_dir: Path) -> None:
+    relay = LocalRelay(relay_dir)
+    now = datetime.now(UTC)
+    post = WallPost(
+        text="private", from_user="kai", expires_at=now + timedelta(hours=1)
+    )
+    await relay.set_wall(post)
+    assert await relay.wall_snapshot() == (post, 1)
+    await relay.set_wall(None)
+    assert await relay.wall_snapshot() == (None, 2)
+    await relay.set_wall(post.model_copy(update={"expires_at": now}))
+    assert await relay.wall_snapshot() == (None, 3)
+    assert "private" not in (relay_dir / "wall.json").read_text()
+    assert _mode(relay_dir / "wall.json") == 0o600
+    await LocalRelay(relay_dir).set_wall(post)
+    assert await relay.wall_snapshot() == (post, 4)
+
+
 async def test_tty_reservation_file_is_0600(relay_dir: Path) -> None:
     relay = LocalRelay(relay_dir)
     assert await relay.reserve_tty_name("kai", "tty1", "kai:abc12345")

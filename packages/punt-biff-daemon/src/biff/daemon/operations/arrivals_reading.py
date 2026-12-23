@@ -80,12 +80,13 @@ class ArrivalsReading:
         reading = ArrivalsReading(session)
         mark = await reading.mark()  # the mark first: the count is read after it
         unread = await reading.unread()
-        wall = await session.context.relay.get_wall()
+        wall, wall_mark = await session.context.relay.wall_snapshot()
         invites, talk_pending, talk_lines = reading.talk()
         data = {
             "mark": mark,
             "unread": unread,
             "wall": None if wall is None else wall.model_dump(mode="json"),
+            "wall_mark": wall_mark,
             "invites": invites,
             "talk_pending": talk_pending,
             "talk_lines": talk_lines,

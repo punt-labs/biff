@@ -6,6 +6,7 @@ import asyncio
 import json
 import os
 import subprocess
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
@@ -224,6 +225,14 @@ async def test_live_prompt_reports_pending_activity_once(
         await sender.request("wall", message="replacement", duration="1h")
         notice = await run_hook("unread-nudge", payload)
         assert "wall post" in notice and "unread biff" not in notice
+        relay = LocalRelay(daemon_harness.factory.built[0])
+        current = await relay.get_wall()
+        assert current is not None
+        for age in (0, 60):
+            earlier = current.posted_at - timedelta(seconds=age)
+            await relay.set_wall(current.model_copy(update={"posted_at": earlier}))
+            assert "wall post" in await run_hook("unread-nudge", payload)
+            assert not await run_hook("unread-nudge", payload)
         assert "private letter" in str(await owner.request("read"))
     else:
         await owner.request("tty", name="recipient")

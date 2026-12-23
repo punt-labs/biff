@@ -57,7 +57,7 @@ After an hour idle, a new subscription starts a fresh trace from its snapshot.
 The prompt consumer projects the last revision of each kind from the
 snapshot. It compares only items still pending and eligible: unread mail,
 an active wall from another session, or undrained Talk invites and lines.
-The inbox high-water mark, wall posting time and Talk queue sequence
+The inbox high-water mark, wall store revision and Talk queue sequence
 numbers refine these revisions. The consumer retains its own marks;
 polling changes neither the stream cursor nor the conversation.
 

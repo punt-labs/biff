@@ -12584,7 +12584,11 @@ read or a second subscriber. Keep separate marks for each kind in the
 session's notice file. The queue supplies arrival numbers, not counts:
 two consecutive single-line deliveries must both be noticed. A drained
 invite awaiting a decision is not a new arrival. The wall uses its
-posting time. Batch all new indications into one fixed prompt summary.
+store revision, not the sender's clock. NATS supplies the revision with
+the value. The local relay writes both in one replacement under the
+directory lock and retains only the counter on clear or expiry. A file
+without a revision counts as the first post. Batch all new indications
+into one fixed prompt summary.
 
 **Resume.** A late prompt took the resumed session's reminder and a
 late end deleted its handle through the installed proxy. The session
