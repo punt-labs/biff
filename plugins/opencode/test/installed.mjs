@@ -21,6 +21,11 @@ const env = { HOME: join(root, 'home'), PATH: process.env.PATH, BIFF_USER: 'kai'
 const services = []
 const tasks = new Map()
 const wakes = []
+function initCheckout(cwd) {
+  const options = { cwd, env: { HOME: env.HOME, PATH: '/usr/bin:/bin', GIT_CONFIG_NOSYSTEM: '1' } }
+  execFileSync('/usr/bin/git', ['init', '-q'], options)
+  execFileSync('/usr/bin/git', ['config', 'user.name', 'manager'], options)
+}
 const model = createServer(async (req, res) => {
   let raw = ''
   for await (const chunk of req) raw += chunk
@@ -268,8 +273,7 @@ try {
     model: 'fixture/test', providers: { fixture: { name: 'Local', package: '@opencode/ai/providers/openai-compatible',
       env: ['TEST_KEY'], settings: { baseURL: `http://127.0.0.1:${model.address().port}/v1` }, models: { test: { name: 'Test' } } } } }))
   mkdirSync(directory, { recursive: true })
-  execFileSync('git', ['init', '-q'], { cwd: repo, env })
-  execFileSync('git', ['config', 'user.name', 'manager'], { cwd: repo, env })
+  initCheckout(repo)
   mkdirSync(join(repo, '.punt-labs/ethos/identities'), { recursive: true })
   writeFileSync(join(repo, '.punt-labs/ethos/identities/opencode.yaml'), 'kind: agent\nname: OpenCode\nhandle: opencode\n')
   writeFileSync(join(repo, '.punt-labs/ethos/identities/devin.yaml'), 'kind: agent\nname: Devin\nhandle: devin\n')
@@ -334,7 +338,7 @@ try {
   const elsewhere = { directory: join(root, 'other') }
   mkdirSync(join(elsewhere.directory, '.punt-labs/local/biff'), { recursive: true })
   writeFileSync(join(elsewhere.directory, '.punt-labs/local/biff/enabled'), '')
-  execFileSync('git', ['init', '-q'], { cwd: elsewhere.directory, env })
+  initCheckout(elsewhere.directory)
   await until(async () => (await client.plugin.list({ location: elsewhere })).data.some(
     p => p.id === 'biff' && p.state.status === 'active'))
   const unrelated = await client.session.create({ location: elsewhere,
