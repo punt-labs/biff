@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict'
+import { required } from './required.ts'
 import test from 'node:test'
 import type { Context, KeymapLayer } from '@opencode/plugin/tui/context'
 import { mount } from '../src/panel.ts'
 
-test('session slots isolate routes, respect keyboard focus and release resources on unload', async () => {
+void test('session slots isolate routes, respect keyboard focus and release resources on unload', async () => {
   const slots = new Map<string, (props: object) => () => { text(): string } | null>()
   const called: string[] = []
-  let finish!: () => void
-  let layer!: KeymapLayer
+  let finish: () => void = () => assert.fail('No pending talk read')
+  let registered: KeymapLayer | undefined
   const ctx = {
     ui: { dialog: { alert: ({ message }: { message: string }) => called.push(message) },
       panel: { current: () => ({ name: 'biff.mail' }) },
@@ -15,9 +16,11 @@ test('session slots isolate routes, respect keyboard focus and release resources
       slots.set(append, render)
       return () => slots.delete(append)
     } },
-    keymap: { layer: (factory: () => KeymapLayer) => { layer = factory() } },
+    keymap: { layer: (factory: () => KeymapLayer): void => { registered = factory() } },
   } as unknown as Context
-  const status = { text: () => 'Biff kai:tty1 · 2 unread', refresh: async () => {}, dispose: () => {},
+  const status = { text: () => 'Biff kai:tty1 · 2 unread',
+    refresh: async (): Promise<void> => { /* The mailbox count is fixed. */ },
+    dispose: (): void => { /* This fixture owns no timers or sockets. */ },
     rows: (placement: string) => [[{ text: `${placement} kai:tty1 · 2 unread` }]] }
   let active = 's1'
   const dispose = mount(ctx, () => active, async (verb, show) => {
@@ -30,18 +33,20 @@ test('session slots isolate routes, respect keyboard focus and release resources
   try {
     assert.equal(slots.has('prompt.footer.status'), false)
     assert.ok(slots.has('sidebar.content'))
-    const footer = slots.get('session.composer.top')!
-    const panel = slots.get('session.panel')!
+    const footer = required(slots.get('session.composer.top'))
+    const panel = required(slots.get('session.panel'))
+    const sidebar = required(slots.get('sidebar.content'))
     assert.equal(footer({ sessionID: 's2' })(), null)
-    assert.equal(footer({ sessionID: 's1' })()!.text(), 'compact kai:tty1 · 2 unread')
-    assert.equal(slots.get('sidebar.content')!({ sessionID: 's1' })()!.text(), 'sidebar kai:tty1 · 2 unread')
+    assert.equal(required(footer({ sessionID: 's1' })()).text(), 'compact kai:tty1 · 2 unread')
+    assert.equal(required(sidebar({ sessionID: 's1' })()).text(), 'sidebar kai:tty1 · 2 unread')
     assert.equal(footer({ sessionID: 's1' })(), null)
     const props = { name: 'biff.mail', sessionID: 's1', focused: false, width: 60,
       close: () => called.push('closed'), toggleFullscreen: () => called.push('fullscreen') }
     assert.equal(panel({ ...props, name: 'other' })(), null)
-    const view = panel(props)()!
+    const view = required(panel(props)())
     assert.match(view.text(), /Inspect inbox without marking read/)
-    const key = (bind: string) => layer.commands!.find(item => item.bind === bind)!.run()
+    const layer = required(registered)
+    const key = (bind: string) => required(layer.commands?.find(item => item.bind === bind)).run()
     const enabled = () => typeof layer.enabled === 'function' ? layer.enabled() : layer.enabled
     assert.equal(enabled(), false)
     for (const bind of ['r', 'up', 'down', 'f', 'escape']) assert.equal(await key(bind), false)

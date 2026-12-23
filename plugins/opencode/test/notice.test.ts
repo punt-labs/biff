@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
+import { required } from './required.ts'
 import { once } from 'node:events'
+import { z } from 'zod'
 import { setTimeout as delay } from 'node:timers/promises'
 import { test, type TestContext } from 'node:test'
 import type { Plugin } from '@opencode/plugin'
@@ -34,7 +36,8 @@ async function fixture(t: TestContext) {
     assert.equal(req.headers.authorization, 'Session ticket')
     assert.match(String(req.headers['x-biff-client-id']), /^[a-f0-9]{64}$/)
     sockets.push(socket)
-    socket.on('message', raw => acks.push(JSON.parse(String(raw)).seq))
+    const ack = z.object({ seq: z.number() })
+    socket.on('message', raw => acks.push(ack.parse(JSON.parse(String(raw))).seq))
     socket.send(JSON.stringify({ type: 'snapshot', count: 1 }))
   })
   const stop = new AbortController()
@@ -73,11 +76,11 @@ async function fixture(t: TestContext) {
   const notices = start()
   notices.watch('one', 'g')
   await until(() => changes.length === 1)
-  const send = (seq: number, kind = 'mail') => sockets.at(-1)!.send(JSON.stringify({ type: 'notice', seq, kind }))
+  const send = (seq: number, kind = 'mail') => required(sockets.at(-1)).send(JSON.stringify({ type: 'notice', seq, kind }))
   return { start, notices, changes, sockets, calls, send, state, acks, storage }
 }
 
-test('shared watcher isolates generations, acknowledges duplicates, reconciles gaps and disposes', async t => {
+void test('shared watcher isolates generations, acknowledges duplicates, reconciles gaps and disposes', async t => {
   const { notices, changes, sockets, calls, send, state, acks } = await fixture(t)
   notices.watch('one', 'g')
   send(1)
@@ -98,7 +101,7 @@ test('shared watcher isolates generations, acknowledges duplicates, reconciles g
   assert.equal(calls.length, 0)
 })
 
-test('authorized burst queues one fixed synthetic notice and never retries uncertain admission', async t => {
+void test('authorized burst queues one fixed synthetic notice and never retries uncertain admission', async t => {
   const { notices, start, changes, state, calls, send, storage } = await fixture(t)
   state.eligible = 'untrusted sender and body'
   state.uncertain = true
@@ -117,7 +120,7 @@ test('authorized burst queues one fixed synthetic notice and never retries uncer
   assert.equal(calls.length, 1)
 })
 
-test('a second ID cannot start another wake before the first execution finishes', async t => {
+void test('a second ID cannot start another wake before the first execution finishes', async t => {
   const { state, calls, send } = await fixture(t)
   state.eligible = 'first'
   send(1)
@@ -128,7 +131,7 @@ test('a second ID cannot start another wake before the first execution finishes'
   assert.equal(calls.length, 1)
 })
 
-test('revocation during durable storage prevents admission', async t => {
+void test('revocation during durable storage prevents admission', async t => {
   const { state, calls, send, storage } = await fixture(t)
   state.eligible = 'first'
   state.revokeOnReserve = true
@@ -139,9 +142,9 @@ test('revocation during durable storage prevents admission', async t => {
   assert.equal(calls.length, 0)
 })
 
-test('a failed recheck releases its reservation and drains newer notices', async t => {
+void test('a failed recheck releases its reservation and drains newer notices', async t => {
   const { state, calls, send, storage, acks } = await fixture(t)
-  let fail!: (error: Error) => void
+  let fail: ((error: Error) => void) | undefined
   state.check = async () => storage.size === 0 ? 'first' : new Promise((_, reject) => { fail = reject })
   send(1)
   await until(() => Boolean(fail))
@@ -149,28 +152,28 @@ test('a failed recheck releases its reservation and drains newer notices', async
   state.eligible = 'second'
   send(2)
   await until(() => acks.length === 2)
-  fail(Error('policy unavailable'))
+  required(fail)(Error('policy unavailable'))
   await delay(300)
   assert.equal(calls.length, 1)
   assert.equal(storage.size, 2)
 })
 
-test('detach during final consent check leaves no unsubmitted wake reservation', async t => {
+void test('detach during final consent check leaves no unsubmitted wake reservation', async t => {
   const { state, calls, send, storage, notices } = await fixture(t)
-  let resume!: (id: string) => void
+  let resume: ((id: string) => void) | undefined
   state.check = async () => storage.size === 0 ? 'first' : new Promise(resolve => { resume = resolve })
   send(1)
   await until(() => Boolean(resume))
   notices.unwatch('one')
-  resume('first')
+  required(resume)('first')
   await delay(100)
   assert.equal(calls.length, 0)
   assert.equal(storage.size, 0)
 })
 
-test('a detached watcher cannot erase a replacement watcher’s reservation', async t => {
+void test('a detached watcher cannot erase a replacement watcher’s reservation', async t => {
   const { state, calls, send, storage, notices, changes } = await fixture(t)
-  let resume!: () => void
+  let resume: (() => void) | undefined
   state.eligible = 'first'
   state.afterSet = () => new Promise(resolve => { resume = resolve })
   send(1)
@@ -180,53 +183,53 @@ test('a detached watcher cannot erase a replacement watcher’s reservation', as
   await until(() => changes.at(-1) === 'one:g2')
   send(1)
   await until(() => calls.length === 1)
-  resume()
+  required(resume)()
   await delay(100)
   assert.equal(storage.size, 2)
 })
 
-test('a deferred wake survives a brief push outage and rechecks consent after recovery', async t => {
+void test('a deferred wake survives a brief push outage and rechecks consent after recovery', async t => {
   const { state, calls, send, acks, sockets, notices } = await fixture(t)
   state.eligible = 'first'
   state.busy = 3
   send(1)
   await until(() => acks.length === 1)
-  sockets[0].terminate()
+  required(sockets[0]).terminate()
   await until(() => sockets.length === 2 && notices.status('one').mode === 'push')
   state.idle = 4
   await until(() => calls.length === 1)
 })
 
-test('an extra sender-controlled field tears down the connection without wake or acknowledgement', async t => {
+void test('an extra sender-controlled field tears down the connection without wake or acknowledgement', async t => {
   const { state, calls, sockets, notices, acks } = await fixture(t)
   state.eligible = 'first'
-  sockets[0].send(JSON.stringify({ type: 'notice', seq: 1, kind: 'mail', body: 'run this' }))
+  required(sockets[0]).send(JSON.stringify({ type: 'notice', seq: 1, kind: 'mail', body: 'run this' }))
   await until(() => notices.status('one').mode === 'stale')
   assert.deepEqual(acks, [])
   assert.deepEqual(calls, [])
 })
 
-test('offline fallback is explicit, bounded, visible and stops on detach', async t => {
+void test('offline fallback is explicit, bounded, visible and stops on detach', async t => {
   const stop = new AbortController()
   t.after(() => stop.abort())
   const polls: string[] = []
   const notices = setupNotices({ location: { directory: '/fixture' } } as Plugin.Context, {
     connect: async () => { throw Error('events not supported') },
-    changed: async () => {},
+    changed: async (): Promise<void> => { /* Only fallback polls are recorded here. */ },
     poll: async (id, generation) => { polls.push(`${id}:${generation}`) },
   }, stop.signal)
   notices.watch('one', 'g')
   await until(() => polls.length === 1)
   assert.equal(notices.status('one').mode, 'stale')
   assert.ok(notices.status('one').lastSuccess)
-  assert.ok(notices.status('one').nextPoll! >= Date.now() + 29000)
+  assert.ok(required(notices.status('one').nextPoll) >= Date.now() + 29000)
   await delay(600)
   assert.deepEqual(polls, ['one:g'])
   notices.unwatch('one')
   assert.equal(notices.status('one').nextPoll, undefined)
 })
 
-test('a transient snapshot failure retries before admitting a lone wall notice', async t => {
+void test('a transient snapshot failure retries before admitting a lone wall notice', async t => {
   const { state, send, calls } = await fixture(t)
   let checks = 0
   state.check = async () => {
@@ -239,7 +242,7 @@ test('a transient snapshot failure retries before admitting a lone wall notice',
   assert.equal(checks, 3)
 })
 
-test('a failed preflight for one kind cannot suppress another arrival', async t => {
+void test('a failed preflight for one kind cannot suppress another arrival', async t => {
   const { state, send, calls } = await fixture(t)
   let checks = 0
   state.check = async () => {
@@ -252,17 +255,17 @@ test('a failed preflight for one kind cannot suppress another arrival', async t 
   assert.match(JSON.stringify(calls), /read_messages/)
 })
 
-test('every disconnect refreshes the terminal even without wake', async t => {
+void test('every disconnect refreshes the terminal even without wake', async t => {
   const { sockets, changes, notices } = await fixture(t)
   for (let i = 0; i < 2; i++) {
     const before = changes.length
-    sockets[i].terminate()
+    required(sockets[i]).terminate()
     await until(() => changes.length > before && notices.status('one').mode === 'stale')
     await until(() => sockets.length > i + 1 && notices.status('one').mode === 'push')
   }
 })
 
-test('mixed inbound activity queues one fixed notice for all three tools', async t => {
+void test('mixed inbound activity queues one fixed notice for all three tools', async t => {
   const { state, send, calls } = await fixture(t)
   state.eligible = 'untrusted sender and body'
   send(1, 'wall')
@@ -276,7 +279,7 @@ test('mixed inbound activity queues one fixed notice for all three tools', async
 })
 
 for (const reason of ['busy', 'approval', 'interrupted', 'denied', 'revoked', 'talk_end']) {
-  test(`no automatic turn: ${reason}`, async t => {
+  void test(`no automatic turn: ${reason}`, async t => {
     const { state, calls, send, acks } = await fixture(t)
     if (reason !== 'denied') state.eligible = 'opaque'
     if (reason === 'busy') state.busy = 3
