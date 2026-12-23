@@ -199,6 +199,61 @@ test('reloading never reopens a session from a passive snapshot', async () => {
   assert.deepEqual(attached[1], attached[0])
 })
 
+test('checkout opt-in restores an owned session and gives a new session a distinct mailbox', async () => {
+  const { host, attached, key, service, store } = fixture()
+  const profile = randomUUID()
+  const preferences = new Set<string>()
+  const config = { ...host, async preference(id: string, value?: boolean) {
+    if (value === true) preferences.add(id)
+    if (value === false) preferences.delete(id)
+    return preferences.has(id)
+  } }
+  const first = sessions(config)
+  await first.run(connect, host.stop, key, undefined, profile)
+  await first.run({ ...connect, verb: 'wake' }, host.stop, key)
+  const next = sessions(config)
+  const passive = (sessionID: string, token: string, client = profile) =>
+    next.run({ sessionID, verb: 'snapshot' }, host.stop, token, undefined, client)
+  assert.match((await passive('a', randomUUID())).text, /denied/)
+  await passive('a', key, randomUUID())
+  await passive('blocked', randomUUID())
+  assert.equal(attached.length, 1)
+  assert.equal(JSON.parse((await passive('a', key)).text).wake, false)
+  assert.deepEqual(attached[1], attached[0])
+  const other = randomUUID()
+  await passive('b', other)
+  assert.equal(attached.length, 3)
+  assert.notEqual(attached[2].id, attached[0].id)
+  await service.call('agent', 'who', {}, host.stop)
+  const existing = store.get('agent')
+  assert.match((await passive('agent', randomUUID())).text, /connect/)
+  assert.deepEqual(store.get('agent'), existing)
+  await next.run({ sessionID: 'b', verb: 'detach' }, host.stop, other, undefined, profile)
+  assert.match((await passive('c', randomUUID())).text, /connect/)
+  assert.equal(store.has('c'), false)
+})
+
+test('cold start arms one retry watcher, rechecks access and stops on detach', async () => {
+  const { host, run, state, attached, service } = fixture()
+  const watches = new Map<string, string>()
+  host.notices.watch = (id, generation) => { watches.set(id, generation) }
+  host.notices.unwatch = id => { watches.delete(id) }
+  state.fail = true
+  await run(connect)
+  assert.equal(watches.get('a'), attached[0].id)
+  state.fail = false
+  const authorize = host.authorize
+  host.authorize = async () => { throw Error('permission revoked') }
+  await assert.rejects(service.connection('a', attached[0].id, host.stop))
+  assert.equal(attached.length, 1)
+  host.authorize = authorize
+  await service.connection('a', attached[0].id, host.stop)
+  assert.deepEqual(attached[1], attached[0])
+  await run({ ...connect, verb: 'detach' })
+  assert.equal(watches.size, 0)
+  await assert.rejects(service.connection('a', attached[0].id, host.stop))
+})
+
 test('an interrupted detach retains ownership and never transfers a mailbox', async () => {
   const { run, state, attached, host } = fixture()
   await run(connect)

@@ -77,6 +77,15 @@ export default Plugin.define({
         }, { signal: AbortSignal.any([stop.signal, AbortSignal.timeout(10000)]) })
       },
       get: id => ctx.storage.get(key(id)),
+      async preference(profile, value): Promise<boolean> {
+        const name = createHash('sha256').update(JSON.stringify([
+          'auto-connect', ctx.location.project.directory, workspaceID, profile,
+        ])).digest('hex')
+        if (value === undefined) return await ctx.storage.get(name) === true
+        if (value) await ctx.storage.set(name, true)
+        else await ctx.storage.remove(name)
+        return value
+      },
       set: async (id, value) => {
         if (value === null) await ctx.storage.remove(key(id))
         else await ctx.storage.set(key(id), value)
@@ -113,8 +122,8 @@ export default Plugin.define({
       })
     })
     const rpc = await ctx.rpc.register(Biff, {
-      run: async ({ action, token, columns }, context) => {
-        const result = await agent.run(action, AbortSignal.any([context.signal, stop.signal]), token, columns)
+      run: async ({ action, token, columns, profile }, context) => {
+        const result = await agent.run(action, AbortSignal.any([context.signal, stop.signal]), token, columns, profile)
         if (action.verb === 'wake' && result.text.startsWith('Automatic wake ')) {
           await rpc.events.emit('changed', { sessionID: action.sessionID })
             .catch(() => console.warn('Biff: wake setting changed but terminal refresh failed'))

@@ -30,6 +30,7 @@ export type Rows = Segment[][]
 export type Placement = 'sidebar' | 'compact'
 
 function parse(text: string): State | string {
+  if (text === 'Biff unavailable. Reconnecting…') return 'Biff reconnecting…'
   if (text === 'Run /biff/connect first.' || text === 'Biff unavailable. Run /biff/connect.') return '/biff/connect'
   if (text.startsWith('Access denied')) return 'Biff access denied'
   try {

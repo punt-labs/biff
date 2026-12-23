@@ -17,6 +17,11 @@ export default Plugin.define({
     let contentWidth: number | undefined
     const [view, updateView] = ctx.storage.store('sidebar', { initial: { open: true } })
     const [tokens, update] = ctx.storage.store<Record<string, string>>('mailboxes', { initial: {} })
+    const [profile, saveProfile] = ctx.storage.store<{ id?: string }>('connection-profile', { initial: {} })
+    async function credential(id: string): Promise<string> {
+      if (!tokens[id]) await update((draft): void => { draft[id] ??= crypto.randomUUID() })
+      return tokens[id]
+    }
     const recipients = new Map<string, string[]>()
     const inFlight = new Set<{ id: string }>()
     const forget = ({ data }: { data: { sessionID: string } }): void => {
@@ -32,11 +37,14 @@ export default Plugin.define({
     const notice = (message: string): void => { ctx.ui.toast.show({ message, variant: 'warning' }) }
     const status = observe((): string | undefined => {
       const id = current()
-      return id && tokens[id] ? `${id}:${tokens[id]}` : undefined
+      const key = profile.id ?? (id && tokens[id])
+      return id && key ? `${id}:${key}` : undefined
     }, async (): Promise<string> => {
       const sessionID = current()!
       const action = request.parse({ sessionID, verb: 'snapshot' })
-      const { text } = await rpc.run({ action, token: tokens[sessionID] },
+      const token = await credential(sessionID)
+      if (current() !== sessionID) return ''
+      const { text } = await rpc.run({ action, token, profile: profile.id },
         { location: ctx.location ?? ctx.data.location.default(), signal: AbortSignal.timeout(4000) })
       return text
     })
@@ -56,11 +64,13 @@ export default Plugin.define({
       const call = { id: sessionID }
       inFlight.add(call)
       try {
-        if (!tokens[sessionID]) await update((draft): void => { draft[sessionID] ??= crypto.randomUUID() })
+        if (verb === 'connect' && !profile.id) await saveProfile((draft): void => { draft.id ??= crypto.randomUUID() })
+        const token = await credential(sessionID)
         if (current() !== sessionID || !inFlight.has(call)) return
         const deadline = AbortSignal.timeout(60000)
         const columns = ctx.renderer && Math.max(16, Math.min(1024, ctx.renderer.width - 12, (contentWidth ?? ctx.renderer.width) - 8))
-        const result = await rpc.run({ action, token: tokens[sessionID], columns }, { location: ctx.location ?? ctx.data.location.default(),
+        const result = await rpc.run({ action, token, columns,
+          ...(verb === 'connect' || verb === 'detach' ? { profile: profile.id } : {}) }, { location: ctx.location ?? ctx.data.location.default(),
           signal: cancel ? AbortSignal.any([cancel, deadline]) : deadline })
         if (!inFlight.has(call)) return
         if (verb === 'who') recipients.set(sessionID, result.text.split('\n').map(line => line.trim().split(/\s+/)[0])

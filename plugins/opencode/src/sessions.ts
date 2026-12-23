@@ -11,6 +11,7 @@ type Host = {
   user: string
   get(id: string): Promise<unknown>
   set(id: string, value: Record | null): Promise<void>
+  preference?(profile: string, value?: boolean): Promise<boolean>
   authorize(id: string, verb: string, to: string | undefined, signal: AbortSignal): Promise<void>
   record?(action: Action, text: string, columns?: number, id?: string): Promise<void>
   stop: AbortSignal
@@ -30,7 +31,7 @@ export interface Sessions {
   consent(id: string, generation: string): AbortSignal | undefined
   poll(id: string, generation: string, signal: AbortSignal): Promise<void>
   call(id: string, name: string, args: { [key: string]: unknown }, signal: AbortSignal): Promise<ToolResult>
-  run(action: Action, signal: AbortSignal, token: string, columns?: number): Promise<TerminalReply>
+  run(action: Action, signal: AbortSignal, token: string, columns?: number, profile?: string): Promise<TerminalReply>
   remove(id: string): Promise<void>
 }
 
@@ -88,12 +89,26 @@ export function sessions(host: Host): Sessions {
       return 'Session already ended.'
     } finally { client?.close() }
   }
-  async function terminal(action: Action, signal: AbortSignal, token: string, delivery: Delivery): Promise<string> {
+  async function join(id: string, saved: Record): Promise<Live> {
+    try { return await open(id, saved) }
+    catch (error) {
+      // A first failure has no subscription yet. Use the same bounded backoff
+      // as a dropped subscription, without ever replaying a user command.
+      if (!host.stop.aborted) {
+        generations.set(id, saved.id)
+        host.notices.watch(id, saved.id)
+      }
+      throw error
+    }
+  }
+  async function terminal(action: Action, signal: AbortSignal, token: string, delivery: Delivery, profile?: string): Promise<string> {
     const { sessionID: id, verb } = action
     const owner = createHash('sha256').update(token).digest('hex')
     const prior = await lookup(id)
     if (prior?.owner && prior.owner !== owner) return 'Access denied. Use the original terminal profile.'
-    if (!prior?.owner && verb !== 'connect') return 'Run /biff/connect first.'
+    const resume = verb === 'snapshot' && !live.has(id) && !generations.has(id) &&
+      (!prior || prior.owner === owner) && profile && await host.preference?.(profile)
+    if (!prior?.owner && verb !== 'connect' && !resume) return 'Run /biff/connect first.'
     signal.throwIfAborted()
     delivery.paired = !!prior?.owner
     if (verb === 'wake' && revoke(id)) {
@@ -102,15 +117,20 @@ export function sessions(host: Host): Sessions {
     }
     try {
       signal.throwIfAborted()
-      if (verb === 'wake') await host.authorize(id, 'snapshot', 'wake', signal)
+      if (resume) await host.authorize(id, 'snapshot', 'connect', signal)
+      else if (verb === 'wake') await host.authorize(id, 'snapshot', 'wake', signal)
       else await host.authorize(id, verb, 'to' in action ? action.to : undefined, signal)
       if (prior && !prior.owner) await host.authorize(id, 'pair', undefined, signal)
     }
     catch { return 'Access denied. Check session, Biff activation and permissions.' }
     signal.throwIfAborted()
+    const saved = prior ?? { id: randomUUID(), run: randomUUID(), user: host.user }
     if (verb === 'snapshot') {
-      const current = live.get(id)
-      if (!current || current.identity.id !== prior?.id) return 'Biff unavailable. Run /biff/connect.'
+      if (resume && !prior) await host.set(id, { ...saved, owner })
+      signal.throwIfAborted()
+      const current = resume ? await join(id, saved) : live.get(id)
+      if (!current && generations.has(id)) return 'Biff unavailable. Reconnecting…'
+      if (!current || current.identity.id !== saved.id) return 'Biff unavailable. Run /biff/connect.'
       const data = await current.client.snapshot()
       const permitted = async (scope: string): Promise<boolean> => {
         try { await host.authorize(id, 'snapshot', scope, signal); return true }
@@ -124,8 +144,8 @@ export function sessions(host: Host): Sessions {
       signal.throwIfAborted()
       return JSON.stringify({ ...data, wake: waking.has(id), delivery: host.notices.status(id).mode })
     }
-    const saved = prior ?? { id: randomUUID(), run: randomUUID(), user: host.user }
     if (!prior?.owner) await host.set(id, { ...saved, owner })
+    if (profile && (verb === 'connect' || verb === 'detach')) await host.preference?.(profile, verb === 'connect')
     delivery.paired = true
     if (verb === 'detach') {
       signal.throwIfAborted()
@@ -135,7 +155,7 @@ export function sessions(host: Host): Sessions {
         return 'Detach uncertain. Notifications are paused. Check biff who before reconnecting or retrying detach.'
       }
     }
-    const { client } = await open(id, saved)
+    const { client } = verb === 'connect' ? await join(id, saved) : await open(id, saved)
     signal.throwIfAborted()
     delivery.dispatched = true
     if (verb === 'wake') {
@@ -189,7 +209,8 @@ export function sessions(host: Host): Sessions {
     async connection(id: string, generation: string, signal: AbortSignal): Promise<{ port: number, binding: string }> {
       return serialized(id, async () => {
         const saved = await lookup(id)
-        if (!saved || saved.id !== generation) throw Error('Expired session')
+        if (!saved || saved.id !== generation || generations.get(id) !== generation) throw Error('Expired session')
+        if (!live.has(id) && saved.owner) await host.authorize(id, 'snapshot', 'connect', signal)
         signal.throwIfAborted()
         const { client } = await open(id, saved)
         return { port: Number(client.host.split(':')[1]), binding: client.binding }
@@ -218,11 +239,11 @@ export function sessions(host: Host): Sessions {
         return client.call(name, args, signal)
       })
     },
-    async run(action: Action, signal: AbortSignal, token: string, columns?: number): Promise<TerminalReply> {
+    async run(action: Action, signal: AbortSignal, token: string, columns?: number, profile?: string): Promise<TerminalReply> {
       return serialized(action.sessionID, async () => {
         let text: string
         const delivery: Delivery = { paired: false }
-        try { text = await terminal(action, signal, token, delivery) }
+        try { text = await terminal(action, signal, token, delivery, profile) }
         catch { text = ['write', 'talk'].includes(action.verb) ? 'Delivery unknown. Check before retrying.'
           : 'Biff unavailable. Check the agent identity, biff doctor and daemon status.' }
         if (action.verb === 'snapshot') return { text }
