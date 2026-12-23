@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import fcntl
 import json
 import os
 import re
@@ -680,6 +681,23 @@ def test_mailbox_veto_preserves_diagnostics_and_other_servers(proxy: Path) -> No
         assert _preflight(proxy, root, f"mcp__biff__{tool}") == blocked
         call = {"server_name": "biff", "tool_name": tool, "arguments": {"text": "data"}}
         assert _preflight(proxy, root, "mcp_call_tool", tool_input=call) == blocked
+
+
+def test_launcher_waits_before_restart_withdraws_confirmation(proxy: Path) -> None:
+    root = _enabled(proxy / "repo")
+    _register(proxy)
+    assert "Check /biff:status before" in _run_hook(proxy, root).stdout
+    path = proxy / _SESSIONS / _SEGMENT
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        # Pause a repeat start after locking, while the old success still exists.
+        with path.open("rb") as record:
+            fcntl.flock(record, fcntl.LOCK_EX)
+            launch = pool.submit(_stdio, proxy, root)
+            with pytest.raises(TimeoutError):
+                launch.result(timeout=1)
+            path.with_suffix(".registration").write_bytes(b"")
+        result = launch.result()
+        assert not result.stdout and "mailbox unavailable" in result.stderr
 
 
 @pytest.mark.parametrize("ending", [False, True])

@@ -168,12 +168,14 @@ def record_id(path: Path, root: Path) -> str:
 
 
 @contextmanager
-def locked_record(path: Path, root: Path, sid: str) -> Iterator[float]:
+def locked_record(
+    path: Path, root: Path, sid: str, *, wait: bool = True
+) -> Iterator[float]:
     private_dir(Path.home(), ".punt-labs", "biff", "devin")
     flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
     with os.fdopen(os.open(path, flags), "rb") as record:
         # A late start must not publish confirmation after the matching end.
-        fcntl.flock(record, fcntl.LOCK_EX)
+        fcntl.flock(record, fcntl.LOCK_EX | (0 if wait else fcntl.LOCK_NB))
         info = os.fstat(record.fileno())
         if record_id(path, root) != sid or not os.path.samestat(info, path.lstat()):
             raise RefusedError("session id mismatch; restart Devin")
@@ -198,24 +200,36 @@ def check_profile(profile: Path) -> None:
 
 
 def connect(profile: Path, path: Path, root: Path, proxy: str) -> None:
-    # Stdio can start before the hook. Only absence, never a conflict, is retryable.
+    # Stdio can start before or during the hook. Never retry a conflict.
     deadline = time.monotonic() + 10
     while True:
         try:
             sid = check_record(path, root)
-            check_profile(profile)
-            check_registration(path, sid)
-            break
-        except FileNotFoundError:
+            with locked_record(path, root, sid, wait=False) as age:
+                if age >= MAX_AGE:
+                    raise RefusedError("expired session; restart Devin")
+                check_profile(profile)
+                check_registration(path, sid)
+                # The non-inheritable record descriptor closes at exec, not
+                # between validation and launch or when the proxy exits.
+                launch(proxy, path, root, sid)
+                return
+        except (FileNotFoundError, BlockingIOError):
             if time.monotonic() >= deadline:
                 raise RefusedError(
                     "missing SessionStart confirmation or devin.toml; restart Devin"
                 ) from None
             time.sleep(0.1)
-    verify_handle(Path.home(), path, sid)
-    enabled(root)
-    os.chdir(root)
-    os.execve(proxy, [proxy, "--config", "devin"], proxy_env(sid))  # noqa: S606
+
+
+def launch(proxy: str, path: Path, root: Path, sid: str) -> None:
+    try:
+        verify_handle(Path.home(), path, sid)
+        enabled(root)
+        os.chdir(root)
+        os.execve(proxy, [proxy, "--config", "devin"], proxy_env(sid))  # noqa: S606
+    except OSError as exc:
+        raise RefusedError("mailbox unavailable; check biff doctor") from exc
 
 
 def proxy_env(sid: str) -> dict[str, str]:
