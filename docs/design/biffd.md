@@ -229,6 +229,14 @@ mail a batch leaves: held mail, plus what a consuming relay still holds behind
 its bounded fetch (NATS pulls at most 100 messages per inbox at a time). The
 reconnect summary counts held mail as unread.
 
+For a local relay, the daemon reserves the shared rows in each reply
+until confirmation, for at most 30 seconds. Other sessions skip them
+when fitting batches and computing `more`. The unread total still
+includes them. A retry by the same session can recover the reply.
+The daemon serializes fetch and mark per relay and user, not across
+users or for the duration of the wait for confirmation. Discarding a
+receipt or failing to mark releases the reservation (DES-151).
+
 Two residuals remain, both at-least-once delivery rather than loss:
 
 - An abandoned read still consumes mail from a consuming relay. The client gave

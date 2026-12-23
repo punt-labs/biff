@@ -190,6 +190,7 @@
   "biff.daemon.domain.session_address": "daemon_domain",
   "biff.daemon.domain.session_edit": "daemon_domain",
   "biff.daemon.domain.session_key": "daemon_domain",
+  "biff.daemon.domain.shared_reads": "daemon_domain",
   "biff.daemon.domain.talk_handoff": "daemon_domain",
   "biff.daemon.domain.talk_latch": "daemon_domain",
   "biff.daemon.domain.talk_notices": "daemon_domain",

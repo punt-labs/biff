@@ -157,6 +157,8 @@ async function exercise(peer, owner, prompt) {
     await until('shared delivery', async () => (await sibling.snapshot()).unread === 1)
     await checkOtherAccounts()
     assert.match(await second('read_messages'), /shared-three/)
+    assert.doesNotMatch(await peer('read_messages'), /shared-three/)
+    assert.equal((await owner.snapshot()).unread, 1)
     await second('who')
     await until('confirmed shared read', async () => (await owner.snapshot()).unread === 0)
     assert.doesNotMatch(await peer('read_messages'), /shared-three/)

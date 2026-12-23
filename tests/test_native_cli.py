@@ -104,11 +104,22 @@ else:
 
 
 @pytest.fixture
-def native(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+def native(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, private_port: int) -> Path:
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("HOME", str(tmp_path))
     folder = tmp_path / "bin"
     folder.mkdir()
+    # The console script does not inherit pytest's service-manager patch.
+    # Set the port before either the service spec or run directory imports it.
+    (folder / "sitecustomize.py").write_text(
+        "import sys\n"
+        "if sys.argv[0].endswith('/biff'):\n"
+        "    from biff.wire import default_port\n"
+        f"    default_port.DEFAULT_PORT = {private_port}\n"
+        "    from biff.wire.supervision.host import Detection, ServiceHost\n"
+        "    absent = Detection('absent', None, '')\n"
+        "    ServiceHost.detect = staticmethod(lambda spec: absent)\n"
+    )
     monkeypatch.setenv("PATH", str(folder))
     for name in VERSIONS:
         path = folder / f"custom-{name}"
@@ -140,6 +151,7 @@ def cli(*args: str, code: int = 0) -> str:
         if key.endswith("_BIN") and key.startswith("BIFF_")
     }
     env.update(HOME=str(Path.home()), PATH=os.environ["PATH"], PUNT_TELEMETRY="off")
+    env["PYTHONPATH"] = str(Path.home() / "bin")
     biff = Path(sys.executable).with_name("biff")
     proc = ProcessRun(
         (str(biff), *args), env=env, timeout=40, stdin=""
@@ -154,6 +166,7 @@ def test_subsets(native: Path, mask: int) -> None:
     selection = ",".join(selected) or "none"
     output = cli("install", "--plugins", selection, "--non-interactive")
     assert "All required checks passed" in output
+    assert "not answering" in output
     assert [n for n in VERSIONS if (native / n).exists()] == selected
     assert (native / ".punt-labs/mcp-proxy/biff.toml").exists() == (
         "claude" in selected
@@ -261,6 +274,7 @@ def test_piped_install_confirms_native_updates_in_one_run(native: Path) -> None:
     env.update(
         HOME=str(native),
         PATH=f"{folder}:{os.defpath}",
+        PYTHONPATH=str(folder),
         SHELL="/bin/sh",
         NO_COLOR="1",
         PUNT_TELEMETRY="off",
@@ -419,8 +433,13 @@ def test_machine_doctor_does_not_probe_an_untrusted_checkout(
     repo.mkdir()
     monkeypatch.chdir(repo)
     monkeypatch.setenv("PATH", f"{native}/bin:/usr/bin:/bin")
+    for name in ("systemctl", "launchctl"):
+        command = native / "bin" / name
+        command.write_text('#!/bin/sh\ntouch "$HOME/contacted-manager"\nexit 1\n')
+        command.chmod(0o700)
     ProcessRun(("git", "init", "-q"), timeout=10).require_text()
     assert "All required checks passed" in cli("install", "--plugins", "none")
+    assert not (native / "contacted-manager").exists()
     assert not (repo / ".punt-labs").exists()
 
 

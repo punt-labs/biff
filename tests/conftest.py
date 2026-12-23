@@ -26,6 +26,24 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
 
 
+@pytest.fixture
+def private_port() -> Iterator[int]:
+    """Reserve a loopback port that cannot answer the installer's health check."""
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        yield sock.getsockname()[1]
+
+
+@pytest.fixture
+def isolated_doctor(monkeypatch: pytest.MonkeyPatch, private_port: int) -> None:
+    """Point in-process installer checks away from the operator's service."""
+
+    def port(_self: object) -> tuple[int, None]:
+        return private_port, None
+
+    monkeypatch.setattr("biff.cli.daemon_doctor.DaemonChecks._port", port)
+
+
 @pytest.fixture(autouse=True)
 def _restore_logging() -> Iterator[None]:  # pyright: ignore[reportUnusedFunction]
     """Undo what a test's in-process ``biff`` command did to the logging tree.

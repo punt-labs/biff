@@ -820,6 +820,7 @@ class TestInstallProvisionsHome:
         assert "home directory" in result.output
 
 
+@pytest.mark.usefixtures("isolated_doctor")
 class TestInstallWritesNoGuide:
     """``install`` is software-only: no guide file, no ``CLAUDE.md`` import.
 
@@ -881,6 +882,7 @@ class TestInstallWritesNoGuide:
         assert host.read_text() == "# My global rules\n"
 
 
+@pytest.mark.usefixtures("isolated_doctor")
 class TestInstallLeavesRepoAlone:
     """`biff install` is machine scope: it never writes this clone's git hooks.
 

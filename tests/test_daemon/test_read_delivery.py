@@ -127,6 +127,54 @@ async def test_a_held_reply_marks_mail_read_only_when_confirmed(
     assert _bodies(await kai.request("read")) == []
 
 
+async def test_pending_shared_read_leaves_other_mail_available(
+    harness: Harness,
+) -> None:
+    first = await harness.connect("first", "kai", client="mcp")
+    second = await harness.connect("second", "kai", client="mcp")
+    eric = await harness.connect("sender", "eric")
+    await second.request("tty", name="other")
+    await eric.request("write", to="kai", message="shared")
+    held = await first.request_held("read")
+    assert _bodies(held.result) == ["shared"]
+    await eric.request("write", to="kai:other", message="directed")
+    await eric.request("write", to="kai", message="later")
+    reply = await second.request("read")
+    assert sorted(_bodies(reply)) == ["directed", "later"]
+    assert _more(reply) == 0
+    assert _bodies((await first.request_held("read")).result) == ["shared"]
+    await held.confirm()
+    assert not _bodies(await second.request("read"))
+
+
+async def test_racing_sessions_receive_one_copy(harness: Harness) -> None:
+    first = await harness.connect("first", "kai", client="mcp")
+    second = await harness.connect("second", "kai", client="mcp")
+    eric = await harness.connect("sender", "eric")
+    await eric.request("write", to="kai", message="shared")
+    replies = await asyncio.gather(
+        first.request_held("read"), second.request_held("read")
+    )
+    assert [body for r in replies for body in _bodies(r.result)] == ["shared"]
+    for reply in replies:
+        await reply.confirm()
+
+
+async def test_abandoned_shared_read_survives_exit(harness: Harness) -> None:
+    first = await harness.connect("first", "kai", client="mcp")
+    second = await harness.connect("second", "kai", client="mcp")
+    eric = await harness.connect("sender", "eric")
+    await eric.request("write", to="kai", message="shared")
+    held = await first.request_held("read")
+    assert _bodies(held.result) == ["shared"]
+    await first.close()
+    resumed = await harness.connect("first", "kai", client="mcp")
+    assert _bodies((await resumed.request_held("read")).result) == ["shared"]
+    await resumed.request("end")
+    assert _bodies(await second.request("read")) == ["shared"]
+    assert not _bodies(await second.request("read"))
+
+
 async def test_a_sent_reply_consumes_the_mail_it_carried(harness: Harness) -> None:
     kai = await harness.connect("s-kai", "kai")
     eric = await harness.connect("s-eric", "eric")
