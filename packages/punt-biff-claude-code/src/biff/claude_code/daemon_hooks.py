@@ -112,16 +112,20 @@ class HookRequest:
         if not enabled:
             return None
         if self.event == "unread-nudge":
-            return await asyncio.to_thread(self._nudge)
+            return await self._nudge()
         if self.event in {"session-start", "session-resume"}:
             return await self.start()
         return await asyncio.to_thread(self.context)
 
-    def _nudge(self) -> dict[str, object] | None:
+    async def _nudge(self) -> dict[str, object] | None:
         routing = HookDaemon.routing_of(self.payload)
         if routing is None:
             return None
-        return UnreadNudge(routing).check(self.payload)
+        nudge = UnreadNudge(routing)
+        if self.payload.get("arrival_source") == "live":
+            daemon = HookDaemon.for_host(start=False, run=self.run)
+            return await nudge.live(daemon, self.payload)
+        return await asyncio.to_thread(nudge.check, self.payload)
 
     def context(self) -> dict[str, object] | None:
         """Compute compact and post-tool responses with the CLI's handlers."""

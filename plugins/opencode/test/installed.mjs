@@ -396,8 +396,10 @@ try {
   if (process.env.BIFF_TEST_PEER) {
     // In-process attachments discover the daemon through the test runner's home.
     process.env.HOME = env.HOME
-    await withDevin({ root, repo, directory, env }, async (peer, owner) => {
+    await withDevin({ root, repo, directory, env }, async (peer, owner, prompt) => {
       await peer('tty', { name: 'peer' })
+      await peer('set_poll_interval', { interval: '5m' })
+      assert.equal(prompt(), '')
       assert.match(await peer('who'), /devin:peer\s+\[A\]\s+manager/)
       await peer('write', { to: 'opencode:alpha', message: 'peer greeting' })
       await until(async () => JSON.parse(await run(peers[0].id, 'snapshot')).unread === 1)
@@ -408,6 +410,12 @@ try {
         `return await tools.biff.write({to: 'devin:peer', message: 'agent reply'})`], peers[0].id)
       assert.ok(next.notified, 'no content-free model notice')
       assert.match(next.results[0], /peer greeting/)
+      assert.equal((await owner.snapshot()).unread, 1)
+      const notice = prompt()
+      assert.match(notice, /1 unread biff message/)
+      assert.doesNotMatch(notice, /agent reply/)
+      assert.equal(JSON.parse(notice).hookSpecificOutput.hookEventName, 'UserPromptSubmit')
+      assert.equal(prompt(), '', 'duplicate prompt notice')
       assert.equal((await owner.snapshot()).unread, 1)
       const ctrl = new AbortController()
       try {

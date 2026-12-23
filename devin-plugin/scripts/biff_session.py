@@ -198,6 +198,9 @@ def relay(event: str, home: Path, root: Path, path: Path) -> None:
         raise RefusedError("session id mismatch; restart Devin")
     # Never forward prompt text, tool arguments or client-supplied account fields.
     body = {"session_id": sid, "cwd": str(root)}
+    if event == "unread-nudge":
+        body["hook_event_name"] = "UserPromptSubmit"
+        body["arrival_source"] = "live"
     try:
         enabled(root)
         check_profile(home / ".punt-labs/mcp-proxy/devin.toml")

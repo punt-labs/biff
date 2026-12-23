@@ -14,5 +14,6 @@ export function launcher(plugin: string) {
     return command
   }
   const args = server.args.map((arg: string) => arg.replaceAll('${CLAUDE_PLUGIN_ROOT}', plugin))
-  return { command: server.command, args, start: hook('SessionStart'), end: hook('SessionEnd') }
+  return { command: server.command, args, start: hook('SessionStart'),
+    prompt: hook('UserPromptSubmit'), end: hook('SessionEnd') }
 }

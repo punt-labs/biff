@@ -13,7 +13,7 @@ import { launcher } from './devin-launcher.ts'
 export async function withDevin({ root, repo, directory, env }, exercise) {
   const plugin = join(root, `Devin plugin ${randomUUID()}`)
   cpSync(new URL('../../../devin-plugin/', import.meta.url), plugin, { recursive: true })
-  const { command, args, start, end } = launcher(plugin)
+  const { command, args, start, prompt, end } = launcher(plugin)
   const span = randomUUID().replaceAll('-', '').slice(0, 16)
   const trace = randomUUID().replaceAll('-', '')
   const options = { cwd: directory, env: { ...env, DEVIN_PROJECT_DIR: repo,
@@ -63,7 +63,7 @@ export async function withDevin({ root, repo, directory, env }, exercise) {
       await exercise(async (name, args = {}) => {
         const result = await request('tools/call', { name, arguments: args })
         return result.content[0].text
-      }, owner)
+      }, owner, () => hook('UserPromptSubmit', prompt).toString().trim())
     } finally {
       child.stdin.end()
       const timeout = setTimeout(() => child.kill('SIGKILL'), 3000)

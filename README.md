@@ -525,9 +525,11 @@ contains the proxy and hooks, not the experimental wake watcher.
 
 Use `who`, `read`, `write` and `wall` during a turn. Check the mailbox
 identity before reading. A polling rule does not schedule a turn.
-With Devin CLI 3000.17.20, a real message was available through
-`read_messages` but triggered neither a watcher nor a prompt reminder.
-Desktop and Cloud delivery are unverified.
+With polling enabled, the prompt hook checks for new mail when you submit
+a prompt. It asks the daemon for a count without marking messages read.
+The reminder contains no sender text. A muted session or unavailable
+daemon can leave the prompt silent. Use `read_messages` to check directly.
+An idle client receives no new turn. Desktop and Cloud delivery are unverified.
 
 Startup ignores `.punt-labs/biff/wake`. The experimental Node helper
 in [v1.29.1](https://github.com/punt-labs/biff/tree/v1.29.1/devin-plugin)

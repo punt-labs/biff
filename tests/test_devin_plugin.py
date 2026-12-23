@@ -211,6 +211,26 @@ def test_session_lifetime_and_concurrent_launchers(proxy: Path) -> None:
     assert _stdio(proxy, root, _OTHER_TRACE).stdout.strip() == "two"
 
 
+def test_prompt_names_the_event_without_forwarding_input(proxy: Path) -> None:
+    root = _enabled(proxy / "repo")
+    assert _run_hook(proxy, root).stdout
+    payload = json.dumps(
+        {
+            "session_id": "test-session-id",
+            "hook_event_name": "PostToolUse",
+            "prompt": "private prompt",
+            "tool_input": {"user": "other"},
+        }
+    )
+    result = _run_hook(proxy, root, event="UserPromptSubmit", payload=payload)
+    assert json.loads(result.stdout) == {
+        "cwd": str(root),
+        "session_id": "test-session-id",
+        "hook_event_name": "UserPromptSubmit",
+        "arrival_source": "live",
+    }
+
+
 def test_retire_after_disable_without_relay(proxy: Path) -> None:
     root = _enabled(proxy / "repo")
     assert _run_hook(proxy, root).stdout

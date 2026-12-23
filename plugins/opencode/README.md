@@ -180,7 +180,8 @@ against the same private daemon. This also requires `sh`, `python3` and
 `mcp-proxy` 0.7.0 or newer on PATH. The checkout defaults to Claude.
 The fixture opens an authenticated session for `devin` before simulating
 Devin's lifecycle events. It checks the hook's handle, the MCP roster,
-two-way mail, an OpenCode next-turn notice and OpenCode wake. Reads by
+two-way mail, next-prompt notices in both directions and OpenCode wake.
+The Devin hook must announce the reply once without exposing or reading it. Reads by
 Claude and a second Devin session must leave the directed reply unread.
 This tests routing after attachment, not account authorization. A
 signed-in Devin client still needs to establish its own attachment.
