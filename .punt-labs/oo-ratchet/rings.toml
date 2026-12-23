@@ -30,6 +30,7 @@ domain = [
     "biff.daemon.app",
     "biff.daemon.domain",
     "biff.daemon.operations",
+    "biff.daemon.operations.account_auth",
     "biff.daemon.operations.session_admission",
     "biff.daemon.stores",
     "biff.daemon.domain.environment",

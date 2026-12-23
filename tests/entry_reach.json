@@ -55,6 +55,7 @@
     "biff.daemon.operations._talk_accept",
     "biff.daemon.operations._talk_invite",
     "biff.daemon.operations._talk_target",
+    "biff.daemon.operations.account_auth",
     "biff.daemon.operations.acks",
     "biff.daemon.operations.activity_count",
     "biff.daemon.operations.arrival_poll",

@@ -16,7 +16,11 @@ from biff.daemon.domain.run_ledger import RunLedger
 from biff.daemon.domain.session_key import SessionKey
 from biff.daemon.domain.tasks import spawn_supervised
 from biff.daemon.operations.attachment import Attachment
-from biff.daemon.operations.session_admission import check_held, check_new
+from biff.daemon.operations.session_admission import (
+    account_policy,
+    check_held,
+    check_new,
+)
 from biff.daemon.operations.session_hold import SessionHold, SessionLife
 from biff.wire.frame_reply import ErrorCode
 from biff.wire.session_id import CLAUDE_CODE_ROLE, CLI_ROLE, derive_routing_id
@@ -25,6 +29,7 @@ if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Callable, Sequence
     from contextlib import AbstractAsyncContextManager
 
+    from biff.daemon.operations.account_auth import AccountAuth
     from biff.daemon.operations.cli_context import CliContext
     from biff.daemon.operations.harness_record_port import HarnessRecordStore
     from biff.daemon.operations.heartbeat import Heartbeat
@@ -336,6 +341,7 @@ class SessionTable:
     """Every session the daemon holds, get-or-create by session id and role."""
 
     __slots__ = (
+        "_accounts",
         "_locks",
         "_records",
         "_registrar",
@@ -344,6 +350,7 @@ class SessionTable:
         "_users",
     )
 
+    _accounts: AccountAuth
     _registrar: SessionRegistrar
     _records: HarnessRecordStore
     _sink: Callable[[Session, Sequence[Message]], object] | None
@@ -363,6 +370,7 @@ class SessionTable:
         """
         self = super().__new__(cls)
         self._registrar = registrar
+        self._accounts = account_policy()
         self._records = records
         self._sink = None
         self._sessions = {}
@@ -404,6 +412,9 @@ class SessionTable:
             session = self._sessions.get(key)
             reopened = session is not None
             if session is None:
+                self._accounts.require(
+                    hello, resolved.config.user, registration, restoring=restoring
+                )
                 check_new(hello, resolved.config.user, key, registration)
                 relay = relays.acquire(resolved)  # refuses before anything is kept
                 with self._records.kept_while_opening(
@@ -430,10 +441,12 @@ class SessionTable:
                 if self._sink is not None:
                     session.outbox.seal(partial(self._sink, session))
             else:
+                self._accounts.require(hello, session.context.user, registration)
                 self._check_held(session, hello, registration)
                 session.check_same(resolved, named=bool(hello.user))
                 if session.is_dormant:
                     await session.revive()
+                    self._check_held(session, hello, registration)
             if hello.client == "cli":
                 await session.touch()
             attachment = session.attach(hello.main_agent_id)
@@ -485,6 +498,7 @@ class SessionTable:
             if session is None:
                 msg = f"biffd holds no session {hello.session_id}; nothing to end"
                 raise RefusalError.of(ErrorCode.SESSION_ENDED, msg)
+            self._accounts.require(hello, session.context.user, None)
             self._check_held(session, hello, None)
             session.check_ends_for(hello)
             return session.attach_as(hello.main_agent_id)

@@ -99,7 +99,7 @@ function bearer(binding: string): Record<string, string> {
   return { Authorization }
 }
 
-export type Identity = { id: string, run: string, cwd: string, user: string }
+export type Identity = { id: string, run: string, cwd: string, user: string, observerProof?: string }
 export type Snapshot = { address: string, unread: number, enabled: boolean, talk: boolean, wall: boolean,
   manager?: string, peer?: string, online?: number, observedAt?: number, wallText?: string, expiresAt?: number }
 export type ToolResult = { content: { type: 'text', text: string }[], isError?: boolean }
@@ -144,6 +144,7 @@ export async function attach(identity: Identity, stop: AbortSignal, ends = false
             } catch { fail() }
           })
           socket.send(JSON.stringify({ version, type: 'hello', client: 'plugin', mac, user: identity.user,
+            ...(identity.observerProof ? { account_proof: identity.observerProof, current_run_only: true } : {}),
             session_id: identity.id, main_agent_id: identity.run, cwd: identity.cwd, ends, relay: {} }))
         } catch { fail() }
       })

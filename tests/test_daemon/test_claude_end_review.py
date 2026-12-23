@@ -170,6 +170,26 @@ async def test_a_queued_end_after_a_queued_hello_does_not_end_the_reopened_sessi
     assert len(harness.daemon.status().sessions) == 1
 
 
+async def test_end_queued_behind_resume_cannot_close_the_successor(
+    harness: Harness,
+) -> None:
+    old = await seat(harness, "overlap", run="first")
+    table = harness.daemon._core.sessions
+    key = SessionKey.for_agent("overlap")
+    async with table.guard(key):
+        resume = asyncio.create_task(
+            harness.connect("overlap", "kai", client="mcp", main_agent_id="second")
+        )
+        await until(lambda: table._users[key] == 2)
+        stale = asyncio.ensure_future(old.client.request("end"))
+        await until(lambda: table._users[key] == 3)
+    successor = await resume
+    await asyncio.gather(stale, return_exceptions=True)
+    (live,) = harness.daemon.status().sessions
+    assert live.run == "second"
+    assert "kai" in str(await successor.request("status"))
+
+
 class FlippingRelay(LoggingRelay):
     """A relay whose tty name changes hands just before it is released."""
 

@@ -548,6 +548,8 @@ def _devin(root: Path, version: str) -> None:
     assert "private wall text" not in result.stdout
     assert "biff doctor" in result.stdout and "unavailable" in result.stdout
     assert json.loads((home / "startup.json").read_text()) == {
+        "user": "devin",
+        "account_proof": "",
         "session_id": "release-check",
         "cwd": str(consumer),
         "expected_session_key": SessionRouting("release-check").session_key("devin"),

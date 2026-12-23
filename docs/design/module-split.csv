@@ -217,6 +217,7 @@ biff.daemon.operations._status_report,daemon,application,punt-biff-daemon,operat
 biff.daemon.operations._talk_accept,daemon,application,punt-biff-daemon,operations,,no,
 biff.daemon.operations._talk_invite,daemon,application,punt-biff-daemon,operations,,no,
 biff.daemon.operations._talk_target,daemon,application,punt-biff-daemon,operations,,no,
+biff.daemon.operations.account_auth,daemon,domain,punt-biff-daemon,operations,,no,
 biff.daemon.operations.acks,daemon,application,punt-biff-daemon,operations,,no,
 biff.daemon.operations.activity_count,daemon,application,punt-biff-daemon,operations,,no,
 biff.daemon.operations.arrival_poll,daemon,application,punt-biff-daemon,operations,,no,

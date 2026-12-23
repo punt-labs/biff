@@ -217,6 +217,7 @@
   "biff.daemon.operations._talk_accept": "daemon_application",
   "biff.daemon.operations._talk_invite": "daemon_application",
   "biff.daemon.operations._talk_target": "daemon_application",
+  "biff.daemon.operations.account_auth": "daemon_domain",
   "biff.daemon.operations.acks": "daemon_application",
   "biff.daemon.operations.activity_count": "daemon_application",
   "biff.daemon.operations.arrival_poll": "daemon_application",

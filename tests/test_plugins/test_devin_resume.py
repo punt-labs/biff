@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from biff.client.markers import write_wall_marker
-from biff.wire.run_dir import RunDir
+from biff.relay import LocalRelay
 from tests.test_daemon.conftest import Harness
 from tests.test_devin_plugin import (
     _OTHER_TRACE,
@@ -20,29 +20,33 @@ from tests.test_devin_plugin import (
     _run_hook,
     _stdio,
 )
+from tests.test_plugins.test_devin_reconnect import _private_home
 
 
 @pytest.mark.skipif(shutil.which("mcp-proxy") is None, reason="requires mcp-proxy")
 @pytest.mark.parametrize("late_prompt", [True, False])
 @pytest.mark.parametrize("account", ["kai", "devin"])
 async def test_late_end_cannot_close_a_resumed_devin_session(
-    tmp_path: Path, daemon_harness: Harness, account: str, *, late_prompt: bool
+    tmp_path: Path,
+    account_key: str,
+    daemon_harness: Harness,
+    account: str,
+    *,
+    late_prompt: bool,
 ) -> None:
-    home = tmp_path / "home"
-    assert home == Path.home()
-    for directory in (home, home / ".punt-labs", home / ".punt-labs/biff"):
-        directory.mkdir(exist_ok=True, mode=0o700)
-        directory.chmod(0o700)
-    run = RunDir.default().path
-    run.mkdir(mode=0o700)
-    for source in (daemon_harness.run_dir.token_path, daemon_harness.run_dir.port_path):
-        (run / source.name).hardlink_to(source)
+    home = _private_home(tmp_path, daemon_harness)
     root = _enabled(tmp_path / "workspace")
     session = "resumed-devin"
 
     async def hook(trace: str, event: str) -> str:
         result = await asyncio.to_thread(
-            _run_hook, home, root, traceparent=trace, session_id=session, event=event
+            _run_hook,
+            home,
+            root,
+            traceparent=trace,
+            session_id=session,
+            event=event,
+            account_key=account_key,
         )
         assert not result.stderr, result.stderr
         assert "could not open" not in result.stdout
@@ -50,13 +54,11 @@ async def test_late_end_cannot_close_a_resumed_devin_session(
 
     handle = home / ".punt-labs/biff/sessions" / session / "handle"
     other_run = str(int(_OTHER_TRACE.split("-")[2], 16))
-    owner = await daemon_harness.connect(
-        session,
-        account,
-        cwd=str(root),
-        client="mcp",
-        main_agent_id="" if account == "devin" else other_run,
-    )
+    owner = None
+    if account != "devin":
+        owner = await daemon_harness.connect(
+            session, account, cwd=str(root), client="mcp", main_agent_id=other_run
+        )
     before = daemon_harness.daemon.status().sessions
     write_wall_marker(
         str(root), "private wall text", datetime.now(UTC) + timedelta(hours=1)
@@ -115,12 +117,16 @@ async def test_late_end_cannot_close_a_resumed_devin_session(
         assert "unread" not in notice
         assert "mailbox" in notice and "unavailable" in notice
         assert not (daemon_harness.unread_dir / f"{session}.nudged").exists()
-    sibling = await daemon_harness.connect("sibling", account, cwd=str(root))
-    assert "private letter" in str(await sibling.request("read"))
+    relay = LocalRelay(daemon_harness.factory.built[0])
+    assert "private letter" in {m.body for m in await relay.fetch_user_inbox(account)}
     await hook(_OTHER_TRACE, "SessionEnd")
     assert not handle.exists()
     records = home / ".punt-labs/biff/devin"
     assert not list(records.iterdir())
     if account != "devin":
+        assert owner is not None
         assert daemon_harness.daemon.status().sessions[0] == before[0]
         assert "kai:" in str(await owner.request("status"))
+    else:
+        (remaining,) = daemon_harness.daemon.status().sessions
+        assert remaining.session_id == "sender"

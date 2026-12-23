@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal
 
 from biff.client.environment import ClientEnvironment
@@ -24,6 +24,7 @@ class ClientIdentity:
     ends: bool = False
     expected_session_key: str | None = None
     current_run_only: Literal[True] | None = None
+    account_proof: str | None = field(default=None, repr=False)
 
     def hello(self, mac: str) -> Hello:
         """Return the hello that carries *mac* and these caller facts.
@@ -38,6 +39,7 @@ class ClientIdentity:
             main_agent_id=self.main_agent_id,
             cwd=self.cwd,
             user=ClientEnvironment.user(self.user, os.environ),
+            account_proof=self.account_proof,
             ends=self.ends,
             expected_session_key=self.expected_session_key,
             current_run_only=self.current_run_only,

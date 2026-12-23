@@ -18,12 +18,21 @@ if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
     from biff.daemon.domain.params import Params
+    from biff.daemon.operations.attachment import Attachment
     from biff.daemon.operations.sessions import Session, SessionTable
     from biff.wire.session_store_port import SessionStore
 
 __all__ = ["SessionMethods"]
 
 type Handler = Callable[[Session, SessionVerbs, Params], Awaitable[CommandResult]]
+
+
+async def _result(command: Awaitable[CommandResult]) -> CommandResult:
+    try:
+        return await command
+    except ValueError as exc:
+        msg = f"Error: {exc}"
+        return CommandResult(text=msg, json_data={"error": msg}, error=True)
 
 
 @final
@@ -36,11 +45,10 @@ class SessionMethods:
     method.  The repo pointer stays with the caller, so no verb writes it.
     """
 
-    __slots__ = ("_ender", "_live", "_store", "_table")
+    __slots__ = ("_ender", "_store", "_table")
 
     _store: SessionStore
     _ender: SessionEnd
-    _live: SessionTable
     _table: dict[str, Handler]
 
     def __new__(cls, store: SessionStore, live: SessionTable) -> Self:
@@ -51,14 +59,12 @@ class SessionMethods:
         """
         self = super().__new__(cls)
         self._store = store
-        self._live = live
         self._ender = SessionEnd(live)
         self._table = {
             "session_new": self._new,
             "session_ls": self._ls,
             "session_use": self._use,
             "session_end": self._ender.end_shell,
-            "end": self._ender.end,
             "arrivals": ArrivalsReading.handle,
             "channel_ack": ChannelCheckMethods.ack,
         }
@@ -67,19 +73,20 @@ class SessionMethods:
     @property
     def names(self) -> tuple[str, ...]:
         """The served method names."""
-        return tuple(self._table)
+        return ("end", *self._table)
 
-    async def call(self, session: Session, method: str, p: Params) -> CommandResult:
-        """Run the verb *method* for *session*.
+    async def call(
+        self, attachment: Attachment, method: str, p: Params
+    ) -> CommandResult:
+        """Run the verb *method* for *attachment*.
 
         Raises:
             KeyError: *method* is not one of :attr:`names`.
         """
-        try:
-            return await self._table[method](session, self._verbs(session), p)
-        except ValueError as exc:
-            msg = f"Error: {exc}"
-            return CommandResult(text=msg, json_data={"error": msg}, error=True)
+        if method == "end":
+            return await _result(self._ender.end(attachment, p))
+        session = attachment.session
+        return await _result(self._table[method](session, self._verbs(session), p))
 
     def _verbs(self, session: Session) -> SessionVerbs:
         ctx = session.context

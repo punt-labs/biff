@@ -36,6 +36,24 @@ class HookRequest:
     event: str
     payload: dict[str, object]
 
+    def _daemon(self) -> HookDaemon:
+        user = self.payload.get("user", "")
+        proof = self.payload.get("account_proof")
+        end = (
+            self.payload.get("rollback_proof")
+            if self.event == "session-start"
+            else proof
+        )
+        if (
+            not isinstance(user, str)
+            or not isinstance(proof, str | None)
+            or not isinstance(end, str | None)
+        ):
+            raise ValueError("invalid account proof")
+        return HookDaemon.for_host(
+            start=False, run=self.run, account=(user, proof, end)
+        )
+
     @property
     def run(self) -> str:
         """Return only the harness PID supplied by the authenticated proxy."""
@@ -123,7 +141,7 @@ class HookRequest:
             return None
         nudge = UnreadNudge(routing)
         if self.payload.get("arrival_source") == "live":
-            daemon = HookDaemon.for_host(start=False, run=self.run)
+            daemon = self._daemon()
             return await nudge.live(daemon, self.payload)
         return await asyncio.to_thread(nudge.check, self.payload)
 
@@ -145,7 +163,7 @@ class HookRequest:
         note = ""
         key = None
         with Fault.recording_exception() as fault:
-            daemon = HookDaemon.for_host(start=False, run=self.run)
+            daemon = self._daemon()
             key = await DaemonSessionOpener(daemon).open(self.payload)
             if key is None:
                 note = (
@@ -186,7 +204,7 @@ class HookRequest:
 
     async def end(self, *, enabled: bool) -> None:
         """Keep replaced runs intact and end known sessions even after disable."""
-        daemon = HookDaemon.for_host(start=False, run=self.run)
+        daemon = self._daemon()
         routing = daemon.routing_of(self.payload)
         if routing is None or (not enabled and not daemon.handles.read(routing)):
             return

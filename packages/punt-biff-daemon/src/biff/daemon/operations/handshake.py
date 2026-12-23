@@ -83,6 +83,7 @@ class ServerHandshake:
             raise HandshakeRefusedError(msg)
         try:
             attachment = await self._attach(hello)
+            attachment.restrict_methods(hello)
         except RefusalError as exc:
             await wire.send(Reply(id=_HELLO_ID, error=exc.reply_error))
             raise HandshakeRefusedError(str(exc)) from exc

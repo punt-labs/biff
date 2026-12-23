@@ -110,9 +110,12 @@ class DaemonSessionOpener:
         )
 
     async def _abandon(self, routing: SessionRouting, data: dict[str, object]) -> None:
-        """Undo a partial open: biffd has the session, the files are not all here."""
-        self._daemon.forget(routing)
-        await DaemonSessionCloser(self._daemon).end(data)
+        """Undo a partial open without removing the files of a newer run."""
+        outcome = await DaemonSessionCloser(self._daemon).end(data)
+        if outcome in {"refused", "uncertain"} and not self._daemon.newer_run_holds(
+            routing
+        ):
+            self._daemon.forget(routing)
 
     @staticmethod
     async def _status(client: DaemonConnection) -> dict[str, object]:

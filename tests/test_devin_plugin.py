@@ -74,6 +74,8 @@ def test_explicit_checkout_only(tmp_path: Path) -> None:
     assert not result.stderr
     assert "unavailable" in result.stdout
     assert json.loads((tmp_path / "startup.json").read_text()) == {
+        "user": "devin",
+        "account_proof": "",
         "session_id": "test-session-id",
         "cwd": str(project),
         "expected_session_key": SessionRouting("test-session-id").session_key("devin"),
@@ -136,6 +138,7 @@ def _run_hook(
     payload: str | None = None,
     cwd: Path | None = None,
     no_home: bool = False,
+    account_key: str = "",
 ) -> subprocess.CompletedProcess[str]:
     hooks = json.loads((_SURFACE / "hooks.json").read_text())
     command = hooks[event][0]["hooks"][0]["command"]
@@ -147,6 +150,7 @@ def _run_hook(
             "DEVIN_PROJECT_DIR": str(project),
             "DEVIN_PLUGIN_ROOT": str(_SURFACE),
             "DEVIN_TRACEPARENT": traceparent,
+            "BIFF_ACCOUNT_KEY": account_key,
             "GIT_CEILING_DIRECTORIES": str(home.parent),
             "BIFF_RELAY_TOKEN": "test-sensitive-relay-value",
             "MCP_BIFF_DAEMON_TOKEN": "test-sensitive-daemon-value",
@@ -161,7 +165,7 @@ def _run_hook(
 
 
 def _stdio(
-    home: Path, cwd: Path, trace: str = TRACEPARENT
+    home: Path, cwd: Path, trace: str = TRACEPARENT, *, account_key: str = ""
 ) -> subprocess.CompletedProcess[str]:
     server = json.loads((_SURFACE / ".mcp.json").read_text())["mcpServers"]["biff"]
     assert server["command"] == "python3"
@@ -173,6 +177,7 @@ def _stdio(
             "PATH": os.environ["PATH"],
             "HOME": str(home),
             "DEVIN_TRACEPARENT": trace,
+            "BIFF_ACCOUNT_KEY": account_key,
             "CLAUDE_CODE_SESSION_ID": "do-not-inherit",
         },
         text=True,
@@ -264,6 +269,8 @@ def test_prompt_names_the_event_without_forwarding_input(proxy: Path) -> None:
     )
     result = _run_hook(proxy, root, event="UserPromptSubmit", payload=payload)
     assert json.loads(result.stdout) == {
+        "user": "devin",
+        "account_proof": "",
         "cwd": str(root),
         "session_id": "test-session-id",
         "hook_event_name": "UserPromptSubmit",
@@ -342,6 +349,8 @@ def test_retire_after_disable_relays_only_matching_end(proxy: Path) -> None:
     assert record.exists()
     end = _run_hook(proxy, root, event="SessionEnd")
     assert json.loads(end.stdout) == {
+        "user": "devin",
+        "account_proof": "",
         "cwd": str(root),
         "session_id": "test-session-id",
         "expected_session_key": SessionRouting("test-session-id").session_key("devin"),
@@ -579,6 +588,8 @@ def test_worktree_and_redacted_relay(proxy: Path) -> None:
     result = _run_hook(proxy, work, payload=payload, cwd=child)
     assert str(work) not in result.stdout
     assert json.loads((proxy / "startup.json").read_text()) == {
+        "user": "devin",
+        "account_proof": "",
         "session_id": "one",
         "cwd": str(work),
         "expected_session_key": SessionRouting("one").session_key("devin"),

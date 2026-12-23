@@ -544,18 +544,18 @@ async def test_a_client_with_no_tracker_is_not_a_legacy_client(rig: DaemonRig) -
 async def test_a_default_caller_is_who_an_unstamped_call_acts_as(
     rig: DaemonRig,
 ) -> None:
-    devin = await rig.client(
-        "devin",
-        default_caller=CallerIdentity("fixed-startup", "devin"),
+    agent = await rig.client(
+        "bot",
+        default_caller=CallerIdentity("fixed-startup", "bot"),
         stamped=False,
         bound=False,
     )
 
-    text = (await devin.client.call_tool("who", {})).data
+    text = (await agent.client.call_tool("who", {})).data
 
     assert (
-        "devin" in text,
-        devin.state.bound_session_id,
+        "bot" in text,
+        agent.state.bound_session_id,
         any(s.session_id == "fixed-startup" for s in rig.daemon.status().sessions),
     ) == (True, "fixed-startup", True)
 
@@ -572,16 +572,16 @@ async def test_an_unstamped_call_with_no_default_caller_is_refused(
 async def test_an_unstamped_client_calls_as_the_launch_identity_not_its_session(
     rig: DaemonRig,
 ) -> None:
-    devin = await rig.client(
-        "devin",
-        default_caller=CallerIdentity("fixed-startup", "devin"),
+    agent = await rig.client(
+        "bot",
+        default_caller=CallerIdentity("fixed-startup", "bot"),
         stamped=False,
         bound=False,
     )
 
-    await devin.call("who")
+    await agent.call("who")
 
-    assert devin.state.bound_session_id == "fixed-startup"
+    assert agent.state.bound_session_id == "fixed-startup"
 
 
 async def test_an_unstamped_call_with_no_default_caller_is_refused_through_call(

@@ -165,15 +165,20 @@ class _Endpoint:
         session = headers.get("x-biff-session", "")
         run = headers.get("x-biff-run", "")
         registration = ""
+        user = ""
+        proof = ""
         if session.startswith("biff.v1."):
-            registration = session
-            session, run = self._registered(registration, cwd)
+            reference, _, proof = session.removeprefix("biff.v1.").partition(".")
+            registration = "biff.v1." + reference
+            session, run, user = self._registered(registration, cwd)
         hello = Hello(
             client="mcp",
             mac="0" * 64,
             cwd=cwd,
             session_id=session,
             main_agent_id=run,
+            user=user,
+            account_proof=proof or None,
         )
         async with asyncio.timeout(self.core.attach_timeout):
             resolved = await self.core.resolver.resolve(hello)
@@ -186,12 +191,12 @@ class _Endpoint:
             registration=registration,
         )
 
-    def _registered(self, reference: str, cwd: str) -> tuple[str, str]:
+    def _registered(self, reference: str, cwd: str) -> tuple[str, str, str]:
         for held in self.core.sessions.snapshot().values():
             if held.life.is_ended:
                 continue
             if held.cwd == cwd and held.life.proxy.matches(reference, held.run):
-                return held.session_id, held.run
+                return held.session_id, held.run, held.context.user
         raise ValueError("no current MCP registration")
 
     async def websocket(self, ws: WebSocket) -> None:

@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import fcntl
 import hashlib
+import hmac
 import json
 import os
 import re
+import secrets
 import shutil
 import stat
 import subprocess
@@ -22,6 +24,7 @@ TRACE = re.compile(r"00-([0-9a-f]{32})-([0-9a-f]{16})-[0-9a-f]{2}")
 SESSION = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}")
 REGISTRATION = re.compile(r"biff\.v1\.[0-9a-f]{48}")
 MAX_AGE = 24 * 3600
+ACCOUNT_KEY = os.environ.pop("BIFF_ACCOUNT_KEY", "")
 
 
 class RefusedError(Exception):
@@ -223,11 +226,22 @@ def connect(profile: Path, path: Path, root: Path, proxy: str) -> None:
             time.sleep(0.1)
 
 
+def account_mac(*fields: str) -> str:
+    """Bind the host's account to this operation without sending its key."""
+    if not re.fullmatch("[0-9a-f]{64}", ACCOUNT_KEY):
+        return ""
+    message = json.dumps(["biff-account-v1", "devin", *fields]).encode()
+    return hmac.digest(bytes.fromhex(ACCOUNT_KEY), message, "sha256").hex()
+
+
 def launch(proxy: str, path: Path, root: Path, sid: str, reference: str) -> None:
     try:
         verify_handle(Path.home(), path, sid)
         enabled(root)
         os.chdir(root)
+        proof = account_mac("mcp", sid, str(int(path.name, 16)), str(root), reference)
+        if proof:
+            reference += "." + proof
         env = proxy_env(reference)
         os.execve(proxy, [proxy, "--config", "devin"], env)  # noqa: S606
     except OSError as exc:
@@ -352,6 +366,12 @@ def check_prompt(home: Path, root: Path, path: Path, sid: str) -> None:
         unavailable("session changing")
 
 
+def hook_proof(event: str, sid: str, run: str, root: Path) -> str:
+    stamp = f"{int(time.time())}.{secrets.token_hex(16)}"
+    mac = account_mac(event, sid, run, str(root), stamp)
+    return f"{stamp}.{mac}" if mac else ""
+
+
 def send_hook(event: str, root: Path, path: Path, sid: str) -> None:
     # Never forward prompt text, tool arguments or client-supplied account fields.
     body = {
@@ -366,6 +386,10 @@ def send_hook(event: str, root: Path, path: Path, sid: str) -> None:
     # A resume keeps the session ID but has a new validated trace segment.
     env = proxy_env(sid)
     env["CLAUDE_PID"] = str(int(path.name, 16))
+    body["user"] = "devin"
+    body["account_proof"] = hook_proof(event, sid, env["CLAUDE_PID"], root)
+    if event == "session-start" and body["account_proof"]:
+        body["rollback_proof"] = hook_proof("session-end", sid, env["CLAUDE_PID"], root)
     try:
         reply = forward(event, root, env, body)
         if event != "session-start":

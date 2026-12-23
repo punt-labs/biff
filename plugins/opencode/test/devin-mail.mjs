@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url'
 import { WakeSession } from '../../../devin-plugin/scripts/biff-wake.ts'
 import { attach } from '../src/daemon.ts'
 import { setupNotices } from '../src/notices.ts'
-import { withDevin } from './devin-peer.mjs'
+import { daemonEnv, withDevin } from './devin-peer.mjs'
 
 const bin = fileURLToPath(new URL('../../../.venv/bin/', import.meta.url))
 const root = mkdtempSync(join(tmpdir(), 'biff-devin-'))
@@ -75,7 +75,7 @@ async function exercise(peer, owner, prompt) {
   const { signal } = ctrl
   const claude = await attach({ id: randomUUID(), user: 'claude', run: '', cwd: repo }, signal)
   const opencode = await attach({ id: randomUUID(), user: 'opencode', run: '', cwd: repo }, signal)
-  const human = (...args) => execFileSync(join(bin, 'biff'), ['--user', 'kai', ...args], {
+  const human = (...args) => execFileSync(join(bin, 'biff'), ['--user', 'jmf-pobox', ...args], {
     cwd: repo, env, encoding: 'utf8', timeout: 15000,
   })
   const send = async (to, message) => {
@@ -90,10 +90,16 @@ async function exercise(peer, owner, prompt) {
       assert.match(result.content[0].text, /No new messages/)
     }
   }
+  human('who')
+  const initial = await peer('who')
+  for (const agent of ['claude', 'opencode', 'devin']) {
+    assert.match(initial, new RegExp(`${agent}:tty\\d+\\s+\\[A\\]\\s+manager`))
+  }
+  assert.match(initial, /jmf-pobox:tty\d+/)
+  console.log(initial)
   await peer('tty', { name: 'primary' })
   await peer('set_poll_interval', { interval: '5m' })
-  // Borrow the fixture's attachment for an independent, read-only OpenCode
-  // observer. The Devin prompt hook must also work when it is disconnected.
+  // The read-only observer joins only after both the hook and MCP launch.
   const observer = setupNotices({ location: { directory: repo } }, {
     connect: async () => ({ port: Number(owner.host.split(':')[1]), binding: owner.binding }),
     changed: async () => {},
@@ -112,14 +118,14 @@ async function exercise(peer, owner, prompt) {
     assert.match((await opencode.snapshot()).address, /^opencode:/)
     assert.match((await claude.snapshot()).address, /^claude:/)
     await checkOtherAccounts()
-    for (const to of ['claude', 'opencode', 'kai']) {
+    for (const to of ['claude', 'opencode', 'jmf-pobox']) {
       assert.match(await peer('write', { to, message: `private-for-${to}` }), /sent|delivered/i)
     }
     assert.match(await peer('read_messages'), /No new messages/)
     assert.match(await second('read_messages'), /No new messages/)
     assert.equal(prompt(), '')
     assert.equal(otherPrompt(), '')
-    assert.match(human('read'), /private-for-kai/)
+    assert.match(human('read'), /private-for-jmf-pobox/)
     for (const [account, name] of [[claude, 'claude'], [opencode, 'opencode']]) {
       const reply = await account.call('read_messages', {}, signal)
       assert.ok(!reply.isError)
@@ -181,7 +187,7 @@ try {
   mkdirSync(join(repo, '.punt-labs/ethos/identities'), { recursive: true })
   mkdirSync(join(repo, '.punt-labs/biff'))
   writeFileSync(join(repo, '.punt-labs/biff/enabled'), '')
-  for (const user of ['claude', 'devin', 'opencode']) {
+  for (const user of ['claude', 'opencode']) {
     writeFileSync(join(repo, `.punt-labs/ethos/identities/${user}.yaml`),
       `kind: agent\nname: ${user}\nhandle: ${user}\n`)
   }
@@ -189,11 +195,11 @@ try {
   const options = { cwd: repo, env }
   execFileSync('/usr/bin/git', ['init', '-q'], options)
   execFileSync('/usr/bin/git', ['config', 'user.name', 'manager'], options)
-  daemon = spawn(join(bin, 'biffd'), ['--port', '0'], { ...options, stdio: 'ignore' })
+  daemon = spawn(join(bin, 'biffd'), ['--port', '0'], { ...options, env: daemonEnv(env), stdio: 'ignore' })
   await once(daemon, 'spawn')
   await until('private daemon', () => existsSync(join(env.HOME, '.punt-labs/biff/run/serve.port')))
   await withDevin(config, exercise)
-  console.log('Two simulated Devin sessions: directed, shared and returned mail verified after attachment')
+  console.log('Claude-default checkout: two independent Devin launches, directed, shared and returned mail passed')
 } finally {
   ctrl.abort()
   if (daemon?.pid && daemon.exitCode === null && daemon.signalCode === null) {

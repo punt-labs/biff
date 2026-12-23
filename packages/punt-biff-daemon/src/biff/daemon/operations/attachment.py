@@ -11,6 +11,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from biff.daemon.operations.sessions import Session
+    from biff.wire.frame_client import Hello
 
 __all__ = ["Attachment"]
 
@@ -32,6 +33,14 @@ class Attachment:
         self._run = run
         self._hold = ConnectionHold()
         return self
+
+    def restrict_methods(self, hello: Hello) -> None:
+        """Prevent a signed lifecycle request from becoming a mailbox client."""
+        self._hold.restrict_methods(hello)
+
+    def require_method(self, method: str) -> None:
+        """Check the authenticated operation before dispatch or subscription."""
+        self._hold.require_method(method)
 
     @property
     def session(self) -> Session:

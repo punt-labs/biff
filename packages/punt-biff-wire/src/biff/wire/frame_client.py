@@ -42,6 +42,7 @@ class Hello(FrameBase):
     cwd: str
     # Overrides the configured identity, as ``--user`` does for the CLI.
     user: str = ""
+    account_proof: str | None = Field(default=None, repr=False, max_length=128)
     # A constraint on the resolved mailbox, never an identity override.
     expected_session_key: str | None = None
     # A prompt may observe the current run but must never start one.

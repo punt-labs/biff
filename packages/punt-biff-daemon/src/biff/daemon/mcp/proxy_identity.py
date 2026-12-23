@@ -25,7 +25,7 @@ def _single(headers: Headers, name: str) -> str | None:
 
 
 def _registered(headers: Headers, session: str | None) -> bool:
-    if session and re.fullmatch(r"biff\.v1\.[0-9a-f]{48}", session):
+    if session and re.fullmatch(r"biff\.v1\.[0-9a-f]{48}(\.[0-9a-f]{64})?", session):
         if "x-biff-run" in headers:
             raise ValueError("ambiguous MCP run")
         return True

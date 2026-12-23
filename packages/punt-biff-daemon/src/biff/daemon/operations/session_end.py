@@ -22,6 +22,7 @@ if TYPE_CHECKING:
     import uuid
 
     from biff.daemon.domain.params import Params
+    from biff.daemon.operations.attachment import Attachment
     from biff.daemon.operations.session_verbs import SessionVerbs
     from biff.daemon.operations.sessions import Session, SessionTable
 
@@ -56,12 +57,10 @@ class SessionEnd:
         self._running = set()
         return self
 
-    async def end(
-        self, session: Session, _verbs: SessionVerbs, p: Params
-    ) -> CommandResult:
-        """End *session* at the request of one of its connections.
+    async def end(self, attachment: Attachment, p: Params) -> CommandResult:
+        """End the session of *attachment* only while its run is current.
 
-        The caller has already been checked to be of the current run.  Ending a
+        A queued resume may have won the lock since dispatch. Ending a
         session that is already ended succeeds and does nothing more.
 
         Raises:
@@ -69,12 +68,16 @@ class SessionEnd:
                 ``session_end``.
         """
         p.done()
+        session = attachment.session
         if not session.is_agent:
             msg = "end applies to a harness session; shell sessions use session_end"
             raise RefusalError.of(ErrorCode.INVALID_PARAMS, msg)
         key = SessionKey.for_agent(session.session_id)
         async with AsyncExitStack() as stack:
             await stack.enter_async_context(self._live.guard(key))
+            if not attachment.is_current:
+                msg = "session replaced by a newer run; reconnect"
+                raise RefusalError.of(ErrorCode.SESSION_REPLACED, msg)
             if (
                 not session.life.is_ended
             ):  # another end may have finished while this waited

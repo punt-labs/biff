@@ -102,6 +102,7 @@ class Methods:
         Raises:
             RefusalError: The method is unknown or its params are invalid.
         """
+        attachment.require_method(method)
         session = attachment.session
         async with session.requests(method):
             if method == "read":
@@ -109,7 +110,9 @@ class Methods:
             if method not in _POLLS:
                 await count_activity(session)
             if method in self._sessions.names:
-                result = await self._sessions.call(session, method, Params(method, raw))
+                result = await self._sessions.call(
+                    attachment, method, Params(method, raw)
+                )
                 return self._outcome(result)
             if method in TalkMethods.GATED and not await session.talk.ready(
                 TalkMethods.READY_SECONDS

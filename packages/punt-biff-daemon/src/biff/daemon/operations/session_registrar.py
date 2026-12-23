@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Self, final
 
 from biff.daemon.domain.session_key import SessionKey
+from biff.daemon.operations.account_auth import AccountAuth
 from biff.daemon.operations.cli_context import CliContext
 from biff.daemon.operations.heartbeat import Heartbeat
 from biff.daemon.operations.orgs import OrgRepos
@@ -68,7 +69,7 @@ class SessionRegistrar:
         An existing relay row (left by an earlier daemon run) is kept and its
         liveness refreshed; a missing one is created.
         """
-        config = resolved.config
+        config = AccountAuth.agent_config(hello, resolved.config)
         routing = SessionRouting(hello.session_id, role=SessionKey.of(hello).role)
         presence = PresenceRow(relay, config, routing, hello.cwd)
         row = await presence.ensure()

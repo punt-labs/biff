@@ -10,7 +10,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { OpenCode } from '@opencode/client'
 import { attach } from '../src/daemon.ts'
 import { Biff } from '../src/rpc.ts'
-import { withDevin } from './devin-peer.mjs'
+import { daemonEnv, withDevin } from './devin-peer.mjs'
 
 const root = mkdtempSync(join(tmpdir(), 'biff-opencode-'))
 const repo = join(root, 'repo')
@@ -45,7 +45,8 @@ const model = createServer(async (req, res) => {
   res.end('data: [DONE]\n\n')
 })
 function start(command, args) {
-  const child = spawn(command, args, { cwd: directory, env, stdio: ['ignore', 'pipe', 'pipe'] })
+  const child = spawn(command, args, { cwd: directory, env: command === 'biffd' ? daemonEnv(env) : env,
+    stdio: ['ignore', 'pipe', 'pipe'] })
   services.push(child)
   let output = ''
   for (const stream of [child.stdout, child.stderr]) stream.on('data', chunk => { output += chunk })

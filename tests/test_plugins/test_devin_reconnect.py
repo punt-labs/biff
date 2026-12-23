@@ -14,7 +14,6 @@ from websockets.asyncio.client import connect
 from websockets.exceptions import InvalidStatus
 
 from biff.claude_code.daemon_hooks import run_hook
-from biff.client.connection import DaemonClient
 from biff.daemon.app.interfaces import routes as interfaces
 from biff.daemon.operations import session_hold
 from biff.daemon.operations.relays import ResolvedSession
@@ -26,7 +25,13 @@ from biff.wire.session_routing import SessionRouting
 from tests.test_daemon.claude_seats import until
 from tests.test_daemon.conftest import FakeResolver, Harness
 from tests.test_daemon.test_proxy_auth import _ticket
-from tests.test_devin_plugin import TRACEPARENT, _enabled, _run_hook, _stdio
+from tests.test_devin_plugin import (
+    _OTHER_TRACE,
+    TRACEPARENT,
+    _enabled,
+    _run_hook,
+    _stdio,
+)
 
 
 def _private_home(tmp_path: Path, daemon_harness: Harness) -> Path:
@@ -49,7 +54,7 @@ async def test_start_cannot_confirm_a_session_already_ending(
     root = _enabled(tmp_path / "workspace")
     routing = SessionRouting("ending")
     owner = await daemon_harness.connect(
-        routing.session_id, "devin", cwd=str(root), client="mcp", main_agent_id="11"
+        routing.session_id, "kai", cwd=str(root), client="mcp", main_agent_id="11"
     )
     opened, ending, release = asyncio.Event(), asyncio.Event(), asyncio.Event()
     delete = LocalRelay.delete_session
@@ -79,7 +84,7 @@ async def test_start_cannot_confirm_a_session_already_ending(
             "X-Biff-Run": "11",
             "X-Biff-Cwd": str(root),
         }
-        payload = {"expected_session_key": routing.session_key("devin")}
+        payload = {"expected_session_key": routing.session_key("kai")}
         async with asyncio.timeout(10), asyncio.TaskGroup() as tasks:
             started = tasks.create_task(
                 client.post("/hooks/session-start", headers=headers, json=payload)
@@ -91,13 +96,16 @@ async def test_start_cannot_confirm_a_session_already_ending(
 
 
 def _end_during_resolution(
-    monkeypatch: pytest.MonkeyPatch, owner: DaemonClient
+    monkeypatch: pytest.MonkeyPatch, home: Path, root: Path, key: str
 ) -> None:
     # The reference has resolved, but attachment still has to take the lock.
     resolve = FakeResolver.resolve
 
     async def end_first(resolver: FakeResolver, hello: Hello) -> ResolvedSession:
-        await owner.request("end")
+        monkeypatch.setattr(FakeResolver, "resolve", resolve)
+        await asyncio.to_thread(
+            _run_hook, home, root, event="SessionEnd", account_key=key
+        )
         return await resolve(resolver, hello)
 
     monkeypatch.setattr(FakeResolver, "resolve", end_first)
@@ -110,6 +118,7 @@ def _end_during_resolution(
 )
 async def test_proxy_reconnect_cannot_reopen_a_different_mailbox(
     tmp_path: Path,
+    account_key: str,
     daemon_harness: Harness,
     monkeypatch: pytest.MonkeyPatch,
     change: str,
@@ -117,10 +126,7 @@ async def test_proxy_reconnect_cannot_reopen_a_different_mailbox(
     home = _private_home(tmp_path, daemon_harness)
     root = _enabled(tmp_path / "workspace")
     sid = "test-session-id"
-    owner = await daemon_harness.connect(
-        sid, "devin", cwd=str(root), client="mcp", main_agent_id=""
-    )
-    started = await asyncio.to_thread(_run_hook, home, root)
+    started = await asyncio.to_thread(_run_hook, home, root, account_key=account_key)
     assert "/biff:status" in started.stdout and "unavailable" not in started.stdout
 
     # Capture only the proxy session field, not a token or the host environment.
@@ -129,7 +135,7 @@ async def test_proxy_reconnect_cannot_reopen_a_different_mailbox(
     recorder.chmod(0o700)
     with monkeypatch.context() as env:
         env.setenv("PATH", f"{home}:/usr/bin:/bin")
-        launch = await asyncio.to_thread(_stdio, home, root)
+        launch = await asyncio.to_thread(_stdio, home, root, account_key=account_key)
         assert launch.returncode == 0 and launch.stdout
 
     url = f"http://127.0.0.1:{daemon_harness.daemon.port}"
@@ -155,17 +161,17 @@ async def test_proxy_reconnect_cannot_reopen_a_different_mailbox(
         async with connect(
             socket, additional_headers=await headers(root, launch.stdout), proxy=None
         ):
-            assert daemon_harness.daemon.status().sessions[0].attached == 2
-        await until(lambda: daemon_harness.daemon.status().sessions[0].attached == 1)
+            assert daemon_harness.daemon.status().sessions[0].attached == 1
+        await until(lambda: daemon_harness.daemon.status().sessions[0].attached == 0)
         assert await reconnect(root) == 200
         assert await reconnect(root) == 200
         # HTTP finishes its response before transferring the renewable lease.
-        # Wait for just the owner and one lease before taking any snapshot.
-        await until(lambda: daemon_harness.daemon.status().sessions[0].attached == 2)
+        # Wait for just one lease before taking any snapshot.
+        await until(lambda: daemon_harness.daemon.status().sessions[0].attached == 1)
         cwd = root
         declaration = launch.stdout
         if change == "inflight":
-            _end_during_resolution(monkeypatch, owner)
+            _end_during_resolution(monkeypatch, home, root, account_key)
             assert await reconnect(root) == 409
             assert not daemon_harness.daemon.status().sessions
             return
@@ -174,16 +180,21 @@ async def test_proxy_reconnect_cannot_reopen_a_different_mailbox(
         elif change == "expiry":
             monkeypatch.setattr(session_hold, "REGISTRATION_SECONDS", 0)
         elif change == "repeat":
-            restarted = await asyncio.to_thread(_run_hook, home, root)
+            restarted = await asyncio.to_thread(
+                _run_hook, home, root, account_key=account_key
+            )
             assert "unavailable" not in restarted.stdout
         elif change == "resume":
-            await daemon_harness.connect(
-                sid, "devin", cwd=str(root), client="mcp", main_agent_id="23"
+            resumed = await asyncio.to_thread(
+                _run_hook, home, root, traceparent=_OTHER_TRACE, account_key=account_key
             )
+            assert "unavailable" not in resumed.stdout
         elif change == "directory":
             cwd = _enabled(tmp_path / "another" / root.name)
         else:
-            await owner.request("end")
+            await asyncio.to_thread(
+                _run_hook, home, root, event="SessionEnd", account_key=account_key
+            )
             if change == "account":
                 await daemon_harness.connect(
                     sid,

@@ -48,8 +48,17 @@ FLOOR_SECONDS: Final = 1.0
 class HookDaemon:
     """The way one session hook reaches biffd and where it keeps its files."""
 
-    __slots__ = ("_connect", "_deadline", "_handles", "_run", "_started", "_unread_dir")
+    __slots__ = (
+        "_account",
+        "_connect",
+        "_deadline",
+        "_handles",
+        "_run",
+        "_started",
+        "_unread_dir",
+    )
 
+    _account: tuple[str, str | None, str | None]
     _connect: Callable[[ClientIdentity], Awaitable[DaemonConnection]]
     _unread_dir: Path
     _handles: SessionHandleStore
@@ -72,6 +81,7 @@ class HookDaemon:
         defaults to now.
         """
         self = super().__new__(cls)
+        self._account = ("", None, None)
         self._connect = connect
         self._unread_dir = unread_dir
         self._handles = handles
@@ -81,7 +91,13 @@ class HookDaemon:
         return self
 
     @classmethod
-    def for_host(cls, *, start: bool = True, run: str | None = None) -> Self:
+    def for_host(
+        cls,
+        *,
+        start: bool = True,
+        run: str | None = None,
+        account: tuple[str, str | None, str | None] = ("", None, None),
+    ) -> Self:
         """Use the request's run and deadline inside biffd, process defaults in CLI."""
         data_root = biff_data_dir()
         connector = HostLink.connector(RunDir.default())
@@ -94,6 +110,7 @@ class HookDaemon:
         )
         if run is not None:
             daemon._run = lambda: run
+        daemon._account = account
         return daemon
 
     def save_handle(self, routing: SessionRouting, key: str) -> None:
@@ -130,8 +147,11 @@ class HookDaemon:
         current_run_only: Literal[True] | None = None,
     ) -> DaemonConnection:
         """Say hello to biffd as a hook of *routing*'s session, working in *cwd*."""
+        user, proof, end_proof = self._account
         identity = ClientIdentity(
             client="hook",
+            user=user,
+            account_proof=end_proof if ends else proof,
             session_id=routing.session_id,
             cwd=cwd,
             main_agent_id=self._run(),

@@ -52,14 +52,28 @@ def _hook_run(request: Request) -> str:
     return run
 
 
+def _account(event: str, payload: dict[str, object]) -> None:
+    if not {"user", "account_proof"}.intersection(payload):
+        return
+    if event not in {"session-start", "session-end", "unread-nudge"}:
+        raise ValueError("unsupported mailbox declaration")
+    user = payload.get("user")
+    if not isinstance(user, str):
+        raise ValueError("invalid mailbox request")
+    if (
+        not isinstance(payload.get("account_proof"), str)
+        or "expected_session_key" not in payload
+    ):
+        raise ValueError("missing account proof or mailbox constraint")
+
+
 def _payload(request: Request, data: bytes) -> dict[str, object]:
     validate_headers(request.headers)
     raw: object = json.loads(data, object_pairs_hook=_unique)
     if not isinstance(raw, dict):
         raise ValueError("expected a hook object")
     payload = cast("dict[str, object]", raw)
-    if "user" in payload:
-        raise ValueError("unsupported mailbox declaration")
+    _account(request.path_params["event"], payload)
     for key in ("x-biff-channel-flags", "x-biff-plugin-root"):
         if len(request.headers.getlist(key)) > 1:
             raise ValueError("duplicate identity header")
