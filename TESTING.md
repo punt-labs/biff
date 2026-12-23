@@ -43,8 +43,8 @@ Linux CLI 3000.17.20, machine-local probe 0.1.0:
 | --- | --- | --- |
 | In-process | Trust refusal before startup. After trust: rule, skill, start, prompt and post-tool markers reached the reply. The receiver got `after`. | A headless confirmation request stopped before the receiver. |
 | Shared daemon | Rule, skill, start and prompt markers, tool listing, permission request, stop and end recorded. | Headless echo denied. No successful receiver call tested here. |
-| Desktop | Not tested. | Sharing a daemon does not test the Desktop client. |
-| Cloud | Biff installer blocked by policy. | Worker access untested. No documented `SessionEnd`. |
+| Desktop | Linux executable reports 1.126.0 (`9e593c73`). | No signed-in plugin run. Sharing a daemon does not test the Desktop client. |
+| Cloud | Biff installer blocked by policy. | Worker access untested. No `SessionTitle` or `SessionEnd` per the [hook reference](https://docs.devin.ai/cli/extensibility/hooks/lifecycle-hooks). |
 
 The in-process request appeared as `mcp__biffprobe__echo` at `PreToolUse`.
 `PermissionRequest` displayed the rewritten input before the receiver
@@ -54,6 +54,19 @@ the session identifier and changed the trace segment. Hooks received
 `DEVIN_PLUGIN_ROOT`; the stdio launcher expanded `${CLAUDE_PLUGIN_ROOT}`
 but not `${DEVIN_PLUGIN_ROOT}`. Recheck on each build. These observations
 do not verify installed Biff access, identity or delivery.
+
+For a fresh local session, check for `SessionTitle` separately. The
+probe records the event, not the title or the originating prompt. A
+resume does not create a new title. For a wrapped call, count only
+`mcp_call_tool` records targeting the probe's echo. Compare the receiver
+marker with the permission dialog and the visible result. A `POST-29`
+marker in agent context alone does not verify the operator display.
+
+For Cloud, use only an approved worker with its own authorized Biff
+connection. Do not forward laptop loopback, tokens or browser state.
+Check asynchronous start and `source: resume` after sleep. Observe the
+roster and pending mail from an independent client after the worker is
+lost; neither `Stop` nor a local `SessionEnd` proves Cloud cleanup.
 
 ## Trigger map (TST-1, TST-3)
 

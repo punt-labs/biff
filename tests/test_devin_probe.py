@@ -85,3 +85,37 @@ def test_ignores_other_servers(tmp_path: Path) -> None:
         },
     }
     assert not _run(tmp_path, "hook", data=json.dumps(payload))
+
+
+def test_probe_records_title_event_without_title_text(tmp_path: Path) -> None:
+    _run(tmp_path, "install", str(tmp_path / "fixture"))
+    hooks = json.loads((tmp_path / "fixture/hooks.json").read_text())
+    assert "SessionTitle" in hooks
+    payload = {
+        "hook_event_name": "SessionTitle",
+        "title": "private-title",
+        "prompt": "private-input",
+        "session_id": "private-session",
+    }
+    assert not _run(tmp_path, "hook", data=json.dumps(payload))
+    log = (tmp_path / ".biff-probe.jsonl").read_text()
+    assert json.loads(log)["event"] == "SessionTitle"
+    assert "private" not in log
+
+
+def test_probe_distinguishes_wrapped_echo_from_other_servers(tmp_path: Path) -> None:
+    for server in ("biffprobe", "private-server"):
+        payload = {
+            "hook_event_name": "PostToolUse",
+            "tool_name": "mcp_call_tool",
+            "tool_input": {"server_name": server, "tool_name": "echo"},
+            "tool_response": "private-value",
+        }
+        reply = _run(tmp_path, "hook", data=json.dumps(payload))
+        assert ("POST-29" in reply) == (server == "biffprobe")
+    log = (tmp_path / ".biff-probe.jsonl").read_text()
+    assert [json.loads(row)["tool"] for row in log.splitlines()] == [
+        "mcp_call_tool",
+        "other",
+    ]
+    assert "private" not in log
