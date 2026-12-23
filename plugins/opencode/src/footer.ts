@@ -144,6 +144,7 @@ export function observe(identity: () => string | undefined, fetch: () => Promise
   let expiry: ReturnType<typeof setTimeout> | undefined
   let retry: ReturnType<typeof setTimeout> | undefined
   let backoff = 500
+  let retryKey: string | undefined
   let disposed = false
   function replace(key: string, state: State | string): void {
     clearTimeout(expiry)
@@ -181,6 +182,8 @@ export function observe(identity: () => string | undefined, fetch: () => Promise
       if (disposed) return
       clearTimeout(retry)
       const key = identity()
+      if (retryKey !== key || explicit) backoff = 500
+      retryKey = key
       if (!key || (!explicit && denied.has(key))) return
       if (key === active?.key && !explicit) {
         active.dirty = true
@@ -196,6 +199,7 @@ export function observe(identity: () => string | undefined, fetch: () => Promise
           active = undefined
           if (identity() !== key) return
           replace(key, 'Biff unavailable')
+          if (explicit) denied.delete(key)
           retry = setTimeout((): void => {
             if (identity() === key) void view.refresh()
           }, backoff)

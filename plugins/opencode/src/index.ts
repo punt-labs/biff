@@ -77,7 +77,7 @@ export default Plugin.define({
         }, { signal: AbortSignal.any([stop.signal, AbortSignal.timeout(10000)]) })
       },
       get: id => ctx.storage.get(key(id)),
-      async preference(profile, value): Promise<boolean> {
+      async preference(profile: string, value?: boolean): Promise<boolean> {
         const name = createHash('sha256').update(JSON.stringify([
           'auto-connect', ctx.location.project.directory, workspaceID, profile,
         ])).digest('hex')
