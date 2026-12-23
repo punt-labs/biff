@@ -62,6 +62,24 @@ resume does not create a new title. For a wrapped call, count only
 marker with the permission dialog and the visible result. A `POST-29`
 marker in agent context alone does not verify the operator display.
 
+Probe 0.2.0 adds two checks. Run each separately, with no other client
+using the disposable home. Test both direct and wrapped calls when
+available. Record which name the hook actually receives.
+
+- Ask for one echo of `block`. The hook requests a veto. Check the
+  displayed refusal and the absence of a `tools/call` row for `block`.
+  A receiver row means the veto did not prevent execution. Separately
+  deny `before` at the permission dialog. A failed tool result alone
+  does not identify who denied the call.
+- Ask for one echo of `table` and a verbatim reply. Compare the tool
+  card and the reply separately against `ROW  VALUE`, a blank line,
+  rows `001` through `128` with two spaces and 64 `x` characters each,
+  then `END-128`. The hook records `exact-table` only for a byte-for-byte
+  match. `multiline` may mean wrapping or truncation. `failed` and
+  `unknown` do not produce the post-tool marker.
+
+The observations for 0.1.0 do not cover these two checks.
+
 For Cloud, use only an approved worker with its own authorized Biff
 connection. Do not forward laptop loopback, tokens or browser state.
 Check asynchronous start and `source: resume` after sleep. Observe the

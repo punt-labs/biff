@@ -571,21 +571,30 @@ reading. A polling rule does not schedule a turn.
 Skills use model turns and require tool permission. A message or notice
 does not authorize a reply or a command.
 
+At startup, Devin gets a fixed reminder to verify the mailbox with
+`/biff:status`. It receives no wall text or instructions to read mail.
+If registration fails or the recorded mailbox or run differs, the
+reminder reports that the mailbox is unavailable.
+
 Before a mailbox operation or a change, the local `PreToolUse` hook
 asks Devin to block the call if the startup record is missing, expired,
 for another run or not for `devin`. Status, roster, history and polling
 diagnostics remain available. Use matching plugin and daemon builds:
 older daemons may not write a private run file. This check cannot prove
 account ownership or protect a client that skips hooks. If `status`
-shows Claude, do not use that mailbox.
+shows Claude, do not use that mailbox. With matching builds, a prompt
+check for a different account reports that the mailbox is unavailable
+instead of showing the other account's unread count.
+The check also reports unavailable if an older plugin omits the
+expected mailbox or the service reports a different one.
 
 With polling enabled, submitting a prompt checks for unread mail, queued
 Talk invitations and lines, and active wall posts from other sessions.
 The reminder contains no sender text. It does not mark mail read or
 drain Talk. Muted sessions get no arrival notice.
 If the proxy or its profile is missing, or either service fails, Devin
-receives a fixed unavailable notice. Retry on the next prompt or use `read_messages`
-with permission to check directly.
+receives a fixed unavailable notice. Retry on the next prompt. Only use
+`read_messages` after verifying the mailbox and obtaining permission.
 An idle client receives no new turn. Desktop and Cloud delivery are unverified.
 
 Automatic wake is off. Neither `.punt-labs/biff/wake` nor a local count

@@ -143,9 +143,11 @@ class HookRequest:
     async def start(self) -> dict[str, object]:
         """Open the declared session before constructing startup context."""
         note = ""
+        key = None
         with Fault.recording_exception() as fault:
             daemon = HookDaemon.for_host(start=False, run=self.run)
-            if await DaemonSessionOpener(daemon).open(self.payload) is None:
+            key = await DaemonSessionOpener(daemon).open(self.payload)
+            if key is None:
                 note = (
                     "biff could not open this session: the SessionStart payload names "
                     "no usable session id."
@@ -153,7 +155,13 @@ class HookRequest:
         if fault.exc is not None:
             logger.warning("SessionStart registration failed: %s", fault.kind)
             note = hook.open_failure(fault.exc)
+        if "expected_session_key" in self.payload:
+            return self._registration(key)
         return await asyncio.to_thread(self.start_context, note)
+
+    def _registration(self, key: str | None) -> dict[str, object]:
+        """Report this opening only, without the host's startup instructions."""
+        return {"registered": bool(key) and key == self.payload["expected_session_key"]}
 
     def start_context(self, note: str) -> dict[str, object]:
         """Use only harness settings supplied with this invocation."""

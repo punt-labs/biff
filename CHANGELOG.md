@@ -4,6 +4,10 @@
 
 ### Fixed
 
+- Devin prompt checks report a mailbox mismatch instead of showing
+  another account's unread count or claiming its notices.
+- Devin startup no longer includes wall text or Claude's instructions
+  to read mail. It asks for a mailbox check instead.
 - Two sessions using the same local daemon no longer receive the same
   shared message during the 30-second confirmation window. The first
   session can retry a lost reply. Directed mail remains available.

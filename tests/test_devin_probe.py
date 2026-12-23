@@ -109,7 +109,7 @@ def test_probe_distinguishes_wrapped_echo_from_other_servers(tmp_path: Path) -> 
             "hook_event_name": "PostToolUse",
             "tool_name": "mcp_call_tool",
             "tool_input": {"server_name": server, "tool_name": "echo"},
-            "tool_response": "private-value",
+            "tool_response": {"success": True, "output": "private-value"},
         }
         reply = _run(tmp_path, "hook", data=json.dumps(payload))
         assert ("POST-29" in reply) == (server == "biffprobe")
@@ -119,3 +119,85 @@ def test_probe_distinguishes_wrapped_echo_from_other_servers(tmp_path: Path) -> 
         "other",
     ]
     assert "private" not in log
+
+
+def test_installed_receiver_supplies_a_long_display_sample(tmp_path: Path) -> None:
+    root = tmp_path / "probe"
+    _run(tmp_path, "install", str(root))
+    server = json.loads((root / ".mcp.json").read_text())["mcpServers"]["biffprobe"]
+    args = [arg.replace("${CLAUDE_PLUGIN_ROOT}", str(root)) for arg in server["args"]]
+    request = {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/call",
+        "params": {"name": "echo", "arguments": {"marker": "table"}},
+    }
+    result = subprocess.run(  # noqa: S603
+        [server["command"], *args],
+        env={"HOME": str(tmp_path), "PATH": os.environ["PATH"]},
+        input=json.dumps(request) + "\n",
+        text=True,
+        capture_output=True,
+        check=True,
+        timeout=5,
+    )
+    table = json.loads(result.stdout)["result"]["content"][0]["text"]
+    assert table.startswith("ROW  VALUE\n\n001  ")
+    assert len(table) > 8192
+    assert table.endswith("\nEND-128")
+    log = tmp_path / ".biff-probe.jsonl"
+    assert json.loads(log.read_text())["marker"] == "table"
+    for output in (table, table[:-7]):
+        payload = {
+            "hook_event_name": "PostToolUse",
+            "tool_name": "mcp__biffprobe__echo",
+            "tool_response": {"success": True, "output": output},
+        }
+        assert "POST-29" in _run(tmp_path, "hook", data=json.dumps(payload))
+    rows = [json.loads(row) for row in log.read_text().splitlines()]
+    assert [r["result"] for r in rows[1:]] == ["exact-table", "multiline"]
+    assert "ROW" not in log.read_text()
+
+
+@pytest.mark.parametrize("tool", ["mcp__biffprobe__echo", "mcp_call_tool"])
+def test_record_display_and_failure_without_logging_content(
+    tmp_path: Path, tool: str
+) -> None:
+    hook = {
+        "hook_event_name": "PostToolUse",
+        "tool_name": tool,
+        "tool_input": {
+            "server_name": "biffprobe",
+            "tool_name": "echo",
+            "arguments": {"output": "private\nargument"},
+        },
+    }
+    for success in (False, True):
+        response = {"success": success, "output": "private\nresponse"}
+        raw = json.dumps({**hook, "tool_response": response})
+        reply = _run(tmp_path, "hook", data=raw)
+        assert "private" not in reply
+        assert ("POST-29" in reply) == success
+    log = (tmp_path / ".biff-probe.jsonl").read_text()
+    assert "private" not in log
+    assert [json.loads(row)["result"] for row in log.splitlines()] == [
+        "failed",
+        "multiline",
+    ]
+
+
+@pytest.mark.parametrize("tool", ["mcp__biffprobe__echo", "mcp_call_tool"])
+def test_probe_blocks_only_its_own_synthetic_call(tmp_path: Path, tool: str) -> None:
+    args = {"marker": "block"}
+    wrapped = {"server_name": "biffprobe", "tool_name": "echo", "arguments": args}
+    payload = {
+        "hook_event_name": "PreToolUse",
+        "tool_name": tool,
+        "tool_input": wrapped if tool == "mcp_call_tool" else args,
+    }
+    reply = _run(tmp_path, "hook", data=json.dumps(payload))
+    assert json.loads(reply)["decision"] == "block"
+    payload.update(
+        tool_name="mcp_call_tool", tool_input={**wrapped, "server_name": "x"}
+    )
+    assert not _run(tmp_path, "hook", data=json.dumps(payload))

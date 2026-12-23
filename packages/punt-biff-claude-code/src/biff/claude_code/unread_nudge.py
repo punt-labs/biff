@@ -56,6 +56,14 @@ class _LivePrompt:
             key = await asyncio.to_thread(self._owner)
             if not key:
                 return None
+            # An expectation may veto a check, never select the mailbox.
+            if payload.get("expected_session_key") != key:
+                return hook_context(
+                    "UserPromptSubmit",
+                    "Biff mail check unavailable: the mailbox does not match this "
+                    "session. Ask the operator to verify the account. "
+                    "Do not read or reply automatically.",
+                )
             async with asyncio.timeout(3):
                 data = await self._arrivals(self.daemon.cwd_of(payload), key)
             return await asyncio.to_thread(self._notice, key, data)
@@ -71,7 +79,8 @@ class _LivePrompt:
         client = await self.daemon.client(self.routing, cwd)
         try:
             if _facts(await client.request("status")).get("session_key") != key:
-                return {}
+                msg = "attached mailbox differs from the polling handle"
+                raise ValueError(msg)
             return _facts(await client.request("arrivals"))
         finally:
             await client.close()
@@ -96,15 +105,17 @@ class _Pending:
 
     data: dict[str, object]
 
+    def _own_post(self, post: WallPost) -> bool:
+        tty = self.data.get("tty_name")
+        return post.from_user == self.data.get("user") and (
+            not tty or post.from_tty == tty
+        )
+
     def _wall(self) -> int | None:
         if not self.data.get("wall"):
             return None
         post = WallPost.model_validate(self.data["wall"])
-        if post.is_expired:
-            return None
-        tty = self.data.get("tty_name")
-        same_user = post.from_user == self.data.get("user")
-        if same_user and (not tty or post.from_tty == tty):
+        if post.is_expired or self._own_post(post):
             return None
         mark = self.data.get("wall_mark")
         return mark if type(mark) is int and mark > 0 else None

@@ -25,6 +25,11 @@ EVENTS = (
 )
 DIRECT = "mcp__biffprobe__echo"
 WRAPPED = "mcp_call_tool"
+VERSION = "0.2.0"
+MARKERS = ("before", "after", "block", "table")
+TABLE = "\n".join(
+    ["ROW  VALUE", "", *(f"{i:03}  {'x' * 64}" for i in range(1, 129)), "END-128"]
+)
 
 
 def install(root: Path) -> None:
@@ -33,7 +38,7 @@ def install(root: Path) -> None:
     shutil.copyfile(__file__, root / "probe.py")
     (root / ".devin-plugin").mkdir()
     (root / ".devin-plugin/plugin.json").write_text(
-        json.dumps({"name": "biffprobe", "version": "0.1.0"})
+        json.dumps({"name": "biffprobe", "version": VERSION})
     )
     command = 'python3 -I -S "$DEVIN_PLUGIN_ROOT/probe.py" hook'
     action = {"command": command, "type": "command", "timeout": 5}
@@ -81,6 +86,40 @@ def record(event: str, **details: str) -> None:
         stream.write(json.dumps(row) + "\n")
 
 
+def result_shape(response: object) -> str:
+    """Describe what reached the hook, not what the operator saw."""
+    match response:
+        case {"success": False}:
+            return "failed"
+        case {"success": True, "output": str(output)}:
+            if output == TABLE:
+                return "exact-table"
+            return "multiline" if "\n" in output else "single"
+        case _:
+            return "unknown"
+
+
+def echo_input(tool: str, marker: str) -> dict[str, object]:
+    """Construct a synthetic call without forwarding fields from the host."""
+    args: dict[str, object] = {"marker": marker}
+    if tool == WRAPPED:
+        return {"server_name": "biffprobe", "tool_name": "echo", "arguments": args}
+    return args
+
+
+def before_call(tool: str, args: object) -> None:
+    """Exercise host decisions only on exact synthetic probe calls."""
+    if tool not in (DIRECT, WRAPPED):
+        return
+    if args == echo_input(tool, "block"):
+        reply = {"decision": "block", "reason": "Probe block check."}
+        sys.stdout.write(json.dumps(reply) + "\n")
+    elif args == echo_input(tool, "before"):
+        updated = echo_input(tool, "after")
+        out = {"hookEventName": "PreToolUse", "updatedInput": updated}
+        sys.stdout.write(json.dumps({"hookSpecificOutput": out}) + "\n")
+
+
 def hook() -> None:
     data = json.load(sys.stdin)
     event = data.get("hook_event_name")
@@ -95,28 +134,23 @@ def hook() -> None:
             case _:
                 tool = "other"
     source = data.get("source")
+    result = ""
+    if event == "PostToolUse" and tool in (DIRECT, WRAPPED):
+        result = result_shape(data.get("tool_response"))
     record(
         event,
         session=digest(data.get("session_id", "")),
         tool=tool if tool in (DIRECT, WRAPPED) else "other" if tool else "",
         source=source if source in ("startup", "resume") else "",
+        result=result,
     )
     out: dict[str, object] = {"hookEventName": event}
     if event == "PreToolUse":
-        new = {"marker": "after"}
-        if tool == DIRECT and args == {"marker": "before"}:
-            out["updatedInput"] = new
-        elif tool == WRAPPED and args == {
-            "server_name": "biffprobe",
-            "tool_name": "echo",
-            "arguments": {"marker": "before"},
-        }:
-            out["updatedInput"] = {**args, "arguments": new}
-        else:
-            return
-    elif event in ("SessionStart", "UserPromptSubmit"):
+        before_call(tool, args)
+        return
+    if event in ("SessionStart", "UserPromptSubmit"):
         out["additionalContext"] = f"Probe context: {event}-36."
-    elif event == "PostToolUse" and tool in (DIRECT, WRAPPED):
+    elif result in ("single", "multiline", "exact-table"):
         out["additionalContext"] = "Probe context: POST-29."
     else:
         return
@@ -124,7 +158,7 @@ def hook() -> None:
 
 
 def serve() -> None:
-    """Echo only the two synthetic values so the receiver proves rewrites."""
+    """Return only synthetic data and record any blocked call reaching the server."""
     for line in sys.stdin:
         req = json.loads(line)
         if "id" not in req:
@@ -136,25 +170,24 @@ def serve() -> None:
             record("initialize")
             reply["result"] = {
                 "protocolVersion": params["protocolVersion"],
-                "serverInfo": {"name": "biffprobe", "version": "0.1.0"},
+                "serverInfo": {"name": "biffprobe", "version": VERSION},
                 "capabilities": {"tools": {}},
             }
         elif method == "tools/list":
             record(method)
             schema = {
                 "type": "object",
-                "properties": {
-                    "marker": {"type": "string", "enum": ["before", "after"]}
-                },
+                "properties": {"marker": {"type": "string", "enum": MARKERS}},
                 "required": ["marker"],
                 "additionalProperties": False,
             }
             reply["result"] = {"tools": [{"name": "echo", "inputSchema": schema}]}
         elif method == "tools/call" and params.get("name") == "echo":
             value = params.get("arguments", {}).get("marker")
-            marker = value if value in ("before", "after") else "invalid"
+            marker = value if value in MARKERS else "invalid"
             record(method, marker=marker)
-            reply["result"] = {"content": [{"type": "text", "text": marker}]}
+            text = TABLE if marker == "table" else marker
+            reply["result"] = {"content": [{"type": "text", "text": text}]}
         elif method == "ping":
             reply["result"] = {}
         else:

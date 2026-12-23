@@ -15,6 +15,8 @@ from pathlib import Path
 import pytest
 import yaml
 
+from biff.wire.session_routing import SessionRouting
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -511,7 +513,9 @@ def _devin(root: Path, version: str) -> None:
     home.mkdir(mode=0o700)
     proxy = home / "mcp-proxy"
     proxy.write_text(
-        '#!/bin/sh\n[ "$1 $2 $3 $4" = "--config devin --hook session-start" ] && cat\n'
+        "#!/bin/sh\n"
+        '[ "$1 $2 $3 $4" = "--config devin --hook session-start" ] || exit 1\n'
+        'cat >"$HOME/startup.json"\necho "private wall text"\n'
     )
     proxy.chmod(0o700)
     _run(consumer, "git", "init", "-q")
@@ -541,9 +545,12 @@ def _devin(root: Path, version: str) -> None:
         text=True,
     )
     assert not result.stderr
-    assert json.loads(result.stdout) == {
+    assert "private wall text" not in result.stdout
+    assert "/biff:status" in result.stdout and "unavailable" in result.stdout
+    assert json.loads((home / "startup.json").read_text()) == {
         "session_id": "release-check",
         "cwd": str(consumer),
+        "expected_session_key": SessionRouting("release-check").session_key("devin"),
     }
     assert not (consumer / ".punt-labs/biff/config.local.yaml").exists()
     assert not (consumer / ".punt-labs/ethos/identities/devin.yaml").exists()
