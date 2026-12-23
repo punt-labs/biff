@@ -2,16 +2,17 @@
 // and an authenticated session. No installed host supplies both yet.
 type Session = Readonly<{ id: string; run: string; mailbox: string }>;
 
-type Snapshot = Session & {
+export type Snapshot = Session & {
   mark: number;
   unread: number;
   mesg: boolean;
   enabled: boolean;
-  permitted: boolean;
+  // An unavailable permission must still revoke the grant.
+  permitted: boolean | undefined;
   state: "idle" | "busy" | "approval" | "ended";
 };
 
-type Host = {
+export type Host = {
   pending(signal: AbortSignal): Promise<Snapshot>;
   // Submit immediately or refuse. Never enqueue for later delivery.
   submit(target: Session, reminder: string): Promise<"sent" | "locked" | "unknown">;

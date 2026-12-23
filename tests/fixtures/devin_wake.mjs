@@ -2,8 +2,13 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { WakeSession } from "../../devin-plugin/scripts/biff-wake.ts";
 
+/** @import { Host, Snapshot } from "../../devin-plugin/scripts/biff-wake.ts" */
+
+const executable = process.argv[2];
+assert.ok(executable, "expected the Devin stub executable path");
 const owner = Object.freeze({ id: "one", run: "r1", mailbox: "devin:tty1" });
 const sibling = { ...owner, id: "two", mailbox: "devin:tty2" };
+/** @type {Snapshot & { body: string }} */
 const mail = {
   ...owner, mark: 1, unread: 1, mesg: true, permitted: true,
   enabled: true, state: "idle", body: "sender-controlled",
@@ -11,12 +16,14 @@ const mail = {
 let now = 0;
 Date.now = () => now;
 let attempts = 0;
+/** @type {Awaited<ReturnType<Host["submit"]>>} */
 let result = "locked";
+/** @type {Host} */
 const host = {
   async pending() { return mail; },
   async submit(target, reminder) {
     assert.deepEqual(target, owner);
-    execFileSync(process.argv[2], [target.id, reminder]);
+    execFileSync(executable, [target.id, reminder]);
     attempts++;
     return result;
   },
@@ -68,16 +75,21 @@ await session.check();
 assert.equal(attempts, 1, "revoked during retry");
 assert.match(session.status, /^Wake off/);
 
-for (const change of [
+/** @type {Partial<Snapshot>[]} */
+const changes = [
   { enabled: false }, { permitted: false }, { run: "replaced" }, sibling,
   { mailbox: "claude:tty1" }, { state: "ended" }, { state: "approval" },
   { state: "busy" }, { mesg: false }, { permitted: undefined }, { unread: 0 },
-]) {
+];
+for (const change of changes) {
   const guarded = new WakeSession(owner, {
     ...host, async pending() { return { ...mail, ...change }; },
   });
   guarded.enable(owner, new AbortController().signal);
   await guarded.check();
+  if ("permitted" in change) {
+    assert.match(guarded.status, /^Wake off/, "denied or unknown permission revokes wake");
+  }
 }
 assert.equal(attempts, 1);
 
