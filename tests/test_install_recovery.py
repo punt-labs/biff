@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import signal
 import subprocess
@@ -156,6 +157,25 @@ InstallRecovery.prepare(None, None, devin=True).publish_profile()
         "biff.previous",
         "biff.toml",
     ]
+
+
+def test_recovery_never_deletes_a_foreign_stage(home: Path) -> None:
+    record = InstallRecovery.prepare(None, None, devin=True)
+    staged = (home / PROFILE).with_name("tmp12345678")
+    staged.write_bytes(b"another tool")
+    staged.chmod(0o600)
+    info = staged.stat()
+    journal = home / JOURNAL
+    forged = record.model_dump(mode="json")
+    forged["devin_identity"] = {
+        "name": staged.name,
+        "device": info.st_dev,
+        "inode": info.st_ino,
+    }
+    journal.write_text(json.dumps(forged, separators=(",", ":")))
+    with pytest.raises(RuntimeError, match="conflict"):
+        InstallRecovery.recover()
+    assert staged.read_bytes() == b"another tool"
 
 
 @pytest.mark.parametrize("when", ["before", "after"])

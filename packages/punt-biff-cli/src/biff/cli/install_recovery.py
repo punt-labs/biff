@@ -100,7 +100,7 @@ class _File(_Record):
 
 
 class _DevinStage(_Record):
-    name: str = Field(pattern=r"^\.biff-devin-[a-z0-9_]+$")
+    name: str = Field(pattern=r"^tmp[a-z0-9_]{8}$")
     device: int
     inode: int
 
@@ -130,6 +130,7 @@ class _DevinStage(_Record):
         ):
             raise OSError("Devin staging file changed")
         self._validate_link(info, profile)
+        ProxyInstaller.verify_devin_stage(staged, info)
         staged.unlink()
         _File.sync(profile.parent)
 
@@ -181,7 +182,7 @@ class _Change(_Record):
         if self.expected is None or self.prior is not None:
             raise ValueError
         _File.require(path, None)
-        with NamedTemporaryFile(dir=path.parent, prefix=".biff-devin-") as staged:
+        with NamedTemporaryFile(dir=path.parent, prefix="tmp") as staged:
             staged.write(self.expected.content)
             staged.flush()
             os.fchmod(staged.fileno(), self.expected.mode)

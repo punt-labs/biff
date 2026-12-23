@@ -240,6 +240,19 @@ class ProxyInstaller:
         )
 
     @staticmethod
+    def verify_devin_stage(staged: Path, original: os.stat_result) -> None:
+        """Check that the interrupted write still contains the shipped profile."""
+        expected = Path(__file__).with_name("devin.toml").read_bytes()
+        fd = os.open(staged, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(fd, "rb") as stream:
+            info = os.fstat(fd)
+            private = stat.S_IMODE(info.st_mode) == 0o600
+            if not all((os.path.samestat(info, original), private)):
+                raise OSError("unexpected Devin staging file")
+            if stream.read(len(expected) + 1) != expected:
+                raise OSError("unexpected Devin staging content")
+
+    @staticmethod
     def validate(name: str) -> None:
         """Check the selected profile with the installed executable."""
         argv = (
