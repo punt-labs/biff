@@ -831,7 +831,10 @@ cannot authorize a later removal.
 
 ## INS-023: Confirm external updates in the original installer process
 
-An installer streamed to `sh` cannot use the script stream for answers.
+Printing follow-up commands forces the user to restart an interrupted
+installation. Automatically updating every host could change account-wide
+settings without consent. Instead, offer each external change in the same
+run. An installer streamed to `sh` cannot use the script stream for answers.
 Biff reads explicit approval from the foreground terminal. A closed terminal,
 an empty answer and `--non-interactive` all withhold approval. Previews only
 inspect the installed versions and report proposed changes.
