@@ -546,7 +546,7 @@ def _devin(root: Path, version: str) -> None:
     )
     assert not result.stderr
     assert "private wall text" not in result.stdout
-    assert "/biff:status" in result.stdout and "unavailable" in result.stdout
+    assert "biff doctor" in result.stdout and "unavailable" in result.stdout
     assert json.loads((home / "startup.json").read_text()) == {
         "session_id": "release-check",
         "cwd": str(consumer),

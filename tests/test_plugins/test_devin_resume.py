@@ -13,7 +13,13 @@ import pytest
 from biff.client.markers import write_wall_marker
 from biff.wire.run_dir import RunDir
 from tests.test_daemon.conftest import Harness
-from tests.test_devin_plugin import _OTHER_TRACE, TRACEPARENT, _enabled, _run_hook
+from tests.test_devin_plugin import (
+    _OTHER_TRACE,
+    TRACEPARENT,
+    _enabled,
+    _run_hook,
+    _stdio,
+)
 
 
 @pytest.mark.skipif(shutil.which("mcp-proxy") is None, reason="requires mcp-proxy")
@@ -53,7 +59,7 @@ async def test_late_end_cannot_close_a_resumed_devin_session(
     startup = await hook(TRACEPARENT, "SessionStart")
     assert "private wall text" not in startup
     assert "Check /read" not in startup and "Call /tty" not in startup
-    assert "/biff:status" in startup and "permission" in startup
+    assert "permission" in startup
     assert ("unavailable" in startup) == (account != "devin")
     first = handle.read_text()
     assert first.startswith(f"{account}:")
@@ -71,10 +77,18 @@ async def test_late_end_cannot_close_a_resumed_devin_session(
         ),
     )
     if account == "devin":
+        assert "/biff:status" in startup
         assert not blocked.stdout
     else:
+        assert "biff doctor" in startup
         assert json.loads(blocked.stdout)["decision"] == "block"
+        refused = await asyncio.to_thread(_stdio, home, root)
+        assert refused.returncode != 0 and not refused.stdout
+        assert "mailbox unavailable" in refused.stderr
     assert await hook(_OTHER_TRACE, "SessionStart") == startup
+    if account == "devin":
+        stale = await asyncio.to_thread(_stdio, home, root)
+        assert stale.returncode != 0 and "unexpected run" in stale.stderr
     assert handle.read_text() == first
     sender = await daemon_harness.connect("sender", "eric", cwd=str(root))
     await sender.request("write", to=account, message="private letter")

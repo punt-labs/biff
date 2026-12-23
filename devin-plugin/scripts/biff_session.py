@@ -13,6 +13,8 @@ import subprocess
 import sys
 import tempfile
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 PROFILE = Path(__file__).resolve().parents[1] / "profile/devin.toml"
@@ -165,18 +167,25 @@ def record_id(path: Path, root: Path) -> str:
     return sid
 
 
-def retire(path: Path, root: Path, sid: str) -> None:
+@contextmanager
+def locked_record(path: Path, root: Path, sid: str) -> Iterator[float]:
     private_dir(Path.home(), ".punt-labs", "biff", "devin")
     flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
     with os.fdopen(os.open(path, flags), "rb") as record:
-        # Only an end can remove a record. Starts never replace one.
-        fcntl.flock(record, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        # A late start must not publish confirmation after the matching end.
+        fcntl.flock(record, fcntl.LOCK_EX)
         info = os.fstat(record.fileno())
         if record_id(path, root) != sid or not os.path.samestat(info, path.lstat()):
             raise RefusedError("session id mismatch; restart Devin")
         age = time.time() - info.st_mtime
         if age < 0:
             raise RefusedError("invalid session timestamp; restart Devin")
+        yield age
+
+
+def retire(path: Path, root: Path, sid: str) -> None:
+    with locked_record(path, root, sid) as age:
+        withdraw(path, sid)
         path.unlink()
         if age >= MAX_AGE:
             raise RefusedError("expired session; retired locally")
@@ -195,13 +204,15 @@ def connect(profile: Path, path: Path, root: Path, proxy: str) -> None:
         try:
             sid = check_record(path, root)
             check_profile(profile)
+            check_registration(path, sid)
             break
         except FileNotFoundError:
             if time.monotonic() >= deadline:
                 raise RefusedError(
-                    "missing SessionStart record or devin.toml; restart Devin"
+                    "missing SessionStart confirmation or devin.toml; restart Devin"
                 ) from None
             time.sleep(0.1)
+    verify_handle(Path.home(), path, sid)
     enabled(root)
     os.chdir(root)
     os.execve(proxy, [proxy, "--config", "devin"], proxy_env(sid))  # noqa: S606
@@ -222,6 +233,58 @@ def proxy_command() -> str:
     return proxy
 
 
+def confirmation(path: Path, sid: str) -> bytes:
+    info = path.lstat()
+    return f"{sid}:{info.st_ino}:{info.st_mtime_ns}".encode()
+
+
+def withdraw(path: Path, sid: str) -> None:
+    registration = path.with_suffix(".registration")
+    try:
+        previous = read_private(registration)
+    except FileNotFoundError:
+        return
+    if previous and previous != confirmation(path, sid):
+        raise RefusedError("conflicting registration; check biff doctor")
+    registration.unlink()
+
+
+def check_registration(path: Path, sid: str) -> None:
+    if read_private(path.with_suffix(".registration")) != confirmation(path, sid):
+        raise RefusedError("mailbox unavailable; check biff doctor and restart Devin")
+
+
+def start(home: Path, root: Path, path: Path, sid: str) -> None:
+    if not os.path.lexists(path):
+        proxy_command()
+    private_dir(home, ".punt-labs", "biff", "devin", create=True)
+    publish(path, json.dumps({"root": str(root), "session_id": sid}).encode())
+    with locked_record(path, root, sid) as age:
+        if age >= MAX_AGE:
+            raise RefusedError("expired session; restart Devin")
+        withdraw(path, sid)
+        directory = private_dir(home, ".punt-labs", "mcp-proxy", create=True)
+        publish(directory / "devin.toml", PROFILE.read_bytes())
+        check_profile(directory / "devin.toml")
+        send_hook("session-start", root, path, sid)
+
+
+def prompt_ready(home: Path, path: Path, sid: str) -> bool:
+    try:
+        folder = private_dir(home, ".punt-labs", "biff", "sessions", sid)
+        if read_private(folder / "run") != str(int(path.name, 16)).encode():
+            return False  # A late prompt belongs to a retired run.
+        check_registration(path, sid)
+        verify_handle(home, path, sid)
+    except (OSError, RefusedError):
+        prompt_notice(
+            "Biff mail check unavailable. Ask the operator to verify the mailbox "
+            "and restart Devin. Do not read or reply automatically."
+        )
+        return False
+    return True
+
+
 def relay(event: str, home: Path, root: Path, path: Path) -> None:
     project = Path(os.getenv("DEVIN_PROJECT_DIR", ""))
     data = json.load(sys.stdin, object_pairs_hook=unique)
@@ -233,13 +296,9 @@ def relay(event: str, home: Path, root: Path, path: Path) -> None:
     sid = data.get("session_id")
     if not isinstance(sid, str) or not SESSION.fullmatch(sid):
         raise RefusedError("invalid session id; restart Devin")
-    proxy = proxy_command() if event == "session-start" else None
     if event == "session-start":
-        directory = private_dir(home, ".punt-labs", "mcp-proxy", create=True)
-        private_dir(home, ".punt-labs", "biff", "devin", create=True)
-        publish(directory / "devin.toml", PROFILE.read_bytes())
-        record = {"root": str(root), "session_id": sid}
-        publish(path, json.dumps(record).encode())
+        start(home, root, path, sid)
+        return
     if event == "session-end":
         retire(path, root, sid)
     else:
@@ -255,10 +314,12 @@ def relay(event: str, home: Path, root: Path, path: Path) -> None:
         source = "bundled" if exc.filename == str(PROFILE) else "installed"
         unavailable(f"missing {source} devin.toml")
         return
-    send_hook(event, root, path, sid, proxy)
+    if event == "unread-nudge" and not prompt_ready(home, path, sid):
+        return
+    send_hook(event, root, path, sid)
 
 
-def send_hook(event: str, root: Path, path: Path, sid: str, proxy: str | None) -> None:
+def send_hook(event: str, root: Path, path: Path, sid: str) -> None:
     # Never forward prompt text, tool arguments or client-supplied account fields.
     body = {"session_id": sid, "cwd": str(root)}
     if event in ("session-start", "unread-nudge"):
@@ -271,7 +332,7 @@ def send_hook(event: str, root: Path, path: Path, sid: str, proxy: str | None) -
     env = proxy_env(sid)
     env["CLAUDE_PID"] = str(int(path.name, 16))
     try:
-        reply = forward(event, root, env, body, proxy)
+        reply = forward(event, root, env, body)
         if event != "session-start":
             sys.stdout.buffer.write(reply)
             return
@@ -292,10 +353,10 @@ def send_hook(event: str, root: Path, path: Path, sid: str, proxy: str | None) -
         if event == "unread-nudge":
             unavailable(type(exc).__name__)
             return
-        startup_notice(
-            "Biff mailbox unavailable. Check /biff:status and restart Devin."
-        )
+        publish(path.with_suffix(".registration"), b"")
+        startup_notice("Biff mailbox unavailable. Check biff doctor and restart Devin.")
     else:
+        publish(path.with_suffix(".registration"), confirmation(path, sid))
         startup_notice("Check /biff:status before using the Devin mailbox.")
 
 
@@ -308,11 +369,9 @@ def startup_notice(message: str) -> None:
     sys.stdout.write(json.dumps({"hookSpecificOutput": notice}) + "\n")
 
 
-def forward(
-    event: str, root: Path, env: dict[str, str], body: dict[str, str], proxy: str | None
-) -> bytes:
+def forward(event: str, root: Path, env: dict[str, str], body: dict[str, str]) -> bytes:
     return subprocess.run(  # noqa: S603
-        [proxy or proxy_command(), "--config", "devin", "--hook", event],
+        [proxy_command(), "--config", "devin", "--hook", event],
         input=json.dumps(body).encode(),
         cwd=root,
         env=env,
@@ -401,6 +460,7 @@ def check_mailbox(data: dict[str, object], home: Path, root: Path, path: Path) -
         str(Path.cwd()),
     ):
         raise RefusedError("unexpected checkout")
+    check_registration(path, sid)
     verify_handle(home, path, sid)
 
 
