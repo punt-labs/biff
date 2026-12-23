@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import asyncio
-from time import monotonic, sleep
+from time import sleep
 from typing import TYPE_CHECKING
 
 import pytest
 
 from biff.client.errors import DaemonError
 from biff.daemon.mcp.connection import LocalConnection
+from biff.mcp import channel_receipts
 from biff.mcp.channel_content import EventKind
 from biff.mcp.channel_rate import RateLimit
 from biff.mcp.channel_receipts import ChannelReceipts
@@ -36,11 +37,28 @@ def _mail(http: TestClient) -> None:
     assert not sent.json()["result"].get("isError")
 
 
+class ReceiptClock:
+    """Advance only the notice budget, leaving transport deadlines on real time."""
+
+    def __init__(self) -> None:
+        self.now = 0.0
+
+    def monotonic(self) -> float:
+        return self.now
+
+
+@pytest.fixture
+def clock(monkeypatch: pytest.MonkeyPatch) -> ReceiptClock:
+    timer = ReceiptClock()
+    monkeypatch.setattr(channel_receipts, "time", timer)
+    monkeypatch.setattr(ChannelReceipts, "limit", RateLimit(per_kind=0.5))
+    return timer
+
+
 @pytest.mark.timeout(10)
 def test_reconnect_replays_until_matching_read(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
+    client: TestClient, clock: ReceiptClock
 ) -> None:
-    monkeypatch.setattr(ChannelReceipts, "limit", RateLimit(per_kind=0.5))
     with client.websocket_connect("/mcp", headers=_HEADERS) as ws:
         _start(ws)
         _mail(client)
@@ -48,6 +66,7 @@ def test_reconnect_replays_until_matching_read(
         assert first["params"]["meta"] == {"kind": "mail", "seq": "1"}
         assert "private" not in str(first)
     client.post("/mcp", headers=_HEADERS, json=_WHO)
+    clock.now = 0.5
     with client.websocket_connect("/mcp", headers=_HEADERS) as ws:
         _start(ws)
         assert ws.receive_json() == first
@@ -56,6 +75,7 @@ def test_reconnect_replays_until_matching_read(
         assert "private" in result.json()["result"]["content"][0]["text"]
         # HTTP defers confirmation until the same run's next tool call.
         assert client.post("/mcp", headers=_HEADERS, json=_WHO).status_code == 200
+        clock.now = 1.0
         _mail(client)
         assert ws.receive_json()["params"]["meta"] == {"kind": "mail", "seq": "2"}
 
@@ -140,20 +160,24 @@ def _mesg(http: TestClient, *, enabled: bool) -> None:
     assert not result.json()["result"].get("isError")
 
 
-@pytest.mark.timeout(5)
+@pytest.mark.timeout(10)
 def test_live_retry_obeys_mesg_and_rate(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
+    client: TestClient, clock: ReceiptClock
 ) -> None:
-    monkeypatch.setattr(ChannelReceipts, "limit", RateLimit(per_kind=0.4))
     with client.websocket_connect("/mcp", headers=_HEADERS) as ws:
         _start(ws)
         _mail(client)
         first = ws.receive_json()
-        start = monotonic()
+        # Let the real retry loop run with the budget just short of opening.
+        clock.now = 0.49
+        sleep(0.55)
+        ws.send_json(_WHO)
+        assert ws.receive_json()["id"] == _WHO["id"]
+        clock.now = 0.5
         assert ws.receive_json() == first
-        assert monotonic() - start >= 0.35
         _mesg(client, enabled=False)
-        sleep(0.5)
+        clock.now = 1.0
+        sleep(0.55)
         ws.send_json(_WHO)
         assert ws.receive_json()["id"] == _WHO["id"]
         _mesg(client, enabled=True)
