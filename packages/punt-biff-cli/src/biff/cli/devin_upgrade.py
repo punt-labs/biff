@@ -69,7 +69,13 @@ class DevinUpgrade:
         matches: list[str] = re.findall(r"(?im)^logged in\b.*", status)
         if len(matches) != 1:
             raise PermissionError("Devin: cannot confirm sign-in")
-        return matches[0]
+        ids = re.findall(r"(?im)^[ \t]*User ID:[ \t]*(\S+)[ \t]*$", status)
+        teams = re.findall(r"(?im)^[ \t]*Team ID:[ \t]*(\S+)[ \t]*$", status)
+        if len(ids) == 1 and len(teams) <= 1:
+            return repr((ids[0], teams))
+        if not ids and re.fullmatch(r"(?i)logged in as \S.*", matches[0]):
+            return matches[0]
+        return ""
 
     def _check_account(self, account: str) -> None:
         if self._account(self.run("auth", "status")) != account:
@@ -96,11 +102,9 @@ class DevinUpgrade:
         current = match.group(1)
         if not self.request.stale(current, self.release):
             return
-        warning = "; scope unknown, may update your Devin account" if unscoped else ""
-        self.request.authorize(
-            f"run devin plugins update biff from {current} to latest HEAD "
-            f"(expected {self.release}){warning}"
-        )
+        if not account:
+            raise PermissionError("Devin: cannot verify account for plugin update")
+        self._confirm_plugin(current, unscoped=unscoped)
         if self._probe(account) != match.group():
             raise PermissionError("Devin: Biff registration changed before update")
         self.run("plugins", "update", "biff")
@@ -109,3 +113,10 @@ class DevinUpgrade:
             raise PermissionError(
                 f"Devin: cannot verify Biff {self.release} and source after update"
             )
+
+    def _confirm_plugin(self, current: str, *, unscoped: bool) -> None:
+        warning = "; scope unknown, may update your Devin account" if unscoped else ""
+        self.request.authorize(
+            f"run devin plugins update biff from {current} to latest HEAD "
+            f"(expected {self.release}){warning}"
+        )

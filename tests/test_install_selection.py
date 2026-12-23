@@ -219,6 +219,26 @@ def test_approved_update_failure_cannot_report_success(
     assert "Verified:" not in result.output
 
 
+def test_unmanaged_old_proxy_is_blocked_in_preview(home: Path, managers: Hosts) -> None:
+    binary(home / "claude", VERSIONS["claude"])
+    binary(home / "mcp-proxy", "mcp-proxy 0.6.0")
+    result = CliRunner().invoke(app, ["install", "--plugins", "claude", "--dry-run"])
+    assert result.exit_code == 1, result.output
+    assert "Selected plugins: none" in result.output
+    assert "mcp-proxy" in result.output
+    assert not managers.mutations
+
+
+def test_devin_downgrade_is_not_verified(home: Path, managers: Hosts) -> None:
+    binary(home / "devin", VERSIONS["devin"])
+    binary(home / "mcp-proxy", "mcp-proxy 0.7.0")
+    managers.installed["devin"] = "biff (local) v99.0.0 punt-labs/biff#devin-plugin"
+    result = CliRunner().invoke(app, ["install", "--plugins", "devin"])
+    assert result.exit_code == 1, result.output
+    assert "downgrade" in result.output
+    assert not managers.mutations
+
+
 def test_legacy_cli_only(home: Path) -> None:
     binary(home / "claude", VERSIONS["claude"])
     result = CliRunner().invoke(app, ["install", "--no-plugin"])

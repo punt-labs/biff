@@ -157,6 +157,20 @@ def test_uv_failure_is_bounded_and_keeps_cause(home: Path) -> None:
     assert "biff install" not in (home / "events").read_text()
 
 
+def test_shadowed_biff_does_not_report_success(
+    home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    old = home / "older"
+    old.mkdir()
+    (old / "biff").symlink_to("/bin/false")
+    monkeypatch.setenv("PATH", f"{old}:{os.environ['PATH']}")
+    status, output = bootstrap()
+    assert status == 1, output
+    assert str(old / "biff") in output
+    assert "installation verified" not in output
+    assert "biff install" not in (home / "events").read_text()
+
+
 def test_invalid_bin_rejected_before_install(home: Path) -> None:
     uv = home / "tools/uv"
     uv.write_text(uv.read_text().replace("$HOME/tools", "$HOME/bin:./untrusted"))

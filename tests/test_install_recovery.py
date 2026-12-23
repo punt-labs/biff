@@ -132,6 +132,32 @@ def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return tmp_path
 
 
+@pytest.mark.subprocess
+def test_crash_between_devin_link_and_cleanup(home: Path) -> None:
+    code = """
+import os, signal
+from biff.cli.install_recovery import InstallRecovery
+link = os.link
+def stop(*args, **kwargs):
+    link(*args, **kwargs)
+    os.kill(os.getpid(), signal.SIGKILL)
+os.link = stop
+InstallRecovery.prepare(None, None, devin=True).publish_profile()
+"""
+    result = ProcessRun((sys.executable, "-c", code), timeout=30).capture_text()
+    assert result.returncode == -signal.SIGKILL, result.stderr
+    path = (home / PROFILE).with_name("devin.toml")
+    assert path.stat().st_nlink == 2
+    recovered = install(home, "--recover")
+    assert recovered.returncode == 0, recovered.stderr
+    assert not path.exists()
+    assert not (home / JOURNAL).exists()
+    assert sorted(p.name for p in path.parent.iterdir()) == [
+        "biff.previous",
+        "biff.toml",
+    ]
+
+
 @pytest.mark.parametrize("when", ["before", "after"])
 def test_rollback_preserves_concurrent_devin_profile(home: Path, when: str) -> None:
     record = InstallRecovery.prepare(NEW, None, devin=True)

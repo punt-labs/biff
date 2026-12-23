@@ -62,7 +62,7 @@ elif args == ["plugin", "list", "--json"]:
     row = dict(id="biff@punt-labs", enabled=True, version=value, scope="user")
     print(json.dumps([row] if value else []))
 elif args == ["auth", "status"]:
-    print("Not logged in" if (home / "logout").exists() else "Logged in")
+    print("Not logged in" if (home / "logout").exists() else "Logged in as tester")
 elif args == ["update"]:
     assert value.startswith("Installed plugins")
     (home / "new-manager").touch()

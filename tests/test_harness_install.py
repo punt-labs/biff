@@ -612,7 +612,8 @@ def test_devin_manager_then_account_update(
 def test_devin_preserves_unverified_and_newer(hosts: Hosts, row: str) -> None:
     hosts.installed["devin"] = row
     plan = installer("devin")
-    assert not plan.upgrade(bool, dry_run=True)
+    with pytest.raises(RuntimeError):
+        plan.upgrade(bool, dry_run=True)
     assert plan.upgrade(bool, dry_run=False) != DEVIN_CURRENT
     assert not hosts.mutations
 
@@ -666,7 +667,7 @@ if command == 'auth status':
     if not state.exists():
         print('Not logged in', file=sys.stderr)
         sys.exit(1)
-    print('Logged in')
+    print('Logged in as tester')
 elif command == 'auth login':
     state.write_text('Installed plugins\\n  • biff v1.0.0')
 elif command == 'plugins list':
@@ -745,18 +746,20 @@ def test_claude_protected_inventory(
 
     monkeypatch.setattr(hosts, "run", inventory)
     plan = installer("claude")
-    assert not plan.upgrade(bool, dry_run=True)
+    with pytest.raises(RuntimeError):
+        plan.upgrade(bool, dry_run=True)
     assert plan.upgrade(bool, dry_run=False)
     assert not hosts.mutations
 
 
 def test_devin_upgrade_preserves_explicit_scope(hosts: Hosts) -> None:
-    hosts.installed["devin"] = f"biff v1.2.3 {DEVIN_SOURCE}"
+    hosts.installed["devin"] = f"biff v1.0.0 {DEVIN_SOURCE}"
     cloud = HarnessInstall(
         ("devin",), version="1.2.3", claude_version="1.0.0", devin_scope="cloud"
     )
     assert not cloud.upgrade(bool, dry_run=True)
-    assert not cloud.upgrade(bool, dry_run=False)
+    assert not cloud.upgrade(lambda _: pytest.fail("cloud prompt"), dry_run=False)
+    hosts.installed["devin"] = f"biff v1.2.3 {DEVIN_SOURCE}"
     HarnessReceipt("devin").record("punt-labs/biff#devin-plugin")
     assert not installer("devin").upgrade(bool, dry_run=False)
     assert not hosts.mutations
@@ -786,13 +789,21 @@ def test_devin_manager_account_changed(
     assert hosts.mutations == ([] if when == "confirmation" else ["devin update"])
 
 
+def test_devin_account_must_be_identifiable(hosts: Hosts) -> None:
+    hosts.installed["devin"] = f"biff v1.0.0 {DEVIN_SOURCE}"
+    hosts.auth = "Logged in"
+    assert "account" in installer("devin").upgrade(bool, dry_run=False)
+    assert not hosts.mutations
+
+
 def test_devin_account_changed_at_confirmation(hosts: Hosts) -> None:
     hosts.installed["devin"] = f"biff v1.0.0 {DEVIN_SOURCE}"
 
     def accept(_prompt: str) -> bool:
-        hosts.auth = "Logged in as someone else"
+        hosts.auth = "Logged in (API token).\n  User ID: second\n  Team ID: team"
         return True
 
+    hosts.auth = "Logged in (API token).\n  User ID: first\n  Team ID: team"
     result = installer("devin").upgrade(accept, dry_run=False)
     assert "changed" in result
     assert not hosts.mutations

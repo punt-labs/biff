@@ -408,7 +408,7 @@ class HarnessInstall:
             return str(exc)
         except (OSError, RuntimeError, ValueError) as exc:
             if dry_run:
-                return ""
+                raise RuntimeError(str(exc) or "native inspection failed") from exc
             return str(exc) or "native upgrade failed"
 
     def preflight(self, *, automatic: bool = False, dry_run: bool = False) -> str:

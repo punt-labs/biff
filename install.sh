@@ -237,6 +237,15 @@ add_bin() {
 SHELL=${SHELL:-/bin/sh}
 add_bin "${UV%/*}"
 add_bin "$BIN_DIR"
+selected=$(command -v biff || :)
+same_binary() {
+  [ "$selected" = "$BINARY" ] && return 0
+  command -v realpath >/dev/null 2>&1 || return 1
+  active=$(realpath "$selected") && target=$(realpath "$BINARY") && [ "$active" = "$target" ]
+}
+if ! same_binary; then
+  fail "PATH selects $selected instead of $BINARY. Keeping the existing command; no plugins changed."
+fi
 # The Linux proxy installer uses ~/.local/bin independently of uv's tool bin.
 # Make it available during discovery, but only save it if a proxy is installed.
 proxy_bin=$HOME/.local/bin

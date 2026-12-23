@@ -228,6 +228,7 @@ def test_upgrade_local_even_with_brew(old: Path, tmp_path: Path) -> None:
     _command(tmp_path / "brew", "exit 1")
     assert ProxyUpgrade.prepare(lambda prompt: "0.6.0" in prompt, dry_run=False) == ""
     assert old.read_bytes() == _BINARY
+    assert old.stat().st_mode & 0o777 == 0o700
     assert MachineScope.proxy_check(Host("claude")) == ""
 
 

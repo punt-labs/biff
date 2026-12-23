@@ -79,6 +79,7 @@ class ProxyUpgrade:
         path = self.path
         with TemporaryDirectory(dir=path.parent) as folder:
             staged = ProxyInstaller.stage_release(Path(folder))
+            staged.chmod(stat.S_IMODE(self.original.st_mode) & 0o777)
             self._unchanged()
             backup = staged.with_name("original")
             os.link(path, backup, follow_symlinks=False)

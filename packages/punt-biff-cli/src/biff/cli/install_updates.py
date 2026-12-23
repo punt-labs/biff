@@ -97,7 +97,10 @@ class InstallUpdates:
             return host
         native = self.manager(host)
         if host.name in {"claude", "devin"}:
-            action = native.upgrade(self.consent.confirm, dry_run=True)
+            try:
+                action = native.upgrade(self.consent.confirm, dry_run=True)
+            except RuntimeError as exc:
+                return self._skip(host, str(exc))
             if action:
                 return self._pending(host, action)
         reason = native.preflight(automatic=True, dry_run=self.dry_run)
@@ -156,7 +159,7 @@ class InstallUpdates:
         if not reason:
             bridges.preflight()
             return plan
-        if self.dry_run:
+        if self.dry_run and reason.startswith("would upgrade "):
             typer.echo(reason)
             return plan
         hosts = tuple(

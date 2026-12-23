@@ -99,6 +99,41 @@ class _File(_Record):
             raise
 
 
+class _DevinStage(_Record):
+    name: str = Field(pattern=r"^\.biff-devin-[a-z0-9_]+$")
+    device: int
+    inode: int
+
+    def matches(self, info: os.stat_result) -> bool:
+        return (info.st_dev, info.st_ino) == (self.device, self.inode)
+
+    @staticmethod
+    def _validate_link(info: os.stat_result, profile: Path) -> None:
+        if info.st_nlink == 2 and not os.path.samestat(info, profile.lstat()):
+            raise OSError("unexpected Devin profile link")
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink > 2:
+            raise OSError("unsafe Devin staging file")
+
+    def cleanup(self, profile: Path) -> None:
+        """Remove only the staged name left by a crash during exclusive linking."""
+        ProxyInstaller.verify_directory(profile.parent.parent)
+        ProxyInstaller.verify_directory(profile.parent)
+        staged = profile.with_name(self.name)
+        try:
+            info = staged.lstat()
+        except FileNotFoundError:
+            return
+        if (info.st_uid, info.st_dev, info.st_ino) != (
+            os.getuid(),
+            self.device,
+            self.inode,
+        ):
+            raise OSError("Devin staging file changed")
+        self._validate_link(info, profile)
+        staged.unlink()
+        _File.sync(profile.parent)
+
+
 class _Change(_Record):
     prior: _File | None
     expected: _File | None
@@ -146,12 +181,16 @@ class _Change(_Record):
         if self.expected is None or self.prior is not None:
             raise ValueError
         _File.require(path, None)
-        with NamedTemporaryFile(dir=path.parent) as staged:
+        with NamedTemporaryFile(dir=path.parent, prefix=".biff-devin-") as staged:
             staged.write(self.expected.content)
             staged.flush()
             os.fchmod(staged.fileno(), self.expected.mode)
             os.fsync(staged.fileno())
-            published = record.claim_devin(os.fstat(staged.fileno()))
+            info = os.fstat(staged.fileno())
+            identity = _DevinStage(
+                name=Path(staged.name).name, device=info.st_dev, inode=info.st_ino
+            )
+            published = record.claim_devin(identity)
             os.link(staged.name, path, follow_symlinks=False)
         _File.sync(path.parent)
         return published
@@ -173,7 +212,7 @@ class InstallRecovery(_Record):
     backup: _Change | None
     preferences: _Change | None
     devin: _Change | None = None
-    devin_identity: tuple[int, int] | None = None
+    devin_identity: _DevinStage | None = None
 
     @classmethod
     def check_devin(cls, *, required: bool) -> bytes:
@@ -343,9 +382,8 @@ class InstallRecovery(_Record):
             self.devin.apply(self._path(_DEVIN))
         return self
 
-    def claim_devin(self, info: os.stat_result) -> Self:
+    def claim_devin(self, identity: _DevinStage) -> Self:
         """Record the staged inode before making the profile visible."""
-        identity = (info.st_dev, info.st_ino)
         record = self.model_copy(update={"devin_identity": identity})
         record._encoded().publish(self._path(_JOURNAL), self._encoded())
         return record
@@ -420,6 +458,8 @@ class InstallRecovery(_Record):
         return record
 
     def _restore(self) -> None:
+        if self.devin_identity:
+            self.devin_identity.cleanup(self._path(_DEVIN))
         for path, change in self._entries():
             change.check(path)
         for path, change in self._restorable():
@@ -429,8 +469,8 @@ class InstallRecovery(_Record):
 
     def _restorable(self) -> Iterator[tuple[Path, _Change]]:
         for path, change in self._entries():
-            if change is self.devin and change.prior is None and path.exists():
+            if all((change is self.devin, change.prior is None)) and path.exists():
                 info = path.lstat()
-                if self.devin_identity != (info.st_dev, info.st_ino):
+                if not self.devin_identity or not self.devin_identity.matches(info):
                     continue
             yield path, change
