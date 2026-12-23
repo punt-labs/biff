@@ -76,28 +76,33 @@ def _hook_env(request: Request) -> dict[str, str]:
     return env
 
 
-def _registration(core: DaemonCore, payload: dict[str, object], result: str) -> str:
+async def _registration(
+    core: DaemonCore, payload: dict[str, object], result: str
+) -> str:
     refused = json.dumps({"registered": False}) + "\n"
     if not result or json.loads(result) != {"registered": True}:
         return refused
-    held = core.sessions.snapshot().get(SessionKey.for_agent(_session(payload)))
-    if held is None or held.life.is_ended:
-        return refused
+    key = SessionKey.for_agent(_session(payload))
     expected = (
         payload["expected_session_key"],
         payload.get("cwd"),
         payload["claude_pid"],
     )
-    if (held.context.session_key, held.cwd, held.run) != expected:
-        return refused
-    reference = held.life.proxy.register(held.run)
+    # An end keeps the record visible until relay cleanup finishes.
+    async with core.sessions.guard(key):
+        held = core.sessions.snapshot().get(key)
+        if held is None or held.life.is_ended:
+            return refused
+        if (held.context.session_key, held.cwd, held.run) != expected:
+            return refused
+        reference = held.life.proxy.register(held.run)
     return json.dumps({"registered": True, "registration": reference}) + "\n"
 
 
 async def _invoke(core: DaemonCore, event: str, payload: dict[str, object]) -> Reply:
     result = await run_hook(event, payload)
     if event == "session-start" and "expected_session_key" in payload:
-        result = _registration(core, payload, result)
+        result = await _registration(core, payload, result)
     return Reply(id=1, result=result)
 
 

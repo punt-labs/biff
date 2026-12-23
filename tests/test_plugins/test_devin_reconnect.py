@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import shutil
 from pathlib import Path
 from unittest.mock import patch
@@ -12,11 +13,18 @@ from httpx2 import AsyncClient
 from websockets.asyncio.client import connect
 from websockets.exceptions import InvalidStatus
 
+from biff.claude_code.daemon_hooks import run_hook
+from biff.client.connection import DaemonClient
+from biff.daemon.app.interfaces import routes as interfaces
 from biff.daemon.operations import session_hold
+from biff.daemon.operations.relays import ResolvedSession
 from biff.daemon.operations.sessions import Session
+from biff.relay import LocalRelay
+from biff.wire.frame_client import Hello
 from biff.wire.run_dir import RunDir
+from biff.wire.session_routing import SessionRouting
 from tests.test_daemon.claude_seats import until
-from tests.test_daemon.conftest import Harness
+from tests.test_daemon.conftest import FakeResolver, Harness
 from tests.test_daemon.test_proxy_auth import _ticket
 from tests.test_devin_plugin import TRACEPARENT, _enabled, _run_hook, _stdio
 
@@ -34,9 +42,71 @@ def _private_home(tmp_path: Path, daemon_harness: Harness) -> Path:
     return home
 
 
+async def test_start_cannot_confirm_a_session_already_ending(
+    tmp_path: Path, daemon_harness: Harness, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _private_home(tmp_path, daemon_harness)
+    root = _enabled(tmp_path / "workspace")
+    routing = SessionRouting("ending")
+    owner = await daemon_harness.connect(
+        routing.session_id, "devin", cwd=str(root), client="mcp", main_agent_id="11"
+    )
+    opened, ending, release = asyncio.Event(), asyncio.Event(), asyncio.Event()
+    delete = LocalRelay.delete_session
+
+    async def start(event: str, payload: dict[str, object]) -> str:
+        result = await run_hook(event, payload)
+        opened.set()
+        await ending.wait()
+        # Let cleanup finish only once the route has tried to confirm startup.
+        asyncio.get_running_loop().call_soon(release.set)
+        assert json.loads(result) == {"registered": True}
+        return result
+
+    async def pause_cleanup(relay: LocalRelay, key: str) -> None:
+        ending.set()
+        await release.wait()
+        await delete(relay, key)
+
+    monkeypatch.setattr(interfaces, "run_hook", start)
+    monkeypatch.setattr(LocalRelay, "delete_session", pause_cleanup)
+    url = f"http://127.0.0.1:{daemon_harness.daemon.port}"
+    async with AsyncClient(base_url=url, trust_env=False) as client:
+        headers = {
+            "Authorization": f"Bearer {await _ticket(client, daemon_harness)}",
+            "X-Request-ID": "start",
+            "X-Biff-Session": routing.session_id,
+            "X-Biff-Run": "11",
+            "X-Biff-Cwd": str(root),
+        }
+        payload = {"expected_session_key": routing.session_key("devin")}
+        async with asyncio.timeout(10), asyncio.TaskGroup() as tasks:
+            started = tasks.create_task(
+                client.post("/hooks/session-start", headers=headers, json=payload)
+            )
+            await opened.wait()
+            tasks.create_task(owner.request("end"))
+    assert not daemon_harness.daemon.status().sessions
+    assert started.result().json() == {"registered": False}
+
+
+def _end_during_resolution(
+    monkeypatch: pytest.MonkeyPatch, owner: DaemonClient
+) -> None:
+    # The reference has resolved, but attachment still has to take the lock.
+    resolve = FakeResolver.resolve
+
+    async def end_first(resolver: FakeResolver, hello: Hello) -> ResolvedSession:
+        await owner.request("end")
+        return await resolve(resolver, hello)
+
+    monkeypatch.setattr(FakeResolver, "resolve", end_first)
+
+
 @pytest.mark.skipif(shutil.which("mcp-proxy") is None, reason="requires mcp-proxy")
 @pytest.mark.parametrize(
-    "change", ["end", "resume", "directory", "account", "bare", "repeat", "expiry"]
+    "change",
+    ["end", "resume", "directory", "account", "bare", "repeat", "expiry", "inflight"],
 )
 async def test_proxy_reconnect_cannot_reopen_a_different_mailbox(
     tmp_path: Path,
@@ -94,6 +164,11 @@ async def test_proxy_reconnect_cannot_reopen_a_different_mailbox(
         await until(lambda: daemon_harness.daemon.status().sessions[0].attached == 2)
         cwd = root
         declaration = launch.stdout
+        if change == "inflight":
+            _end_during_resolution(monkeypatch, owner)
+            assert await reconnect(root) == 409
+            assert not daemon_harness.daemon.status().sessions
+            return
         if change == "bare":
             declaration = sid
         elif change == "expiry":

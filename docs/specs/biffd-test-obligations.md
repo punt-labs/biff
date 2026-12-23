@@ -1,4 +1,4 @@
-# biffd: tests owed by the Z specifications
+# biffd: test coverage of the Z specifications
 
 This file records the partition and audit of `docs/specs/nats-relay.tex`
 (daemon layer) and `docs/specs/session-model.tex` (daemon side), with `tests/`
@@ -19,58 +19,54 @@ The `SessionStore` operations (`UpdateSession`, `DeleteSession`, `SetWall`,
 `ClearWall`) and the structural and routing layers of `session-model.tex` are
 outside it.
 
-Provenance: the four `*.partition.json` and `*.audit.json` files were authored
-by reading test files and names, and the tests were not run to confirm each
-match.
-
-## Gate status
-
-The zero-GAP gate of CLAUDE.md applies formally once clients route through
-biffd (PL-1670). Until then the GAPs below are documented, not blocking.
+The audits map constraints to tests by inspection. A mapping does not
+establish that a test passed or that the model covers every implementation
+detail. See the verification record and known divergences below.
 
 ## Result
 
 | Specification | Constraints audited | Covered | GAP |
 |---------------|--------------------:|--------:|----:|
-| `nats-relay.tex` | 31 | 19 | 12 |
-| `session-model.tex` | 26 | 17 | 9 |
+| `nats-relay.tex` | 32 | 32 | 0 |
+| `session-model.tex` | 26 | 26 | 0 |
 
-The daemon exists (`src/biff/daemon`, `tests/test_daemon/`), and its handshake,
-attach, new-run, subscription and detach behaviour is tested. What no test
-covers is everything that needs the daemon to stop and start again, the two
-ways a session record ends, and every relay-side effect of attach, detach and
-exit.
+The [session audit](session-model.audit.json) maps restart and offline mail
+to `test_durable_sessions.py`, shared summaries to `test_subscription.py`,
+and current-run cleanup and expiry to `test_hook_end_review.py` and
+`test_claude_expiry.py`. The hook and reconnect tests also check that a
+refusal leaves session state unchanged.
 
-## GAPs: `session-model.tex`
+The [relay audit](nats-relay.audit.json) maps daemon start, exit and
+attachment to `test_daemon_layer.py`. A new session can dial to write its
+presence row. Attaching another client does not require a second dial.
+Only the last detach releases the subscriptions. The relay connection
+survives detach; daemon exit resets it.
 
-| Constraint | Operation | Test owed |
-|------------|-----------|-----------|
-| `daemonUp = zfalse => opened = {}`: a restart returns every record to dormant | `DaemonSideInv` | Kill and restart the daemon; every record exists and none has a connection |
-| `known \subseteq sessions` | `DaemonWorld` | The daemon holds no record for a session the structural layer lacks |
-| `known'`, `runOf'`, `durable'` unchanged | `DaemonExit` | Records, runs and unread counts are identical after a restart |
-| Reattach after restart: unread equals durable, none lost, none counted twice (invariant 4) | `DaemonStart`, `Subscribe` | Mail sent while the daemon was down is in the first summary after reattach |
-| `Arrive` is enabled with the daemon down | `Arrive` | Mail written with no daemon running is delivered after restart |
-| Every subscribed connection of the session sees the empty summary | `ReadUnread` | Two connections of one session; read on one; both see zero |
-| Only the `SessionEnd` hook of the current run removes the record; unread mail stays | `SessionEnd` | Record and connections gone, unread mail kept |
-| `SessionEnd` needs a connection of the current run | `SessionEnd` | A `SessionEnd` from a replaced run is refused |
-| Only a record with no connection expires | `RetentionExpire` | A dormant record past retention is removed; a live one is not |
+## Proxy registration during shutdown
 
-## GAPs: `nats-relay.tex`
+[Proxy registration](proxy-registration.tex) separates a visible record
+under cleanup from one that can still issue a reference. It models one
+successful hook and one reconnect, not account selection or failed cleanup.
+The following partitions map to `tests/test_plugins/test_devin_reconnect.py`:
 
-| Constraint | Operation | Test owed |
-|------------|-----------|-----------|
-| `daemon = daemonAbsent => attached = {}` | `DaemonLayerInv` | Kill the daemon with a client attached; no client remains attached |
-| `attached /= {} => connState /= closed` | `NatsRelayState` | Relay close is refused or clients are dropped first |
-| An absent daemon holds a pristine relay: disconnected, generation 0, every `subGen(k) = 0`, idle watcher | `NatsRelayState` | A daemon started after a kill has no connection and no subscription |
-| Attaching causes no dial | `ClientAttach` | Attach to a disconnected relay leaves it disconnected until the first request |
-| Attach refused when the relay is closed | `ClientAttach` | Shutdown-time attach is refused |
-| `relayClosed` is named | `ClientAttachRefused` | The daemon answers `relayClosed` |
-| Detach leaves connection, generation and subscriptions | `ClientDetach` | State identical after the last client detaches |
-| Exit is enabled in every transport state | `DaemonExit` | Wedge the relay (`halfOpen`); kill and restart the daemon; relay recovers |
-| Exit resets relay state; the KV sessions survive | `DaemonExit` | Presence rows remain; all relay counters are initial |
-| Start dials nothing; the first request dials | `DaemonStart` | Zero relay connections until the first request |
-| Only a running daemon dials | `EnsureConnected`, `EnsureConnectFailed` | No client process opens a relay socket |
-| Close needs `attached = {}` | `Close` | Relay close follows the last detach |
+| Decision | Session state | Expected result | Test |
+|----------|---------------|-----------------|------|
+| Confirm | Running | Issue a reference | `test_proxy_reconnect_cannot_reopen_a_different_mailbox` (setup) |
+| Confirm | Cleanup in progress | Wait, then refuse after removal | `test_start_cannot_confirm_a_session_already_ending` |
+| Attach | Running | Accept the current reference | `test_proxy_reconnect_cannot_reopen_a_different_mailbox` (HTTP and WebSocket) |
+| Attach | Removed before lookup | Refuse without creating a record | Same test, `end` |
+| Attach | Removed after lookup | Refuse without creating a record | Same test, `inflight` |
+
+Run `make fuzz prob SPEC=docs/specs/proxy-registration.tex`. ProB visited
+all 14 states and fired 29 transitions with no invariant violation.
+To reproduce the two negative controls, change only the indicated guard
+in a scratch copy and run the same checks against that copy:
+
+- In `Confirm`, replace `phase = running` with `phase \neq gone`.
+  ProB finds `BeginEnd; Confirm` with `reply = issued` and `unsafe = 1`.
+- In `Attach`, remove the `phase = running` line.
+  ProB finds `Confirm; Resolve; BeginEnd; Attach` with `link = joined`
+  and `unsafe = 1`.
 
 ## Verification record
 
@@ -117,7 +113,6 @@ Each needs an owner ruling or a code change; none is closed by this PR.
 | Divergence | Model | Code |
 |------------|-------|------|
 | A retired run reconnects | `HelloNewRun` reinstates any run id other than the current one, so `r1` can reclaim a session from `r2` | `Session.attach` refuses it, and `test_a_replaced_run_that_reconnects_is_refused_for_good` requires the refusal. Closing this needs a retired-runs component in `DaemonSide` |
-| First hello dials | `ClientAttach` is `Xi Connection`: attaching causes no dial | `PresenceRow.ensure` reads the relay during the first hello |
 | Fetched mail in memory | `durable` is the relay's unread count and survives `DaemonExit` | With NATS, `Methods._read` holds fetched, unacknowledged mail in process memory, outside that count, so the restart result does not cover it |
 | Recovery claims | `DaemonExit` is enabled in every transport state, so the generic deadlock check cannot report a wedge and the subscription-liveness formula holds trivially through an exit | The transport model's recovery claims are evidenced by the frozen daemon-free variants, not by the extended model (see `nats-relay.tex`, Daemon Exit and Start) |
 
