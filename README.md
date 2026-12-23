@@ -521,8 +521,22 @@ or moving Git source can differ from the release tag. The
 [v1.29.0 tag](https://github.com/punt-labs/biff/tree/v1.29.0/devin-plugin)
 contains the proxy and hooks, not the experimental wake watcher.
 
-Use `who`, `read`, `write` and `wall` during a turn. Check the mailbox
-identity before reading. A polling rule does not schedule a turn.
+Use the plugin skills during a turn. Check the mailbox identity before
+reading. A polling rule does not schedule a turn.
+
+- `/biff:status` checks activation. `/biff:who`, `/biff:finger kai`
+  and `/biff:last` show presence and history.
+- `/biff:tty review` names this session. `/biff:plan reviewing tests`
+  publishes a one-line status. `/biff:mesg off` blocks incoming messages.
+- `/biff:read` marks mail read. `/biff:write kai:review Ready?` targets
+  one session. `/biff:wall` asks before broadcasting.
+- `/biff:talk invite kai:review` requests a live chat. Use `read`,
+  `listen`, `accept kai:review`, `send kai:review Ready?`, `cancel` or
+  `end` with `/biff:talk`. Declining lets an invitation expire.
+
+Skills use model turns and require tool permission. A message or notice
+does not authorize a reply or a command.
+
 With Devin CLI 3000.17.20, a real message was available through
 `read_messages` but triggered neither a watcher nor a prompt reminder.
 Desktop and Cloud delivery are unverified.
