@@ -79,16 +79,19 @@ def deliveries(root: Path) -> list[Delivery]:
 
 def transport(box: Sandbox, output: str, selected: list[str]) -> Report:
     case, root = box.case, box.root
-    profile = box.home / PROFILE
-    verified = root / "validated"
     rows = deliveries(root)
     claimed = names(output, "Verified bridges")
     session_ok = attributed(rows) and routed(root, claimed, rows)
-    valid = (
-        profile.exists()
-        and verified.exists()
-        and profile.read_bytes() == verified.read_bytes()
-    )
+    valid = True
+    for host in claimed:
+        name = "devin" if host == "devin" else "biff"
+        profile = (box.home / PROFILE).with_name(f"{name}.toml")
+        verified = root / f"validated-{name}"
+        valid &= (
+            profile.exists()
+            and verified.exists()
+            and profile.read_bytes() == verified.read_bytes()
+        )
     bridges = [n for n in claimed if n in selected and valid and session_ok]
     result: Report = {"proxy": bool(bridges)}
     if isinstance(case.minimum, dict):

@@ -3,15 +3,13 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, ClassVar
+from typing import ClassVar
 
 import typer
 
 from biff.cli.harness_receipt import HarnessReceipt
-
-if TYPE_CHECKING:
-    from collections.abc import Callable
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,23 +52,24 @@ class DevinRegistration:
             raise PermissionError("Devin unauthenticated: run devin auth login")
         if self.flag() == "--cloud":
             self._check_cloud(run)
-        line = self._entry(run("plugins", "list"))
+        line = self.entry(run("plugins", "list"))
         if line:
-            self._verify(line)
+            self.verify(line)
         return line
 
     @classmethod
-    def _entry(cls, inventory: str) -> str:
+    def entry(cls, inventory: str) -> str:
         """Decline changes before a version-only manager can lose provenance."""
         line = HarnessReceipt.devin_entry(inventory, cls.SOURCE)
-        if cls._version_only(inventory, line):
+        if cls.version_only(inventory, line):
             raise PermissionError(
                 "Devin: plugin list omits sources. Run devin update, then retry."
             )
         return line
 
     @staticmethod
-    def _version_only(inventory: str, line: str) -> bool:
+    def version_only(inventory: str, line: str) -> bool:
+        """Recognize the legacy manager's source-free display."""
         row = re.compile(r"\s*•\s+\S+\s+(?:unversioned|v?\d[\w.-]*)\s*")
         if line:
             return bool(row.fullmatch(line))
@@ -94,7 +93,8 @@ class DevinRegistration:
         if "--cloud" not in help_text.split():
             raise PermissionError("Devin: blocked; manager lacks explicit cloud scope")
 
-    def _verify(self, line: str) -> None:
+    def verify(self, line: str) -> None:
+        """Require the selected scope and protect local checkouts."""
         if re.search(r"(?i)blocked|forbidden|managed|personal|org\b", line):
             raise PermissionError("Devin: blocked or managed Biff plugin")
         if re.match(r"^\s*biff\s+\S+\s+/", line):

@@ -443,7 +443,8 @@ def _proxy_profile(
 _NonInteractive = Annotated[
     bool,
     typer.Option(
-        "--non-interactive", help="Disable terminal prompts in Git subprocesses."
+        "--non-interactive",
+        help="Skip changes requiring consent and disable Git prompts.",
     ),
 ]
 _Recover = Annotated[
@@ -490,6 +491,7 @@ def _install_selected(
             _plugin_list(choices, os.getenv("BIFF_PLUGINS")),
             dry_run=dry_run,
             devin_scope=devin_scope,
+            interactive=not non_interactive,
         )
     finally:
         if non_interactive:

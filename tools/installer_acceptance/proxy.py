@@ -57,8 +57,8 @@ def validate(profile: Path) -> None:
         "hook_mode": "wait",
     }
     if (
-        doc != {"biff": required}
-        or type(doc["biff"]["version"]) is not int
+        doc != {profile.stem: required}
+        or type(doc[profile.stem]["version"]) is not int
         or profile.is_symlink()
         or profile.stat().st_mode & 0o077
     ):
@@ -82,7 +82,7 @@ def interrupt(root: Path) -> None:
 
 def hook(root: Path, host: str, *, misroute: bool) -> None:
     start = time.monotonic_ns()
-    key = {"claude": "CLAUDE_CODE", "devin": "DEVIN", "opencode": "OPENCODE"}[host]
+    key = "OPENCODE" if host == "opencode" else "CLAUDE_CODE"
     data = json.load(sys.stdin)
     session = data["session_id"]
     if (
@@ -92,7 +92,7 @@ def hook(root: Path, host: str, *, misroute: bool) -> None:
         or data["tool_input"] != {}
     ):
         raise ValueError("invalid caller probe")
-    agent = os.environ[host.upper() + "_PID"]
+    agent = os.environ["OPENCODE_PID" if host == "opencode" else "CLAUDE_PID"]
     pending = root / "pending"
     pending.mkdir(exist_ok=True)
     ticket = pending / f"{start}-{os.getpid()}"
@@ -126,27 +126,35 @@ def proxy(root: Path, args: list[str], version: str) -> str:
     if args == ["--version"]:
         (root / "version").write_text(version)
         return f"mcp-proxy {version}"
-    if args[:4] != ["--config", "biff", "--profile-version", "1"]:
+    if (
+        len(args) < 5
+        or args[1] not in {"biff", "devin"}
+        or args[:4] != ["--config", args[1], "--profile-version", "1"]
+    ):
         raise ValueError("unsupported proxy invocation")
-    profile = Path.home() / PROFILE
+    profile = (Path.home() / PROFILE).with_name(f"{args[1]}.toml")
     validate(profile)
     prior = root / "prior"
     fault = ""
     if (
-        profile == root / "home" / PROFILE
+        profile.parent == (root / "home" / PROFILE).parent
         and prior.exists()
-        and prior.read_bytes() != profile.read_bytes()
+        and (
+            prior.read_bytes() != profile.read_bytes()
+            if args[1] == "biff"
+            else (root / "devin-before").exists()
+            and (root / "devin-before").read_text() != str(profile.stat().st_ino)
+        )
     ):
         (root / "replaced").touch()
         fault = (root / "fault").read_text()
     if args[4:] == ["--check-config"]:
-        (root / "validated").write_bytes(profile.read_bytes())
+        (root / f"validated-{profile.stem}").write_bytes(profile.read_bytes())
         if fault == "interrupt-after-profile" and not (root / "killed").exists():
             interrupt(root)
     elif args[4:5] == ["--hook"] and len(args) == 6:
         host = {
-            "pre-tool-stamp": "claude",
-            "devin-pre-tool-stamp": "devin",
+            "pre-tool-stamp": "devin" if args[1] == "devin" else "claude",
             "opencode-pre-tool-stamp": "opencode",
         }[args[5]]
         hook(root, host, misroute=fault == "second-session-misattributed")
