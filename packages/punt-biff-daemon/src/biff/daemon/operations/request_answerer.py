@@ -40,8 +40,7 @@ class RequestAnswerer:
     runs only on the client's ack of that reply.
     """
 
-    __slots__ = ("_acks", "_attachment", "_core", "_ending", "_last_query")
-    _last_query: int
+    __slots__ = ("_acks", "_attachment", "_core", "_ending")
     _ending: set[asyncio.Task[Reply]]
 
     _attachment: Attachment
@@ -54,7 +53,6 @@ class RequestAnswerer:
         self._attachment = attachment
         self._core = core
         self._acks = Acknowledgements()
-        self._last_query = 0
         self._ending = set()
         return self
 
@@ -88,20 +86,12 @@ class RequestAnswerer:
 
     async def prepare(self, request: Request, *, query_only: bool = False) -> Reply:
         """Build a bounded reply and hold its receipt until the client confirms."""
-        if query_only:
-            # The old client counts up from one. Never let a delayed receipt
-            # confirm a different batch, even after the first receipt expired.
-            if request.id <= self._last_query:
-                return self.failure(
-                    request.id, ErrorCode.INVALID_PARAMS, "query IDs must increase"
-                )
-            self._last_query = request.id
-            if not self.is_query(request):
-                return self.failure(
-                    request.id,
-                    ErrorCode.UNKNOWN_METHOD,
-                    "Restart the session to use the current client for this command.",
-                )
+        if query_only and not self.is_query(request):
+            return self.failure(
+                request.id,
+                ErrorCode.UNKNOWN_METHOD,
+                "Restart the session to use the current client for this command.",
+            )
         reply, acknowledge = await self._answer(request)
         if (size := len(Frames.encode(reply).encode())) > MAX_FRAME_BYTES:
             msg = (

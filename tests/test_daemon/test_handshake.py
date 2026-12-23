@@ -22,6 +22,7 @@ from biff.client.errors import ConnectionLostError, DaemonError, UnprovenDaemonE
 from biff.client.identity import ClientIdentity
 from biff.daemon.domain.refusal import HandshakeRefusedError
 from biff.daemon.operations.handshake import ServerHandshake
+from biff.daemon.operations.request_answerer import RequestAnswerer
 from biff.wire.frame_ack import Ack
 from biff.wire.frame_base import PROTOCOL_VERSION
 from biff.wire.frame_client import Hello, Request, Subscribe
@@ -236,6 +237,74 @@ async def test_running_mcp_channel_survives_daemon_upgrade(harness: Harness) -> 
         await ws.send(Frames.encode(Ack(id=4)))
         await ws.send(Frames.encode(Request(id=5, method="read")))
         assert "across the upgrade" not in str((await _reply(ws, 5)).result)
+
+
+async def test_slow_query_does_not_block_the_channel(
+    harness: Harness, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    started = asyncio.Event()
+    release = asyncio.Event()
+    prepare = RequestAnswerer.prepare
+
+    async def stalled(
+        self: RequestAnswerer, request: Request, *, query_only: bool = False
+    ) -> Reply:
+        if request.id == 1 and query_only:
+            started.set()
+            await release.wait()
+        return await prepare(self, request, query_only=query_only)
+
+    monkeypatch.setattr(RequestAnswerer, "prepare", stalled)
+    opened = await _open(harness)
+    ws = opened.ws
+    async with ws:
+        hello = opened.hello(harness.run_dir.read_token(), client="mcp")
+        await ws.send(Frames.encode(hello))
+        assert (await _reply(ws, 0)).error is None
+        await ws.send(Frames.encode(Request(id=1, method="who")))
+        await asyncio.wait_for(started.wait(), 3)
+        try:
+            await ws.send(Frames.encode(Request(id=2, method="status")))
+            assert (await _reply(ws, 2)).error is None
+        finally:
+            release.set()
+        assert (await _reply(ws, 1)).error is None
+
+
+async def test_root_bounds_and_releases_pending_queries(
+    harness: Harness, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pending = asyncio.Event()
+    cleaned = asyncio.Event()
+    started: set[int] = set()
+    cancelled: set[int] = set()
+
+    async def stalled(
+        _self: RequestAnswerer, request: Request, *, query_only: bool = False
+    ) -> Reply:
+        assert query_only
+        started.add(request.id)
+        try:
+            await pending.wait()
+            raise AssertionError("unexpected release")
+        finally:
+            cancelled.add(request.id)
+            if len(cancelled) == 16:
+                cleaned.set()
+
+    monkeypatch.setattr(RequestAnswerer, "prepare", stalled)
+    opened = await _open(harness)
+    ws = opened.ws
+    async with ws:
+        hello = opened.hello(harness.run_dir.read_token(), client="mcp")
+        await ws.send(Frames.encode(hello))
+        assert (await _reply(ws, 0)).error is None
+        for identifier in range(1, 18):
+            await ws.send(Frames.encode(Request(id=identifier, method="status")))
+        refused = await _reply(ws, 17)
+        assert refused.error and "too many" in refused.error.message
+    await asyncio.wait_for(cleaned.wait(), timeout=3)
+    assert started == cancelled == set(range(1, 17))
 
 
 async def test_root_read_id_cannot_replace_an_outstanding_receipt(
