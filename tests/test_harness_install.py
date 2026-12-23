@@ -796,6 +796,19 @@ def test_devin_account_must_be_identifiable(hosts: Hosts) -> None:
     assert not hosts.mutations
 
 
+@pytest.mark.parametrize("team", ["other", "team\n  Team ID: other"])
+def test_devin_team_changed_at_confirmation(hosts: Hosts, team: str) -> None:
+    hosts.installed["devin"] = f"biff v1.0.0 {DEVIN_SOURCE}"
+    hosts.auth = "Logged in as tester\n  Team ID: team"
+
+    def accept(_prompt: str) -> bool:
+        hosts.auth = f"Logged in as tester\n  Team ID: {team}"
+        return True
+
+    assert "changed" in installer("devin").upgrade(accept, dry_run=False)
+    assert not hosts.mutations
+
+
 def test_devin_account_changed_at_confirmation(hosts: Hosts) -> None:
     hosts.installed["devin"] = f"biff v1.0.0 {DEVIN_SOURCE}"
 

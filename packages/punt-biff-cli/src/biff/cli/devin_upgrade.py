@@ -71,10 +71,12 @@ class DevinUpgrade:
             raise PermissionError("Devin: cannot confirm sign-in")
         ids = re.findall(r"(?im)^[ \t]*User ID:[ \t]*(\S+)[ \t]*$", status)
         teams = re.findall(r"(?im)^[ \t]*Team ID:[ \t]*(\S+)[ \t]*$", status)
-        if len(ids) == 1 and len(teams) <= 1:
+        if len(teams) > 1:
+            return ""
+        if len(ids) == 1:
             return repr((ids[0], teams))
         if not ids and re.fullmatch(r"(?i)logged in as \S.*", matches[0]):
-            return matches[0]
+            return repr((matches[0], teams))
         return ""
 
     def _check_account(self, account: str) -> None:
