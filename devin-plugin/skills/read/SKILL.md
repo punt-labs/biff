@@ -1,19 +1,26 @@
 ---
 name: read
-description: Check your inbox for new messages.
+description: Read and mark mail as read, or inspect the polling setting with status.
+argument-hint: "[status | force | off | duration]"
+triggers: [user]
 ---
 
 # Read
 
-Use `mcp_call_tool` with server `biff`, routing arguments as follows:
+If the account or session is wrong or unclear, stop and report that.
+Never switch to a different mailbox or use a shell command. Use
+`mcp_call_tool` with server `biff` only as follows:
 
-- A duration such as `1m`, `5m`, or `1h`: call `set_poll_interval` with
-  `interval` set to that duration, then check mail now.
+- One positive duration such as `1m`, `5m`, or `1h`: call `set_poll_interval`
+  with `interval` set to that duration. If the setting fails or the result
+  is unclear, report it and stop. Only on success, check mail now.
 - Exactly `n`, `off`, or `stop`: call `set_poll_interval` with `interval="n"`
   and report the result without checking mail.
 - Exactly `status`: call `get_poll_status` with empty arguments and report
   the returned configuration.
-- Empty, `force`, or unrecognized arguments: check mail now.
+- No argument or exactly `force`: check mail now.
+- Anything else: show `/biff:read [status | force | off | duration]`
+  without calling any tool.
 
 To check mail now, call `read_messages` with empty arguments. This marks
 mail as read and can affect other sessions on the account. Return the

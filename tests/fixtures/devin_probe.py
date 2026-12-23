@@ -13,6 +13,7 @@ from pathlib import Path
 
 EVENTS = (
     "SessionStart",
+    "SessionTitle",
     "UserPromptSubmit",
     "PreToolUse",
     "PostToolUse",
@@ -86,6 +87,13 @@ def hook() -> None:
     if event not in EVENTS:
         return
     tool = data.get("tool_name", "")
+    args = data.get("tool_input")
+    if tool == WRAPPED:
+        match args:
+            case {"server_name": "biffprobe", "tool_name": "echo"}:
+                pass
+            case _:
+                tool = "other"
     source = data.get("source")
     record(
         event,
@@ -95,7 +103,6 @@ def hook() -> None:
     )
     out: dict[str, object] = {"hookEventName": event}
     if event == "PreToolUse":
-        args = data.get("tool_input")
         new = {"marker": "after"}
         if tool == DIRECT and args == {"marker": "before"}:
             out["updatedInput"] = new
@@ -109,7 +116,7 @@ def hook() -> None:
             return
     elif event in ("SessionStart", "UserPromptSubmit"):
         out["additionalContext"] = f"Probe context: {event}-36."
-    elif event == "PostToolUse" and tool == DIRECT:
+    elif event == "PostToolUse" and tool in (DIRECT, WRAPPED):
         out["additionalContext"] = "Probe context: POST-29."
     else:
         return

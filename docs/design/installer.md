@@ -804,6 +804,13 @@ before labeling a plugin as managed.
 
 ## INS-020: Summarize doctor results without dropping failures
 
+For a verified Devin registration, report the CLI build and manual
+mail check in both output modes. Use the same target that passed
+verification, not the installer's default scope. A Cloud receipt is
+not evidence of worker connectivity. Do not infer idle wake from a
+polling interval, the checkout, or a moving Git source. Do not probe
+delivery by reading a user's mailbox.
+
 Doctor streams required failures and key health results as they arrive.
 It groups optional channel confirmations and repeated service reminders.
 Port conflicts and relay configuration warnings retain their remedies.

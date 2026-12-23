@@ -43,8 +43,8 @@ Linux CLI 3000.17.20, machine-local probe 0.1.0:
 | --- | --- | --- |
 | In-process | Trust refusal before startup. After trust: rule, skill, start, prompt and post-tool markers reached the reply. The receiver got `after`. | A headless confirmation request stopped before the receiver. |
 | Shared daemon | Rule, skill, start and prompt markers, tool listing, permission request, stop and end recorded. | Headless echo denied. No successful receiver call tested here. |
-| Desktop | Not tested. | Sharing a daemon does not test the Desktop client. |
-| Cloud | Biff installer blocked by policy. | Worker access untested. No documented `SessionEnd`. |
+| Desktop | Linux executable reports 1.126.0 (`9e593c73`). | No signed-in plugin run. Sharing a daemon does not test the Desktop client. |
+| Cloud | Biff installer blocked by policy. | Worker access untested. No `SessionTitle` or `SessionEnd` per the [hook reference](https://docs.devin.ai/cli/extensibility/hooks/lifecycle-hooks). |
 
 The in-process request appeared as `mcp__biffprobe__echo` at `PreToolUse`.
 `PermissionRequest` displayed the rewritten input before the receiver
@@ -54,6 +54,52 @@ the session identifier and changed the trace segment. Hooks received
 `DEVIN_PLUGIN_ROOT`; the stdio launcher expanded `${CLAUDE_PLUGIN_ROOT}`
 but not `${DEVIN_PLUGIN_ROOT}`. Recheck on each build. These observations
 do not verify installed Biff access, identity or delivery.
+
+For a fresh local session, check for `SessionTitle` separately. The
+probe records the event, not the title or the originating prompt. A
+resume does not create a new title. For a wrapped call, count only
+`mcp_call_tool` records targeting the probe's echo. Compare the receiver
+marker with the permission dialog and the visible result. A `POST-29`
+marker in agent context alone does not verify the operator display.
+
+For Cloud, use only an approved worker with its own authorized Biff
+connection. Do not forward laptop loopback, tokens or browser state.
+Check asynchronous start and `source: resume` after sleep. Observe the
+roster and pending mail from an independent client after the worker is
+lost; neither `Stop` nor a local `SessionEnd` proves Cloud cleanup.
+
+### Devin delivery and installation evidence
+
+Keep host probes, transport fixtures and release acceptance separate.
+Neither a successful proxy connection nor a passing registrar check
+proves which mailbox a signed-in agent owns.
+
+| Pair or scope | Observed on Linux | Not established |
+| --- | --- | --- |
+| Devin and OpenCode | Packaged hooks and stdio exchanged mail with installed OpenCode. The four-account fixture also checks replies through a native OpenCode attachment. | Two signed-in hosts; automatic Devin turns. |
+| Devin and Claude | Two simulated Devin sessions left Claude mail untouched. Claude could not read their directed or returned mail. | Native Claude Code and Devin running together without fixture attachments. |
+| Devin and human CLI | `biff --user kai read` retrieved its own mail after both Devin reads returned empty. It left Devin mail unread. | Cross-machine delivery or remote authorization. |
+| Devin and Devin | Both addresses showed the expected manager. Only the recipient read a directed item. Its unread mail returned on exit. | Shared mail can repeat before read confirmation. |
+| Devin and Pi | Pi's installed `/biff` command sent directed mail to a simulated Devin session. The prompt notice left it unread. Pi read the reply once. | A signed-in Devin host or automated wake. |
+| Machine-local CLI | Signed-out `devin auth status` exited zero. Plugin listing and the explicit Biff install preview refused until login. No profile or checkout activation appeared. | Released signed-in Biff installation, repair and rollback. |
+| Personal sync, managed policy, Desktop and Cloud | No installation or delivery result. | Each needs independent evidence. Keep Cloud installation blocked. |
+
+The [four-account fixture](plugins/opencode/README.md) uses a private
+daemon, the real proxy and **pre-attached** test accounts. At `fd28632a`
+the observer saw the numbered event within 968 ms. The next prompt check
+took 422 ms. These are one run's timings, not delivery deadlines.
+The observer is not a Devin event subscription.
+
+The Pi run used commit `0e4e2927`, Pi 1.9.0 in RPC mode without a model,
+and the unpacked `@punt-labs/biff-pi` 1.30.0 tarball in a disposable home.
+Both clients saw each other in `who`. Devin retrieved Pi's plan with
+`finger`. Disconnecting Pi left the Devin session on the roster.
+
+For release acceptance, record the commit and compare installed files
+with that tag, not just the version string. The signed `v1.30.0` commit
+`febea621` contains the shell hook, not the isolated Python launcher.
+The signed-out dry run used wheels from `b490463e` with Devin CLI
+3000.17.20. Do not label a candidate wheel as a released installation.
 
 ## Trigger map (TST-1, TST-3)
 
