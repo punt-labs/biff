@@ -58,6 +58,13 @@ class _WallFile:
 
     def snapshot(self) -> tuple[WallPost | None, int]:
         """Read a single revision, locking only when cleaning up an expired post."""
+        try:
+            return self._active()
+        except OSError:
+            # An unavailable wall must not hide mail or Talk arrivals.
+            return None, 0
+
+    def _active(self) -> tuple[WallPost | None, int]:
         wall, revision = self.read()
         if wall is None or not wall.is_expired:
             return wall, revision

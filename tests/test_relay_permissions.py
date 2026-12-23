@@ -92,6 +92,14 @@ async def test_session_and_wall_files_are_0600(relay_dir: Path) -> None:
     assert _mode(relay_dir / "wall.json") == 0o600
 
 
+async def test_unreadable_wall_does_not_block_arrivals(relay_dir: Path) -> None:
+    relay = LocalRelay(relay_dir)
+    (relay_dir / "wall.json").mkdir(parents=True)
+    assert await relay.wall_snapshot() == (None, 0)
+    assert await relay.get_wall() is None
+    assert (relay_dir / "wall.json").is_dir()
+
+
 async def test_wall_clear_and_expiry_keep_only_the_revision(relay_dir: Path) -> None:
     relay = LocalRelay(relay_dir)
     now = datetime.now(UTC)
