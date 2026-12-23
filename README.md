@@ -20,8 +20,11 @@ Biff gives a software team, and the coding agents working with it, the Unix comm
 curl -fsSL https://raw.githubusercontent.com/punt-labs/biff/febea621/install.sh | sh
 ```
 
-The installer checks Claude Code, Devin, Pi and OpenCode on this machine.
-Restart Claude Code if you use it. Enable Biff once in each trusted repository:
+The same command installs or updates Biff for Claude Code, Devin, Pi and
+OpenCode on this machine. It supplies missing dependencies and asks before
+updating shared tools or account plugins. New sessions load the changes.
+
+Repository access is separate. Enable Biff once in each trusted repository:
 
 ```text
 biff enable
@@ -500,10 +503,10 @@ The [Devin plugin](https://github.com/punt-labs/biff/tree/main/devin-plugin)
 connects to biffd through `mcp-proxy` over WebSocket, the same transport
 Claude Code uses; the Devin CLI does not run HTTP header scripts, so the
 plugin declares a stdio server instead. Run biffd on the session machine.
-A cloud worker's loopback address belongs to that worker. Install MCP
-Proxy 0.7.0 or newer. The plugin ships its own `devin` profile, which the
-SessionStart hook installs to `~/.punt-labs/mcp-proxy/devin.toml` with
-mode `0600`, separate from the `biff` profile other harnesses manage.
+A cloud worker's loopback address belongs to that worker. The installer
+provisions MCP Proxy 0.7.0 or newer and checks the `devin` profile at
+`~/.punt-labs/mcp-proxy/devin.toml` with mode `0600`, even without Claude.
+The standalone plugin can also supply this profile on session start.
 
 Open Devin in an enabled Git checkout. To opt in privately, run
 `biff enable --scope local` there and restart Devin. The plugin needs
@@ -513,15 +516,16 @@ configuration, change Git exclusions or scan other checkouts.
 The start hook records the physical checkout and session ID under
 `~/.punt-labs/biff/devin/`. The launcher uses the session segment of
 `DEVIN_TRACEPARENT` to find its record and runs `mcp-proxy --config devin`.
-It rejects missing, conflicting or unsafe state. The end hook removes a
-matching, unexpired record. Records expire after 24 hours.
+It rejects missing, conflicting or unsafe state. Disabling Biff blocks
+new work but still lets a matching end hook close the session. After
+24 hours, the hook can only remove its own expired local record.
 A separate record does not separate mailboxes: Devin can
 still register as Claude. Check the account before reading mail.
 
-Check `devin plugins list` for the source and version. If it shows only
-names and versions under `Installed plugins`, Biff leaves Devin untouched.
-Run `devin update` and inspect `devin plugins info biff` before retrying.
-A version alone cannot establish local ownership. A local folder
+When Devin lists names and versions without sources, Biff offers to update
+Devin and check again. Updating the official Biff plugin requires separate
+confirmation if the registration might belong to your account. Biff leaves
+it under Devin's control. A version alone cannot establish local ownership. A local folder
 or moving Git source can differ from the release tag. The
 [v1.29.0 tag](https://github.com/punt-labs/biff/tree/v1.29.0/devin-plugin)
 contains the proxy and hooks, not the experimental wake watcher.
@@ -592,8 +596,8 @@ over HTTP must send its own session ID and checkout on each call. Never
 assign one fixed session ID to a shared OpenCode server.
 
 The Claude Code plugin runs `mcp-proxy --config biff --profile-version 1`.
-Install MCP Proxy 0.7.0 or newer, then run `biff install`. The installer
-checks the version and validates the Biff wheel's profile offline before
+The installer supplies MCP Proxy 0.7.0 or newer when missing, checks the
+version and validates the Biff wheel's profile offline before
 registering the plugin. Development builds reporting `dev` must pass the
 same validation. CLI-only installations do not require a proxy.
 

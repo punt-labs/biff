@@ -2,12 +2,27 @@
 
 ## [Unreleased]
 
+### Changed
+
+- The installer offers to update an older MCP Proxy, the Claude Code user
+  plugin and Devin's manager or plugin during installation. It asks before
+  signing in to Devin or making changes that may affect a Devin account.
+  A preview makes no changes. Unattended runs keep registrations that need
+  consent and continue with independent integrations.
+
 ### Fixed
 
 - With polling enabled, Devin's prompt hook checks the session's live
   unread count without reading messages. It repairs damaged notice
   markers and reports a missing proxy or failed check as unavailable.
   Neither case starts a new turn.
+- Concurrent Devin launches wait for private files to finish publishing.
+  A matching end hook can close a session after opt-out or remove an
+  expired record locally without reconnecting.
+- Provision and verify the dedicated Devin proxy profile even without Claude
+  Code. Check two simultaneous callers and retain unrelated profiles.
+- Bootstrap uv and Python from a minimal shell, keep package logs compact,
+  and support verified MCP Proxy downloads on macOS without Homebrew.
 
 ### Security
 

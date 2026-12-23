@@ -10,6 +10,7 @@ from typer.testing import CliRunner
 
 from biff.__main__ import app
 from biff.cli.admin import AdminCommands
+from biff.cli.install_updates import InstallConsent
 from biff.wire.process_run import ProcessRun
 from tests.test_harness_install import Hosts
 
@@ -192,11 +193,59 @@ def test_selected_claude_provisions_missing_proxy(home: Path, managers: Hosts) -
     assert "claude" in managers.installed
 
 
+def test_approved_update_failure_cannot_report_success(
+    home: Path, managers: Hosts, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def available(_self: InstallConsent) -> bool:
+        return True
+
+    def approve(_self: InstallConsent, _question: str) -> bool:
+        return True
+
+    def healthy(_user: str | None, *, claude: bool) -> None:
+        pass
+
+    binary(home / "claude", VERSIONS["claude"])
+    binary(home / "mcp-proxy", "mcp-proxy 0.7.0")
+    managers.market = True
+    managers.installed["claude"] = "1.0.0"
+    managers.claude_version = "1.0.1"
+    monkeypatch.setattr(AdminCommands, "diagnose", healthy)
+    monkeypatch.setattr(InstallConsent, "available", available)
+    monkeypatch.setattr(InstallConsent, "confirm", approve)
+    result = CliRunner().invoke(app, ["install"])
+    assert result.exit_code == 1, result.output
+    assert "found 1.0.1" in result.output
+    assert "Verified:" not in result.output
+
+
+def test_unmanaged_old_proxy_is_blocked_in_preview(home: Path, managers: Hosts) -> None:
+    binary(home / "claude", VERSIONS["claude"])
+    binary(home / "mcp-proxy", "mcp-proxy 0.6.0")
+    result = CliRunner().invoke(app, ["install", "--plugins", "claude", "--dry-run"])
+    assert result.exit_code == 1, result.output
+    assert "Selected plugins: none" in result.output
+    assert "mcp-proxy" in result.output
+    assert not managers.mutations
+
+
+def test_devin_downgrade_is_not_verified(home: Path, managers: Hosts) -> None:
+    binary(home / "devin", VERSIONS["devin"])
+    binary(home / "mcp-proxy", "mcp-proxy 0.7.0")
+    managers.installed["devin"] = "biff (local) v99.0.0 punt-labs/biff#devin-plugin"
+    result = CliRunner().invoke(app, ["install", "--plugins", "devin"])
+    assert result.exit_code == 1, result.output
+    assert "downgrade" in result.output
+    assert not managers.mutations
+
+
 def test_legacy_cli_only(home: Path) -> None:
     binary(home / "claude", VERSIONS["claude"])
     result = CliRunner().invoke(app, ["install", "--no-plugin"])
     assert result.exit_code == 0
     assert "Installed (CLI-only)" in result.output
+    assert "start it yourself" not in result.output
+    assert "on demand" in result.output
     assert not (home / "actions").exists()
 
 
@@ -297,6 +346,30 @@ def test_automatic_install_skips_foreign_opencode(home: Path, managers: Hosts) -
     assert set(managers.installed) == {"pi"}
     assert managers.configured == ["@punt-labs/biff-opencode@1.0.0"]
     assert not (home / ".punt-labs/biff/plugins/opencode.json").exists()
+
+
+def test_pi_tools_does_not_block_opencode(home: Path, managers: Hosts) -> None:
+    binary(home / "pi", VERSIONS["pi"], "pi - AI coding assistant")
+    binary(home / "opencode", VERSIONS["opencode"])
+    managers.installed["pi"] = "npm:@punt-labs/pi-tools"
+    result = CliRunner().invoke(app, ["install", "--non-interactive"])
+    assert result.exit_code == 0, result.output
+    assert "biff-bridge" in result.output
+    assert "Verified: OpenCode" in result.output
+    assert managers.installed["pi"] == "npm:@punt-labs/pi-tools"
+
+
+def test_legacy_opencode_does_not_block_pi(home: Path, managers: Hosts) -> None:
+    binary(home / "pi", VERSIONS["pi"], "pi - AI coding assistant")
+    binary(home / "opencode", VERSIONS["opencode"])
+    managers.mcp = {"biff": {"command": ["biff", "mcp", "--user", "old"]}}
+    result = CliRunner().invoke(app, ["install", "--non-interactive"])
+    assert result.exit_code == 0, result.output
+    assert "fixed-user" in result.output
+    assert "Verified: Pi" in result.output
+    assert set(managers.installed) == {"pi"}
+    assert "disable the old server" not in result.output
+    assert CliRunner().invoke(app, ["install", "--plugins", "opencode"]).exit_code == 1
 
 
 def test_override_and_prior_cli_only_install(

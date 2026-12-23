@@ -47,6 +47,8 @@ class Host:
     executable: str = ""
     version: str = ""
     reason: str = ""
+    action: str = ""
+    external: bool = False
 
     @staticmethod
     def find(name: str) -> str | None:
@@ -206,14 +208,22 @@ class MachineScope:
             Path(staged.name).replace(path)
 
     @staticmethod
-    def proxy_check(_host: Host) -> str:
+    def proxy_check(host: Host) -> str:
         """Allow a missing dependency; refuse incompatible independent installs."""
         try:
             ProxyInstaller.preflight()
-            _ProxyProfile().snapshot()
+            MachineScope.check_profile(host.name)
         except (ValueError, OSError, subprocess.TimeoutExpired) as exc:
             return f"blocked ({exc})"
         return ""
+
+    @staticmethod
+    def check_profile(name: str) -> None:
+        """Reject conflicting profiles before upgrading a shared executable."""
+        if name == "devin":
+            InstallRecovery.check_devin(required=False)
+        else:
+            _ProxyProfile().snapshot()
 
     @staticmethod
     def has_legacy_plugin(version: str | None) -> bool:
@@ -230,13 +240,13 @@ class MachineScope:
             yield
 
     @staticmethod
-    def prepare(plan: InstallPlan, undo: ExitStack, *, bridge: bool) -> InstallRecovery:
+    def prepare(
+        plan: InstallPlan, undo: ExitStack, *, bridges: tuple[str, ...]
+    ) -> InstallRecovery:
         """Journal the managed files before installing the proxy profile."""
-        if bridge:
-            return _ProxyProfile().install(plan, undo)
-        record = InstallRecovery.prepare(None, plan.preferences())
-        undo.callback(record.recover)
-        return record
+        if bridges:
+            _ProxyProfile().directory("install")
+        return InstallRecovery.install(plan.preferences(), undo, bridges)
 
     @staticmethod
     def ensure_proxy() -> None:
@@ -251,6 +261,11 @@ class MachineScope:
     @staticmethod
     def profile(action: str, worktree: Path | None = None) -> None:
         """Manage this user's proxy configuration without enabling a checkout."""
+        if action == "check-devin":
+            InstallRecovery.check_devin(required=True)
+            ProxyInstaller.require_proxy()
+            ProxyInstaller.validate("devin")
+            return
         _ProxyProfile(worktree).apply(action)
 
     @staticmethod
@@ -272,8 +287,19 @@ class MachineScope:
             typer.echo(f"Could not create biff's home directory: {exc}", err=True)
             raise typer.Exit(code=1) from exc
         outcome = _ServiceInstall.register(undo)
-        typer.echo(outcome.message, err=outcome.status not in ("done", "no_manager"))
+        MachineScope._report_service(outcome)
         return outcome.status == "failed"
+
+    @staticmethod
+    def _report_service(outcome: Outcome) -> None:
+        if outcome.status in ("no_manager", "unreachable"):
+            typer.echo("No user service manager. Biff starts biffd on demand.")
+            if outcome.status == "unreachable":
+                typer.echo(
+                    outcome.message.partition(" [")[2].removesuffix("]"), err=True
+                )
+        else:
+            typer.echo(outcome.message, err=outcome.status != "done")
 
     @staticmethod
     def deprovision() -> bool:
@@ -377,24 +403,8 @@ class _ProxyProfile:
     def snapshot(self) -> tuple[bytes | None, bytes | None]:
         """Capture managed content only, refusing links and unowned files."""
         if self._path.parent.exists():
-            self._directory("check")
+            self.directory("check")
         return self._owned(self._path), self._owned(self._backup)
-
-    def install(self, plan: InstallPlan, undo: ExitStack) -> InstallRecovery:
-        """Keep the journal until all selected hosts pass verification."""
-        self._directory("install")
-        candidate = self._candidate("install", None)
-        record = InstallRecovery.prepare(candidate, plan.preferences())
-        undo.callback(record.recover)
-        try:
-            ProxyInstaller.require_proxy()
-            record.publish_profile()
-            self._validate()
-            record.publish_backup()
-        except ValueError as exc:
-            raise RuntimeError(str(exc)) from exc
-        typer.echo(f"install: {self._path.stem}")
-        return record
 
     def apply(self, action: str) -> None:
         """Run a machine operation and report failures without exposing secrets."""
@@ -412,13 +422,13 @@ class _ProxyProfile:
         if action == "remove":
             self._remove()
             return
-        self._directory(action)
+        self.directory(action)
         old = self._owned(self._path)
         backup = self._owned(self._backup)
         ProxyInstaller.require_proxy()
         if action == "check":
             self._check_permissions(backup)
-            self._validate()
+            ProxyInstaller.validate(self._path.stem)
             return
         self._repair_mode(self._backup, backup)
         self._publish(old, self._candidate(action, backup))
@@ -442,13 +452,14 @@ class _ProxyProfile:
     def _remove(self) -> None:
         if not self._path.parent.exists():
             return
-        self._directory("remove")
+        self.directory("remove")
         self._owned(self._path)
         self._owned(self._backup)
         self._path.unlink(missing_ok=True)
         self._backup.unlink(missing_ok=True)
 
-    def _directory(self, action: str) -> None:
+    def directory(self, action: str) -> None:
+        """Ensure the directory is private before publishing a profile."""
         folder = self._path.parent
         for parent in (folder.parent, folder):
             if action == "install":
@@ -467,14 +478,14 @@ class _ProxyProfile:
     def _publish(self, old: bytes | None, new: bytes) -> None:
         if old == new:
             self._repair_mode(self._path, old)
-            self._validate()
+            ProxyInstaller.validate(self._path.stem)
             return
         self._replace(old, new)
 
     def _replace(self, old: bytes | None, new: bytes) -> None:
         MachineScope.write(self._path, new)
         try:
-            self._validate()
+            ProxyInstaller.validate(self._path.stem)
             if old is not None:
                 MachineScope.write(self._backup, old)
         except (OSError, ValueError, subprocess.TimeoutExpired):
@@ -500,16 +511,3 @@ class _ProxyProfile:
             return data
         msg = f"refusing to change unmanaged file: {path}"
         raise ValueError(msg)
-
-    def _validate(self) -> None:
-        argv = (
-            "mcp-proxy",
-            "--config",
-            self._path.stem,
-            "--profile-version",
-            "1",
-            "--check-config",
-        )
-        if ProcessRun(argv, timeout=5).capture_text().returncode:
-            msg = "mcp-proxy rejected the profile; run biff proxy-profile install"
-            raise ValueError(msg)

@@ -74,21 +74,23 @@ class InstallOutput:
         names = ",".join(self.plan.executables()) or "none"
         typer.echo(f"Biff {version('punt-biff')} · {action}\nSelected plugins: {names}")
         for host in self.plan.hosts:
-            typer.echo(
-                f"{host.name}: {host.reason or 'selected'} {host.version}".rstrip()
-            )
+            status = self._label(host)
+            typer.echo(f"{host.name}: {status} {host.version}".rstrip())
+
+    @staticmethod
+    def _label(host: Host) -> str:
+        return host.reason or host.action or "selected"
 
     @staticmethod
     def _status(host: Host) -> Text:
+        if host.action:
+            return Text(host.action, style="cyan")
         if not host.reason:
             return Text("✓ Selected", style="green")
         labels = {"missing": "Not found", "skipped": "Not selected"}
         if host.reason in labels:
             return Text(labels[host.reason], style="dim")
-        reason = host.reason
-        if reason.startswith("skipped ("):
-            reason = reason[9:-1]
-        return Text(reason.removeprefix(host.name.capitalize() + ": "), style="yellow")
+        return Text(host.reason, style="yellow")
 
     @staticmethod
     @contextmanager
@@ -111,8 +113,8 @@ class InstallOutput:
         notes = report.count("  ○ ")
         for line in report.splitlines():
             if line.startswith("  ○ gh CLI:"):
-                typer.echo(line)
-        suffix = f" {notes} advisory checks." if notes else ""
+                typer.echo("  ○ GitHub identity unavailable (optional).")
+        suffix = f" Advisories: {notes}." if notes else ""
         typer.echo(f"✓ Required checks passed.{suffix} Details: biff doctor")
 
     def managed(self) -> None:
@@ -126,7 +128,7 @@ class InstallOutput:
         if names:
             self._verified(names)
         if "claude" in self.plan.executables():
-            typer.echo("Restart Claude Code to activate Biff.")
+            typer.echo("Biff will load in your next Claude Code session.")
 
     @staticmethod
     def _verified(names: str) -> None:
