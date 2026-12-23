@@ -12503,6 +12503,11 @@ one authenticated session and run. Recheck that permission after each
 asynchronous lookup, including retries. Only a definite refusal before
 submission permits a retry. Never retry an ambiguous outcome.
 
+Revocation can cancel a pending lookup, not just invalidate its result.
+Accept the grant's own cancellation reason as a normal stop. Catching
+all errors after revocation would also hide connection failures. Keep
+those visible and leave submission failures outside this check.
+
 The plugin needs a trusted host to attest owner action, mailbox, idle
 state and tool permission. Until those signals are available together,
 the policy runs only with a test host. The installed plugin does not

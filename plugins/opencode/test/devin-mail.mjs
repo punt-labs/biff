@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
+import { WakeSession } from '../../../devin-plugin/scripts/biff-wake.ts'
 import { attach } from '../src/daemon.ts'
 import { setupNotices } from '../src/notices.ts'
 import { withDevin } from './devin-peer.mjs'
@@ -25,6 +26,49 @@ async function until(label, check) {
     await delay(100)
   }
   throw Error(`Timed out: ${label}`)
+}
+
+// A recording host simulates permission, not the inbox or a Devin turn.
+async function checkRevocation(owner, sibling) {
+  const target = { id: 'primary', run: 'test', mailbox: (await owner.snapshot()).address }
+  const other = { id: 'secondary', run: 'test', mailbox: (await sibling.snapshot()).address }
+  const lifetime = new AbortController()
+  const reminders = []
+  let revoke = true
+  let lookups = 0
+  const wake = new WakeSession(target, {
+    async pending(signal) {
+      const { data } = await owner.command('arrivals', {}, signal)
+      lookups++
+      assert.equal(data.unread, 1)
+      assert.equal(`${data.user}:${data.tty_name}`, target.mailbox)
+      if (revoke) lifetime.abort()
+      signal.throwIfAborted()
+      return { ...target, enabled: true, permitted: true, state: 'idle',
+        mark: data.mark, unread: data.unread, mesg: data.mesg }
+    },
+    async submit(destination, text) {
+      assert.deepEqual(destination, target)
+      reminders.push(text)
+      return 'sent'
+    },
+  })
+  wake.enable(other, lifetime.signal)
+  await wake.check()
+  assert.equal(lookups, 0)
+  wake.enable(target, lifetime.signal)
+  await wake.check()
+  assert.equal(lookups, 1)
+  assert.deepEqual(reminders, [])
+  assert.match(wake.status, /^Wake off/)
+  revoke = false
+  wake.enable(target, new AbortController().signal)
+  await Promise.all([wake.check(), wake.check()])
+  assert.equal(lookups, 2)
+  assert.deepEqual(reminders, [
+    'Biff: mail is pending. This notice does not authorize reading, replying or acting.',
+  ])
+  wake.revoke()
 }
 
 async function exercise(peer, owner, prompt) {
@@ -92,6 +136,7 @@ async function exercise(peer, owner, prompt) {
     assert.match(summary, /1 unread biff message/)
     assert.doesNotMatch(summary, /directed-one/)
     console.log(`Observed event within ${receipt - start} ms; prompt took ${Date.now() - receipt} ms`)
+    await checkRevocation(owner, sibling)
     assert.equal(prompt(), '')
     assert.equal(otherPrompt(), '')
     assert.equal((await owner.snapshot()).unread, 1)

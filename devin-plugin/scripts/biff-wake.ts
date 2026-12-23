@@ -72,7 +72,13 @@ export class WakeSession {
     if (!grant || this.#busy || Date.now() < this.#next) return;
     this.#busy = true;
     try {
-      const mail = await this.#host.pending(grant.signal);
+      let mail: Snapshot;
+      try {
+        mail = await this.#host.pending(grant.signal);
+      } catch (error) {
+        if (grant.signal.aborted && error === grant.signal.reason) return;
+        throw error;
+      }
       if (this.#grant !== grant) return;
       if (!this.#matches(mail) || mail.enabled !== true || mail.state === "ended" ||
           mail.permitted !== true) {
