@@ -23,8 +23,11 @@
     "typebox": "*"
   },
   "scripts": {
-    "test": "tsc --noEmit --strict --skipLibCheck --target es2023 --module nodenext index.ts && node --test test.mjs",
-    "smoke": "node --test smoke.mjs"
+    "typecheck": "tsc --skipLibCheck && npm run typecheck:sdk",
+    "typecheck:sdk": "tsc --module preserve --moduleResolution bundler --resolveJsonModule",
+    "test": "npm run typecheck && node --test test.mts",
+    "test:installed": "node --test smoke.mts",
+    "smoke": "npm run test:installed"
   },
   "devDependencies": {
     "@earendil-works/pi-coding-agent": "1.9.0",
