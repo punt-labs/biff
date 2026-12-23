@@ -76,6 +76,9 @@ def test_piped_minimal_shell(
     curl = tools / "curl"
     curl.write_text(
         '#!/bin/sh\necho curl >> "$HOME/events"\n'
+        '[ "$1" = --disable ] || exit 90\n'
+        'case " $* " in *" --proto =https "*" --proto-redir =https "*) ;;\n'
+        "*) exit 91 ;; esac\n"
         'echo \'cp "$HOME/tools/download" "$HOME/.local/bin/uv"\'\n'
     )
     curl.chmod(0o700)

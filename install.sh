@@ -171,7 +171,7 @@ if [ -z "$UV" ]; then
 fi
 if [ -z "$UV" ]; then
   info 'Installing uv...'
-  installer=$(curl -fsSL https://astral.sh/uv/install.sh </dev/null) || fail 'Cannot download uv installer'
+  installer=$(curl --disable --proto '=https' --tlsv1.2 --proto-redir '=https' -fsSL https://astral.sh/uv/install.sh </dev/null) || fail 'Cannot download uv installer'
   UV=$HOME/.local/bin/uv
   UV_UNMANAGED_INSTALL=${UV%/*} UV_NO_MODIFY_PATH=1 quiet sh -c "$installer" || fail 'Failed to install uv'
   unset installer
