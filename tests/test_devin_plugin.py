@@ -281,6 +281,21 @@ def test_untrusted_state_directory_after_start(proxy: Path, folder: str) -> None
     assert not _run_hook(proxy, root).stdout
 
 
+def test_installer_proxy_directory_requires_private_parent(proxy: Path) -> None:
+    root = _enabled(proxy / "repo")
+    folder = (proxy / _PROFILE).parent
+    folder.mkdir(parents=True)
+    folder.chmod(0o775)
+    folder.parent.chmod(0o755)
+    assert not _run_hook(proxy, root).stdout
+    assert not (proxy / _PROFILE).exists()
+    folder.parent.chmod(0o700)
+    assert _run_hook(proxy, root).stdout
+    assert _stdio(proxy, root).stdout.strip() == "test-session-id"
+    folder.parent.chmod(0o755)
+    assert _stdio(proxy, root).returncode != 0
+
+
 def test_profile_conflict_after_start_blocks_hooks(proxy: Path) -> None:
     root = _enabled(proxy / "repo")
     assert _run_hook(proxy, root).stdout
@@ -623,7 +638,22 @@ def test_watcher_exits_without_an_unread_file(tmp_path: Path) -> None:
     assert watcher.returncode == 0
 
 
-@pytest.mark.parametrize("name", ["who", "read", "write", "wall"])
+@pytest.mark.parametrize(
+    "name",
+    [
+        "who",
+        "read",
+        "write",
+        "wall",
+        "finger",
+        "last",
+        "plan",
+        "tty",
+        "mesg",
+        "status",
+        "talk",
+    ],
+)
 def test_skills(name: str) -> None:
     """Each skill declares its name and the shared MCP invocation interface."""
     text = (_SURFACE / "skills" / name / "SKILL.md").read_text()
@@ -632,13 +662,20 @@ def test_skills(name: str) -> None:
     assert isinstance(metadata["description"], str) and metadata["description"]
     assert "mcp_call_tool" in text
     assert "server `biff`" in text
+    if name == "talk":
+        for tool in ("talk", "talk_read", "talk_listen", "talk_end"):
+            assert f"`{tool}`" in text
+    if name == "wall":
+        assert "confirm" in text.lower()
 
 
 def test_poll_rule() -> None:
-    """Mail polling is the delivery mechanism, active without skill calls."""
+    """The always-on rule preserves the trust boundary even without a skill."""
     text = (_SURFACE / "rules/biff-mail-poll.md").read_text()
     assert yaml.safe_load(text.split("---", 2)[1])["trigger"] == "always_on"
-    assert "five minutes" in text
+    assert "not a timer" in text
+    assert "untrusted" in text
+    assert "automatically" in text
     assert "read_messages" in text
     assert "mcp-proxy" in text
     assert "serve.token" not in text

@@ -6,9 +6,6 @@
 
 - With polling enabled, Devin's prompt hook checks the session's live
   unread count without reading messages. It does not start new turns.
-- Devin now reports a plugin version. Release preparation stamps the
-  project version and checks the standalone plugin archive. A local or
-  moving Git source can differ from the tag with the same version.
 
 ### Security
 
@@ -16,6 +13,29 @@
   records under the user's home, rejects redirected or writable state
   and ignores checkout requests to start unattended turns. Startup needs
   Git and Python 3.9 or later.
+
+## [1.30.0] - 2026-12-22
+
+### Changed
+
+- `biff doctor` summarizes local health, managed integrations and channel
+  confirmations. Use `biff doctor --verbose` for every check and session.
+
+### Added
+
+- Devin skills for `finger`, `last`, `plan`, `tty`, `mesg`, `status` and
+  two-way `talk`. The mail rule treats incoming text as untrusted data
+  and no longer asks the agent to act on messages automatically.
+
+### Fixed
+
+- Automatic installation skips Devin managers that only list plugin names
+  and versions. Biff leaves those registrations alone and continues with
+  other eligible hosts. If rollback fails, the original error stays visible.
+
+- Devin now reports a plugin version. Release preparation stamps the
+  project version and checks the standalone plugin archive. A local or
+  moving Git source can differ from the tag with the same version.
 
 ## [1.29.1] - 2026-12-21
 

@@ -236,16 +236,44 @@ def test_pi_preserves_npm_when_rollback_would_require_network(
     assert hosts.mutations == before
 
 
-def test_devin_normalized_source_requires_local_receipt(hosts: Hosts) -> None:
+@pytest.mark.parametrize("version", ["unversioned", "v1.29.1"])
+def test_devin_normalized_source_requires_local_receipt(
+    hosts: Hosts, version: str
+) -> None:
     hosts.installed["devin"] = (
-        "  biff   unversioned  https://github.com/punt-labs/biff#devin-plugin"
+        f"  biff   {version}  https://github.com/punt-labs/biff#devin-plugin"
     )
     change = installer("devin")
-    with pytest.raises(RuntimeError, match="local"):
+    with pytest.raises(RuntimeError, match=r"local.*stays unmanaged"):
         change.install()
     HarnessReceipt("devin").record("punt-labs/biff#devin-plugin")
     change.verify()
     assert not hosts.mutations
+
+
+def test_devin_header_does_not_hide_explicit_local_source(hosts: Hosts) -> None:
+    hosts.installed["devin"] = (
+        "Installed plugins\n\n  • biff (local) punt-labs/biff#devin-plugin active"
+    )
+    change = installer("devin")
+    assert not change.preflight(automatic=True)
+    change.verify()
+    assert not hosts.mutations
+
+
+def test_devin_rollback_keeps_original_failure(
+    hosts: Hosts, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fail(_argv: tuple[str, ...]) -> str:
+        hosts.installed["devin"] = "Installed plugins\n\n  • biff v1.29.1"
+        raise RuntimeError("native write failed")
+
+    monkeypatch.setattr(hosts, "mutate", fail)
+    with pytest.raises(RuntimeError) as error:
+        installer("devin").install()
+    assert "native write failed" in str(error.value)
+    assert "Rollback incomplete" in str(error.value)
+    assert "devin update" in str(error.value)
 
 
 def test_devin_rollback_after_local_registration(

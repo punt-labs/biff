@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import subprocess
+from dataclasses import dataclass
 from importlib.metadata import PackageNotFoundError, version as package_version
 from typing import TYPE_CHECKING, Final, Self, final
+
+import typer
 
 from biff.commands.doctor import Diagnostics
 from biff.harness.contract import CheckResult
@@ -42,6 +45,118 @@ class DaemonDiagnostics(Diagnostics):
     def _checks(self) -> Iterator[CheckResult]:
         yield from super()._checks()
         yield from DaemonChecks.for_host().checks()
+
+    def summary(self) -> int:
+        """Show host health once and keep the same required checks as verbose mode."""
+        return _HealthSummary.collect(self._checks()).show()
+
+
+@dataclass(frozen=True, slots=True)
+class _HealthSummary:
+    """Report actionable problems once and group optional session probes."""
+
+    checks: tuple[CheckResult, ...]
+
+    @classmethod
+    def collect(cls, checks: Iterator[CheckResult]) -> Self:
+        """Print completed health checks while the remaining probes run."""
+        results: list[CheckResult] = []
+        for check in checks:
+            cls._status(check)
+            results.append(check)
+        return cls(tuple(results))
+
+    def show(self) -> int:
+        """Preserve the exit status and the details of every required failure."""
+        failed = self._failures()
+        self._channels()
+        self._advice()
+        status = (
+            f"{len(failed)} required check(s) failed."
+            if failed
+            else "All required checks passed."
+        )
+        typer.echo(f"\n{status}  Details: biff doctor --verbose")
+        return int(bool(failed))
+
+    def _failures(self) -> list[CheckResult]:
+        return [c for c in self.checks if c.required and not c.passed]
+
+    @staticmethod
+    def _status(check: CheckResult) -> None:
+        visible = {"Plugin", "Relay", "NATS relay", "biffd health"}
+        if not check.passed:
+            if check.required:
+                typer.echo(f"  ✗ {check.name}: {check.message}")
+        elif check.name in visible:
+            label = "Daemon" if check.name == "biffd health" else check.name
+            typer.echo(f"  ✓ {label}: {check.message}")
+
+    def _channels(self) -> None:
+        sessions = [c for c in self.checks if c.name == "Channel" and not c.required]
+        if sessions:
+            typer.echo(f"  · Channels: {self._channel_status(sessions)}")
+
+    @staticmethod
+    def _channel_status(sessions: list[CheckResult]) -> str:
+        if len(sessions) == 1 and ": channel " not in sessions[0].message:
+            return sessions[0].message
+        live = sum(c.passed for c in sessions)
+        return f"{live} confirmed, {len(sessions) - live} unconfirmed"
+
+    def _advice(self) -> None:
+        notes = dict.fromkeys(self._notes())
+        if notes:
+            typer.echo("\nAdvisories")
+            for note in notes:
+                typer.echo(f"  • {note}")
+
+    def _notes(self) -> Iterator[str]:
+        for check in self.checks:
+            if check.name == "biffd relay" and "WARNING " in check.message:
+                yield "Relay: " + check.message.partition("WARNING ")[2]
+            elif self._advisory(check):
+                yield self._note(check)
+
+    @staticmethod
+    def _advisory(check: CheckResult) -> bool:
+        return not check.required and not check.passed and check.name != "Channel"
+
+    def _note(self, check: CheckResult) -> str:
+        if self._service_note(check) and self._unsupervised():
+            return "Daemon service not installed. See biff daemon status."
+        return self._detail(check)
+
+    @staticmethod
+    def _service_note(check: CheckResult) -> bool:
+        if check.name == "biffd port":
+            return "is free, so biffd is not listening" in check.message
+        if check.name == "biffd token":
+            return check.message.startswith("missing at ")
+        return check.name in {
+            "biffd unit",
+            "biffd running",
+            "biffd health",
+            "biffd relay",
+            "biffd version",
+        }
+
+    def _unsupervised(self) -> bool:
+        return any(c.name == "biffd checks" for c in self.checks)
+
+    @staticmethod
+    def _detail(check: CheckResult) -> str:
+        if check.message.startswith("not in a git repo"):
+            return "Run inside a Git checkout to check repository settings."
+        if check.name == "CI workflow" and "BIFF_RELAY_URL" in check.message:
+            return _HealthSummary._ci_hint(check.message)
+        return f"{check.name}: {check.message}"
+
+    @staticmethod
+    def _ci_hint(message: str) -> str:
+        override = "relay.allow_env_override: true"
+        suffix = f" and {override}" if override in message else ""
+        return f"CI: configure a network relay or set BIFF_RELAY_URL{suffix}."
 
 
 @final
