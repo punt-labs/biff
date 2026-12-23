@@ -244,7 +244,9 @@ async def test_root_cannot_change_state_without_idempotency_key(
     opened = await _open(harness)
     ws = opened.ws
     async with ws:
-        await ws.send(Frames.encode(opened.hello(harness.run_dir.read_token())))
+        await ws.send(
+            Frames.encode(opened.hello(harness.run_dir.read_token(), client="mcp"))
+        )
         assert (await _reply(ws, 0)).error is None
         request = Request(id=1, method="plan", params={"message": "unauthorized"})
         await ws.send(Frames.encode(request))
@@ -256,16 +258,24 @@ async def test_root_cannot_change_state_without_idempotency_key(
 
 async def test_current_session_still_rejects_socket_requests(harness: Harness) -> None:
     opened = await _open(harness, "/session")
-    hello = Frames.encode(opened.hello(harness.run_dir.read_token()))
+    hello = Frames.encode(opened.hello(harness.run_dir.read_token(), client="mcp"))
     status = Frames.encode(Request(id=1, method="status"))
     assert await _closes_with(opened.ws, hello, status) == 1008
 
 
 async def test_root_rejects_query_version_change(harness: Harness) -> None:
     opened = await _open(harness)
-    hello = Frames.encode(opened.hello(harness.run_dir.read_token()))
+    hello = Frames.encode(opened.hello(harness.run_dir.read_token(), client="mcp"))
     request = Request(id=1, method="status", version=PROTOCOL_VERSION + 1)
     assert await _closes_with(opened.ws, hello, Frames.encode(request)) == 1008
+
+
+@pytest.mark.parametrize("client", ["hook", "plugin", "cli"])
+async def test_root_queries_are_specific_to_mcp(harness: Harness, client: str) -> None:
+    opened = await _open(harness)
+    hello = Frames.encode(opened.hello(harness.run_dir.read_token(), client=client))
+    request = Frames.encode(Request(id=1, method="status"))
+    assert await _closes_with(opened.ws, hello, request) == 1008
 
 
 async def test_garbage_before_hello_closes_the_connection(harness: Harness) -> None:

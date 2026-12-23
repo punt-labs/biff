@@ -25,6 +25,7 @@ if TYPE_CHECKING:
     from biff.daemon.operations.attachment import Attachment
     from biff.daemon.operations.core import DaemonCore
     from biff.daemon.operations.wire import Socket
+    from biff.wire.frame_client import Hello
     from biff.wire.frames import AnyFrame
 
 __all__ = ["ConnectionHandler"]
@@ -68,7 +69,7 @@ class ConnectionHandler:
         wire = Wire(ws)
         key = token_urlsafe(32)
         try:
-            attachment = await self._handshake.authenticate(wire, binding=key)
+            attachment, hello = await self._handshake.authenticate(wire, binding=key)
         except HandshakeRefusedError as exc:
             logger.warning("refused a connection from %s: %s", peer, exc.reason)
             await wire.close(POLICY_VIOLATION, exc.reason)
@@ -78,7 +79,7 @@ class ConnectionHandler:
         answerer = RequestAnswerer(attachment, self._core)
         bindings[key] = attachment, answerer
         # HTTP and socket request IDs have separate acknowledgement queues.
-        queries = RequestAnswerer(attachment, self._core) if root else None
+        queries = self._queries(attachment, hello, root=root)
         try:
             await self._serve(wire, attachment, queries)
         except ConnectionClosed:
@@ -89,6 +90,13 @@ class ConnectionHandler:
                 queries.detach()
             answerer.detach()
             self._core.sessions.release(attachment)
+
+    def _queries(
+        self, attachment: Attachment, hello: Hello, *, root: bool
+    ) -> RequestAnswerer | None:
+        if root and hello.client == "mcp" and not hello.ends:
+            return RequestAnswerer(attachment, self._core)
+        return None
 
     async def _serve(
         self, wire: Wire, attachment: Attachment, queries: RequestAnswerer | None

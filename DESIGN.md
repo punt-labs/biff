@@ -12556,3 +12556,26 @@ Apply the same rule when the proxy is missing or the live query fails
 inside a successful hook call. Validate session and profile first.
 A malformed notice marker is not evidence of delivery. Replace it
 only after a matching live response confirms pending mail.
+
+## DES-150: Keep active MCP channels connected through the HTTP migration
+
+**Problem.** The 1.28.1 MCP client and the current daemon both speak
+protocol 3. After the daemon moved commands to HTTP, it accepted the old
+hello on `/` and closed the connection on the first `status` request.
+Two running clients opened 3,871 connections in one hour.
+
+**Decision.** Match the root path and the authenticated connection's
+non-ending MCP hello. Accept subscriptions and the HTTP query list there.
+Use the same session checks and time limits as HTTP. Give WebSocket reads
+their own receipt queue. Process acknowledgements before subsequent reads.
+Keep the current `/session` endpoint subscription-only after authentication.
+
+**Alternatives.** Changing the protocol number forces every running client
+to reconnect. Retrying the same rejected frame cannot repair a protocol
+mismatch. Restoring writes on the socket would bypass HTTP idempotency keys.
+Instead, return a command error on the open socket for unsupported operations.
+
+**Outcome.** The published 1.28.1 client reproduced close code 1008 against
+1.30.0. With the change, it received the first unread event and successfully
+queried the same socket after 65 seconds. Tests also cover ordered receipt
+handling, rejected writes, other client types and the current session path.

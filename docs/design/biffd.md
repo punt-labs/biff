@@ -90,8 +90,9 @@ using `/session`. Accepting its hello and closing on its first query sent each
 running client into a reconnect loop. A version rejection would also interrupt
 clients that still have a valid subscription protocol.
 
-Keep `/session` restricted to subscriptions after hello. On `/`, use the
-authenticated attachment and the same query list as HTTP. Handle a read
+Keep `/session` restricted to subscriptions after hello. On `/`, allow
+queries only on an authenticated MCP connection with a non-ending hello.
+Use the caller's attachment and the same query list as HTTP. Handle a read
 receipt before the next query and keep WebSocket receipt IDs separate from
 HTTP IDs. A command requiring an idempotency key gets an error reply on `/`;
 the daemon keeps the socket open and never dispatches the command. Restart

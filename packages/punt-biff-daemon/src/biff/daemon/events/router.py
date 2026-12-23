@@ -85,7 +85,10 @@ class _EventWire:
         await self._socket.accept()
         # ServerHandshake names the concrete websockets Wire but only uses
         # its receive/send pair. Starlette supplies those via this adapter.
-        return await ServerHandshake(token, core).authenticate(cast("Wire", self))
+        attachment, _ = await ServerHandshake(token, core).authenticate(
+            cast("Wire", self)
+        )
+        return attachment
 
     async def welcome(self) -> None:
         """Send the hello reply once the attachment has a cleanup handler."""
