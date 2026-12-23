@@ -82,9 +82,7 @@ class LocalConnection:
         number = receipts.match(method)
         try:
             async with asyncio.timeout(self.core.request_timeout):
-                result = await self.core.methods.call(
-                    self.attachment.session, method, params
-                )
+                result = await self.core.methods.call(self.attachment, method, params)
         except RefusalError as exc:
             error = exc.reply_error
             raise DaemonError(error.code, error.message) from exc

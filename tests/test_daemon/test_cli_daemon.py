@@ -32,7 +32,7 @@ if TYPE_CHECKING:
     from typer.testing import Result
 
     from biff.client.start_outcome import StartOutcome
-    from biff.daemon.operations.sessions import Session
+    from biff.daemon.operations.attachment import Attachment
     from tests.test_daemon.conftest import Harness
 
 
@@ -223,9 +223,9 @@ def _reshape_replies(
     real = Methods.call
 
     async def reshaped(
-        self: Methods, session: Session, method: str, raw: dict[str, JsonValue]
+        self: Methods, attachment: Attachment, method: str, raw: dict[str, JsonValue]
     ) -> Outcome:
-        out = await real(self, session, method, raw)
+        out = await real(self, attachment, method, raw)
         result = dict(cast("dict[str, JsonValue]", out.result))
         reshape(result)
         return Outcome(result, out.acknowledge)

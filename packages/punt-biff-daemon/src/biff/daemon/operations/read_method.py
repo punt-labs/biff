@@ -22,6 +22,7 @@ if TYPE_CHECKING:
     from pydantic import JsonValue
 
     from biff.daemon.domain.params import Params
+    from biff.daemon.operations.attachment import Attachment
     from biff.daemon.operations.sessions import Session
 
 __all__ = ["READ_BUDGET_BYTES", "Acknowledge", "Outcome", "ReadMethod"]
@@ -67,7 +68,7 @@ class ReadMethod:
         self._shared = WeakValueDictionary()
         return self
 
-    async def read(self, session: Session, p: Params) -> Outcome:
+    async def read(self, reader: Attachment, p: Params) -> Outcome:
         """Return the next batch of unread mail, acknowledged once delivered.
 
         Fetched mail is held in the session's outbox until its reply is confirmed,
@@ -82,44 +83,35 @@ class ReadMethod:
         consumed mail runs on to where the mail is held.
         """
         p.done()
+        session = reader.session
         ctx = session.context
         shared = SharedReads()
         if not ctx.relay.consumes_on_fetch:
             # RelayPool shares one relay object per target within this daemon.
             key = id(ctx.relay), ctx.user
             shared = self._shared.setdefault(key, shared)
-        fetch = partial(self._read, self._budget, shared)
+        fetch = partial(self._read, self._budget, reader, shared)
         return await Uncancellable.holding(session, fetch, "read")
 
     @staticmethod
-    async def _read(budget: int, shared: SharedReads, session: Session) -> Outcome:
+    async def _read(
+        budget: int, reader: Attachment, shared: SharedReads, session: Session
+    ) -> Outcome:
         async with shared.lock:
             if session.life.is_ended:
                 msg = "session ended; start a new session"
                 raise RefusalError.of(ErrorCode.SESSION_ENDED, msg)
-            outcome = await ReadMethod._fetch(budget, shared, session)
+            outcome = await ReadMethod._fetch(budget, shared, reader)
         if outcome.acknowledge is not None:
             await count_activity(session)
         return outcome
 
     @staticmethod
-    def _active(session: Session) -> Callable[[], bool]:
-        run = session.run
+    async def _fetch(budget: int, shared: SharedReads, reader: Attachment) -> Outcome:
+        session = reader.session
 
-        def active() -> bool:
-            return (
-                session.run == run
-                and not session.life.is_ended
-                and not session.is_dormant
-            )
-
-        return active
-
-    @staticmethod
-    async def _fetch(budget: int, shared: SharedReads, session: Session) -> Outcome:
-        active = ReadMethod._active(session)
         inbox = await ReadSteps.unread(session)
-        pending = shared.available(session, session.outbox.merge(inbox.messages))
+        pending = shared.available(reader, session.outbox.merge(inbox.messages))
         fitted = ReadBatcher(budget).fit(pending)
         batch = fitted.messages
         result: dict[str, JsonValue] = {
@@ -141,4 +133,5 @@ class ReadMethod:
         if session.context.relay.consumes_on_fetch:
             return Outcome(result, mark)
 
-        return Outcome(result, shared.reserve(session, batch, mark, active))
+        active = partial(session.holds_read, reader)
+        return Outcome(result, shared.reserve(reader, batch, mark, active))

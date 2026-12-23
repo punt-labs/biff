@@ -17,6 +17,7 @@ import pytest
 
 from biff.client.errors import DaemonError
 from biff.daemon.domain.outbox import Outbox
+from biff.daemon.domain.session_key import SessionKey
 from biff.daemon.operations import request_answerer as answerer_module
 from biff.daemon.operations.inbox import Inbox
 from biff.daemon.operations.read_steps import ReadSteps
@@ -158,6 +159,42 @@ async def test_racing_sessions_receive_one_copy(harness: Harness) -> None:
     assert [body for r in replies for body in _bodies(r.result)] == ["shared"]
     for reply in replies:
         await reply.confirm()
+
+
+async def test_naming_a_run_does_not_replace_an_anonymous_reader(
+    harness: Harness, relay_kind: str
+) -> None:
+    reader = await harness.connect("first", "kai", client="mcp", main_agent_id="")
+    other = await harness.connect("second", "kai", client="mcp")
+    sender = await harness.connect("sender", "eric")
+    await sender.request("write", to="kai", message="shared")
+    held = await reader.request_held("read")
+    assert _bodies(held.result) == ["shared"]
+    named = await harness.connect("first", "kai", client="hook", main_agent_id="2")
+    assert not _bodies(await other.request("read"))
+    if relay_kind == "local":
+        assert not _bodies(await named.request("read"))
+    assert _bodies((await reader.request_held("read")).result) == ["shared"]
+    await held.confirm()
+    assert not _bodies(await named.request("read"))
+
+
+async def test_detached_reader_releases_mail_while_its_session_is_live(
+    harness: Harness, relay_kind: str
+) -> None:
+    named = await harness.connect("first", "kai", client="mcp")
+    sibling = await harness.connect("second", "kai", client="mcp")
+    sender = await harness.connect("sender", "eric")
+    await sender.request("write", to="kai", message="shared")
+    core = harness.daemon._core
+    session = core.sessions.snapshot()[SessionKey.for_agent("first")]
+    reader = session.attach("")
+    held = await core.methods.call(reader, "read", {})
+    assert _bodies(held.result) == ["shared"]
+    core.sessions.release(reader)
+    retry = sibling if relay_kind == "local" else named
+    assert _bodies(await retry.request("read")) == ["shared"]
+    assert held.acknowledge is not None
 
 
 async def test_abandoned_shared_read_survives_exit(harness: Harness) -> None:

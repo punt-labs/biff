@@ -21,8 +21,9 @@ from biff.wire.frame_reply import ErrorCode
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
+    from biff.daemon.operations.attachment import Attachment
     from biff.daemon.operations.cli_context import CliContext
-    from biff.daemon.operations.sessions import Session, SessionTable
+    from biff.daemon.operations.sessions import SessionTable
     from biff.wire.command_result import CommandResult
     from biff.wire.session_store_port import SessionStore
 
@@ -89,9 +90,9 @@ class Methods:
         return ("read", *self._table, *self._sessions.names)
 
     async def call(
-        self, session: Session, method: str, raw: dict[str, JsonValue]
+        self, attachment: Attachment, method: str, raw: dict[str, JsonValue]
     ) -> Outcome:
-        """Run *method* for the session *ctx* and return its wire result.
+        """Run *method* for *attachment* and return its wire result.
 
         The result is ``{"data": <the command's JSON payload>, "error": bool,
         "text": <the command's display text>}``.  The engine renders the text once,
@@ -101,9 +102,10 @@ class Methods:
         Raises:
             RefusalError: The method is unknown or its params are invalid.
         """
+        session = attachment.session
         async with session.requests(method):
             if method == "read":
-                return await self._read.read(session, Params(method, raw))
+                return await self._read.read(attachment, Params(method, raw))
             if method not in _POLLS:
                 await count_activity(session)
             if method in self._sessions.names:

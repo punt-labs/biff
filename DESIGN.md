@@ -12678,12 +12678,14 @@ The consuming relay already removes it on fetch and holds it for retry.
 
 Within one daemon, serialize local fetch and confirmation per relay and
 account. Reserve only shared messages that fit the reply. A sibling can
-still read directed and later mail. The reading session can retry.
+still read directed and later mail. The reading connection can retry.
+An anonymous connection stays current when a hook names a run, so
+track the attachment rather than the session's latest run number.
 Do not change the unread count or mark mail on fetch. Marking early
 would lose the message if the reply never arrived.
 
 The pending acknowledgement owns the reservation. Dropping it, failing
-to mark, ending the session or replacing the run allows redelivery.
+to mark, ending the session or replacing the reader's run allows redelivery.
 Limit a reservation to 30 seconds so a connected client that never
 confirms cannot hide mail indefinitely. A late receipt can still mark
 that mail. This is not exactly-once delivery across failures or daemons.

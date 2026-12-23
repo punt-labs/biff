@@ -180,6 +180,14 @@ class Session:
         """Whether no connection is attached."""
         return not self._attachments
 
+    def holds_read(self, reader: Attachment) -> bool:
+        """Keep only a live reader's reservation, even when a sibling stays."""
+        return (
+            reader in self._attachments
+            and reader.is_current
+            and not self._life.is_ended
+        )
+
     def requests(self, method: str) -> AbstractAsyncContextManager[None]:
         """Hold the session open for one request, which ``end`` does not.
 
