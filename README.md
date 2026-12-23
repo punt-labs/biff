@@ -546,9 +546,13 @@ reading. A polling rule does not schedule a turn.
 Skills use model turns and require tool permission. A message or notice
 does not authorize a reply or a command.
 
-With Devin CLI 3000.17.20, a real message was available through
-`read_messages` but triggered neither a watcher nor a prompt reminder.
-Desktop and Cloud delivery are unverified.
+With polling enabled, the prompt hook checks for new mail when you submit
+a prompt. It asks the daemon for a count without marking messages read.
+The reminder contains no sender text. Muted sessions get no mail notice.
+If the proxy is missing or either service fails, Devin receives a fixed
+unavailable notice. Retry on the next prompt or use `read_messages`
+with permission to check directly.
+An idle client receives no new turn. Desktop and Cloud delivery are unverified.
 
 Startup ignores `.punt-labs/biff/wake`. The experimental Node helper
 in [v1.29.1](https://github.com/punt-labs/biff/tree/v1.29.1/devin-plugin)

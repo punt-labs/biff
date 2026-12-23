@@ -12,6 +12,10 @@
 
 ### Fixed
 
+- With polling enabled, Devin's prompt hook checks the session's live
+  unread count without reading messages. It repairs damaged notice
+  markers and reports a missing proxy or failed check as unavailable.
+  Neither case starts a new turn.
 - Concurrent Devin launches wait for private files to finish publishing.
   A matching end hook can close a session after opt-out or remove an
   expired record locally without reconnecting.

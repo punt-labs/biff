@@ -212,6 +212,56 @@ def test_session_lifetime_and_concurrent_launchers(proxy: Path) -> None:
     assert _stdio(proxy, root, _OTHER_TRACE).stdout.strip() == "two"
 
 
+def test_prompt_names_the_event_without_forwarding_input(proxy: Path) -> None:
+    root = _enabled(proxy / "repo")
+    assert _run_hook(proxy, root).stdout
+    payload = json.dumps(
+        {
+            "session_id": "test-session-id",
+            "hook_event_name": "PostToolUse",
+            "prompt": "private prompt",
+            "tool_input": {"user": "other"},
+        }
+    )
+    result = _run_hook(proxy, root, event="UserPromptSubmit", payload=payload)
+    assert json.loads(result.stdout) == {
+        "cwd": str(root),
+        "session_id": "test-session-id",
+        "hook_event_name": "UserPromptSubmit",
+        "arrival_source": "live",
+    }
+
+
+@pytest.mark.skipif(shutil.which("mcp-proxy") is None, reason="requires mcp-proxy")
+def test_prompt_with_installed_proxy_and_no_daemon(
+    proxy: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _enabled(proxy / "repo")
+    assert _run_hook(proxy, root).stdout
+    monkeypatch.setenv("PATH", os.environ["PATH"].removeprefix(f"{proxy}/bin:"))
+    result = _run_hook(proxy, root, event="UserPromptSubmit")
+    assert "unavailable" in result.stdout
+    assert str(proxy) not in result.stdout + result.stderr
+    assert "test-sensitive" not in result.stdout + result.stderr
+
+
+def test_failed_prompt_check_discards_partial_output(proxy: Path) -> None:
+    root = _enabled(proxy / "repo")
+    assert _run_hook(proxy, root).stdout
+    binary = proxy / "bin/mcp-proxy"
+    binary.write_text("#!/bin/sh\necho partial\necho private-detail >&2\nexit 1\n")
+    result = _run_hook(proxy, root, event="UserPromptSubmit")
+    assert result.returncode == 0
+    assert "partial" not in result.stdout
+    assert "private-detail" not in result.stdout + result.stderr
+    notice = json.loads(result.stdout)["hookSpecificOutput"]
+    assert notice["hookEventName"] == "UserPromptSubmit"
+    assert "unavailable" in notice["additionalContext"]
+    assert "retry" in notice["additionalContext"]
+    assert not _run_hook(proxy, root, event="UserPromptSubmit", session_id="two").stdout
+    assert not _run_hook(proxy, root, event="SessionEnd").stdout
+
+
 def test_publication_finishes_during_validation(
     proxy: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -297,6 +347,18 @@ def _without_proxy(proxy: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         assert binary
         (tools / name).symlink_to(binary)
     monkeypatch.setenv("PATH", str(tools))
+
+
+def test_prompt_without_proxy(proxy: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    root = _enabled(proxy / "repo")
+    assert _run_hook(proxy, root).stdout
+    _without_proxy(proxy, monkeypatch)
+    assert not _run_hook(proxy, root, event="UserPromptSubmit", session_id="two").stdout
+    result = _run_hook(proxy, root, event="UserPromptSubmit")
+    assert result.returncode == 0
+    assert "unavailable" in result.stdout and "retry" in result.stdout
+    assert "mcp-proxy" in result.stderr
+    assert str(proxy) not in result.stdout + result.stderr
 
 
 def test_retire_without_proxy(proxy: Path, monkeypatch: pytest.MonkeyPatch) -> None:

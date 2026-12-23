@@ -175,8 +175,27 @@ It requires Git, npm registry access and the host binaries on PATH.
 Set `BIFF_TEST_TUI=1` to exercise `/biff` in a private tmux terminal too.
 Set `BIFF_TEST_NATS=1` with `nats-server` on PATH to exercise Talk turns
 using a private loopback relay with disposable credentials.
-Set `BIFF_TEST_PEER=1` to exercise the Devin package's header script against
-the same private daemon. Run `node test/probe.mjs` for per-call routing and
+Set `BIFF_TEST_PEER=1` to run the packaged Devin hooks and stdio launcher
+against the same private daemon. This also requires `sh`, `python3` and
+`mcp-proxy` 0.7.0 or newer on PATH. The checkout defaults to Claude.
+The fixture opens an authenticated session for `devin` before simulating
+Devin's lifecycle events. It checks the hook's handle, the MCP roster,
+two-way mail, next-prompt notices in both directions and OpenCode wake.
+The Devin hook must announce the reply once without exposing or reading it. Reads by
+Claude and a second Devin session must leave the directed reply unread.
+This tests routing after attachment, not account authorization. A
+signed-in Devin client still needs to establish its own attachment.
+For a local-only check without an OpenCode server, run
+`node --experimental-strip-types test/devin-mail.mjs` with `/usr/bin/git`
+and the candidate `biffd` and `biff` in the repository's `.venv/bin`.
+An OpenCode observer checks numbered events on the private service.
+The test checks both directions against Claude and OpenCode attachments
+and a human CLI account. Two simulated Devin clients check directed mail,
+prompt fallback while disconnected, shared mail after read confirmation
+and unread mail returned at session end. This does not test idle wake
+or concurrent reads before confirmation.
+
+Run `node test/probe.mjs` for per-call routing and
 `node test/notice-host.mjs` for controlled wake and interruption cases.
 
 ## Dependency advisory
