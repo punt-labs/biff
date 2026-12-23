@@ -75,6 +75,18 @@ def _relay(kv: _WallKV) -> NatsRelay:
 
 
 @pytest.mark.anyio()
+async def test_wall_snapshot_pairs_replacement_with_its_store_revision() -> None:
+    first = _wall("first", expires_in=timedelta(hours=1))
+    earlier = first.posted_at - timedelta(hours=1)
+    second = first.model_copy(update={"posted_at": earlier})
+    kv = _WallKV(first)
+    kv.after_get = lambda store: store.post(second)
+    relay = _relay(kv)
+    assert await relay.wall_snapshot() == (first, 1)
+    assert await relay.wall_snapshot() == (second, 2)
+
+
+@pytest.mark.anyio()
 async def test_a_wall_posted_after_the_read_survives_the_expired_delete() -> None:
     kv = _WallKV(_wall("old", expires_in=timedelta(seconds=-5)))
     fresh = _wall("fresh", expires_in=timedelta(hours=1))

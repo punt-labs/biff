@@ -27,6 +27,11 @@
   instead of reading shared mail on unrecognized input.
 - If `devin.toml` disappears during a session, the next prompt reports
   an unavailable check without recreating the profile.
+- After a Devin resume, a late prompt or exit from the previous run no
+  longer takes a notice or closes the resumed session.
+- Devin's prompt hook reports queued Talk invitations, lines and active
+  wall posts from other sessions alongside unread mail. It does not read
+  the conversation or include sender text.
 - With polling enabled, Devin's prompt hook checks the session's live
   unread count without reading messages. It repairs damaged notice
   markers and reports a missing proxy or failed check as unavailable.
