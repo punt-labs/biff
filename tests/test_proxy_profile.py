@@ -34,6 +34,30 @@ def profile(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return tmp_path / ".punt-labs/mcp-proxy/biff.toml"
 
 
+@pytest.mark.parametrize(
+    ("root", "mode", "expected"),
+    [(0o700, 0o775, 0), (0o755, 0o775, 1), (0o700, 0o777, 1)],
+)
+def test_shared_proxy_directory(
+    profile: Path, root: int, mode: int, expected: int
+) -> None:
+    profile.parent.mkdir(parents=True)
+    profile.parent.parent.chmod(root)
+    profile.parent.chmod(mode)
+    if expected:
+        with pytest.raises(ValueError, match="unsafe configuration directory"):
+            ProxyInstaller.verify_directory(profile.parent)
+        return
+    sibling = profile.with_name("quarry.toml")
+    sibling.write_bytes(b"preserve")
+    runner = CliRunner()
+    result = runner.invoke(app, ["proxy-profile", "install"])
+    assert result.exit_code == expected, result.output
+    assert sibling.read_bytes() == b"preserve"
+    assert profile.parent.stat().st_mode & 0o777 == mode
+    assert runner.invoke(app, ["proxy-profile", "check"]).exit_code == 0
+
+
 def test_profile_lifecycle(profile: Path, tmp_path: Path) -> None:
     runner = CliRunner()
     install = ["proxy-profile", "install"]

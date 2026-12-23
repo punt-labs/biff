@@ -260,6 +260,27 @@ def test_github_marketplace(native: Path) -> None:
     assert (native / "claude").is_file()
 
 
+def test_doctor_names_verified_hosts_without_an_install_plan(native: Path) -> None:
+    cli("install", "--plugins", "pi,opencode")
+    text = cli("doctor")
+    assert str(native) not in text
+    assert "Managed plugins: Pi, OpenCode" in text
+    assert "Selected plugins:" not in text
+    assert "biffd token:" not in text
+    assert "biffd token:" in cli("doctor", "--verbose")
+
+
+def test_doctor_rejects_receipt_for_another_configuration(native: Path) -> None:
+    cli("install", "--plugins", "pi")
+    receipt = native / ".punt-labs/biff/plugins/pi.json"
+    data = json.loads(receipt.read_text())
+    data["configuration"] = "another profile"
+    receipt.write_text(json.dumps(data))
+    output = cli("doctor", code=1)
+    assert "invalid receipt" in output
+    assert "Managed plugins" not in output
+
+
 def test_repeat_selection_preserves_preferences(native: Path) -> None:
     cli("install", "--plugins", "pi")
     saved = native / ".punt-labs/biff/excluded-plugins"

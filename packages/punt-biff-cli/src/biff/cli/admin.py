@@ -60,24 +60,30 @@ class _BiffInstall:
         )
 
     @classmethod
-    def verify_recorded(cls, excluded: set[str]) -> bool:
+    def verify_recorded(cls, excluded: set[str], *, verbose: bool) -> bool:
         """Check managed hosts and report whether Claude diagnostics apply."""
         folder = MachineScope.preferences().parent / "plugins"
         names = InstallPlan.recorded(folder)
         if names:
             selected = cls.select(",".join(sorted(names)))
-            selected._preview("verify managed plugins")
-            selected._verify(selected._native(recorded=True))
+            selected._check_recorded(verbose=verbose)
         if "claude" in names:
             return True
         return cls._legacy_checks(excluded)
+
+    def _check_recorded(self, *, verbose: bool) -> None:
+        if verbose or self.plan.unavailable():
+            self._preview("verify managed plugins")
+        self._verify(self._native(recorded=True), managed=True)
+        if not verbose:
+            self.plan.output().managed()
 
     @staticmethod
     def _legacy_checks(excluded: set[str]) -> bool:
         return "claude" not in excluded and not Host.detect("claude").reason
 
-    def _verify(self, native: HarnessInstall) -> None:
-        native.verify()
+    def _verify(self, native: HarnessInstall, *, managed: bool = False) -> None:
+        native.verify(managed=managed)
         bridges = BridgePlan.resolve(tuple(self.plan.executables())).bridges
         if "devin" in bridges:
             MachineScope.profile("check-devin")
@@ -392,21 +398,24 @@ class AdminCommands:
         return HarnessInstall.remove_legacy_claude(claude.executable)
 
     @staticmethod
-    def doctor(user: str | None) -> None:
+    def doctor(user: str | None, *, verbose: bool = False) -> None:
         """Check biff installation health; exit with the doctor's code if not 0."""
+        if not verbose:
+            typer.echo(f"Biff {pkg_version('punt-biff-cli')} · Health check")
         try:
             excluded = InstallPlan.excluded(MachineScope.preferences())
-            claude = _BiffInstall.verify_recorded(excluded)
+            claude = _BiffInstall.verify_recorded(excluded, verbose=verbose)
         except (OSError, ValueError, RuntimeError) as exc:
             typer.echo(f"Plugin check failed: {exc}", err=True)
             raise typer.Exit(code=1) from exc
-        AdminCommands.diagnose(user, claude=claude)
+        AdminCommands.diagnose(user, claude=claude, verbose=verbose)
 
     @staticmethod
-    def diagnose(user: str | None, *, claude: bool) -> None:
-        """Run doctor against the current selection before saving exclusions."""
+    def diagnose(user: str | None, *, claude: bool, verbose: bool = True) -> None:
+        """Keep the detailed report available to the installer and verbose mode."""
         registry = CliInvocation.plugin_registry(claude=claude)
-        code = DaemonDiagnostics(registry, user).run()
+        diagnostics = DaemonDiagnostics(registry, user)
+        code = diagnostics.run() if verbose else diagnostics.summary()
         if code != 0:
             raise typer.Exit(code=code)
 

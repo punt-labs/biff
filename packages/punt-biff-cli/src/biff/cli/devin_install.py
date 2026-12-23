@@ -54,10 +54,30 @@ class DevinRegistration:
             raise PermissionError("Devin unauthenticated: run devin auth login")
         if self.flag() == "--cloud":
             self._check_cloud(run)
-        line = HarnessReceipt.devin_entry(run("plugins", "list"), self.SOURCE)
+        line = self._entry(run("plugins", "list"))
         if line:
             self._verify(line)
         return line
+
+    @classmethod
+    def _entry(cls, inventory: str) -> str:
+        """Decline changes before a version-only manager can lose provenance."""
+        line = HarnessReceipt.devin_entry(inventory, cls.SOURCE)
+        if cls._version_only(inventory, line):
+            raise PermissionError(
+                "Devin: plugin list omits sources. Run devin update, then retry."
+            )
+        return line
+
+    @staticmethod
+    def _version_only(inventory: str, line: str) -> bool:
+        row = re.compile(r"\s*•\s+\S+\s+(?:unversioned|v?\d[\w.-]*)\s*")
+        if line:
+            return bool(row.fullmatch(line))
+        heading, _, body = inventory.strip().partition("\n")
+        if heading.strip().lower() != "installed plugins":
+            return False
+        return all(row.fullmatch(item) for item in body.splitlines() if item.strip())
 
     def current(self, run: Callable[..., str], *, preview: bool) -> str:
         """Report inactive registrations in previews and reject them on install."""
@@ -101,9 +121,7 @@ class DevinRegistration:
         ):
             raise RuntimeError("Devin: cannot confirm local Biff scope")
         if not self.installed_local and HarnessReceipt("devin").owned() != self.target:
-            raise PermissionError(
-                "Devin: preserved Biff registration with unknown local scope"
-            )
+            raise PermissionError("Devin: local scope unverified; Biff stays unmanaged")
 
     def _describe(self, line: str) -> None:
         installed = str(bool(line)).lower()

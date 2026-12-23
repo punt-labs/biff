@@ -1,6 +1,6 @@
 [project]
 name = "punt-biff-harness"
-version = "1.29.1"
+version = "1.30.0"
 description = "The contract every Biff harness distribution implements: the hook, the installer and the deployments each harness reports through it."
 requires-python = ">=3.13"
 license = "MIT"

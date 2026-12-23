@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Devin-only installations provision MCP Proxy and verify the private
+  `devin` profile without modifying Claude's configuration. Doctor checks
+  the profile even when Claude Code is absent.
+
+## [1.30.0] - 2026-12-22
+
+### Changed
+
+- `biff doctor` summarizes local health, managed integrations and channel
+  confirmations. Use `biff doctor --verbose` for every check and session.
+
 ### Added
 
 - Devin skills for `finger`, `last`, `plan`, `tty`, `mesg`, `status` and
@@ -10,12 +23,13 @@
 
 ### Fixed
 
+- Automatic installation skips Devin managers that only list plugin names
+  and versions. Biff leaves those registrations alone and continues with
+  other eligible hosts. If rollback fails, the original error stays visible.
+
 - Devin now reports a plugin version. Release preparation stamps the
   project version and checks the standalone plugin archive. A local or
   moving Git source can differ from the tag with the same version.
-- Devin-only installations provision MCP Proxy and verify the private
-  `devin` profile without modifying Claude's configuration. Doctor checks
-  the profile even when Claude Code is absent.
 
 ## [1.29.1] - 2026-12-21
 

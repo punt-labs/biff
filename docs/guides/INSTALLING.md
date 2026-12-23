@@ -96,6 +96,14 @@ biff uninstall --plugins pi,opencode
    Omitting a host leaves existing integrations installed. `biff doctor`
    still checks managed installations and requires an exact CLI/daemon version.
 
+If `devin plugins list` shows an `Installed plugins` heading with only
+names and versions, automatic installation skips Devin. An explicit Devin
+request stops before installation. Use `devin update` to get a manager
+that reports plugin sources. To finish the other integrations separately,
+select the ones you need, for example `biff install --plugins pi,opencode`.
+Check the verified integrations with `biff doctor`. For the full diagnostic
+report, including individual channel results, use `biff doctor --verbose`.
+
 Remove disabled Devin registrations through Devin itself. Biff refuses to
 remove them because a rollback could reactivate the plugin.
 
