@@ -244,7 +244,9 @@ export function sessions(host: Host): Sessions {
         let text: string
         const delivery: Delivery = { paired: false }
         try { text = await terminal(action, signal, token, delivery, profile) }
-        catch { text = ['write', 'talk'].includes(action.verb) ? 'Delivery unknown. Check before retrying.'
+        catch { text = (action.verb === 'connect' || action.verb === 'snapshot') && generations.has(action.sessionID)
+          ? 'Biff unavailable. Reconnecting…'
+          : ['write', 'talk'].includes(action.verb) ? 'Delivery unknown. Check before retrying.'
           : 'Biff unavailable. Check the agent identity, biff doctor and daemon status.' }
         if (action.verb === 'snapshot') return { text }
         if (!delivery.paired || (signal.aborted && !delivery.dispatched)) return { text, unsaved: true }

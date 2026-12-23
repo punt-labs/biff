@@ -12719,3 +12719,19 @@ to mark, ending the session or replacing the reader's run allows redelivery.
 Limit a reservation to 30 seconds so a connected client that never
 confirms cannot hide mail indefinitely. A late receipt can still mark
 that mail. This is not exactly-once delivery across failures or daemons.
+
+## DES-152: Remember OpenCode connection intent separately from mailbox access
+
+An enabled checkout permits Biff. A manager opts in to automatic connection
+with `/biff/connect`. Store that choice in OpenCode plugin storage under the
+checkout root, workspace and a random terminal profile identifier. Keep the
+per-session credential separate. A new session gets a fresh address. An
+existing agent mailbox requires its original credential or explicit pairing.
+The visible terminal requests a snapshot after startup or server reconnect.
+Only opted-in profiles may open a connection from a snapshot. Check activation
+and noninteractive permissions before attaching. Wake consent stays in memory.
+
+The first attachment may fail before the event subscription starts. Arm the
+same retry loop used for a lost connection, preserving the session and run.
+Retry only attachment and read-only display requests. Detach clears the
+checkout preference and cancels the current subscription before ending it.

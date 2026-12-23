@@ -48,6 +48,7 @@ export default Plugin.define({
         { location: ctx.location ?? ctx.data.location.default(), signal: AbortSignal.timeout(4000) })
       return text
     })
+    listeners.push(ctx.data.on('server.connected', () => { void status.refresh() }))
     async function run(verb: string, input?: string, show?: (text: string) => void, cancel?: AbortSignal): Promise<void> {
       const sessionID = current()
       if (!sessionID) return notice('Open an existing session first.')

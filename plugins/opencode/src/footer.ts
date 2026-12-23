@@ -142,6 +142,9 @@ export function observe(identity: () => string | undefined, fetch: () => Promise
   const denied = new Set<string>()
   let active: { key: string, dirty: boolean } | undefined
   let expiry: ReturnType<typeof setTimeout> | undefined
+  let retry: ReturnType<typeof setTimeout> | undefined
+  let backoff = 500
+  let disposed = false
   function replace(key: string, state: State | string): void {
     clearTimeout(expiry)
     if (typeof state !== 'string' && state.wall && state.expiresAt != null) {
@@ -163,8 +166,10 @@ export function observe(identity: () => string | undefined, fetch: () => Promise
     const value = last()
     return value?.key === key ? value.state : 'Biff …'
   }
-  return {
+  const view: Footer = {
     dispose(): void {
+      disposed = true
+      clearTimeout(retry)
       active = undefined
       clearTimeout(expiry)
       denied.clear()
@@ -173,6 +178,8 @@ export function observe(identity: () => string | undefined, fetch: () => Promise
     text: (): string => detail(current()),
     rows: (placement: Placement, width: number, open?: boolean): Rows => rows(current(), placement, width, open),
     async refresh(explicit = false): Promise<void> {
+      if (disposed) return
+      clearTimeout(retry)
       const key = identity()
       if (!key || (!explicit && denied.has(key))) return
       if (key === active?.key && !explicit) {
@@ -184,8 +191,19 @@ export function observe(identity: () => string | undefined, fetch: () => Promise
       do {
         pending.dirty = false
         let reply: string
-        try { reply = await fetch() } catch { reply = '' }
+        try { reply = await fetch() } catch {
+          if (active !== pending) return
+          active = undefined
+          if (identity() !== key) return
+          replace(key, 'Biff unavailable')
+          retry = setTimeout((): void => {
+            if (identity() === key) void view.refresh()
+          }, backoff)
+          backoff = Math.min(30000, backoff * 2)
+          return
+        }
         if (active !== pending) return
+        backoff = 500
         // A transport failure can recover on the next event. Only an explicit denial
         // should suppress further background requests until the user acts.
         if (reply.startsWith('Access denied')) {
@@ -200,4 +218,5 @@ export function observe(identity: () => string | undefined, fetch: () => Promise
       active = undefined
     },
   }
+  return view
 }

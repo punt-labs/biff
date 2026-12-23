@@ -44,6 +44,23 @@ test('no polling when the host has no event stream', t => {
   assert.equal(interval.mock.callCount(), 0)
 })
 
+test('a dropped startup RPC retries without a notification and cancels on disposal', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  let calls = 0
+  const watch = observe(() => 'a', async () => {
+    if (++calls !== 2) throw Error('server restarting')
+    return status
+  })
+  await watch.refresh()
+  t.mock.timers.tick(1000)
+  await new Promise(resolve => setImmediate(resolve))
+  assert.match(watch.text(), /4 unread/)
+  await watch.refresh()
+  watch.dispose()
+  t.mock.timers.tick(60000)
+  assert.equal(calls, 3)
+})
+
 test('the sidebar distinguishes active wake from stale read-only polling', () => {
   const state = { ...JSON.parse(status), wake: true, enabled: true, delivery: 'push' }
   const view = (): string => rows(state, 'sidebar', 37).flat().map(s => s.text).join('')
