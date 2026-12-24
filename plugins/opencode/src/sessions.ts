@@ -18,7 +18,7 @@ type Host = {
   set(id: string, value: Record | null): Promise<void>
   preference?(profile: string, value?: boolean): Promise<boolean>
   authorize(id: string, verb: string, to: string | undefined, signal: AbortSignal): Promise<void>
-  record?(action: Action, text: string, columns?: number, id?: string): Promise<void>
+  record?(action: Action, text: string, columns?: number, id?: string, signal?: AbortSignal): Promise<void>
   stop: AbortSignal
   notices: ReturnType<typeof setupNotices>
   attach?: typeof attach
@@ -69,6 +69,7 @@ export function sessions(host: Host): Sessions {
     return waking.delete(id)
   }
   const locks = new Map<string, Promise<unknown>>()
+  const reads = new Map<AbortController, string>()
   async function serialized<T>(id: string, work: () => Promise<T>): Promise<T> {
     const result = (locks.get(id) ?? Promise.resolve()).then(work, work)
     locks.set(id, result)
@@ -417,46 +418,64 @@ export function sessions(host: Host): Sessions {
           retry.cancel.abort()
         }
       }
-      return serialized(action.sessionID, async () => {
-        let text: string
-        try {
-          text = await terminal(action, signal, token, delivery, profile)
-        } catch {
-          text =
-            (action.verb === 'connect' || action.verb === 'snapshot') && generations.has(action.sessionID)
-              ? 'Biff unavailable. Reconnecting…'
-              : ['write', 'talk'].includes(action.verb)
-                ? 'Delivery unknown. Check before retrying.'
-                : 'Biff unavailable. Check the agent identity, biff doctor and daemon status.'
-        }
-        if (action.verb === 'snapshot') return { text }
-        if (!delivery.paired || (signal.aborted && !delivery.dispatched)) return { text, unsaved: true }
-        if (host.record) {
+      // Register before joining the queue: retirement must also cancel queued reads.
+      const read = ['read', 'inbox'].includes(action.verb) ? new AbortController() : undefined
+      if (read) {
+        reads.set(read, action.sessionID)
+        signal = AbortSignal.any([signal, host.stop, read.signal])
+      }
+      const interrupted = { text: 'Read interrupted. Check the original session.', unsaved: true }
+      try {
+        const reply = await serialized(action.sessionID, async (): Promise<TerminalReply> => {
+          if (read && signal.aborted) return interrupted
+          let text: string
           try {
-            await host.record(action, text, columns, delivery.messageID)
+            text = await terminal(action, signal, token, delivery, profile)
           } catch {
-            return { text: `${text}\nBiff could not save this result in the session.`, unsaved: true }
+            text =
+              (action.verb === 'connect' || action.verb === 'snapshot') && generations.has(action.sessionID)
+                ? 'Biff unavailable. Reconnecting…'
+                : ['write', 'talk'].includes(action.verb)
+                  ? 'Delivery unknown. Check before retrying.'
+                  : 'Biff unavailable. Check the agent identity, biff doctor and daemon status.'
           }
-        }
-        // A consumed batch must be durable in OpenCode before acknowledgement.
-        if (delivery.confirm) {
-          try {
-            await delivery.confirm()
-          } catch {
-            const warning = 'Read receipt unconfirmed. This batch may appear again.'
-            const warningID = delivery.messageID && `${delivery.messageID}_receipt`
+          if (read && signal.aborted) return interrupted
+          if (action.verb === 'snapshot') return { text }
+          if (!delivery.paired || (signal.aborted && !delivery.dispatched)) return { text, unsaved: true }
+          if (host.record) {
             try {
-              await host.record?.(action, warning, columns, warningID)
+              await host.record(action, text, columns, delivery.messageID, read ? signal : undefined)
             } catch {
-              return { text: `${warning}\n${text}`, unsaved: true }
+              if (read && signal.aborted) return interrupted
+              return { text: `${text}\nBiff could not save this result in the session.`, unsaved: true }
             }
-            return { text: `${warning}\n${text}` }
           }
-        }
-        return { text }
-      })
+          if (read && signal.aborted) return interrupted
+          // A consumed batch must be durable in OpenCode before acknowledgement.
+          if (delivery.confirm) {
+            try {
+              await delivery.confirm()
+            } catch {
+              if (signal.aborted) return interrupted
+              const warning = 'Read receipt unconfirmed. This batch may appear again.'
+              const warningID = delivery.messageID && `${delivery.messageID}_receipt`
+              try {
+                await host.record?.(action, warning, columns, warningID, signal)
+              } catch {
+                return { text: `${warning}\n${text}`, unsaved: true }
+              }
+              return { text: `${warning}\n${text}` }
+            }
+          }
+          return { text }
+        })
+        return read && signal.aborted ? interrupted : reply
+      } finally {
+        if (read) reads.delete(read)
+      }
     },
     async remove(id: string): Promise<void> {
+      for (const [read, sessionID] of reads) if (sessionID === id) read.abort()
       revoke(id)
       host.notices.unwatch(id)
       return serialized(id, async () => {

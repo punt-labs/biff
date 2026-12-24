@@ -107,6 +107,66 @@ function fixture(): Fixture {
 
 const connect = { sessionID: 'a', verb: 'connect' } as const
 const snapshot = z.object({ wake: z.boolean() })
+void test('retiring a session while saving a read withholds the acknowledgement and private reply', async () => {
+  const { run, host, service, state } = fixture()
+  await run(connect)
+  let retired: Promise<void> | undefined
+  host.record = async (): Promise<void> => {
+    retired = service.remove(connect.sessionID)
+  }
+  const reply = await run({ ...connect, verb: 'read' })
+  assert.ok(retired)
+  await retired
+  assert.equal(state.confirmed, 0)
+  assert.doesNotMatch(reply.text, /result/)
+})
+
+void test('retirement cancels queued reads and does not affect another mailbox', async () => {
+  const { run, host, service, commands, state } = fixture()
+  await run(connect)
+  await run({ ...connect, sessionID: 'b' })
+  let retired: Promise<void> | undefined
+  host.record = async (action: Action): Promise<void> => {
+    if (action.sessionID === 'a') retired = service.remove('a')
+  }
+  const [first, queued, other] = await Promise.all([
+    run({ ...connect, verb: 'read' }),
+    run({ ...connect, verb: 'read' }),
+    run({ sessionID: 'b', verb: 'read' }),
+  ])
+  await retired
+  assert.match(first.text, /interrupted/)
+  assert.match(queued.text, /interrupted/)
+  assert.equal(other.text, 'result')
+  assert.equal(state.confirmed, 1)
+  assert.equal(commands.filter(([method]: [string, object]) => method === 'read').length, 2)
+})
+
+void test('disconnect cancels the history write without returning private text', async () => {
+  const { run, host, service, key, state } = fixture()
+  await run(connect)
+  for (const verb of ['inbox', 'read'] as const) {
+    const caller = new AbortController()
+    let cancelled = false
+    host.record = async (
+      _action: Action,
+      _text: string,
+      _columns?: number,
+      _id?: string,
+      signal?: AbortSignal,
+    ): Promise<void> => {
+      caller.abort()
+      cancelled = signal?.aborted === true
+      signal?.throwIfAborted()
+    }
+    const reply = await service.run({ ...connect, verb }, caller.signal, key)
+    assert.equal(cancelled, true)
+    assert.match(reply.text, /interrupted/)
+    assert.doesNotMatch(reply.text, /result/)
+    assert.equal(state.confirmed, 0)
+  }
+})
+
 void test('cancellation before dispatch never creates an entry for an unexecuted command', async () => {
   const { run, host, service, key, commands } = fixture()
   await run(connect)

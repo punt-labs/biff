@@ -105,9 +105,16 @@ export default Plugin.define({
       user: 'opencode',
       stop: stop.signal,
       notices,
-      async record(action: Action, text: string, columns?: number, id?: string): Promise<void> {
+      async record(
+        action: Action,
+        text: string,
+        columns?: number,
+        id?: string,
+        signal: AbortSignal = stop.signal,
+      ): Promise<void> {
         const { sessionID, verb } = action
         await verify(sessionID)
+        signal.throwIfAborted()
         await ctx.session.synthetic(
           {
             sessionID,
@@ -117,7 +124,7 @@ export default Plugin.define({
             ...managerEntry(action, text, columns),
             metadata: { biff: { verb, actor: 'manager' } },
           },
-          { signal: AbortSignal.any([stop.signal, AbortSignal.timeout(10000)]) },
+          { signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]) },
         )
       },
       get: (id: string) => ctx.storage.get(key(id)),
