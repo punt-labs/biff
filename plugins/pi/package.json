@@ -25,7 +25,11 @@
   "scripts": {
     "typecheck": "tsc --skipLibCheck && npm run typecheck:sdk",
     "typecheck:sdk": "tsc --module preserve --moduleResolution bundler --resolveJsonModule",
-    "test": "npm run typecheck && node --test test.mts",
+    "test": "node --test --test-reporter=tap test.mts",
+    "format:check": "node --experimental-strip-types ../../tools/plugin-quality/gate.mts pi format",
+    "lint": "node --experimental-strip-types ../../tools/plugin-quality/gate.mts pi lint",
+    "coverage": "node --experimental-strip-types ../../tools/plugin-quality/gate.mts pi coverage",
+    "conformance": "node --experimental-strip-types ../../tools/plugin-quality/gate.mts pi conformance",
     "test:installed": "node --test smoke.mts",
     "smoke": "npm run test:installed"
   },
@@ -36,6 +40,7 @@
     "typescript": "5.9.3"
   },
   "overrides": {
-    "minimatch": "^11.0.10"
+    "minimatch": "^11.0.10",
+    "semver": "7.8.6"
   }
 }

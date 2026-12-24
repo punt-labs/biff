@@ -46,14 +46,29 @@ async function checkRevocation(owner, sibling) {
   const wake = new WakeSession(target, {
     async pending(signal) {
       const result = await owner.command('arrivals', {}, signal)
-      const data = z.object({ user: z.string(), tty_name: z.string(), mark: z.number(), unread: z.number(), mesg: z.boolean() }).parse(result.data)
+      const data = z
+        .object({
+          user: z.string(),
+          tty_name: z.string(),
+          mark: z.number(),
+          unread: z.number(),
+          mesg: z.boolean(),
+        })
+        .parse(result.data)
       lookups++
       assert.equal(data.unread, 1)
       assert.equal(`${data.user}:${data.tty_name}`, target.mailbox)
       if (revoke) lifetime.abort()
       signal.throwIfAborted()
-      return { ...target, enabled: true, permitted: true, state: 'idle',
-        mark: data.mark, unread: data.unread, mesg: data.mesg }
+      return {
+        ...target,
+        enabled: true,
+        permitted: true,
+        state: 'idle',
+        mark: data.mark,
+        unread: data.unread,
+        mesg: data.mesg,
+      }
     },
     async submit(destination, text) {
       assert.deepEqual(destination, target)
@@ -88,33 +103,84 @@ function observerContext() {
   const id = Location.Info.fields.project.fields.id.global
   const location = Location.Info.make({ directory, project: { directory, canonical: directory, id } })
   /** @returns {never} */
-  function unavailable() { assert.fail('Read-only observer accessed an OpenCode service') }
+  function unavailable() {
+    assert.fail('Read-only observer accessed an OpenCode service')
+  }
   return {
-    location, options: {},
-    get app() { return unavailable() },
-    get agent() { return unavailable() },
-    get aisdk() { return unavailable() },
-    get command() { return unavailable() },
-    get credential() { return unavailable() },
-    get event() { return unavailable() },
-    get experimental() { return unavailable() },
-    get integration() { return unavailable() },
-    get mcp() { return unavailable() },
-    get model() { return unavailable() },
-    get generate() { return unavailable() },
-    get permission() { return unavailable() },
-    get plugin() { return unavailable() },
-    get provider() { return unavailable() },
-    get reference() { return unavailable() },
-    get rpc() { return unavailable() },
-    get session() { return unavailable() },
-    get shell() { return unavailable() },
-    get skill() { return unavailable() },
-    get storage() { return unavailable() },
-    get tool() { return unavailable() },
-    get vcs() { return unavailable() },
-    get websearch() { return unavailable() },
-    get worktree() { return unavailable() },
+    location,
+    options: {},
+    get app() {
+      return unavailable()
+    },
+    get agent() {
+      return unavailable()
+    },
+    get aisdk() {
+      return unavailable()
+    },
+    get command() {
+      return unavailable()
+    },
+    get credential() {
+      return unavailable()
+    },
+    get event() {
+      return unavailable()
+    },
+    get experimental() {
+      return unavailable()
+    },
+    get integration() {
+      return unavailable()
+    },
+    get mcp() {
+      return unavailable()
+    },
+    get model() {
+      return unavailable()
+    },
+    get generate() {
+      return unavailable()
+    },
+    get permission() {
+      return unavailable()
+    },
+    get plugin() {
+      return unavailable()
+    },
+    get provider() {
+      return unavailable()
+    },
+    get reference() {
+      return unavailable()
+    },
+    get rpc() {
+      return unavailable()
+    },
+    get session() {
+      return unavailable()
+    },
+    get shell() {
+      return unavailable()
+    },
+    get skill() {
+      return unavailable()
+    },
+    get storage() {
+      return unavailable()
+    },
+    get tool() {
+      return unavailable()
+    },
+    get vcs() {
+      return unavailable()
+    },
+    get websearch() {
+      return unavailable()
+    },
+    get worktree() {
+      return unavailable()
+    },
   }
 }
 
@@ -124,9 +190,13 @@ async function exercise(peer, owner, prompt) {
   const claude = await attach({ id: randomUUID(), user: 'claude', run: '', cwd: repo }, signal)
   const opencode = await attach({ id: randomUUID(), user: 'opencode', run: '', cwd: repo }, signal)
   /** @type {(...args: string[]) => string} */
-  const human = (...args) => execFileSync(join(bin, 'biff'), ['--user', 'kai', ...args], {
-    cwd: repo, env, encoding: 'utf8', timeout: 15000,
-  })
+  const human = (...args) =>
+    execFileSync(join(bin, 'biff'), ['--user', 'kai', ...args], {
+      cwd: repo,
+      env,
+      encoding: 'utf8',
+      timeout: 15000,
+    })
   /** @type {(to: string, message: string) => Promise<void>} */
   const send = async (to, message) => {
     const result = await claude.call('write', { to, message }, signal)
@@ -144,12 +214,18 @@ async function exercise(peer, owner, prompt) {
   await peer('set_poll_interval', { interval: '5m' })
   // Borrow the fixture's attachment for an independent, read-only OpenCode
   // observer. The Devin prompt hook must also work when it is disconnected.
-  const observer = setupNotices(observerContext(), {
-    connect: async () => ({ port: Number(owner.host.split(':')[1]), binding: owner.binding }),
-    changed: async () => { /* The observer only reads status. */ },
-  }, signal)
+  const observer = setupNotices(
+    observerContext(),
+    {
+      connect: async () => ({ port: Number(owner.host.split(':')[1]), binding: owner.binding }),
+      changed: async () => {
+        /* The observer only reads status. */
+      },
+    },
+    signal,
+  )
   /** @type {(generation: string) => Promise<void>} */
-  const watch = async generation => {
+  const watch = async (generation) => {
     observer.watch('observer', generation)
     await until('event snapshot', () => observer.status('observer').mode === 'push')
   }
@@ -233,8 +309,10 @@ try {
   mkdirSync(join(repo, '.punt-labs/biff'))
   writeFileSync(join(repo, '.punt-labs/biff/enabled'), '')
   for (const user of ['claude', 'devin', 'opencode']) {
-    writeFileSync(join(repo, `.punt-labs/ethos/identities/${user}.yaml`),
-      `kind: agent\nname: ${user}\nhandle: ${user}\n`)
+    writeFileSync(
+      join(repo, `.punt-labs/ethos/identities/${user}.yaml`),
+      `kind: agent\nname: ${user}\nhandle: ${user}\n`,
+    )
   }
   writeFileSync(join(repo, '.punt-labs/ethos.yaml'), 'agent: claude\n')
   const options = { cwd: repo, env }

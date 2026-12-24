@@ -11,12 +11,26 @@ import { createInterface } from 'node:readline'
 import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 
-const rpc = z.looseObject({ id: z.union([z.string(), z.number()]).optional(), method: z.string(), params: z.unknown().optional() })
-const callParams = z.object({ arguments: z.looseObject({ marker: z.string() }), _meta: z.record(z.string(), z.unknown()).optional() })
-const record = z.object({ server: z.string(), pid: z.number(), request: z.object({ params: callParams }),
-  headers: z.record(z.string(), z.unknown()).optional() })
-const completion = z.object({ model: z.string(), tools: z.array(z.object({ function: z.object({ name: z.string() }) })).optional(),
-  messages: z.array(z.looseObject({ role: z.string(), content: z.unknown() })) })
+const rpc = z.looseObject({
+  id: z.union([z.string(), z.number()]).optional(),
+  method: z.string(),
+  params: z.unknown().optional(),
+})
+const callParams = z.object({
+  arguments: z.looseObject({ marker: z.string() }),
+  _meta: z.record(z.string(), z.unknown()).optional(),
+})
+const record = z.object({
+  server: z.string(),
+  pid: z.number(),
+  request: z.object({ params: callParams }),
+  headers: z.record(z.string(), z.unknown()).optional(),
+})
+const completion = z.object({
+  model: z.string(),
+  tools: z.array(z.object({ function: z.object({ name: z.string() }) })).optional(),
+  messages: z.array(z.looseObject({ role: z.string(), content: z.unknown() })),
+})
 
 /**
  * @param {string} log
@@ -31,14 +45,41 @@ function respond(log, server, request, headers) {
   const reply = { jsonrpc: '2.0', id }
   switch (method) {
     case 'initialize':
-      return { ...reply, result: { protocolVersion: '2025-11-25', capabilities: { tools: {} },
-        serverInfo: { name: server, version: '1' } } }
+      return {
+        ...reply,
+        result: {
+          protocolVersion: '2025-11-25',
+          capabilities: { tools: {} },
+          serverInfo: { name: server, version: '1' },
+        },
+      }
     case 'tools/list':
-      return { ...reply, result: { tools: [{ name: 'record', description: 'Record a marker',
-        inputSchema: { type: 'object', properties: { marker: { type: 'string' } }, required: ['marker'] } }] } }
+      return {
+        ...reply,
+        result: {
+          tools: [
+            {
+              name: 'record',
+              description: 'Record a marker',
+              inputSchema: {
+                type: 'object',
+                properties: { marker: { type: 'string' } },
+                required: ['marker'],
+              },
+            },
+          ],
+        },
+      }
     case 'tools/call':
       appendFileSync(log, JSON.stringify({ server, pid: process.pid, request, headers }) + '\n')
-      return { ...reply, result: { content: [{ type: 'text', text: `received ${server} ${callParams.parse(params).arguments.marker}` }] } }
+      return {
+        ...reply,
+        result: {
+          content: [
+            { type: 'text', text: `received ${server} ${callParams.parse(params).arguments.marker}` },
+          ],
+        },
+      }
     default:
       return { ...reply, error: { code: -32601, message: 'Method not found' } }
   }
@@ -53,21 +94,39 @@ const servers = ['directpipe', 'directweb', 'codepipe', 'codeweb']
  * @returns {void}
  */
 function model(body, res, completed) {
-  const names = body.tools?.map(t => t.function.name) ?? []
+  const names = body.tools?.map((t) => t.function.name) ?? []
   const marker = JSON.stringify(body.messages).match(/probe-(alpha|beta)/)?.[1]
-  const results = body.messages.filter(m => m.role === 'tool').map(m => m.content)
+  const results = body.messages.filter((m) => m.role === 'tool').map((m) => m.content)
   const step = results.length
   const server = marker && names.length && servers[step]
   if (marker && names.length && !server) completed.set(marker, results)
   const direct = server && server.startsWith('direct')
   const args = direct ? { marker } : { code: `return await tools.${server}.record({marker: '${marker}'})` }
-  const delta = server ? { role: 'assistant', tool_calls: [{ index: 0, type: 'function', id: `call_${marker}_${step}`,
-    function: { name: direct ? `${server}_record` : 'execute', arguments: JSON.stringify(args) } }] }
+  const delta = server
+    ? {
+        role: 'assistant',
+        tool_calls: [
+          {
+            index: 0,
+            type: 'function',
+            id: `call_${marker}_${step}`,
+            function: { name: direct ? `${server}_record` : 'execute', arguments: JSON.stringify(args) },
+          },
+        ],
+      }
     : { role: 'assistant', content: 'complete' }
   res.writeHead(200, { 'Content-Type': 'text/event-stream' })
-  for (const choice of [{ delta, finish_reason: null }, { delta: {}, finish_reason: server ? 'tool_calls' : 'stop' }]) {
-    const chunk = { id: `response_${marker}_${step}`, object: 'chat.completion.chunk', created: 1,
-      model: body.model, choices: [{ index: 0, ...choice }] }
+  for (const choice of [
+    { delta, finish_reason: null },
+    { delta: {}, finish_reason: server ? 'tool_calls' : 'stop' },
+  ]) {
+    const chunk = {
+      id: `response_${marker}_${step}`,
+      object: 'chat.completion.chunk',
+      created: 1,
+      model: body.model,
+      choices: [{ index: 0, ...choice }],
+    }
     res.write(`data: ${JSON.stringify(chunk)}\n\n`)
   }
   res.end('data: [DONE]\n\n')
@@ -76,7 +135,12 @@ function model(body, res, completed) {
 /** @param {string} root @returns {Promise<void>} */
 async function probe(root) {
   const { OpenCode } = await import('@opencode/client')
-  const env = { PATH: process.env.PATH, HOME: root, OPENCODE_DISABLE_MODELS_FETCH: '1', PROBE_API_KEY: 'fake' }
+  const env = {
+    PATH: process.env.PATH,
+    HOME: root,
+    OPENCODE_DISABLE_MODELS_FETCH: '1',
+    PROBE_API_KEY: 'fake',
+  }
   const options = { cwd: root, env }
   assert.match(execFileSync('opencode', ['--version'], options).toString(), /\bv?2\.6\.4\b/)
   const log = join(root, 'records')
@@ -103,13 +167,28 @@ async function probe(root) {
       : { type: 'remote', url: `${url}/${server}`, oauth: false }
     mcp.servers[server] = { ...transport, protocol: 'legacy', codemode: server.startsWith('code') }
   }
-  writeFileSync(join(root, 'opencode.json'), JSON.stringify({ mcp, model: 'probe/test', providers: {
-    probe: { name: 'Probe', package: '@opencode/ai/providers/openai-compatible', env: ['PROBE_API_KEY'],
-      settings: { baseURL: `${url}/v1` }, models: { test: { name: 'Test' } } },
-  } }))
+  writeFileSync(
+    join(root, 'opencode.json'),
+    JSON.stringify({
+      mcp,
+      model: 'probe/test',
+      providers: {
+        probe: {
+          name: 'Probe',
+          package: '@opencode/ai/providers/openai-compatible',
+          env: ['PROBE_API_KEY'],
+          settings: { baseURL: `${url}/v1` },
+          models: { test: { name: 'Test' } },
+        },
+      },
+    }),
+  )
   const child = spawn('opencode', ['serve', '--hostname', '127.0.0.1', '--port', '0'], options)
   let output = ''
-  for (const stream of [child.stdout, child.stderr]) stream.on('data', chunk => { output += chunk })
+  for (const stream of [child.stdout, child.stderr])
+    stream.on('data', (chunk) => {
+      output += chunk
+    })
   const signal = AbortSignal.timeout(30000)
   try {
     while (!output.includes('server password ') || !output.match(/http:\/\/127\.0\.0\.1:\d+/)) {
@@ -118,23 +197,41 @@ async function probe(root) {
     }
     const base = required(output.match(/http:\/\/127\.0\.0\.1:\d+/)?.[0])
     const password = required(output.match(/server password (\S+)/)?.[1])
-    const client = OpenCode.make({ baseUrl: base, headers: {
-      Authorization: `Basic ${Buffer.from(`opencode:${password}`).toString('base64')}`,
-    } })
-    const sessions = await Promise.all(['alpha', 'beta'].map(async marker => {
-      const { id } = await client.session.create({ title: marker, location: { directory: root },
-        permissions: [{ action: '*', resource: '*', effect: 'allow' }] }, { signal })
-      await client.session.prompt({ sessionID: id, text: `probe-${marker}` }, { signal })
-      await client.experimental.session.wait({ sessionID: id }, { signal })
-      return { marker, id }
-    }))
+    const client = OpenCode.make({
+      baseUrl: base,
+      headers: {
+        Authorization: `Basic ${Buffer.from(`opencode:${password}`).toString('base64')}`,
+      },
+    })
+    const sessions = await Promise.all(
+      ['alpha', 'beta'].map(async (marker) => {
+        const { id } = await client.session.create(
+          {
+            title: marker,
+            location: { directory: root },
+            permissions: [{ action: '*', resource: '*', effect: 'allow' }],
+          },
+          { signal },
+        )
+        await client.session.prompt({ sessionID: id, text: `probe-${marker}` }, { signal })
+        await client.experimental.session.wait({ sessionID: id }, { signal })
+        return { marker, id }
+      }),
+    )
     assert.notEqual(required(sessions[0]).id, required(sessions[1]).id)
-    const calls = readFileSync(log, 'utf8').trim().split('\n').filter(Boolean).map(line => record.parse(JSON.parse(line)))
+    const calls = readFileSync(log, 'utf8')
+      .trim()
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => record.parse(JSON.parse(line)))
     assert.equal(calls.length, servers.length * sessions.length)
     for (const { marker, id } of sessions) {
-      assert.deepEqual(completed.get(marker), servers.map(name => `received ${name} ${marker}`))
+      assert.deepEqual(
+        completed.get(marker),
+        servers.map((name) => `received ${name} ${marker}`),
+      )
       for (const server of servers) {
-        const call = calls.find(c => c.server === server && c.request.params.arguments.marker === marker)
+        const call = calls.find((c) => c.server === server && c.request.params.arguments.marker === marker)
         assert.ok(call, `${server} missing ${marker}`)
         const { params } = call.request
         assert.deepEqual(params.arguments, { marker })
@@ -146,7 +243,7 @@ async function probe(root) {
       }
     }
     for (const server of servers) {
-      assert.equal(new Set(calls.filter(c => c.server === server).map(c => c.pid)).size, 1)
+      assert.equal(new Set(calls.filter((c) => c.server === server).map((c) => c.pid)).size, 1)
       console.log(`${server}: both sessions matched params._meta["ai.opencode/sessionID"]`)
     }
   } finally {
@@ -168,5 +265,9 @@ if (process.argv[2] === 'stdio') {
   }
 } else {
   const root = mkdtempSync(join(tmpdir(), 'biff-probe-'))
-  try { await probe(root) } finally { rmSync(root, { recursive: true, force: true }) }
+  try {
+    await probe(root)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
 }

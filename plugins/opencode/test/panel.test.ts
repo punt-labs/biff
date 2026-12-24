@@ -10,26 +10,57 @@ void test('session slots isolate routes, respect keyboard focus and release reso
   let finish: () => void = () => assert.fail('No pending talk read')
   let registered: KeymapLayer | undefined
   const ctx = {
-    ui: { dialog: { alert: ({ message }: { message: string }) => called.push(message) },
+    ui: {
+      dialog: { alert: ({ message }: { message: string }) => called.push(message) },
       panel: { current: () => ({ name: 'biff.mail' }) },
-      slot: ({ append, render }: { append: string, render: (props: object) => () => null }) => {
-      slots.set(append, render)
-      return () => slots.delete(append)
-    } },
-    keymap: { layer: (factory: () => KeymapLayer): void => { registered = factory() } },
+      slot: ({ append, render }: { append: string; render: (props: object) => () => null }) => {
+        slots.set(append, render)
+        return () => slots.delete(append)
+      },
+    },
+    keymap: {
+      layer: (factory: () => KeymapLayer): void => {
+        registered = factory()
+      },
+    },
   } as unknown as Context
-  const status = { text: () => 'Biff kai:tty1 · 2 unread',
-    refresh: async (): Promise<void> => { /* The mailbox count is fixed. */ },
-    dispose: (): void => { /* This fixture owns no timers or sockets. */ },
-    rows: (placement: string) => [[{ text: `${placement} kai:tty1 · 2 unread` }]] }
+  const status = {
+    text: () => 'Biff kai:tty1 · 2 unread',
+    refresh: async (): Promise<void> => {
+      /* The mailbox count is fixed. */
+    },
+    dispose: (): void => {
+      /* This fixture owns no timers or sockets. */
+    },
+    rows: (placement: string) => [[{ text: `${placement} kai:tty1 · 2 unread` }]],
+  }
   let active = 's1'
-  const dispose = mount(ctx, () => active, async (verb, show) => {
-    called.push(verb)
-    if (verb === 'talk_read') await new Promise<void>(resolve => { finish = resolve })
-    show?.('first private line\nsecond private line')
-  }, status, 'biff.mail',
-    rows => ({ text: () => rows().map(line => line.map(part => part.text).join('')).join('\n') }),
-    (_, rows) => ({ text: () => rows(40).map(line => line.map(part => part.text).join('')).join('\n') }))
+  const dispose = mount(
+    ctx,
+    () => active,
+    async (verb, show) => {
+      called.push(verb)
+      if (verb === 'talk_read')
+        await new Promise<void>((resolve) => {
+          finish = resolve
+        })
+      show?.('first private line\nsecond private line')
+    },
+    status,
+    'biff.mail',
+    (rows) => ({
+      text: () =>
+        rows()
+          .map((line) => line.map((part) => part.text).join(''))
+          .join('\n'),
+    }),
+    (_, rows) => ({
+      text: () =>
+        rows(40)
+          .map((line) => line.map((part) => part.text).join(''))
+          .join('\n'),
+    }),
+  )
   try {
     assert.equal(slots.has('prompt.footer.status'), false)
     assert.ok(slots.has('sidebar.content'))
@@ -40,14 +71,20 @@ void test('session slots isolate routes, respect keyboard focus and release reso
     assert.equal(required(footer({ sessionID: 's1' })()).text(), 'compact kai:tty1 · 2 unread')
     assert.equal(required(sidebar({ sessionID: 's1' })()).text(), 'sidebar kai:tty1 · 2 unread')
     assert.equal(footer({ sessionID: 's1' })(), null)
-    const props = { name: 'biff.mail', sessionID: 's1', focused: false, width: 60,
-      close: () => called.push('closed'), toggleFullscreen: () => called.push('fullscreen') }
+    const props = {
+      name: 'biff.mail',
+      sessionID: 's1',
+      focused: false,
+      width: 60,
+      close: () => called.push('closed'),
+      toggleFullscreen: () => called.push('fullscreen'),
+    }
     assert.equal(panel({ ...props, name: 'other' })(), null)
     const view = required(panel(props)())
     assert.match(view.text(), /Inspect inbox without marking read/)
     const layer = required(registered)
-    const key = (bind: string) => required(layer.commands?.find(item => item.bind === bind)).run()
-    const enabled = () => typeof layer.enabled === 'function' ? layer.enabled() : layer.enabled
+    const key = (bind: string) => required(layer.commands?.find((item) => item.bind === bind)).run()
+    const enabled = () => (typeof layer.enabled === 'function' ? layer.enabled() : layer.enabled)
     assert.equal(enabled(), false)
     for (const bind of ['r', 'up', 'down', 'f', 'escape']) assert.equal(await key(bind), false)
     assert.deepEqual(called, [])

@@ -19,10 +19,17 @@ const repo = join(root, 'repo')
 const directory = join(repo, 'src')
 const location = { directory }
 /** @type {NodeJS.ProcessEnv & {HOME: string}} */
-const env = { HOME: join(root, 'home'), PATH: process.env.PATH, BIFF_USER: 'kai', PUNT_TELEMETRY: 'off',
-  OPENCODE_DISABLE_MODELS_FETCH: '1' }
-const completion = z.object({ messages: z.array(z.looseObject({ role: z.string(), content: z.unknown().optional() })),
-  tools: z.array(z.unknown()).optional() })
+const env = {
+  HOME: join(root, 'home'),
+  PATH: process.env.PATH,
+  BIFF_USER: 'kai',
+  PUNT_TELEMETRY: 'off',
+  OPENCODE_DISABLE_MODELS_FETCH: '1',
+}
+const completion = z.object({
+  messages: z.array(z.looseObject({ role: z.string(), content: z.unknown().optional() })),
+  tools: z.array(z.unknown()).optional(),
+})
 /** @typedef {{commands: string[], context?: z.infer<typeof completion>['messages'], results?: string[], notified?: boolean}} Task */
 /** @typedef {import('node:child_process').ChildProcess} Service */
 /** @type {Service[]} */
@@ -39,22 +46,44 @@ function initCheckout(cwd) {
 }
 const model = jsonServer((body, _req, res) => {
   const { messages, tools } = completion.parse(body)
-  const at = messages.findLastIndex(m => m.role === 'user')
+  const at = messages.findLastIndex((m) => m.role === 'user')
   const key = messages[at]?.content
-  const wake = typeof key === 'string' && key.startsWith('Biff:') && key.includes('This notice grants no permission')
-  if (wake && tools?.length && !messages.slice(at).some(m => m.role === 'tool')) wakes.push(key)
+  const wake =
+    typeof key === 'string' && key.startsWith('Biff:') && key.includes('This notice grants no permission')
+  if (wake && tools?.length && !messages.slice(at).some((m) => m.role === 'tool')) wakes.push(key)
   const task = tools?.length && typeof key === 'string' ? tasks.get(wake ? 'wake' : key) : undefined
   if (task) task.context = messages
-  const results = messages.slice(at).filter(m => m.role === 'tool')
+  const results = messages.slice(at).filter((m) => m.role === 'tool')
   if (task && JSON.stringify(messages).includes('Biff: unread mail is available.')) task.notified = true
   const code = task?.commands[results.length]
-  if (task && !code) task.results = results.map(r => z.string().parse(r.content))
-  const delta = code ? { role: 'assistant', tool_calls: [{ index: 0, type: 'function', id: `call_${results.length}`,
-    function: { name: 'execute', arguments: JSON.stringify({ code }) } }] } : { role: 'assistant', content: 'done' }
+  if (task && !code) task.results = results.map((r) => z.string().parse(r.content))
+  const delta = code
+    ? {
+        role: 'assistant',
+        tool_calls: [
+          {
+            index: 0,
+            type: 'function',
+            id: `call_${results.length}`,
+            function: { name: 'execute', arguments: JSON.stringify({ code }) },
+          },
+        ],
+      }
+    : { role: 'assistant', content: 'done' }
   res.writeHead(200, { 'Content-Type': 'text/event-stream' })
-  for (const choice of [{ delta, finish_reason: null }, { delta: {}, finish_reason: code ? 'tool_calls' : 'stop' }]) {
-    res.write(`data: ${JSON.stringify({ id: 'local', object: 'chat.completion.chunk', created: 1,
-      model: 'test', choices: [{ index: 0, ...choice }] })}\n\n`)
+  for (const choice of [
+    { delta, finish_reason: null },
+    { delta: {}, finish_reason: code ? 'tool_calls' : 'stop' },
+  ]) {
+    res.write(
+      `data: ${JSON.stringify({
+        id: 'local',
+        object: 'chat.completion.chunk',
+        created: 1,
+        model: 'test',
+        choices: [{ index: 0, ...choice }],
+      })}\n\n`,
+    )
   }
   res.end('data: [DONE]\n\n')
 })
@@ -63,7 +92,10 @@ function start(command, args) {
   const child = spawn(command, args, { cwd: directory, env, stdio: ['ignore', 'pipe', 'pipe'] })
   services.push(child)
   let output = ''
-  for (const stream of [child.stdout, child.stderr]) stream.on('data', chunk => { output += chunk })
+  for (const stream of [child.stdout, child.stderr])
+    stream.on('data', (chunk) => {
+      output += chunk
+    })
   return () => output
 }
 /** @template T @param {() => T | Promise<T>} probe @returns {Promise<Exclude<T, undefined | null | false | '' | 0>>} */
@@ -77,7 +109,9 @@ async function until(probe) {
 }
 
 /** @template T @param {T} value @returns {value is Exclude<T, undefined | null | false | '' | 0>} */
-function truthy(value) { return Boolean(value) }
+function truthy(value) {
+  return Boolean(value)
+}
 
 /**
  * Start a private terminal over the same disposable database, with no prompt.
@@ -91,24 +125,41 @@ function truthy(value) { return Boolean(value) }
 async function checkTerminal(sessionID, historyID, freshID, detachedID, daemon) {
   let socket = `biff-${randomUUID()}`
   /** @type {(...args: string[]) => string} */
-  const tmux = (...args) => execFileSync('tmux', ['-L', socket, ...args], {
-    env: { ...env, TERM: 'xterm-256color' }, cwd: directory, encoding: 'utf8',
-  })
+  const tmux = (...args) =>
+    execFileSync('tmux', ['-L', socket, ...args], {
+      env: { ...env, TERM: 'xterm-256color' },
+      cwd: directory,
+      encoding: 'utf8',
+    })
   const screen = () => tmux('capture-pane', '-p')
   /** @type {(value: string) => string} */
-  const key = value => tmux('send-keys', value)
+  const key = (value) => tmux('send-keys', value)
   for (const verbosity of ['low', 'medium', 'high']) {
     writeFileSync(join(env.HOME, '.config/opencode/cli.json'), JSON.stringify({ session: { verbosity } }))
     tmux('new-session', '-d', '-x', '120', '-y', '44', 'opencode', '--standalone', '--session', historyID)
     try {
-      await until(() => screen().includes('check team') && screen().includes('done') && screen().includes('/biff/connect'))
+      await until(
+        () =>
+          screen().includes('check team') && screen().includes('done') && screen().includes('/biff/connect'),
+      )
       if (verbosity === 'high') await until(() => screen().includes('opencode:') && screen().includes('HOST'))
       if (verbosity === 'medium') await until(() => screen().includes('online'))
       assert.equal(screen().includes('Agent · Biff · who'), verbosity !== 'low')
       assert.equal(screen().includes('NAME'), verbosity === 'high')
-      console.log('Agent activity', verbosity, screen().split('\n').filter(l => /Agent ·|NAME|✓|›|tools/.test(l)))
-    } catch (error) { console.error(screen()); throw error }
-    finally { tmux('kill-server'); socket = `biff-${randomUUID()}` }
+      console.log(
+        'Agent activity',
+        verbosity,
+        screen()
+          .split('\n')
+          .filter((l) => /Agent ·|NAME|✓|›|tools/.test(l)),
+      )
+    } catch (error) {
+      console.error(screen())
+      throw error
+    } finally {
+      tmux('kill-server')
+      socket = `biff-${randomUUID()}`
+    }
   }
   tmux('new-session', '-d', '-x', '120', '-y', '40', 'opencode', '--standalone', '--session', sessionID)
   try {
@@ -154,11 +205,17 @@ async function checkTerminal(sessionID, historyID, freshID, detachedID, daemon) 
     key('Escape')
     await until(() => screen().includes('Inspect inbox'))
     key('i')
-    await until(() => screen().includes('inbox ·') && screen().includes('panel greeting') && screen().includes('1 unread'))
+    await until(
+      () =>
+        screen().includes('inbox ·') && screen().includes('panel greeting') && screen().includes('1 unread'),
+    )
     key('Escape')
     await until(() => screen().includes('Inspect inbox'))
     key('r')
-    await until(() => screen().includes('read ·') && screen().includes('0 unread') && screen().includes('panel greeting'))
+    await until(
+      () =>
+        screen().includes('read ·') && screen().includes('0 unread') && screen().includes('panel greeting'),
+    )
     key('Escape')
     await until(() => screen().includes('Inspect inbox'))
     key('Escape')
@@ -166,8 +223,24 @@ async function checkTerminal(sessionID, historyID, freshID, detachedID, daemon) 
     await command('who', 'People online')
     await until(() => screen().includes('Manager · /biff/who'))
     await until(() => /NAME .*REPO .*IDLE .*HOST/.test(screen()))
-    assert.ok(screen().split('\n').some(row => row.includes(to) && row.includes('manager') && row.includes('repo') && row.includes('+') && row.trim().split(/\s+/).length >= 8))
-    console.log('Wide roster', screen().split('\n').filter(row => row.includes('NAME') || row.includes(to)))
+    assert.ok(
+      screen()
+        .split('\n')
+        .some(
+          (row) =>
+            row.includes(to) &&
+            row.includes('manager') &&
+            row.includes('repo') &&
+            row.includes('+') &&
+            row.trim().split(/\s+/).length >= 8,
+        ),
+    )
+    console.log(
+      'Wide roster',
+      screen()
+        .split('\n')
+        .filter((row) => row.includes('NAME') || row.includes(to)),
+    )
     tmux('resize-window', '-x', '50')
     await until(() => screen().includes('ctrl+p') || screen().includes('Build · Test'))
     await command('who', 'People online')
@@ -190,33 +263,45 @@ async function checkTerminal(sessionID, historyID, freshID, detachedID, daemon) 
       const wide = width >= 135
       await until(() => {
         const view = screen()
-        return view.includes('• ' + to) && view.includes('WALL') && (wide ? view.includes('/biff/wall') : !view.includes('/biff/wall'))
+        return (
+          view.includes('• ' + to) &&
+          view.includes('WALL') &&
+          (wide ? view.includes('/biff/wall') : !view.includes('/biff/wall'))
+        )
       })
       // The sidebar mounts before its first measured layout. Compare one settled frame.
       const rows = await until(() => {
         const frame = screen().split('\n')
         if (!wide) return frame
-        const address = frame.find(row => row.includes('• ' + to) && row.includes('unread'))
-        const mcp = frame.find(row => row.includes('• biff') && row.includes('Connected'))
-        return mcp && address && frame.filter(row => row.includes('• ' + to)).length === 1 && mcp.trimEnd().length === address.trimEnd().length && frame
+        const address = frame.find((row) => row.includes('• ' + to) && row.includes('unread'))
+        const mcp = frame.find((row) => row.includes('• biff') && row.includes('Connected'))
+        return (
+          mcp &&
+          address &&
+          frame.filter((row) => row.includes('• ' + to)).length === 1 &&
+          mcp.trimEnd().length === address.trimEnd().length &&
+          frame
+        )
       })
-      const first = rows.findIndex(row => row.includes('• ' + to))
-      assert.equal(rows.filter(row => row.includes('• ' + to)).length, 1)
+      const first = rows.findIndex((row) => row.includes('• ' + to))
+      assert.equal(rows.filter((row) => row.includes('• ' + to)).length, 1)
       const addressRow = required(rows[first])
       assert.match(addressRow, /0 unread/)
-      const painted = tmux('capture-pane', '-pe').split('\n').find(line => line.includes(to) && line.includes('•'))
+      const painted = tmux('capture-pane', '-pe')
+        .split('\n')
+        .find((line) => line.includes(to) && line.includes('•'))
       assert.ok(painted)
       assert.match(painted, /\x1b\[[\d;]*m•/)
       if (wide) {
         assert.match(painted, /\x1b\[1m(?:\x1b\[38;[\d;]+m)*opencode:/)
-        const mcp = rows.find(row => row.includes('• biff') && row.includes('Connected'))
+        const mcp = rows.find((row) => row.includes('• biff') && row.includes('Connected'))
         assert.ok(mcp)
         assert.equal(addressRow.indexOf('•'), mcp.indexOf('•'))
         assert.equal(addressRow.trimEnd().length, mcp.trimEnd().length)
         const header = required(rows[first - 1])
         assert.match(header, /Biff/)
         assert.match(required(rows[first + 1]), /sessions? online/)
-        const line = rows.findIndex(row => row.includes('/biff/wall'))
+        const line = rows.findIndex((row) => row.includes('/biff/wall'))
         assert.ok(line > first)
         assert.match(required(rows[line + 1]), /Release freeze/)
         assert.match(required(rows[line + 2]), /…/)
@@ -234,7 +319,7 @@ async function checkTerminal(sessionID, historyID, freshID, detachedID, daemon) 
         assert.match(required(rows[first + 1]), /^\s*┃/)
         assert.ok(!screen().includes('Release freeze'))
       }
-      const border = rows.findIndex(row => row.includes('╹'))
+      const border = rows.findIndex((row) => row.includes('╹'))
       assert.ok(border > 0)
       // Narrow hosts shorten the directory and can hide the shortcut hint.
       const prompt = required(rows[border + 1])
@@ -250,7 +335,7 @@ async function checkTerminal(sessionID, historyID, freshID, detachedID, daemon) 
     await until(() => screen().includes('Manager · /biff/plan typed in one line'))
     console.log('Installed terminal: inspect preserved unread, read cleared it, full wall inline')
     /** @type {(id: string) => Promise<void>} */
-    const reopen = async id => {
+    const reopen = async (id) => {
       tmux('kill-server')
       socket = `biff-${randomUUID()}`
       tmux('new-session', '-d', '-x', '145', '-y', '42', 'opencode', '--standalone', '--session', id)
@@ -273,7 +358,9 @@ async function checkTerminal(sessionID, historyID, freshID, detachedID, daemon) 
     await reopen(detachedID)
     await until(() => screen().includes('/biff/connect'))
     assert.equal(address(), undefined)
-    console.log('Terminal restart restored mailbox, offline fresh session recovered, detach stopped auto-connect')
+    console.log(
+      'Terminal restart restored mailbox, offline fresh session recovered, detach stopped auto-connect',
+    )
   } catch (error) {
     console.error(screen())
     throw error
@@ -289,10 +376,15 @@ try {
   const [pack] = z.tuple([metadata.extend({ filename: z.string() })]).parse(JSON.parse(packed))
   assert.equal(pack.name, source.name)
   assert.equal(pack.version, source.version)
-  execFileSync('npm', ['install', '--ignore-scripts', '--no-audit', '--no-fund', '--prefix', root,
-    join(root, pack.filename)], { cwd: root })
+  execFileSync(
+    'npm',
+    ['install', '--ignore-scripts', '--no-audit', '--no-fund', '--prefix', root, join(root, pack.filename)],
+    { cwd: root },
+  )
   const plugin = join(root, 'node_modules', pack.name)
-  const manifest = metadata.extend({ exports: z.record(z.string(), z.string()) }).parse(JSON.parse(readFileSync(join(plugin, 'package.json'), 'utf8')))
+  const manifest = metadata
+    .extend({ exports: z.record(z.string(), z.string()) })
+    .parse(JSON.parse(readFileSync(join(plugin, 'package.json'), 'utf8')))
   assert.equal(manifest.version, source.version)
   for (const part of ['.', './tui', './rpc']) readFileSync(join(plugin, required(manifest.exports[part])))
   readFileSync(join(plugin, 'LICENSE'))
@@ -301,53 +393,105 @@ try {
   model.listen(0, '127.0.0.1')
   await once(model, 'listening')
   env.TEST_KEY = 'fixture'
-  writeFileSync(join(env.HOME, '.config/opencode/opencode.json'), JSON.stringify({ plugins: [plugin],
-    model: 'fixture/test', providers: { fixture: { name: 'Local', package: '@opencode/ai/providers/openai-compatible',
-      env: ['TEST_KEY'], settings: { baseURL: `http://127.0.0.1:${port(model.address())}/v1` }, models: { test: { name: 'Test' } } } } }))
+  writeFileSync(
+    join(env.HOME, '.config/opencode/opencode.json'),
+    JSON.stringify({
+      plugins: [plugin],
+      model: 'fixture/test',
+      providers: {
+        fixture: {
+          name: 'Local',
+          package: '@opencode/ai/providers/openai-compatible',
+          env: ['TEST_KEY'],
+          settings: { baseURL: `http://127.0.0.1:${port(model.address())}/v1` },
+          models: { test: { name: 'Test' } },
+        },
+      },
+    }),
+  )
   mkdirSync(directory, { recursive: true })
   initCheckout(repo)
   mkdirSync(join(repo, '.punt-labs/ethos/identities'), { recursive: true })
-  writeFileSync(join(repo, '.punt-labs/ethos/identities/opencode.yaml'), 'kind: agent\nname: OpenCode\nhandle: opencode\n')
-  writeFileSync(join(repo, '.punt-labs/ethos/identities/devin.yaml'), 'kind: agent\nname: Devin\nhandle: devin\n')
-  writeFileSync(join(repo, '.punt-labs/ethos/identities/claude.yaml'), 'kind: agent\nname: Claude\nhandle: claude\n')
+  writeFileSync(
+    join(repo, '.punt-labs/ethos/identities/opencode.yaml'),
+    'kind: agent\nname: OpenCode\nhandle: opencode\n',
+  )
+  writeFileSync(
+    join(repo, '.punt-labs/ethos/identities/devin.yaml'),
+    'kind: agent\nname: Devin\nhandle: devin\n',
+  )
+  writeFileSync(
+    join(repo, '.punt-labs/ethos/identities/claude.yaml'),
+    'kind: agent\nname: Claude\nhandle: claude\n',
+  )
   writeFileSync(join(repo, '.punt-labs/ethos.yaml'), 'agent: claude\n')
   delete env.BIFF_USER
   if (process.env.BIFF_TEST_NATS) {
     const secret = randomUUID()
     const config = join(root, 'nats.conf')
-    writeFileSync(config, `listen: "127.0.0.1:-1"\nauthorization { token: "${secret}" }\njetstream { store_dir: ${JSON.stringify(join(root, 'store'))} }\n`, { mode: 0o600 })
+    writeFileSync(
+      config,
+      `listen: "127.0.0.1:-1"\nauthorization { token: "${secret}" }\njetstream { store_dir: ${JSON.stringify(join(root, 'store'))} }\n`,
+      { mode: 0o600 },
+    )
     const relay = start('nats-server', ['-c', config])
-    const port = await until(() => relay().match(/Listening for client connections on 127\.0\.0\.1:(\d+)/)?.[1])
+    const port = await until(
+      () => relay().match(/Listening for client connections on 127\.0\.0\.1:(\d+)/)?.[1],
+    )
     mkdirSync(join(repo, '.punt-labs/biff'), { recursive: true })
-    writeFileSync(join(repo, '.punt-labs/biff/config.local.yaml'), `relay:\n  type: nats\n  url: nats://127.0.0.1:${port}\n  auth:\n    token: "${secret}"\n`, { mode: 0o600 })
+    writeFileSync(
+      join(repo, '.punt-labs/biff/config.local.yaml'),
+      `relay:\n  type: nats\n  url: nats://127.0.0.1:${port}\n  auth:\n    token: "${secret}"\n`,
+      { mode: 0o600 },
+    )
   }
   start('biffd', ['--port', '0'])
   const daemon = required(services.at(-1))
   await until(() => {
-    try { return Number(readFileSync(join(env.HOME, '.punt-labs/biff/run/serve.port'))) }
-    catch { return false }
+    try {
+      return Number(readFileSync(join(env.HOME, '.punt-labs/biff/run/serve.port')))
+    } catch {
+      return false
+    }
   })
   const logs = start('opencode', ['serve', '--hostname', '127.0.0.1', '--port', '0'])
   const baseUrl = await until(() => logs().match(/http:\/\/127\.0\.0\.1:\d+/)?.[0])
   const password = await until(() => logs().match(/server password (\S+)/)?.[1])
-  const client = OpenCode.make({ baseUrl, headers: {
-    Authorization: `Basic ${Buffer.from(`opencode:${password}`).toString('base64')}`,
-  } })
+  const client = OpenCode.make({
+    baseUrl,
+    headers: {
+      Authorization: `Basic ${Buffer.from(`opencode:${password}`).toString('base64')}`,
+    },
+  })
   const rpc = client.rpc(Biff)
-  await until(async () => (await client.plugin.list({ location })).data.some(p => p.id === 'biff' && p.state.status === 'active'))
+  await until(async () =>
+    (await client.plugin.list({ location })).data.some((p) => p.id === 'biff' && p.state.status === 'active'),
+  )
   console.log('OpenCode loaded biff')
   /** @type {Map<string, string>} */
   const tokens = new Map()
   /** @type {(sessionID: string, verb: import('../src/mail.ts').Action['verb'], extra?: {to?: string, message?: string}, token?: string) => Promise<string>} */
-  const run = async (sessionID, verb, extra = {}, token = required(tokens.get(sessionID))) => (await rpc.run({ action: request.parse({ sessionID, verb, ...extra }), token },
-    { location, signal: AbortSignal.timeout(75000) })).text
+  const run = async (sessionID, verb, extra = {}, token = required(tokens.get(sessionID))) =>
+    (
+      await rpc.run(
+        { action: request.parse({ sessionID, verb, ...extra }), token },
+        { location, signal: AbortSignal.timeout(75000) },
+      )
+    ).text
   /** @type {(sessionID: string) => Promise<Record<string, unknown>>} */
-  const snapshot = async sessionID => z.record(z.string(), z.unknown()).parse(JSON.parse(await run(sessionID, 'snapshot')))
-  const create = async () => (await client.session.create({ location, permissions: [
-    { action: 'biff', resource: '*', effect: 'allow' },
-    { action: 'biff', resource: 'who', effect: 'ask' },
-    { action: 'biff', resource: 'read', effect: 'deny' },
-  ] })).id
+  const snapshot = async (sessionID) =>
+    z.record(z.string(), z.unknown()).parse(JSON.parse(await run(sessionID, 'snapshot')))
+  const create = async () =>
+    (
+      await client.session.create({
+        location,
+        permissions: [
+          { action: 'biff', resource: '*', effect: 'allow' },
+          { action: 'biff', resource: 'who', effect: 'ask' },
+          { action: 'biff', resource: 'read', effect: 'deny' },
+        ],
+      })
+    ).id
   const [a, b] = await Promise.all([create(), create()])
   tokens.set(a, randomUUID())
   tokens.set(b, randomUUID())
@@ -356,9 +500,13 @@ try {
   mkdirSync(join(repo, '.punt-labs/local/biff'), { recursive: true })
   writeFileSync(join(repo, '.punt-labs/local/biff/enabled'), '')
   const [first, second] = await Promise.all([run(a, 'connect'), run(b, 'connect')])
-  await until(async () => (await client.mcp.list({ location })).data.some(s => s.name === 'biff' && s.status.status === 'connected'))
+  await until(async () =>
+    (await client.mcp.list({ location })).data.some(
+      (s) => s.name === 'biff' && s.status.status === 'connected',
+    ),
+  )
   /** @type {(text: string) => string} */
-  const tty = text => {
+  const tty = (text) => {
     assert.match(text, /user: opencode\b/)
     assert.match(text, /session: tty\d+/)
     return required(text.match(/session: (tty\d+)/)?.[1])
@@ -377,28 +525,47 @@ try {
   mkdirSync(join(elsewhere.directory, '.punt-labs/local/biff'), { recursive: true })
   writeFileSync(join(elsewhere.directory, '.punt-labs/local/biff/enabled'), '')
   initCheckout(elsewhere.directory)
-  await until(async () => (await client.plugin.list({ location: elsewhere })).data.some(
-    p => p.id === 'biff' && p.state.status === 'active'))
-  const unrelated = await client.session.create({ location: elsewhere,
-    permissions: [{ action: 'biff', resource: '*', effect: 'allow' }] })
-  const isolated = await rpc.run({ action: { sessionID: unrelated.id, verb: 'snapshot' },
-    token: randomUUID(), profile }, { location: elsewhere })
+  await until(async () =>
+    (await client.plugin.list({ location: elsewhere })).data.some(
+      (p) => p.id === 'biff' && p.state.status === 'active',
+    ),
+  )
+  const unrelated = await client.session.create({
+    location: elsewhere,
+    permissions: [{ action: 'biff', resource: '*', effect: 'allow' }],
+  })
+  const isolated = await rpc.run(
+    { action: { sessionID: unrelated.id, verb: 'snapshot' }, token: randomUUID(), profile },
+    { location: elsewhere },
+  )
   assert.equal(isolated.text, 'Run /biff/connect first.')
-  await client.session.update({ sessionID: b, permissions: [
-    { action: 'biff', resource: '*', effect: 'allow' },
-    { action: 'biff', resource: 'read', effect: 'deny' },
-    { action: 'biff', resource: 'snapshot', effect: 'ask' },
-  ] })
+  await client.session.update({
+    sessionID: b,
+    permissions: [
+      { action: 'biff', resource: '*', effect: 'allow' },
+      { action: 'biff', resource: 'read', effect: 'deny' },
+      { action: 'biff', resource: 'snapshot', effect: 'ask' },
+    ],
+  })
   const passive = run(b, 'snapshot')
   const prompted = await Promise.race([passive.then(() => false), delay(1000).then(() => true)])
   assert.equal(prompted, false, 'passive footer request prompted for permission')
   assert.match(await passive, /denied/)
   assert.match(await run(b, 'inbox'), /denied/)
-  for (const sessionID of [a,b]) await client.session.update({ sessionID, permissions: [
-    { action: 'biff', resource: '*', effect: 'allow' }, { action: 'biff', resource: 'who', effect: 'ask' },
-    { action: 'biff', resource: 'write', effect: 'deny' },
-    { action: 'biff', resource: `write opencode:${sessionID === a ? tty(second) : tty(first)}`, effect: 'allow' },
-  ] })
+  for (const sessionID of [a, b])
+    await client.session.update({
+      sessionID,
+      permissions: [
+        { action: 'biff', resource: '*', effect: 'allow' },
+        { action: 'biff', resource: 'who', effect: 'ask' },
+        { action: 'biff', resource: 'write', effect: 'deny' },
+        {
+          action: 'biff',
+          resource: `write opencode:${sessionID === a ? tty(second) : tty(first)}`,
+          effect: 'allow',
+        },
+      ],
+    })
   /** @type {string | undefined} */
   let approvedRoster
   /** @type {('reject' | 'once')[]} */
@@ -421,16 +588,24 @@ try {
   const received = []
   const stop = new AbortController()
   const events = (async () => {
-    for await (const event of rpc.events.subscribe('changed', { signal: stop.signal })) received.push(event.data)
+    for await (const event of rpc.events.subscribe('changed', { signal: stop.signal }))
+      received.push(event.data)
   })()
   try {
-    assert.doesNotMatch(await run(a, 'write', { to: `opencode:${tty(second)}`, message: 'isolated greeting' }), /denied/)
-    await until(() => received.some(e => e.sessionID === b))
+    assert.doesNotMatch(
+      await run(a, 'write', { to: `opencode:${tty(second)}`, message: 'isolated greeting' }),
+      /denied/,
+    )
+    await until(() => received.some((e) => e.sessionID === b))
   } finally {
     stop.abort()
-    await events.catch(/** @param {unknown} error */ error => { if (!(error instanceof Error && error.name === 'AbortError')) throw error })
+    await events.catch(
+      /** @param {unknown} error */ (error) => {
+        if (!(error instanceof Error && error.name === 'AbortError')) throw error
+      },
+    )
   }
-  assert.ok(received.every(e => Object.keys(e).join(',') === 'sessionID'))
+  assert.ok(received.every((e) => Object.keys(e).join(',') === 'sessionID'))
   assert.match(await run(b, 'inbox'), /isolated greeting/)
   assert.equal((await snapshot(b)).unread, 1)
   assert.match(await run(b, 'read', {}, tokenA), /denied/)
@@ -452,7 +627,15 @@ try {
    * @returns {Promise<{id: string, results: string[], notified?: boolean, context: NonNullable<Task['context']>}>}
    */
   async function exercise(key, commands, existing) {
-    const id = existing ?? (await client.session.create({ title: key, location, permissions: [{ action: '*', resource: '*', effect: 'allow' }] })).id
+    const id =
+      existing ??
+      (
+        await client.session.create({
+          title: key,
+          location,
+          permissions: [{ action: '*', resource: '*', effect: 'allow' }],
+        })
+      ).id
     /** @type {Task} */
     const task = { commands }
     tasks.set(key, task)
@@ -464,27 +647,35 @@ try {
   }
   const pending = await client.session.inbox.list({ sessionID: a })
   const inboxText = z.object({ text: z.string() })
-  assert.equal(pending.filter(m => inboxText.parse(m.payload).text.includes(roster)).length, 1)
-  assert.equal(pending.filter(m => inboxText.parse(m.payload).text.includes('/biff/snapshot')).length, 0)
+  assert.equal(pending.filter((m) => inboxText.parse(m.payload).text.includes(roster)).length, 1)
+  assert.equal(pending.filter((m) => inboxText.parse(m.payload).text.includes('/biff/snapshot')).length, 0)
   assert.ok(!JSON.stringify(pending).includes(tokenA))
   const follow = await exercise('use the team roster', [], a)
-  const context = follow.context.filter(m => m.role === 'user').map(m => z.string().parse(m.content))
+  const context = follow.context.filter((m) => m.role === 'user').map((m) => z.string().parse(m.content))
   assert.equal(context.at(-1), 'use the team roster')
-  assert.equal(context.filter(text => text.includes(roster)).length, 1)
-  assert.ok(context.some(text => text.includes('/biff/read') && text.includes('private reply')))
-  assert.ok(context.some(text => text.includes('/biff/write') && text.includes('isolated greeting')))
-  assert.ok(context.some(text => text.includes('/biff/who') && text.includes('Access denied')))
-  assert.ok(!(await client.session.inbox.list({sessionID:b})).some(m => inboxText.parse(m.payload).text.includes(roster)))
+  assert.equal(context.filter((text) => text.includes(roster)).length, 1)
+  assert.ok(context.some((text) => text.includes('/biff/read') && text.includes('private reply')))
+  assert.ok(context.some((text) => text.includes('/biff/write') && text.includes('isolated greeting')))
+  assert.ok(context.some((text) => text.includes('/biff/who') && text.includes('Access denied')))
+  assert.ok(
+    !(await client.session.inbox.list({ sessionID: b })).some((m) =>
+      inboxText.parse(m.payload).text.includes(roster),
+    ),
+  )
   console.log('Manager commands and results reached their own agent before its next question')
-  const peers = await Promise.all(['alpha', 'beta'].map(key => exercise(key, [
-    `return await tools.biff.tty({name: '${key}'})`, 'return await tools.biff.who({})',
-  ])))
+  const peers = await Promise.all(
+    ['alpha', 'beta'].map((key) =>
+      exercise(key, [`return await tools.biff.tty({name: '${key}'})`, 'return await tools.biff.who({})']),
+    ),
+  )
   for (const [i, peer] of peers.entries()) {
     const name = required(['alpha', 'beta'][i])
     assert.match(required(peer.results[1]), new RegExp(`opencode:${name}\\s+\\[A\\]\\s+manager`))
     tokens.set(peer.id, randomUUID())
     const joinMailbox = run(peer.id, 'connect')
-    const permission = await until(async () => (await client.permission.list({ sessionID: peer.id })).find(p => p.resources.includes('pair')))
+    const permission = await until(async () =>
+      (await client.permission.list({ sessionID: peer.id })).find((p) => p.resources.includes('pair')),
+    )
     await client.permission.reply({ sessionID: peer.id, requestID: permission.id, decision: 'once' })
     assert.match(await joinMailbox, new RegExp(`session: ${name} `))
   }
@@ -503,15 +694,23 @@ try {
       assert.equal((await snapshot(target)).unread, 0)
       assert.match(await run(other, 'inbox'), /peer greeting/)
       await delay(2000)
-      const next = await exercise('agent-mail', ['return await tools.biff.read_messages({})',
-        `return await tools.biff.write({to: 'devin:peer', message: 'agent reply'})`], other)
+      const next = await exercise(
+        'agent-mail',
+        [
+          'return await tools.biff.read_messages({})',
+          `return await tools.biff.write({to: 'devin:peer', message: 'agent reply'})`,
+        ],
+        other,
+      )
       assert.ok(next.notified, 'no content-free model notice')
       assert.match(required(next.results[0]), /peer greeting/)
       assert.equal((await owner.snapshot()).unread, 1)
       const notice = prompt()
       assert.match(notice, /1 unread biff message/)
       assert.doesNotMatch(notice, /agent reply/)
-      const hook = z.object({ hookSpecificOutput: z.object({ hookEventName: z.string() }) }).parse(JSON.parse(notice))
+      const hook = z
+        .object({ hookSpecificOutput: z.object({ hookEventName: z.string() }) })
+        .parse(JSON.parse(notice))
       assert.equal(hook.hookSpecificOutput.hookEventName, 'UserPromptSubmit')
       assert.equal(prompt(), '', 'duplicate prompt notice')
       assert.equal((await owner.snapshot()).unread, 1)
@@ -526,7 +725,7 @@ try {
       } finally {
         ctrl.abort()
       }
-      await withDevin({ root, repo, directory, env }, async sibling => {
+      await withDevin({ root, repo, directory, env }, async (sibling) => {
         await sibling('tty', { name: 'other' })
         assert.match(await sibling('who'), /devin:other\s+\[A\]\s+manager/)
         assert.doesNotMatch(await sibling('read_messages'), /agent reply/)
@@ -543,12 +742,14 @@ try {
   assert.equal(wakes.length, 0)
   assert.match(await run(target, 'wake'), /Automatic wake on.*model turns/)
   /** @type {Task} */
-  const task = { commands: ['return await tools.biff.read_messages({})', 'return await tools.biff.status({})'] }
+  const task = {
+    commands: ['return await tools.biff.read_messages({})', 'return await tools.biff.status({})'],
+  }
   tasks.set('wake', task)
   const sibling = (await client.session.get({ sessionID: other })).time.busy
   const directed = { to: 'opencode:beta', message: 'private wake test' }
   if (process.env.BIFF_TEST_PEER) {
-    await withDevin({ root, repo, directory, env }, async peer => {
+    await withDevin({ root, repo, directory, env }, async (peer) => {
       assert.match(await peer('write', directed), /sent|delivered/i)
     })
   } else {
@@ -581,11 +782,25 @@ try {
   if (process.env.BIFF_TEST_NATS) {
     await expectWake('talk_read', () => run(other, 'talk', { to: 'opencode:beta' }), /wants to talk/)
     assert.match(await run(target, 'talk', { to: 'opencode:alpha' }), /accepted/i)
-    await until(async () => (await run(other, 'talk_read')).includes('accepted') || (await snapshot(other)).talk)
-    await expectWake('talk_read', () => run(other, 'talk', { to: 'opencode:beta', message: 'private line' }), /private line/)
+    await until(
+      async () => (await run(other, 'talk_read')).includes('accepted') || (await snapshot(other)).talk,
+    )
+    await expectWake(
+      'talk_read',
+      () => run(other, 'talk', { to: 'opencode:beta', message: 'private line' }),
+      /private line/,
+    )
     await run(other, 'talk_end')
   }
-  await expectWake('wall', () => execFileSync('biff', ['wall', 'private broadcast test'], { cwd: directory, env: { ...env, BIFF_USER: 'kai' } }), /private broadcast test/)
+  await expectWake(
+    'wall',
+    () =>
+      execFileSync('biff', ['wall', 'private broadcast test'], {
+        cwd: directory,
+        env: { ...env, BIFF_USER: 'kai' },
+      }),
+    /private broadcast test/,
+  )
   assert.equal(await run(target, 'wake'), 'Automatic wake off.')
   for (const peer of peers) assert.match(await run(peer.id, 'detach'), /ended/)
   console.log('Two agent turns used MCP with the same addresses as their terminal clients')
@@ -593,11 +808,16 @@ try {
     const history = await exercise('check team', ['await tools.biff.who({}); return "script summary"'])
     assert.equal(history.results[0], 'script summary')
     const saved = (await client.message.list({ sessionID: history.id })).data
-    const execution = saved.flatMap(m => m.type === 'assistant' ? m.content : []).find(p => 'name' in p && p.name === 'execute')
+    const execution = saved
+      .flatMap((m) => (m.type === 'assistant' ? m.content : []))
+      .find((p) => 'name' in p && p.name === 'execute')
     assert.ok(execution && 'state' in execution)
     const state = z.object({ metadata: z.object({ biff: z.array(inboxText) }) }).parse(execution.state)
     assert.match(required(state.metadata.biff[0]).text, /NAME .*HOST/)
-    const terminal = await client.session.create({ location, permissions: [{ action: 'biff', resource: '*', effect: 'allow' }] })
+    const terminal = await client.session.create({
+      location,
+      permissions: [{ action: 'biff', resource: '*', effect: 'allow' }],
+    })
     const fresh = await create()
     const detached = await create()
     const server = required(services.at(-1))
@@ -606,16 +826,20 @@ try {
     await exited
     await checkTerminal(terminal.id, history.id, fresh, detached, daemon)
   }
-  console.log('Installed package: disabled checkout, two addresses, reject/allow once, private mail, detach, no execution passed')
+  console.log(
+    'Installed package: disabled checkout, two addresses, reject/allow once, private mail, detach, no execution passed',
+  )
 } finally {
   model.close()
   model.closeAllConnections()
-  await Promise.all(services.map(async child => {
-    if (child.exitCode !== null || child.signalCode) return
-    const exited = once(child, 'exit')
-    child.kill()
-    setTimeout(() => child.kill('SIGKILL'), 3000).unref()
-    await exited
-  }))
+  await Promise.all(
+    services.map(async (child) => {
+      if (child.exitCode !== null || child.signalCode) return
+      const exited = once(child, 'exit')
+      child.kill()
+      setTimeout(() => child.kill('SIGKILL'), 3000).unref()
+      await exited
+    }),
+  )
   rmSync(root, { recursive: true, force: true })
 }

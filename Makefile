@@ -168,7 +168,25 @@ MARKDOWNLINT_CLI := markdownlint-cli2@0.24.1
 mdlint: ## Lint markdown files (matches .github/workflows/docs.yml)
 	npx --yes $(MARKDOWNLINT_CLI) "**/*.md" "#node_modules"
 
-check: lint type mdlint test check-oo check-coupling check-suppressions check-layers check-design ## Run all quality gates
+check: lint type mdlint test check-oo check-coupling check-suppressions check-layers check-design check-plugins ## Run all quality gates
+
+.PHONY: check-plugins plugin-quality-deps check-plugin-devin check-plugin-pi check-plugin-opencode
+check-plugins: check-plugin-devin check-plugin-pi check-plugin-opencode ## Verify all TypeScript adapters and their packed files
+
+plugin-quality-deps:
+	npm ci --prefix tools/plugin-quality --ignore-scripts --no-audit --no-fund
+
+check-plugin-devin: PLUGIN_DIR = tools/plugin-quality
+check-plugin-pi: PLUGIN_DIR = plugins/pi
+check-plugin-opencode: PLUGIN_DIR = plugins/opencode
+check-plugin-devin check-plugin-pi check-plugin-opencode: plugin-quality-deps
+	$(if $(filter-out check-plugin-devin,$@),npm ci --prefix $(PLUGIN_DIR) --ignore-scripts --no-audit --no-fund)
+	npm --prefix $(PLUGIN_DIR) run conformance
+	npm --prefix $(PLUGIN_DIR) run format:check
+	npm --prefix $(PLUGIN_DIR) run lint
+	npm --prefix $(PLUGIN_DIR) run typecheck
+	# Coverage runs the required npm test script, including the empty-suite check.
+	npm --prefix $(PLUGIN_DIR) run coverage
 
 .PHONY: handoff-runtime handoff-runtime-npm-cache
 handoff-runtime: ## Install the pinned offline runtime for Ethos handoff checks

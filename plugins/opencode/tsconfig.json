@@ -1,6 +1,7 @@
 {
   "compilerOptions": {
     "module": "NodeNext", "target": "ES2023", "strict": true,
-    "skipLibCheck": true, "allowImportingTsExtensions": true, "noEmit": true
+    "noUncheckedIndexedAccess": true, "noUnusedLocals": true, "noUnusedParameters": true,
+    "allowJs": true, "checkJs": true, "allowImportingTsExtensions": true, "noEmit": true
   }
 }

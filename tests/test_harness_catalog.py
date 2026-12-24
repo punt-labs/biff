@@ -634,7 +634,6 @@ def test_native_package(release: Path, tmp_path: Path, host: str) -> None:
             "src/notices.ts",
             "src/actions.ts",
             "src/footer.ts",
-            "src/opentui.d.ts",
             "src/panel.ts",
             "src/renderer.ts",
             "src/results.ts",

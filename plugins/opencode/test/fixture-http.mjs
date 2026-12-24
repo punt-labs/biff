@@ -12,10 +12,16 @@ export function jsonServer(handle) {
       res.writeHead(405).end()
       return
     }
-    void json(req).then(body => handle(body, req, res)).catch(/** @param {unknown} error */ error => {
-      res.destroy()
-      queueMicrotask(() => { throw error })
-    })
+    void json(req)
+      .then((body) => handle(body, req, res))
+      .catch(
+        /** @param {unknown} error */ (error) => {
+          res.destroy()
+          queueMicrotask(() => {
+            throw error
+          })
+        },
+      )
   })
 }
 

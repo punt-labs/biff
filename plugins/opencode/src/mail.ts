@@ -4,10 +4,28 @@ import { z } from 'zod'
 const sessionID = z.string().regex(/^[A-Za-z0-9_-]{1,128}$/)
 export const address = z.string().regex(/^[\w.][\w.-]{0,63}:[\w][\w.-]{0,63}$/)
 const peer = z.union([address, z.string().regex(/^[\w.][\w.-]{0,63}$/)])
-const message = z.string().max(8192).regex(/^[^\0]*$/)
+const message = z
+  .string()
+  .max(8192)
+  .regex(/^[^\0]*$/)
 export const request = z.discriminatedUnion('verb', [
-  z.strictObject({ sessionID, verb: z.enum(['connect', 'who', 'status', 'read', 'detach', 'snapshot', 'wake',
-    'inbox', 'last', 'wall', 'talk_read', 'talk_end']) }),
+  z.strictObject({
+    sessionID,
+    verb: z.enum([
+      'connect',
+      'who',
+      'status',
+      'read',
+      'detach',
+      'snapshot',
+      'wake',
+      'inbox',
+      'last',
+      'wall',
+      'talk_read',
+      'talk_end',
+    ]),
+  }),
   z.strictObject({ sessionID, verb: z.literal('finger'), to: peer }),
   z.strictObject({ sessionID, verb: z.literal('talk'), to: peer, message: message.optional() }),
   z.strictObject({ sessionID, verb: z.literal('plan'), message: message.max(512) }),
@@ -16,5 +34,7 @@ export const request = z.discriminatedUnion('verb', [
 ])
 export type Action = z.infer<typeof request>
 
-export const clean = (text: string): string => stripVTControlCharacters(text)
-  .replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g, '').trim()
+export const clean = (text: string): string =>
+  stripVTControlCharacters(text)
+    .replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g, '')
+    .trim()

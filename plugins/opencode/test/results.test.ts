@@ -9,11 +9,31 @@ const who = `▶  NAME               K    MGR        REPO                 IDLE  
    jim:tty2                           punt-labs/vox        2h    -  +  okinos`
 
 void test('agent activity follows native verbosity for direct and Code Mode tools', () => {
-  const part = (name: string, text: string, nested?: string) => ({ type: 'tool', name, state: { status: 'completed',
-    content: [{ type: 'text', text }], metadata: { toolCalls: nested ? [{tool:nested}] : [] }, input: {} } })
-  const messages = [{ type:'assistant', content:[part('biff_who',who), part('execute','team message','biff.read_messages'),
-    part('execute','other tool','linear.get_issue')] }]
-  const show = (level: string): string => agentRows(messages, `Verbosity: ${level}`, 100).flat().map(p=>p.text).join('')
+  const part = (name: string, text: string, nested?: string) => ({
+    type: 'tool',
+    name,
+    state: {
+      status: 'completed',
+      content: [{ type: 'text', text }],
+      metadata: { toolCalls: nested ? [{ tool: nested }] : [] },
+      input: {},
+    },
+  })
+  const messages = [
+    {
+      type: 'assistant',
+      content: [
+        part('biff_who', who),
+        part('execute', 'team message', 'biff.read_messages'),
+        part('execute', 'other tool', 'linear.get_issue'),
+      ],
+    },
+  ]
+  const show = (level: string): string =>
+    agentRows(messages, `Verbosity: ${level}`, 100)
+      .flat()
+      .map((p) => p.text)
+      .join('')
   assert.equal(show('Low'), '')
   assert.match(show('Medium'), /who.*online/)
   assert.doesNotMatch(show('Medium'), /team message/)
@@ -22,14 +42,17 @@ void test('agent activity follows native verbosity for direct and Code Mode tool
 })
 
 function render(verb: string, text: string, width: number): string[] {
-  const lines = resultRows(verb, text, width).map(row => row.map(part => part.text).join(''))
+  const lines = resultRows(verb, text, width).map((row) => row.map((part) => part.text).join(''))
   for (const line of lines) assert.ok(widthOf(line) <= width, line)
   return lines
 }
 
 void test('wide roster keeps headers aligned, including blank agent and manager fields', () => {
   const lines = render('who', who, 110)
-  assert.deepEqual(lines, who.split('\n').map(line => line.slice(3)))
+  assert.deepEqual(
+    lines,
+    who.split('\n').map((line) => line.slice(3)),
+  )
   const rows = resultRows('who', who, 110)
   assert.ok(rows[0]?.[0]?.bold && rows[1]?.[0]?.bold)
   assert.equal(rows[1][1]?.tone, 'success')
@@ -37,13 +60,29 @@ void test('wide roster keeps headers aligned, including blank agent and manager 
 })
 
 void test('mixed Code Mode activity shows Biff results without displaying unrelated output', () => {
-  const messages = [{ type: 'assistant', content: [{ type: 'tool', name: 'execute', state: {
-    status: 'completed', content: [{ type: 'text', text: 'unrelated output' }], metadata: {
-      toolCalls: [{tool: 'biff.who'}, {tool: 'linear.get_issue'}],
-      biff: [{ name: 'biff_who', input: {}, text: who, error: false }],
+  const messages = [
+    {
+      type: 'assistant',
+      content: [
+        {
+          type: 'tool',
+          name: 'execute',
+          state: {
+            status: 'completed',
+            content: [{ type: 'text', text: 'unrelated output' }],
+            metadata: {
+              toolCalls: [{ tool: 'biff.who' }, { tool: 'linear.get_issue' }],
+              biff: [{ name: 'biff_who', input: {}, text: who, error: false }],
+            },
+          },
+        },
+      ],
     },
-  } }] }]
-  const high = agentRows(messages, 'Verbosity: High', 100).flat().map(p=>p.text).join('')
+  ]
+  const high = agentRows(messages, 'Verbosity: High', 100)
+    .flat()
+    .map((p) => p.text)
+    .join('')
   assert.match(high, /opencode:tty1/)
   assert.doesNotMatch(high, /unrelated/)
 })

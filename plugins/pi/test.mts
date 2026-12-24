@@ -1,47 +1,71 @@
-import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import test, {type TestContext} from "node:test";
-import { Type } from "typebox";
-import { Value } from "typebox/value";
-import biff from "./index.ts";
+import assert from 'node:assert/strict'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import test, { type TestContext } from 'node:test'
+import { Type } from 'typebox'
+import { Value } from 'typebox/value'
+import biff from './index.ts'
 
-type Host = Parameters<typeof biff>[0];
-type Hook = Parameters<Host["on"]>[1];
-type Tool = Parameters<Host["registerTool"]>[0];
-type Notice = {message: string; severity?: string};
+type Host = Parameters<typeof biff>[0]
+type Hook = Parameters<Host['on']>[1]
+type Tool = Parameters<Host['registerTool']>[0]
+type Notice = { message: string; severity?: string }
 
 function required<T>(value: T | undefined): T {
-  assert.ok(value !== undefined);
-  return value;
+  assert.ok(value !== undefined)
+  return value
 }
 
 function host(t: TestContext) {
-  const cwd = mkdtempSync(`${process.cwd()}/.smoke-`);
-  t.after(() => rmSync(cwd, { recursive: true }));
-  t.mock.property(process, "env", { ...process.env, PATH: `${cwd}:${process.env.PATH}`,
-    BIFF_SESSION: "someone-else", CLAUDE_CODE_SESSION_ID: "inherited" });
-  const hooks: Partial<Record<"session_start" | "session_shutdown", Hook>> = {};
-  const commands: Record<string, Parameters<Host["registerCommand"]>[1]> = {};
-  const tools: Record<string, Tool> = {};
-  const notices: Notice[] = [];
+  const cwd = mkdtempSync(`${process.cwd()}/.smoke-`)
+  t.after(() => rmSync(cwd, { recursive: true }))
+  // Node 22.19 has no MockTracker.property. Restore even after a failed assertion.
+  const original = process.env
+  t.after((): void => {
+    process.env = original
+  })
+  process.env = {
+    ...process.env,
+    PATH: `${cwd}:${process.env.PATH}`,
+    BIFF_SESSION: 'someone-else',
+    CLAUDE_CODE_SESSION_ID: 'inherited',
+  }
+  const hooks: Partial<Record<'session_start' | 'session_shutdown', Hook>> = {}
+  const commands: Record<string, Parameters<Host['registerCommand']>[1]> = {}
+  const tools: Record<string, Tool> = {}
+  const notices: Notice[] = []
   biff({
-    on: (name, handler) => { hooks[name] = handler; },
-    registerCommand: (name, spec) => { commands[name] = spec; },
-    registerTool: tool => { tools[tool.name] = tool; },
-  });
+    on: (name, handler) => {
+      hooks[name] = handler
+    },
+    registerCommand: (name, spec) => {
+      commands[name] = spec
+    },
+    registerTool: (tool) => {
+      tools[tool.name] = tool
+    },
+  })
   function session(id: string) {
-    const ctx: Parameters<Hook>[1] = { cwd, sessionManager: { getSessionId: () => id }, ui: {
-      notify: (message, severity) => { notices.push({ message, severity }); },
-    } };
-    assert.equal(required(hooks.session_start)({}, ctx), undefined);
+    const ctx: Parameters<Hook>[1] = {
+      cwd,
+      sessionManager: { getSessionId: () => id },
+      ui: {
+        notify: (message, severity) => {
+          notices.push({ message, severity })
+        },
+      },
+    }
+    assert.equal(required(hooks.session_start)({}, ctx), undefined)
     return {
       command: (input: string) => required(commands.biff).handler(input, ctx),
       shutdown: () => required(hooks.session_shutdown)({}, ctx),
-      who: (signal?: AbortSignal) => required(tools.biff_who).execute("call", { command: "write" }, signal, null, ctx),
-    };
+      who: (signal?: AbortSignal) =>
+        required(tools.biff_who).execute('call', { command: 'write' }, signal, null, ctx),
+    }
   }
-  writeFileSync(`${cwd}/log`, "");
-  writeFileSync(`${cwd}/biff`, `#!/usr/bin/env node
+  writeFileSync(`${cwd}/log`, '')
+  writeFileSync(
+    `${cwd}/biff`,
+    `#!/usr/bin/env node
 import fs from 'node:fs';
 if (process.env.BIFF_SESSION || process.env.CLAUDE_CODE_SESSION_ID) process.exit(1);
 const args = process.argv.slice(2);
@@ -57,122 +81,133 @@ else if (args[0] === '--json' && !fs.existsSync('invalid')) {
   const name = fs.existsSync('foreign') ? 'someone-else' : args[4];
   console.log(JSON.stringify({id:'cli-'+String(n).padStart(16,'0'),state:'live',name}));
 } else console.log('\\x1b[31mdata\\x1b[0m');
-`, { mode: 0o700 });
-  const args = Type.Array(Type.String());
-  const calls = (): string[][] => readFileSync(`${cwd}/log`, "utf8").split("\n").filter(Boolean).map(line => {
-    const value: unknown = JSON.parse(line);
-    assert.ok(Value.Check(args, value));
-    return value;
-  });
-  return { session, calls, tools, notices, cwd };
+`,
+    { mode: 0o700 },
+  )
+  const args = Type.Array(Type.String())
+  const calls = (): string[][] =>
+    readFileSync(`${cwd}/log`, 'utf8')
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => {
+        const value: unknown = JSON.parse(line)
+        assert.ok(Value.Check(args, value))
+        return value
+      })
+  return { session, calls, tools, notices, cwd }
 }
 
-await test("a lost response blocks queued reconnects and never ends an unconfirmed session", async t => {
-  const { session, notices, cwd, calls } = host(t);
-  const a = session("a");
-  writeFileSync(`${cwd}/lost`, "");
-  await Promise.all([a.command("connect"), a.command("connect")]);
-  await assert.rejects(a.who(), /unconfirmed.*operator/);
-  await a.command("disconnect");
-  await a.command("connect");
-  await a.shutdown();
-  assert.equal(readFileSync(`${cwd}/created`, "utf8").trim().split("\n").length, 1);
-  assert.equal(calls().length, 1);
-  const name = required(calls()[0]?.[4]);
-  assert.match(name, /^pi-[a-f0-9]{16}$/);
-  assert.ok(required(notices.at(-1)).message.includes(name));
+await test('a lost response blocks queued reconnects and never ends an unconfirmed session', async (t) => {
+  const { session, notices, cwd, calls } = host(t)
+  const a = session('a')
+  writeFileSync(`${cwd}/lost`, '')
+  await Promise.all([a.command('connect'), a.command('connect')])
+  await assert.rejects(a.who(), /unconfirmed.*operator/)
+  await a.command('disconnect')
+  await a.command('connect')
+  await a.shutdown()
+  assert.equal(readFileSync(`${cwd}/created`, 'utf8').trim().split('\n').length, 1)
+  assert.equal(calls().length, 1)
+  const name = required(calls()[0]?.[4])
+  assert.match(name, /^pi-[a-f0-9]{16}$/)
+  assert.ok(required(notices.at(-1)).message.includes(name))
   for (const notice of notices.slice(0, 4)) {
-    assert.equal(notice.severity, "error");
-    assert.ok(notice.message.includes(name));
-    assert.match(notice.message, /biff session ls.*biff session end ID.*\/biff retry/);
+    assert.equal(notice.severity, 'error')
+    assert.ok(notice.message.includes(name))
+    assert.match(notice.message, /biff session ls.*biff session end ID.*\/biff retry/)
   }
-});
+})
 
-await test("a mismatched response cannot authorize cleanup, even across reload", async t => {
-  const { session, calls, cwd } = host(t);
-  writeFileSync(`${cwd}/foreign`, "");
+await test('a mismatched response cannot authorize cleanup, even across reload', async (t) => {
+  const { session, calls, cwd } = host(t)
+  writeFileSync(`${cwd}/foreign`, '')
   for (let i = 0; i < 2; i++) {
-    const a = session("a");
-    await a.command("connect");
-    await assert.rejects(a.who(), /unconfirmed/);
-    await a.shutdown();
+    const a = session('a')
+    await a.command('connect')
+    await assert.rejects(a.who(), /unconfirmed/)
+    await a.shutdown()
   }
-  assert.equal(calls().length, 2);
-  assert.deepEqual(calls()[0], calls()[1]);
-});
+  assert.equal(calls().length, 2)
+  assert.deepEqual(calls()[0], calls()[1])
+})
 
-await test("display a large mail batch without dropping acknowledged output", async t => {
-  const { session, notices, cwd } = host(t);
-  const a = session("a");
-  writeFileSync(`${cwd}/large`, "");
-  await a.command("connect");
-  await a.command("read");
-  assert.equal(required(notices.at(-1)).message.length, 300000);
-  await a.shutdown();
-});
+await test('display a large mail batch without dropping acknowledged output', async (t) => {
+  const { session, notices, cwd } = host(t)
+  const a = session('a')
+  writeFileSync(`${cwd}/large`, '')
+  await a.command('connect')
+  await a.command('read')
+  assert.equal(required(notices.at(-1)).message.length, 300000)
+  await a.shutdown()
+})
 
-await test("a missing Biff binary reports the setup requirement without binding", async t => {
-  const { session, notices, cwd } = host(t);
-  rmSync(`${cwd}/biff`);
-  process.env.PATH = cwd;
-  const a = session("a");
-  await a.command("connect");
-  assert.match(required(notices.at(-1)).message, /install Biff and make sure `biff` is on PATH/);
-  await assert.rejects(a.who(), /connect/);
-});
+await test('a missing Biff binary reports the setup requirement without binding', async (t) => {
+  const { session, notices, cwd } = host(t)
+  rmSync(`${cwd}/biff`)
+  process.env.PATH = cwd
+  const a = session('a')
+  await a.command('connect')
+  assert.match(required(notices.at(-1)).message, /install Biff and make sure `biff` is on PATH/)
+  await assert.rejects(a.who(), /connect/)
+})
 
-await test("two Pi sessions share a process but never a Biff identity", async t => {
-  const { session, calls, tools } = host(t);
-  const a = session("a"), b = session("b");
-  assert.deepEqual(Object.keys(tools), ["biff_who"]);
-  await assert.rejects(a.who(), /connect/);
-  assert.deepEqual(calls(), []);
-  await Promise.all([a.command("connect"), a.command("connect")]);
-  await b.command("connect");
-  assert.equal(required((await a.who()).content[0]).text, "data");
-  await b.command("read");
-  await a.command("write kai:tty2 --help ; $(touch bad)");
-  await a.shutdown();
-  await assert.rejects(a.who(), /matching/);
-  await b.command("status");
-  await b.shutdown();
-  const one = "cli-0000000000000001", two = "cli-0000000000000002";
-  const [first, second] = calls();
-  assert.ok(first && second);
-  assert.notEqual(first[4], second[4]);
+await test('two Pi sessions share a process but never a Biff identity', async (t) => {
+  const { session, calls, tools } = host(t)
+  const a = session('a'),
+    b = session('b')
+  assert.deepEqual(Object.keys(tools), ['biff_who'])
+  await assert.rejects(a.who(), /connect/)
+  assert.deepEqual(calls(), [])
+  await Promise.all([a.command('connect'), a.command('connect')])
+  await b.command('connect')
+  assert.equal(required((await a.who()).content[0]).text, 'data')
+  await b.command('read')
+  await a.command('write kai:tty2 --help ; $(touch bad)')
+  await a.shutdown()
+  await assert.rejects(a.who(), /matching/)
+  await b.command('status')
+  await b.shutdown()
+  const one = 'cli-0000000000000001',
+    two = 'cli-0000000000000002'
+  const [first, second] = calls()
+  assert.ok(first && second)
+  assert.notEqual(first[4], second[4])
   assert.deepEqual(calls(), [
-    ["--json", "session", "new", "--tty", first[4]], ["--json", "session", "new", "--tty", second[4]],
-    ["--session", one, "who"], ["--session", two, "read"],
-    ["--session", one, "write", "--", "kai:tty2", "--help ; $(touch bad)"],
-    ["--session", one, "session", "end", one], ["--session", two, "status"],
-    ["--session", two, "session", "end", two],
-  ]);
-});
+    ['--json', 'session', 'new', '--tty', first[4]],
+    ['--json', 'session', 'new', '--tty', second[4]],
+    ['--session', one, 'who'],
+    ['--session', two, 'read'],
+    ['--session', one, 'write', '--', 'kai:tty2', '--help ; $(touch bad)'],
+    ['--session', one, 'session', 'end', one],
+    ['--session', two, 'status'],
+    ['--session', two, 'session', 'end', two],
+  ])
+})
 
-await test("reject invalid bindings and unsafe verbs, redact errors, cancel and drain on shutdown", async t => {
-  const { session, calls, notices, cwd } = host(t);
-  const a = session("a");
-  writeFileSync(`${cwd}/invalid`, "");
-  await a.command("connect");
-  assert.match(required(notices.at(-1)).message, /unconfirmed/);
-  await assert.rejects(a.who(), /connect/);
-  rmSync(`${cwd}/invalid`);
-  await a.command("connect");
-  assert.equal(calls().length, 1);
-  await a.command("retry");
-  assert.deepEqual(calls()[0], calls()[1]);
-  assert.match(required(notices.at(-1)).message, /Connected/);
-  for (const input of ["enable", "session end tty1", "write --user x", "who --help"]) {
-    await a.command(input);
-    assert.equal(required(notices.at(-1)).severity, "error");
+await test('reject invalid bindings and unsafe verbs, redact errors, cancel and drain on shutdown', async (t) => {
+  const { session, calls, notices, cwd } = host(t)
+  const a = session('a')
+  writeFileSync(`${cwd}/invalid`, '')
+  await a.command('connect')
+  assert.match(required(notices.at(-1)).message, /unconfirmed/)
+  await assert.rejects(a.who(), /connect/)
+  rmSync(`${cwd}/invalid`)
+  await a.command('connect')
+  assert.equal(calls().length, 1)
+  await a.command('retry')
+  assert.deepEqual(calls()[0], calls()[1])
+  assert.match(required(notices.at(-1)).message, /Connected/)
+  for (const input of ['enable', 'session end tty1', 'write --user x', 'who --help']) {
+    await a.command(input)
+    assert.equal(required(notices.at(-1)).severity, 'error')
   }
-  await assert.rejects(a.who(AbortSignal.abort()), /abort/i);
-  assert.equal(calls().length, 2);
-  writeFileSync(`${cwd}/fail`, "");
-  await a.command("write kai confidential");
-  assert.doesNotMatch(required(notices.at(-1)).message, /confidential/);
-  rmSync(`${cwd}/fail`);
-  await a.command("disconnect");
-  await Promise.all([a.command("connect"), a.shutdown()]);
-  assert.equal(required(calls().at(-1))[3], "end");
-});
+  await assert.rejects(a.who(AbortSignal.abort()), /abort/i)
+  assert.equal(calls().length, 2)
+  writeFileSync(`${cwd}/fail`, '')
+  await a.command('write kai confidential')
+  assert.doesNotMatch(required(notices.at(-1)).message, /confidential/)
+  rmSync(`${cwd}/fail`)
+  await a.command('disconnect')
+  await Promise.all([a.command('connect'), a.shutdown()])
+  assert.equal(required(calls().at(-1))[3], 'end')
+})

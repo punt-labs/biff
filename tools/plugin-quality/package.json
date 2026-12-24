@@ -1,0 +1,30 @@
+{
+  "name": "@punt-labs/biff-plugin-quality",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "format:check": "node --experimental-strip-types gate.mts devin format",
+    "typecheck": "tsc --noEmit",
+    "lint": "node --experimental-strip-types gate.mts devin lint",
+    "test": "node --experimental-strip-types --test --test-reporter=tap *.test.mts",
+    "coverage": "node --experimental-strip-types gate.mts devin coverage",
+    "conformance": "node --experimental-strip-types gate.mts devin conformance"
+  },
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "devDependencies": {
+    "@types/node": "22.19.15",
+    "c8": "12.0.0",
+    "eslint": "10.17.0",
+    "eslint-plugin-n": "18.6.0",
+    "prettier": "3.10.3",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.77.0",
+    "zod": "4.3.6"
+  },
+  "overrides": {
+    "glob": "^14.0.6",
+    "minimatch": "^11.0.10"
+  }
+}

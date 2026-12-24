@@ -6,15 +6,22 @@ import { createInterface } from 'node:readline'
 /** @type {Map<unknown, import('node:net').Socket>} */
 const pending = new Map()
 const lines = createInterface({ input: process.stdin })
-lines.on('close', () => { for (const socket of pending.values()) socket.destroy() })
-lines.on('line', line => {
+lines.on('close', () => {
+  for (const socket of pending.values()) socket.destroy()
+})
+lines.on('line', (line) => {
   /** @type {unknown} */
   let request
-  try { request = JSON.parse(line) } catch { return }
+  try {
+    request = JSON.parse(line)
+  } catch {
+    return
+  }
   if (!request || typeof request !== 'object' || !('method' in request) || !request.method) return
   if (request.method === 'notifications/cancelled' && 'params' in request) {
     const { params } = request
-    if (params && typeof params === 'object' && 'requestId' in params) pending.get(params.requestId)?.destroy()
+    if (params && typeof params === 'object' && 'requestId' in params)
+      pending.get(params.requestId)?.destroy()
   }
   if (!('id' in request) || request.id == null) return
   const { id } = request
@@ -25,11 +32,20 @@ lines.on('line', line => {
   socket.on('error', () => socket.destroy())
   socket.setEncoding('utf8')
   let result = ''
-  socket.on('data', chunk => { result += chunk })
+  socket.on('data', (chunk) => {
+    result += chunk
+  })
   socket.on('close', () => {
     pending.delete(id)
-    process.stdout.write(result.endsWith('\n') ? result : JSON.stringify({ jsonrpc: '2.0', id,
-      error: { code: -32603, message: 'Biff transport interrupted. Check delivery before retrying.' } }) + '\n')
+    process.stdout.write(
+      result.endsWith('\n')
+        ? result
+        : JSON.stringify({
+            jsonrpc: '2.0',
+            id,
+            error: { code: -32603, message: 'Biff transport interrupted. Check delivery before retrying.' },
+          }) + '\n',
+    )
   })
   socket.write(line + '\n')
 })
