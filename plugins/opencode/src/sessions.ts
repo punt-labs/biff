@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { AlreadyEnded, attach, type Attachment, type Identity, type ToolResult } from './daemon.ts'
-import { clean, type Action } from './mail.ts'
+import { clean, cleanPage, type Action } from './mail.ts'
 import type { setupNotices, WakeKind } from './notices.ts'
 
 const record = z.strictObject({
@@ -320,7 +320,7 @@ export function sessions(host: Host): Sessions {
         ? `\n${result.more} more Talk pages. Read Talk again to continue.`
         : `\n${result.more} more unread. Read again for the next batch.`
       : ''
-    const text = clean(result.text) + more + warning
+    const text = (verb === 'talk_read' ? cleanPage(result.text) : clean(result.text)) + more + warning
     if (verb !== 'status') return text
     const status = host.notices.status(id)
     const mode = `automatic wake: ${waking.has(id) ? 'on' : 'off'}`

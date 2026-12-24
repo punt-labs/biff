@@ -88,7 +88,7 @@ function fixture(): Fixture {
           if (method === 'write') throw Error('private text')
           return {
             error: false,
-            text: '\x1b[31mresult\x1b[0m\x07',
+            text: method === 'talk_read' ? '\n  \x1b[31mresult\x1b[0m\x07  \n' : '\x1b[31mresult\x1b[0m\x07',
             data: method === 'read' ? [{ id: identity.id }] : null,
             ...(method === 'talk_read' ? { batch_id: identity.id } : {}),
             confirm: async () => {
@@ -115,7 +115,9 @@ void test('Talk holds a stable batch across interruption and rechecks Talk permi
     /* History accepted the result. */
   }
   const talk = { ...connect, verb: 'talk_read' } as const
-  const first = required((await run(talk)).display)
+  const page = await run(talk)
+  assert.equal(page.text, '\n  result  \n')
+  const first = required(page.display)
   assert.deepEqual(commands.at(-1), ['talk_read', { hold: true }])
   const retry = required((await run(talk)).display)
   const mail = required((await run({ ...connect, verb: 'read' })).display)
