@@ -8,6 +8,7 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PLUGIN_JSON="${REPO_ROOT}/plugin/.claude-plugin/plugin.json"
 DEVIN_JSON="${REPO_ROOT}/devin-plugin/.devin-plugin/plugin.json"
+DEVIN_SOURCE="${REPO_ROOT}/plugins/devin/.devin-plugin/plugin.json"
 PYPROJECT="${REPO_ROOT}/pyproject.toml"
 COMMANDS_DIR="${REPO_ROOT}/plugin/commands"
 
@@ -28,7 +29,7 @@ fi
 
 # `status -uno` intentionally ignores unrelated files. Every input to the
 # release itself must be tracked, including commands git rm will remove.
-release_paths=("$PLUGIN_JSON" "$DEVIN_JSON" "$REPO_ROOT"/plugins/{pi,opencode}/{package,package-lock}.json)
+release_paths=("$PLUGIN_JSON" "$DEVIN_JSON" "$DEVIN_SOURCE" "$REPO_ROOT"/plugins/{pi,opencode}/{package,package-lock}.json)
 inputs=("$PYPROJECT" "${release_paths[@]}")
 dev_files=()
 listing=$(mktemp)
@@ -45,6 +46,7 @@ for path in "${inputs[@]}"; do
   fi
 done
 git -C "$REPO_ROOT" --literal-pathspecs ls-files --error-unmatch -- "${inputs[@]}" >/dev/null
+"$REPO_ROOT/scripts/sync-devin.sh" --check
 
 # Swap plugin name from *-dev to prod
 current_name="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["name"])' "$PLUGIN_JSON")"
@@ -60,7 +62,7 @@ echo "Swapping plugin name: ${current_name} → ${prod_name}"
 # Phase 2 of punt release run bumps pyproject.toml on the release branch.
 # Phase 4 calls this script before merging the release PR. Reject backwards
 # moves and synchronize all host packages in the same commit as the name swap.
-pyproject_version="$(python3 - "$PYPROJECT" "$PLUGIN_JSON" "$prod_name" "$DEVIN_JSON" <<'PY'
+pyproject_version="$(python3 - "$PYPROJECT" "$PLUGIN_JSON" "$prod_name" "$DEVIN_JSON" "$DEVIN_SOURCE" <<'PY'
 import json, pathlib, re, sys, tomllib
 
 pyproject = tomllib.loads(pathlib.Path(sys.argv[1]).read_text())
@@ -84,9 +86,11 @@ if _tup(new_version) < _tup(old_version):
         f'{old_version} -> {new_version}'
     )
 
-devin_path = pathlib.Path(sys.argv[4])
-if devin_path.resolve() != devin_path:
-    raise SystemExit(f'unsafe package path: {devin_path}')
+devin_path = pathlib.Path(sys.argv[5])
+published = pathlib.Path(sys.argv[4])
+for path in (devin_path, published):
+    if path.resolve() != path:
+        raise SystemExit(f'unsafe package path: {path}')
 devin = json.loads(devin_path.read_text())
 if devin.get('name') != sys.argv[3]:
     raise SystemExit('unexpected Devin plugin name')
@@ -95,7 +99,7 @@ if _tup(new_version) < _tup(devin.get('version')):
 
 # Validate both independent locks before writing anything. Only update the
 # root package pins; a release never needs npm or a dependency resolution.
-pending = {devin_path: devin}
+pending = {devin_path: devin, published: dict(devin)}
 for host in ('pi', 'opencode'):
     root = pathlib.Path(sys.argv[1]).parent / 'plugins' / host
     manifest, lock = root / 'package.json', root / 'package-lock.json'

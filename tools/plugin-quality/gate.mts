@@ -142,7 +142,7 @@ function coverage(): void {
       (ext: string) => '--extension=' + ext,
     ),
     ...shipped.flatMap((file: string) => ['--include=' + file]),
-    '--src=' + { devin: 'devin-plugin/scripts', pi: 'plugins/pi', opencode: 'plugins/opencode/src' }[host],
+    '--src=' + { devin: 'plugins/devin/scripts', pi: 'plugins/pi', opencode: 'plugins/opencode/src' }[host],
     process.execPath,
     npm,
     '--prefix',
