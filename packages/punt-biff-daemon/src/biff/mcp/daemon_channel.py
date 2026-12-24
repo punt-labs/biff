@@ -157,9 +157,8 @@ class DaemonChannelFeed:
         """
         # The replacement can itself be cancelled before its first turn.
         # Retire the previous task now and retain it until cleanup finishes.
-        if self._task is not None:
+        if self._task is not None and not self._task.done():
             self._retiring.add(self._task)
-            self._task.add_done_callback(self._retiring.discard)
             # Let an already accepted notice finish its current turn.
             asyncio.get_running_loop().call_soon(self._task.cancel)
         # A fresh context: bind runs in a request that a notification must not use.
@@ -169,6 +168,7 @@ class DaemonChannelFeed:
             context=Context(),
         )
         self._task.add_done_callback(self._ended)
+        self._task.add_done_callback(self._retiring.discard)
 
     async def unbind(self) -> None:
         """Detach the channel and tool connections when activation is withdrawn."""
@@ -212,18 +212,18 @@ class DaemonChannelFeed:
         """
         self._hub.close()
         task, self._task = self._task, None
-        if task is None:
-            return
-        if task.done():
-            if not task.cancelled() and (exc := task.exception()) is not None:
+        if task is not None:
+            if not task.done():
+                self._retiring.add(task)  # a concurrent unbind must wait too
+                task.cancel()
+            elif not task.cancelled() and (exc := task.exception()) is not None:
                 logger.warning(
                     "the channel feed had ended with %s",
                     UnloggableError.loggable(exc),
                     exc_info=UnloggableError.traceable(exc),
                 )
-            return
-        task.cancel()
-        await asyncio.gather(task, *self._retiring, return_exceptions=True)
+        # A cancelled replacement may have stopped waiting for its predecessor.
+        await asyncio.gather(*self._retiring, return_exceptions=True)
 
     async def _follow(self, session_id: str) -> None:
         """Hold a subscription for *session_id*, opening it again when it is lost.

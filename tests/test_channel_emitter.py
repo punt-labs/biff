@@ -1564,6 +1564,56 @@ class TestFiredHandle:
         assert len(rig.sink.frames) == 2
 
 
+@pytest.mark.parametrize("cancel_replacement", [True, False])
+async def test_unbind_waits_for_cleanup_even_without_a_running_replacement(
+    rig: _Rig, *, cancel_replacement: bool
+) -> None:
+    link = MagicMock(spec=McpLink)
+    opening = asyncio.Event()
+    retiring = asyncio.Event()
+    release = asyncio.Event()
+    cleaned = asyncio.Event()
+
+    async def open_session(_session: str) -> None:
+        opening.set()
+        try:
+            await asyncio.Event().wait()
+        finally:
+            retiring.set()
+            await release.wait()
+            cleaned.set()
+
+    link.open = AsyncMock(side_effect=open_session)
+    feed = DaemonChannelFeed(link=link, check=rig.check)
+    feed.bind(SessionRouting("first"))
+    await asyncio.wait_for(opening.wait(), timeout=1)
+    if cancel_replacement:
+        feed.bind(SessionRouting("second"))
+        await asyncio.wait_for(retiring.wait(), timeout=1)
+        replacement = feed._task
+        assert replacement is not None
+        replacement.cancel()
+        await asyncio.gather(replacement, return_exceptions=True)
+        assert replacement.cancelled()
+        unbinding = asyncio.create_task(feed.unbind())
+        closing = asyncio.create_task(feed.close())
+    else:
+        closing = asyncio.create_task(feed.close())
+        await asyncio.wait_for(retiring.wait(), timeout=1)
+        unbinding = asyncio.create_task(feed.unbind())
+    try:
+        await asyncio.sleep(0)  # let unbind reach its first blocking await
+        link.close.assert_not_awaited()
+        assert not closing.done()
+        assert not unbinding.done()
+    finally:
+        release.set()
+        await asyncio.wait_for(asyncio.gather(closing, unbinding), timeout=1)
+    assert cleaned.is_set()
+    link.close.assert_awaited_once_with(settle_reads=True)
+    link.open.assert_awaited_once_with("first")
+
+
 async def test_unbind_cancels_a_retry_even_before_rebind_starts(rig: _Rig) -> None:
     link = MagicMock(spec=McpLink)
     attempted = asyncio.Event()
