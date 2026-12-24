@@ -5,7 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from functools import partial
 from typing import TYPE_CHECKING, Self, final
-from weakref import WeakValueDictionary
+from uuid import uuid4
+from weakref import WeakKeyDictionary, WeakValueDictionary
 
 from biff.daemon.domain.read_batch import ReadBatcher
 from biff.daemon.domain.refusal import RefusalError
@@ -135,3 +136,73 @@ class ReadMethod:
 
         active = partial(session.holds_read, reader)
         return Outcome(result, shared.reserve(reader, batch, mark, active))
+
+    @final
+    class Talk:
+        """Hold a consuming Talk reply until the same run confirms its display."""
+
+        __slots__ = ("_fetch", "_pending")
+        _pending: WeakKeyDictionary[Session, tuple[str, dict[str, JsonValue]]]
+        _fetch: Callable[[Attachment, Params], Awaitable[dict[str, JsonValue]]]
+
+        def __new__(
+            cls, fetch: Callable[[Attachment, Params], Awaitable[dict[str, JsonValue]]]
+        ) -> Self:
+            """Keep at most one batch per session without prolonging its life."""
+            self = super().__new__(cls)
+            self._fetch = fetch
+            self._pending = WeakKeyDictionary()
+            return self
+
+        async def read(self, reader: Attachment, params: Params) -> Outcome:
+            """Shield an opt-in Talk drain from caller cancellation."""
+            hold = params.flag("hold", default=False)
+            params.done()
+            prior = self._pending.get(reader.session)
+            if prior is not None and prior[0] != reader.session.run:
+                del self._pending[reader.session]
+            if not hold:
+                return Outcome(await self._fetch(reader, params))
+            return await Uncancellable.holding(
+                reader.session, partial(self._take, reader, params), "talk_read"
+            )
+
+        async def _take(
+            self, reader: Attachment, params: Params, session: Session
+        ) -> Outcome:
+            _require_run(reader)
+            held = self._pending.get(session)
+            if held is not None and held[0] == session.run:
+                payload = held[1]
+            else:
+                payload = await self._capture(reader, params)
+                _require_run(reader)
+            batch = payload.get("batch_id")
+            if not isinstance(batch, str):
+                return Outcome(payload)
+            return Outcome(payload, partial(self._confirm, reader, batch))
+
+        async def _capture(
+            self, reader: Attachment, params: Params
+        ) -> dict[str, JsonValue]:
+            session = reader.session
+            run = session.run
+            payload = await self._fetch(reader, params)
+            data = payload["data"]
+            if isinstance(data, dict) and any(
+                data.get(k) for k in ("messages", "reports", "dropped")
+            ):
+                payload["batch_id"] = str(uuid4())
+                self._pending[session] = (run, payload)
+            return payload
+
+        async def _confirm(self, reader: Attachment, batch: str) -> None:
+            _require_run(reader)
+            held = self._pending.get(reader.session)
+            if held is not None and held[1].get("batch_id") == batch:
+                del self._pending[reader.session]
+
+
+def _require_run(reader: Attachment) -> None:
+    if not reader.owns_run or not reader.session.holds_read(reader):
+        raise RefusalError.of(ErrorCode.SESSION_REPLACED, "Inactive Talk reader")

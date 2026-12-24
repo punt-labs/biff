@@ -81,7 +81,7 @@ export function mount(
                       setResult({ verb, text })
                       return true
                     },
-                    verb === 'talk_read' ? undefined : pending.signal,
+                    pending.signal,
                   )
                 } finally {
                   pending = undefined

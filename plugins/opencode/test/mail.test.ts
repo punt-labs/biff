@@ -90,6 +90,7 @@ function fixture(): Fixture {
             error: false,
             text: '\x1b[31mresult\x1b[0m\x07',
             data: method === 'read' ? [{ id: identity.id }] : null,
+            ...(method === 'talk_read' ? { batch_id: identity.id } : {}),
             confirm: async () => {
               state.confirmed++
               if (state.failAck) throw Error('private detail')
@@ -107,6 +108,32 @@ function fixture(): Fixture {
 
 const connect = { sessionID: 'a', verb: 'connect' } as const
 const snapshot = z.object({ wake: z.boolean() })
+void test('Talk holds a stable batch across interruption and rechecks Talk permission separately from mail', async () => {
+  const { run, host, commands, state, service, key } = fixture()
+  await run(connect)
+  host.record = async (): Promise<void> => {
+    /* History accepted the result. */
+  }
+  const talk = { ...connect, verb: 'talk_read' } as const
+  const first = required((await run(talk)).display)
+  assert.deepEqual(commands.at(-1), ['talk_read', { hold: true }])
+  const retry = required((await run(talk)).display)
+  const mail = required((await run({ ...connect, verb: 'read' })).display)
+  assert.equal(first.messageID, retry.messageID)
+  assert.notEqual(mail.messageID, retry.messageID)
+  assert.notEqual(first.receipt, retry.receipt)
+  assert.equal(await service.displayed('a', key, first.receipt, host.stop), false)
+  assert.equal(state.confirmed, 0)
+  const checked: string[] = []
+  host.authorize = async (_: string, verb: string): Promise<void> => {
+    checked.push(verb)
+  }
+  assert.equal(await service.displayed('a', key, retry.receipt, host.stop), true)
+  assert.equal(await service.displayed('a', key, retry.receipt, host.stop), false)
+  assert.equal(await service.displayed('a', key, mail.receipt, host.stop), true)
+  assert.deepEqual(checked, ['talk_read', 'read'])
+  assert.equal(state.confirmed, 2)
+})
 void test('saving history alone does not acknowledge a read before terminal confirmation', async () => {
   const { run, host, state, service, key } = fixture()
   await run(connect)
@@ -180,7 +207,7 @@ void test('retirement cancels queued reads and does not affect another mailbox',
 void test('disconnect cancels the history write without returning private text', async () => {
   const { run, host, service, key, state } = fixture()
   await run(connect)
-  for (const verb of ['inbox', 'read'] as const) {
+  for (const verb of ['inbox', 'read', 'talk_read'] as const) {
     const caller = new AbortController()
     let cancelled = false
     host.record = async (

@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 
+from biff.client.errors import DaemonError
 from biff.commands.cli_daemon_wire import WireResult
 from biff.commands.cli_talk_outcome import TalkOutcome
 from biff.daemon.domain.talk_queue import MAX_TALK_QUEUE
@@ -106,6 +107,51 @@ async def test_a_line_is_drained_once(pair: _Pair) -> None:
     await pair.say(pair.kai, pair.eric_at, "once")
     await pair.read(pair.eric)
     assert (await pair.read(pair.eric))["lines"] == []
+
+
+async def test_talk_display_retries_only_the_original_run(
+    pair: _Pair, harness: Harness
+) -> None:
+    await pair.connect()
+    await pair.say(pair.kai, pair.eric_at, "private line")
+    first = await pair.eric.request_held("talk_read", hold=True)
+    assert "private line" in str(_data(first.result)["lines"])
+    await pair.eric.close()
+    resumed = await harness.connect("s-eric", "eric")
+    retry = await resumed.request_held("talk_read", hold=True)
+    assert retry.result == first.result
+    replacement = await harness.connect("s-eric", "eric", main_agent_id="m2")
+    assert "private line" not in str(await replacement.request("talk_read", hold=True))
+
+
+async def test_unbound_talk_reader_cannot_claim_a_held_line(
+    pair: _Pair, harness: Harness
+) -> None:
+    await pair.connect()
+    await pair.say(pair.kai, pair.eric_at, "only for eric")
+    held = await pair.eric.request_held("talk_read", hold=True)
+    unbound = await harness.connect("s-eric", "eric", main_agent_id="")
+    with pytest.raises(DaemonError, match="Inactive Talk reader"):
+        await unbound.request("talk_read", hold=True)
+    with pytest.raises(DaemonError, match="unknown param"):
+        await pair.eric.request("talk_read", hold=True, other=True)
+    assert await pair.eric.request("talk_read", hold=True) == held.result
+    assert not _data(await pair.eric.request("talk_read", hold=False))["lines"]
+
+
+async def test_old_talk_confirmation_cannot_clear_a_new_batch(pair: _Pair) -> None:
+    await pair.connect()
+    await pair.say(pair.kai, pair.eric_at, "first line")
+    first = await pair.eric.request_held("talk_read", hold=True)
+    await pair.say(pair.kai, pair.eric_at, "second line")
+    retry = await pair.eric.request_held("talk_read", hold=True)
+    assert first.result == retry.result
+    await retry.confirm()
+    second = await pair.eric.request_held("talk_read", hold=True)
+    assert "second line" in str(_data(second.result)["lines"])
+    await first.confirm()
+    assert await pair.eric.request("talk_read", hold=True) == second.result
+    assert _data(await pair.eric.request("talk_read", hold=True))["lines"] == []
 
 
 @pytest.mark.parametrize("hangs_up", ["kai", "eric"])

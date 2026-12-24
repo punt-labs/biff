@@ -39,6 +39,11 @@ class Attachment:
         return self._session
 
     @property
+    def owns_run(self) -> bool:
+        """Whether the connection explicitly claimed the current run."""
+        return bool(self._run) and self._run == self._session.run
+
+    @property
     def is_current(self) -> bool:
         """Whether this connection's run is still the session's run.
 
@@ -77,5 +82,5 @@ class Attachment:
 
     def detach(self) -> None:
         """Release the connection's hold; the session stays, dormant if alone."""
-        self.release_subscription()
+        self._hold.release_subscription()
         self._session.detach(self)

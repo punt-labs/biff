@@ -60,6 +60,7 @@ class Session:
     """
 
     __slots__ = (
+        "__weakref__",
         "_attachments",
         "_beat",
         "_context",
