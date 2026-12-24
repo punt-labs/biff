@@ -63,13 +63,9 @@ export async function checkTalk(config, until) {
       })
       assert.match(await caller('read_messages'), /No new messages/)
       assert.match(await callee('read_messages'), /No new messages/)
-      assert.match(
-        await caller('wall', { repo: 'outside', message: 'never broadcast' }),
-        /not in your visible repos/,
-      )
       assert.match(await callee('wall'), /No active wall/)
       assert.match(await callee('mesg', { enabled: false }), /is n/)
-      await caller('wall', { repo: 'repo', message: 'private post', duration: '1h' })
+      await caller('wall', { message: 'private post', duration: '1h' })
       await until('wall arrival', async () => Boolean((await sibling.snapshot()).wall))
       assert.equal(first(), '')
       assert.equal(second(), '')
@@ -79,9 +75,9 @@ export async function checkTalk(config, until) {
       assert.doesNotMatch(wall, /private post/)
       assert.equal(second(), '')
       assert.match(await callee('wall'), /private post/)
-      assert.match(await caller('wall', { repo: 'repo', clear: true }), /Wall cleared/)
+      assert.match(await caller('wall', { clear: true }), /Wall cleared/)
       assert.match(await callee('wall'), /No active wall/)
     })
   })
-  console.log('Devin: cancel, accept, two-way Talk, hangup, scoped wall and mute passed')
+  console.log('Devin: cancel, accept, two-way Talk, hangup, team wall and mute passed')
 }

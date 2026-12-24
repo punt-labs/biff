@@ -34,7 +34,7 @@ export const request = z.discriminatedUnion('verb', [
 ])
 export type Action = z.infer<typeof request>
 
-export const clean = (text: string): string =>
-  stripVTControlCharacters(text)
-    .replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g, '')
-    .trim()
+export const cleanPage = (text: string): string =>
+  stripVTControlCharacters(text).replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g, '')
+
+export const clean = (text: string): string => cleanPage(text).trim()

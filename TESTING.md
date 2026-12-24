@@ -178,9 +178,10 @@ a prompt. The sender's return does not establish receipt. In a private
 NATS run at `4fcaf906`, both directions produced a body-free notice,
 an empty repeat prompt and one explicit read. The invitation and wall
 post also produced one notice each. The private test checks that a caller
-can withdraw an unanswered invite. It checks refusal outside the visible
-repositories, scoped posting and clearing, and wall notices after unmute.
-This tests the packaged hook, not live operator display or idle delivery.
+can withdraw an unanswered invite. It checks team broadcasts, clearing
+and wall notices after unmute. The packaged skill must decline a request
+for one repository without sending anything. The text check does not
+prove that a signed-in host follows the instruction.
 
 `test_lost_worker_returns_only_its_mail_at_retention` disconnects one
 client without an end hook. It checks a pending read and another message

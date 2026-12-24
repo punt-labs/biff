@@ -83,7 +83,10 @@ needed. Missing arguments show usage. The picker and panel offer guided input.
 4. `/biff/panel` opens the keyboard panel. Use `i` to inspect without marking
    mail read, `w` for people, `t` for talk, `a` for wall and `p` for plan.
    Use arrows to scroll, `f` for full screen and Escape to go back.
-   Explicit read saves the batch in OpenCode before acknowledging it.
+   Mail and Talk reads wait for the active session view or focused panel to
+   accept the result. If interrupted, read again in the same session. Biff
+   keeps unconfirmed Talk lines in memory for that run. Ending the session
+   or restarting the daemon discards them.
 5. `/biff/detach` clears automatic connection for this checkout and profile
    and ends the current agent session. Biff forwards unread mail to the
    shared agent account on end or expiry. Check pending mail before detaching.
