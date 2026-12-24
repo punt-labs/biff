@@ -534,8 +534,12 @@ open the mailbox, test prompt hooks or start a turn.
 
 Open Devin in an enabled Git checkout. To opt in privately, run
 `biff enable --scope local` there and restart Devin. The plugin needs
-`git` and `python3` (3.9 or later) on PATH. Startup does not create team
-configuration, change Git exclusions or scan other checkouts.
+`git`, `python3` (3.9 or later), `mcp-proxy` and an installed `biff` on
+PATH. Install Biff outside the checkout, with its Python environment
+intact. The agent declaration `.punt-labs/ethos/identities/devin.yaml`
+must identify `devin` as `kind: agent`. Startup does not create this
+file, change the checkout default, edit Git exclusions or scan other
+checkouts.
 
 The start hook records the physical checkout and session ID under
 `~/.punt-labs/biff/devin/`. The launcher uses the session segment of
@@ -549,10 +553,12 @@ Restart Devin and verify the mailbox. A matching end hook can only
 remove its own expired local record.
 When a resume changes the trace segment, the earlier run's prompt
 and exit hooks cannot claim a notice or close the resumed session.
-Matching plugin and daemon builds refuse to register a Devin hook
-under a different account. This does not assign Devin an account.
-If the checkout defaults to Claude and no Devin session is attached,
-the mailbox stays unavailable. Check the account before reading mail.
+The plugin requests `devin` through Biff's installed client, even when
+the checkout defaults to Claude. If the declaration is missing or Biff
+refuses the attachment, the plugin does not fall back to Claude. Check
+for `Biff mailbox: devin:ttyN` in `/biff:status` before reading mail.
+Separate addresses route mail; they do not authenticate different
+programs running under the same operating-system account.
 
 When Devin lists names and versions without sources, Biff offers to update
 Devin and check again. Updating the official Biff plugin requires separate

@@ -23,7 +23,7 @@ from biff.client.session_handle import SessionHandleStore
 from biff.wire.session_routing import SessionRouting
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator
+    from collections.abc import Awaitable, Callable, Iterator
 
 _SURFACE = Path(__file__).resolve().parent.parent / "plugins/devin"
 _CONFIG = ".punt-labs/biff/config.local.yaml"
@@ -112,6 +112,7 @@ _OTHER_TRACE = "00-4bf92f3577b34da6a3ce929d0e0e4736-1111111111111111-01"
 def proxy(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     directory = tmp_path / "bin"
     directory.mkdir()
+    stub_attachment(directory)
     exe = directory / "mcp-proxy"
     exe.write_text(
         '#!/bin/sh\n[ "$1 $2" = "--config devin" ] || exit 2\n'
@@ -126,6 +127,18 @@ def proxy(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return tmp_path
 
 
+def stub_attachment(directory: Path) -> None:
+    """Stand in for the installed Biff environment in proxy-only tests."""
+    (directory / "biff").write_text("#!/bin/sh\nexit 1\n")
+    (directory / "biff").chmod(0o700)
+    python = directory / "python"
+    python.write_text(
+        '#!/bin/sh\n[ "$1" = -I ] && [ "${2##*/}" = biff_attach.py ] || exit 1\n'
+        'printf "%s\\n" "$3" "$4" >"$HOME/attached"\n'
+    )
+    python.chmod(0o700)
+
+
 def _run_hook(
     home: Path,
     project: Path,
@@ -136,6 +149,7 @@ def _run_hook(
     payload: str | None = None,
     cwd: Path | None = None,
     no_home: bool = False,
+    relay_token: str = "",
 ) -> subprocess.CompletedProcess[str]:
     hooks = json.loads((_SURFACE / "hooks.json").read_text())
     command = hooks[event][0]["hooks"][0]["command"]
@@ -148,7 +162,7 @@ def _run_hook(
             "DEVIN_PLUGIN_ROOT": str(_SURFACE),
             "DEVIN_TRACEPARENT": traceparent,
             "GIT_CEILING_DIRECTORIES": str(home.parent),
-            "BIFF_RELAY_TOKEN": "test-sensitive-relay-value",
+            **({"BIFF_RELAY_TOKEN": relay_token} if relay_token else {}),
             "MCP_BIFF_DAEMON_TOKEN": "test-sensitive-daemon-value",
         },
         cwd=cwd or project,
@@ -187,6 +201,57 @@ def _enabled(path: Path) -> Path:
     directory.mkdir(parents=True)
     (directory / "enabled").touch()
     return repo
+
+
+def declare_agent(root: Path) -> None:
+    identity = root / _IDENTITY
+    identity.parent.mkdir(parents=True, exist_ok=True)
+    identity.write_text("kind: agent\nhandle: devin\nname: Devin\n")
+
+
+@pytest.mark.parametrize("kind", ["human", "linked"])
+async def test_devin_attach_requires_local_agent(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: str
+) -> None:
+    script = runpy.run_path(str(_SURFACE / "scripts/biff_attach.py"))
+    attach = cast("Callable[[str, str], Awaitable[None]]", script["attach"])
+    root = _enabled(tmp_path / "repo")
+    monkeypatch.chdir(root)
+    identity = root / _IDENTITY
+    identity.parent.mkdir(parents=True)
+    if kind == "linked":
+        source = tmp_path / "other.yaml"
+        source.write_text("kind: agent\nhandle: devin\nname: Devin\n")
+        identity.symlink_to(source)
+    else:
+        identity.write_text("kind: human\nhandle: devin\nname: User\n")
+    with pytest.raises(SystemExit) as error:
+        await attach("not-an-agent", "11")
+    assert error.value.code == 2
+
+
+def test_installed_python_from_launcher(proxy: Path) -> None:
+    root = _enabled(proxy / "repo")
+    directory = proxy / "bin"
+    interpreter = directory / "python3.13"
+    (directory / "python").rename(interpreter)
+    (directory / "biff").write_text(f"#!{interpreter}\n")
+    _run_hook(proxy, root)
+    assert (proxy / "attached").is_file()
+
+
+def test_start_checks_handle_parent_before_attachment(proxy: Path) -> None:
+    root = _enabled(proxy / "repo")
+    outside = proxy / "outside"
+    outside.mkdir()
+    link = proxy / ".punt-labs/biff/sessions/test-session-id"
+    for directory in reversed(link.parents):
+        if directory.is_relative_to(proxy):
+            directory.mkdir(mode=0o700, exist_ok=True)
+    link.symlink_to(outside, target_is_directory=True)
+    _run_hook(proxy, root)
+    assert not (proxy / "attached").exists()
+    assert not list(outside.iterdir())
 
 
 def test_session_lifetime_and_concurrent_launchers(proxy: Path) -> None:
@@ -578,6 +643,10 @@ def test_worktree_and_redacted_relay(proxy: Path) -> None:
     )
     result = _run_hook(proxy, work, payload=payload, cwd=child)
     assert str(work) not in result.stdout
+    assert (proxy / "attached").read_text().splitlines() == [
+        "one",
+        str(int(_SEGMENT, 16)),
+    ]
     assert json.loads((proxy / "startup.json").read_text()) == {
         "session_id": "one",
         "cwd": str(work),

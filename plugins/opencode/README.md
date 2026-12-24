@@ -192,15 +192,16 @@ using a private loopback relay with disposable credentials.
 Set `BIFF_TEST_PEER=1` to run the packaged Devin hooks and stdio launcher
 against the same private daemon. This also requires `sh`, `python3` and
 `mcp-proxy` 0.7.0 or newer on PATH. The checkout defaults to Claude.
-The fixture opens an authenticated session for `devin` before simulating
-Devin's lifecycle events. It checks the hook's handle, the MCP roster,
+The packaged start hook opens `devin` through the installed Biff client.
+An observer joins only after MCP reports the address. The fixture checks
+the hook's handle, the MCP roster,
 two-way mail, next-prompt notices in both directions and OpenCode wake.
 The Devin hook must announce the reply once without exposing or reading it. Reads by
 Claude and a second Devin session must leave the directed reply unread.
 This tests routing after attachment, not account authorization. A
 signed-in Devin client still needs to establish its own attachment.
 For a local-only check without an OpenCode server, run
-`node --experimental-strip-types test/devin-mail.mjs` with `/usr/bin/git`
+`make test-devin-mail` from the repository root with `/usr/bin/git`
 and the candidate `biffd` and `biff` in the repository's `.venv/bin`.
 An OpenCode observer checks numbered events on the private service.
 The test checks both directions against Claude and OpenCode attachments

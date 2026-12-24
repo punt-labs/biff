@@ -141,13 +141,31 @@ proves which mailbox a signed-in agent owns.
 | Machine-local CLI | Signed-out `devin auth status` exited zero. Plugin listing and the explicit Biff install preview refused until login. No profile or checkout activation appeared. | Released signed-in Biff installation, repair and rollback. |
 | Personal sync, managed policy, Desktop and Cloud | No installation or delivery result. | Each needs independent evidence. Keep Cloud installation blocked. |
 
-The [four-account fixture](plugins/opencode/README.md) uses a private
-daemon, the real proxy and **pre-attached** test accounts. At `fd28632a`
-the observer saw the numbered event within 968 ms. The next prompt check
-took 422 ms. These are one run's timings, not delivery deadlines.
-The observer is not a Devin event subscription.
+For a clean Linux checkout use Python 3.13, `uv sync --locked --extra dev`,
+Node 22.23.2 with type stripping and `npm ci --prefix plugins/opencode
+--ignore-scripts`. Put Git, MCP Proxy 0.7.0 or newer, `nats-server` and
+OpenCode on PATH. Use an approved package cache for offline installs.
 
-With two pre-attached test sessions on the same `devin` account, wait
+- `make test-devin` runs `test-devin-hooks`, `test-devin-mail`,
+  `test-devin-talk` and `test-devin-opencode`. The last uses installed
+  OpenCode with a local test model, not a paid Devin turn.
+- `make test-devin-wheel` checks for uncommitted inputs and builds the
+  candidate wheels offline. It runs local and NATS checks using plugin
+  sources archived from the same commit, not bundled in the wheels.
+  Warm the uv build and npm caches first. Repeat from a clean checkout.
+- `make prob-devin` requires fuzz and ProB. The controls remove the
+  shutdown guards separately in scratch copies and exercise alias reuse.
+- `make test-installer-acceptance test-installer-core` requires Linux,
+  `strace`, a sibling Punt Kit checkout and the offline build cache.
+
+The [four-account fixture](plugins/opencode/README.md) uses a private
+daemon, the real proxy, a human CLI and simulated Claude and OpenCode
+clients. Each packaged Devin hook requests its own session. The observer
+joins only after `status`, `who` and `finger` identify the agent. It is
+not a Devin event subscription. The manager in `who` is separate from
+the OS user in `finger`.
+
+With two sessions on the same `devin` account, wait
 for the receiving session to report a pending Talk line before submitting
 a prompt. The sender's return does not establish receipt. In a private
 NATS run at `4fcaf906`, both directions produced a body-free notice,

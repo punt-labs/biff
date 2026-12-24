@@ -19,6 +19,7 @@ from tests.test_devin_plugin import (
     _enabled,
     _run_hook,
     _stdio,
+    declare_agent,
 )
 
 
@@ -38,6 +39,7 @@ async def test_late_end_cannot_close_a_resumed_devin_session(
     for source in (daemon_harness.run_dir.token_path, daemon_harness.run_dir.port_path):
         (run / source.name).hardlink_to(source)
     root = _enabled(tmp_path / "workspace")
+    declare_agent(root)
     session = "resumed-devin"
 
     async def hook(trace: str, event: str) -> str:

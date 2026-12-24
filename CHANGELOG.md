@@ -9,6 +9,9 @@
 
 ### Fixed
 
+- Devin requests its own Biff session in Claude-default checkouts.
+  Startup requires a local `devin` agent declaration and the installed
+  Biff client. A failed registration cannot launch the mailbox tools.
 - Adapter checks now reject unchecked TypeScript and JavaScript, missing
   package entries, empty test runs and coverage regressions. Pi's tests run
   on Node 22.19. OpenCode checks the real terminal SDK declarations.
