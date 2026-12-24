@@ -471,6 +471,42 @@ void test('checkout opt-in restores an owned session and gives a new session a d
   assert.equal(store.has('c'), false)
 })
 
+void test('an older paired session migrates without granting access to another terminal', async (): Promise<void> => {
+  const { run, host, attached, key } = fixture()
+  await run(connect)
+  const profile = randomUUID()
+  let enabled = false
+  host.preference = async (_: string, value?: boolean): Promise<boolean> => (enabled = value ?? enabled)
+  const server = sessions(host)
+  const preview = (token: string): ReturnType<typeof run> =>
+    server.run({ ...connect, verb: 'snapshot' }, host.stop, token, undefined, profile)
+  assert.match((await preview(randomUUID())).text, /denied/)
+  assert.equal(enabled, false)
+  assert.equal(snapshot.parse(JSON.parse((await preview(key)).text)).wake, false)
+  assert.equal(enabled, true)
+  assert.deepEqual(attached[0], attached[1])
+})
+
+void test('a disconnected mailbox stays disconnected for agent calls and remembers offline notification changes', async (): Promise<void> => {
+  const { run, host, state, key, attached, commands } = fixture()
+  await run(connect)
+  state.failEnd = true
+  await run({ ...connect, verb: 'detach' })
+  const server = sessions(host)
+  await assert.rejects(server.call('a', 'who', {}, host.stop), /disconnected/)
+  assert.match((await server.run({ ...connect, verb: 'snapshot' }, host.stop, key)).text, /disconnected/)
+  assert.match(
+    (await server.run({ ...connect, verb: 'mesg', message: 'n' }, host.stop, key)).text,
+    /Notifications off/,
+  )
+  assert.equal(attached.length, 1)
+  await server.run(connect, host.stop, key)
+  assert.deepEqual(commands.slice(-2), [
+    ['mesg', { value: 'n' }],
+    ['status', {}],
+  ])
+})
+
 void test('cold start arms one retry watcher, rechecks access and stops on detach', async (): Promise<void> => {
   const { host, run, state, attached, service } = fixture()
   const watches = new Map<string, string>()

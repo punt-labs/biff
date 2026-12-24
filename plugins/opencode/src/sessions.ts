@@ -241,7 +241,19 @@ export function sessions(host: Host): Sessions {
     if (prior?.owner && prior.owner !== owner) return 'Access denied. Use the original terminal profile.'
     const stored = await settings(id)
     const desired: Choices = stored?.owner === owner ? stored : { owner }
-    if (stored?.disconnected && verb !== 'connect' && verb !== 'detach' && verb !== 'wake')
+    if (stored?.disconnected && desired.owner === stored.owner && (verb === 'wake' || verb === 'mesg')) {
+      const change =
+        verb === 'wake'
+          ? { wake: action.message ? action.message === 'on' : !desired.wake }
+          : { mesg: action.message }
+      await host.set(settingsKey(id), { ...desired, ...change })
+      const state =
+        'wake' in change
+          ? `Automatic wake ${change.wake ? 'on' : 'off'}`
+          : `Notifications ${change.mesg === 'y' ? 'on' : 'off'}`
+      return `${state}. Paused until you connect.`
+    }
+    if (stored?.disconnected && verb !== 'connect' && verb !== 'detach')
       return 'Biff disconnected. Run /biff/connect.'
     // A profile preference can never pair with an existing agent mailbox.
     if (prior && !prior.owner && verb !== 'connect') return 'Run /biff/connect first.'

@@ -14,7 +14,6 @@ void test('failed snapshots back off through the cap, recover and reset without 
   const delays = [500, 1000, 2000, 4000, 8000, 16000, 30000, 30000, 30000]
   for (const failure of [
     'Biff unavailable. Reconnecting…',
-    'Biff disconnected. Run /biff/connect.',
     'Access denied. Private detail',
     'Biff unavailable.',
   ]) {
@@ -42,6 +41,22 @@ void test('failed snapshots back off through the cap, recover and reset without 
     assert.equal(calls, delays.length + 3)
     watch.dispose()
   }
+})
+
+void test('a durable disconnect cancels recovery even after a restart', async (t: TestContext): Promise<void> => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  let calls = 0
+  const watch = observe(
+    () => 'bound',
+    async (): Promise<string> => {
+      calls++
+      return 'Biff disconnected. Run /biff/connect.'
+    },
+  )
+  await watch.refresh()
+  t.mock.timers.tick(60000)
+  assert.equal(calls, 1)
+  watch.dispose()
 })
 
 void test('explicit detach cancels a scheduled snapshot retry', async (t: TestContext) => {

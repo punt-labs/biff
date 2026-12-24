@@ -212,7 +212,7 @@ export default Plugin.define({
           title,
           group: 'Biff',
           palette: true,
-          slash: { name: `biff/${verb}`, ...(usage.has(verb) ? { arguments: true } : {}) },
+          slash: { name: `biff/${verb}`, ...(usage.has(verb) && verb !== 'wake' ? { arguments: true } : {}) },
           run: (input?: string): Promise<void> => run(verb, input ?? ''),
         })),
       ],

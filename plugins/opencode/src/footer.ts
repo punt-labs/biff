@@ -310,7 +310,7 @@ export function observe(identity: () => string | undefined, fetch: () => Promise
         } else denied.delete(key)
         if (identity() !== key) break
         replace(key, state)
-        if (typeof state === 'string' && state !== '/biff/connect') {
+        if (typeof state === 'string' && state !== '/biff/connect' && state !== disconnected) {
           schedule(key)
           break
         }

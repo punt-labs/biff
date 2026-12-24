@@ -325,6 +325,18 @@ void test('a transient snapshot failure retries before admitting a lone wall not
   assert.equal(checks, 3)
 })
 
+void test('a lone wake retries read-only checks beyond two temporary failures', async (t: TestContext) => {
+  const { state, send, calls } = await fixture(t)
+  let checks = 0
+  state.check = async (): Promise<string> => {
+    if (++checks <= 3) throw Error('temporary outage')
+    return 'still-pending'
+  }
+  send(1, 'mail')
+  await until(() => calls.length === 1)
+  assert.equal(checks, 5)
+})
+
 void test('a failed preflight for one kind cannot suppress another arrival', async (t: TestContext) => {
   const { state, send, calls } = await fixture(t)
   let checks = 0
