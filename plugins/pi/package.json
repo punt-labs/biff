@@ -23,8 +23,15 @@
     "typebox": "*"
   },
   "scripts": {
-    "test": "tsc --noEmit --strict --skipLibCheck --target es2023 --module nodenext index.ts && node --test test.mjs",
-    "smoke": "node --test smoke.mjs"
+    "typecheck": "tsc --skipLibCheck && npm run typecheck:sdk",
+    "typecheck:sdk": "tsc --module preserve --moduleResolution bundler --resolveJsonModule",
+    "test": "node --test --test-reporter=tap test.mts",
+    "format:check": "node --experimental-strip-types test/quality.mts pi format",
+    "lint": "node --experimental-strip-types test/quality.mts pi lint",
+    "coverage": "node --experimental-strip-types test/quality.mts pi coverage",
+    "conformance": "node --experimental-strip-types test/quality.mts pi conformance",
+    "test:installed": "node --test smoke.mts",
+    "smoke": "npm run test:installed"
   },
   "devDependencies": {
     "@earendil-works/pi-coding-agent": "1.9.0",
@@ -33,6 +40,7 @@
     "typescript": "5.9.3"
   },
   "overrides": {
-    "minimatch": "^11.0.10"
+    "minimatch": "^11.0.10",
+    "semver": "7.8.6"
   }
 }

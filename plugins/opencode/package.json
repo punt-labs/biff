@@ -12,21 +12,33 @@
     "src"
   ],
   "scripts": {
-    "test": "node --experimental-strip-types --test test/*.test.ts",
+    "deps:release": "npm ci --omit=dev --omit=optional --ignore-scripts --no-bin-links --no-audit --no-fund",
+    "test": "node --experimental-strip-types --experimental-test-module-mocks --test --test-reporter=tap test/*.test.ts",
     "test:installed": "node --experimental-strip-types test/installed.mjs",
-    "check": "tsc --noEmit"
+    "check": "npm run typecheck",
+    "typecheck": "tsc --noEmit && npm run typecheck:sdk",
+    "typecheck:sdk": "tsc --noEmit --strict --module nodenext --target es2023 --allowImportingTsExtensions src/index.ts src/tui.ts src/rpc.ts",
+    "format:check": "node --experimental-strip-types test/quality.mts opencode format",
+    "lint": "node --experimental-strip-types test/quality.mts opencode lint",
+    "coverage": "node --experimental-strip-types test/quality.mts opencode coverage",
+    "conformance": "node --experimental-strip-types test/quality.mts opencode conformance"
   },
   "dependencies": {
     "@opencode/plugin": "2.6.4",
+    "solid-js": "1.9.21",
     "string-width": "8.3.0",
     "ws": "8.23.4",
     "zod": "^4.3.6"
   },
   "peerDependencies": {
+    "@opentui/core": ">=0.8.0",
     "@opentui/solid": ">=0.8.0",
     "solid-js": ">=1.9.21"
   },
   "peerDependenciesMeta": {
+    "@opentui/core": {
+      "optional": true
+    },
     "@opentui/solid": {
       "optional": true
     },
@@ -36,14 +48,21 @@
   },
   "devDependencies": {
     "@opencode/client": "2.6.4",
+    "@opencode/theme": "2.6.4",
+    "@opentui/core": "0.9.18",
+    "@opentui/solid": "0.9.18",
+    "@types/json-schema": "7.0.15",
     "@types/node": "^22",
     "@types/ws": "8.18.2",
-    "solid-js": "1.9.21",
     "typescript": "^5.9.3"
   },
   "overrides": {
     "glob": "^14.0.6",
     "minimatch": "^11.0.10",
-    "tar": "^8.0.2"
+    "tar": "^8.0.2",
+    "parse5": "8.1.1"
+  },
+  "engines": {
+    "node": ">=22.23.0"
   }
 }

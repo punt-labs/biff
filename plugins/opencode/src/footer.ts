@@ -7,31 +7,52 @@ type Changes = {
   on(name: 'changed', handler: (event: { data: { sessionID: string } }) => void): () => void
 }
 
-export function listen(events: Changes | undefined, current: () => string | undefined,
-  refresh: () => Promise<void>): () => void {
-  if (!events) return (): void => {}
-  return events.on('changed', ({ data }): void => {
+export function listen(
+  events: Changes | undefined,
+  current: () => string | undefined,
+  refresh: () => Promise<void>,
+): () => void {
+  if (!events)
+    return (): void => {
+      /* No event stream to unsubscribe from. */
+    }
+  return events.on('changed', ({ data }: { data: { sessionID: string } }): void => {
     if (data.sessionID === current()) void refresh()
   })
 }
 
 const snapshot = z.object({
-  address, unread: z.int().nonnegative(), enabled: z.boolean(), talk: z.boolean(), wall: z.boolean(), wake: z.boolean().optional(),
-  manager: z.string().max(129).regex(/^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]*$/u).optional(),
-  peer: z.string().regex(/^[\w.][\w.-]{0,63}(?::[\w][\w.-]{0,63})?$/).optional(),
+  address,
+  unread: z.int().nonnegative(),
+  enabled: z.boolean(),
+  talk: z.boolean(),
+  wall: z.boolean(),
+  wake: z.boolean().optional(),
+  manager: z
+    .string()
+    .max(129)
+    .regex(/^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]*$/u)
+    .optional(),
+  peer: z
+    .string()
+    .regex(/^[\w.][\w.-]{0,63}(?::[\w][\w.-]{0,63})?$/)
+    .optional(),
   delivery: z.enum(['push', 'stale', 'offline']).optional(),
-  online: z.int().nonnegative().optional(), observedAt: z.number().optional(),
-  wallText: z.string().max(1024).optional(), expiresAt: z.number().optional(),
+  online: z.int().nonnegative().optional(),
+  observedAt: z.number().optional(),
+  wallText: z.string().max(1024).optional(),
+  expiresAt: z.number().optional(),
 })
 
 type State = z.infer<typeof snapshot>
-export type Segment = { text: string, tone?: 'warning' | 'success' | 'error' | 'muted', bold?: boolean }
+export type Segment = { text: string; tone?: 'warning' | 'success' | 'error' | 'muted'; bold?: boolean }
 export type Rows = Segment[][]
 export type Placement = 'sidebar' | 'compact'
 
 function parse(text: string): State | string {
   if (text === 'Biff unavailable. Reconnecting…') return 'Biff reconnecting…'
-  if (text === 'Run /biff/connect first.' || text === 'Biff unavailable. Run /biff/connect.') return '/biff/connect'
+  if (text === 'Run /biff/connect first.' || text === 'Biff unavailable. Run /biff/connect.')
+    return '/biff/connect'
   if (text.startsWith('Access denied')) return 'Biff access denied'
   try {
     return snapshot.parse(JSON.parse(text))
@@ -42,10 +63,11 @@ function parse(text: string): State | string {
 
 const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
 
-function fit(text: string, width: number, suffix = '…'): string {
+function fit(text: string, width: number, suffix: string = '…'): string {
   if (widthOf(text) <= width) return text
   if (width < widthOf(suffix)) return ''
-  let used = widthOf(suffix), line = ''
+  let used = widthOf(suffix),
+    line = ''
   for (const { segment } of graphemes.segment(text)) {
     used += widthOf(segment)
     if (used > width) break
@@ -67,17 +89,24 @@ function preview(raw: string, width: number): string[] {
 function pair(left: Segment, right: Segment, width: number): Segment[] {
   const tail = fit(right.text, width)
   const lead = fit(left.text, width - widthOf(tail) - 1)
-  return [{ ...left, text: lead + ' '.repeat(Math.max(0, width - widthOf(lead) - widthOf(tail))) },
-    { ...right, text: tail }]
+  return [
+    { ...left, text: lead + ' '.repeat(Math.max(0, width - widthOf(lead) - widthOf(tail))) },
+    { ...right, text: tail },
+  ]
 }
 
 export function rows(state: State | string, placement: Placement, width: number, open: boolean = true): Rows {
   const sidebar = placement === 'sidebar'
   const title: Segment[] = [{ text: open ? '▼ ' : '▶ ' }, { text: 'Biff', bold: true }]
   if (sidebar && !open) {
-    const label = typeof state === 'string' ? state : `${state.unread} unread${state.enabled ? '' : ' · mesg off'}${state.wake ? ' · wake' : ''}`
-    title.push({ text: fit(` (${label})`, width - 6),
-      tone: typeof state !== 'string' && state.enabled && state.unread ? 'warning' : 'muted' })
+    const label =
+      typeof state === 'string'
+        ? state
+        : `${state.unread} unread${state.enabled ? '' : ' · mesg off'}${state.wake ? ' · wake' : ''}`
+    title.push({
+      text: fit(` (${label})`, width - 6),
+      tone: typeof state !== 'string' && state.enabled && state.unread ? 'warning' : 'muted',
+    })
     return [title]
   }
   if (typeof state === 'string') {
@@ -86,8 +115,10 @@ export function rows(state: State | string, placement: Placement, width: number,
   }
   const live = state.delivery === 'push'
   const dot: Segment = { text: '• ', tone: live ? 'success' : 'muted' }
-  const count: Segment = { text: `${state.unread} unread`,
-    tone: state.enabled && state.unread > 0 ? 'warning' : 'muted' }
+  const count: Segment = {
+    text: `${state.unread} unread`,
+    tone: state.enabled && state.unread > 0 ? 'warning' : 'muted',
+  }
   const online = state.online
   const wall = state.wall && (state.expiresAt == null || state.expiresAt > Date.now())
   if (!sidebar) {
@@ -98,25 +129,50 @@ export function rows(state: State | string, placement: Placement, width: number,
     if (!live) parts.push({ text: state.delivery ?? 'unknown', tone: 'warning' })
     if (state.talk) parts.push({ text: 'TALK', tone: 'warning' })
     if (wall) parts.push({ text: 'WALL', tone: 'error' })
-    const size = (): number => 2 + parts.reduce((sum, p) => sum + widthOf(p.text), 0) + 3 * (parts.length - 1)
+    const size = (): number =>
+      2 + parts.reduce((sum: number, p: Segment) => sum + widthOf(p.text), 0) + 3 * (parts.length - 1)
     if (size() > width && parts[1] !== count) parts.splice(1, 1)
     if (size() > width) parts.shift()
     while (size() > width && parts.length > 1) parts.pop()
     if (size() > width) {
       return [[{ text: fit(String(state.unread), width), tone: count.tone }]]
     }
-    return [[dot, ...parts.flatMap((p, i): Segment[] => i ? [{ text: ' · ', tone: 'muted' }, p] : [p])]]
+    return [
+      [
+        dot,
+        ...parts.flatMap((p: Segment, i: number): Segment[] =>
+          i ? [{ text: ' · ', tone: 'muted' }, p] : [p],
+        ),
+      ],
+    ]
   }
   const result: Rows = [title, [dot, ...pair({ text: state.address, bold: true }, count, width - 2)]]
   if (!state.enabled) result.push([{ text: '  mesg off', tone: 'muted' }])
-  if (state.wake) result.push(pair({ text: state.enabled && live ? '  Wake on' : '  Wake paused', tone: 'warning' }, { text: '/biff/wake', tone: 'muted' }, width))
-  if (!live) result.push([{ text: state.wake && state.delivery === 'stale' ? '  stale · polling' : `  ${state.delivery ?? 'unknown'}`, tone: 'warning' }])
+  if (state.wake)
+    result.push(
+      pair(
+        { text: state.enabled && live ? '  Wake on' : '  Wake paused', tone: 'warning' },
+        { text: '/biff/wake', tone: 'muted' },
+        width,
+      ),
+    )
+  if (!live)
+    result.push([
+      {
+        text:
+          state.wake && state.delivery === 'stale' ? '  stale · polling' : `  ${state.delivery ?? 'unknown'}`,
+        tone: 'warning',
+      },
+    ])
   else if (online != null) {
     const stamp = state.observedAt ? new Date(state.observedAt).toTimeString().slice(0, 5) : ''
     const label = `  ${online} session${online === 1 ? '' : 's'} online`
     result.push(pair({ text: label, tone: 'muted' }, { text: stamp, tone: 'muted' }, width))
   }
-  if (state.talk) result.push(pair({ text: '  Talk', tone: 'warning' }, { text: fit(state.peer ?? 'pending', width - 8) }, width))
+  if (state.talk)
+    result.push(
+      pair({ text: '  Talk', tone: 'warning' }, { text: fit(state.peer ?? 'pending', width - 8) }, width),
+    )
   if (wall) {
     result.push(pair({ text: '  WALL', tone: 'error' }, { text: '/biff/wall', tone: 'muted' }, width))
     for (const line of preview(state.wallText ?? '', width - 2)) result.push([{ text: `  ${line}` }])
@@ -126,21 +182,34 @@ export function rows(state: State | string, placement: Placement, width: number,
 
 function detail(state: State | string): string {
   if (typeof state === 'string') return state
-  return [`Biff ${state.address}`, `${state.unread} unread`, `mesg ${state.enabled ? 'y' : 'n'}`,
-    state.talk && 'talk', state.wall && (state.expiresAt == null || state.expiresAt > Date.now()) && 'wall',
-    state.manager && `manager ${state.manager}`, state.delivery]
-    .filter(Boolean).join(' · ')
+  return [
+    `Biff ${state.address}`,
+    `${state.unread} unread`,
+    `mesg ${state.enabled ? 'y' : 'n'}`,
+    state.talk && 'talk',
+    state.wall && (state.expiresAt == null || state.expiresAt > Date.now()) && 'wall',
+    state.manager && `manager ${state.manager}`,
+    state.delivery,
+  ]
+    .filter(Boolean)
+    .join(' · ')
 }
 
-export function footer(text: string): string { return detail(parse(text)) }
+export function footer(text: string): string {
+  return detail(parse(text))
+}
 
-export type Footer = { text(): string, rows(placement: Placement, width: number, open?: boolean): Rows,
-  refresh(explicit?: boolean): Promise<void>, dispose(): void }
+export type Footer = {
+  text(): string
+  rows(placement: Placement, width: number, open?: boolean): Rows
+  refresh(explicit?: boolean): Promise<void>
+  dispose(): void
+}
 
 export function observe(identity: () => string | undefined, fetch: () => Promise<string>): Footer {
-  const [last, setLast] = createSignal<{ key: string, state: State | string }>()
+  const [last, setLast] = createSignal<{ key: string; state: State | string }>()
   const denied = new Set<string>()
-  let active: { key: string, dirty: boolean } | undefined
+  let active: { key: string; dirty: boolean } | undefined
   let expiry: ReturnType<typeof setTimeout> | undefined
   let retry: ReturnType<typeof setTimeout> | undefined
   let backoff = 500
@@ -153,9 +222,12 @@ export function observe(identity: () => string | undefined, fetch: () => Promise
       if (remaining <= 0) state = { ...state, wall: false, wallText: undefined }
       else {
         const post = state
-        expiry = setTimeout((): void => {
-          if (last()?.state === post) replace(key, post)
-        }, Math.min(remaining, 2_147_483_647))
+        expiry = setTimeout(
+          (): void => {
+            if (last()?.state === post) replace(key, post)
+          },
+          Math.min(remaining, 2_147_483_647),
+        )
       }
     }
     setLast({ key, state })
@@ -177,8 +249,9 @@ export function observe(identity: () => string | undefined, fetch: () => Promise
       setLast(undefined)
     },
     text: (): string => detail(current()),
-    rows: (placement: Placement, width: number, open?: boolean): Rows => rows(current(), placement, width, open),
-    async refresh(explicit = false): Promise<void> {
+    rows: (placement: Placement, width: number, open?: boolean): Rows =>
+      rows(current(), placement, width, open),
+    async refresh(explicit: boolean | undefined = false): Promise<void> {
       if (disposed) return
       clearTimeout(retry)
       const key = identity()
@@ -194,7 +267,9 @@ export function observe(identity: () => string | undefined, fetch: () => Promise
       do {
         pending.dirty = false
         let reply: string
-        try { reply = await fetch() } catch {
+        try {
+          reply = await fetch()
+        } catch {
           if (active !== pending) return
           active = undefined
           if (identity() !== key) return

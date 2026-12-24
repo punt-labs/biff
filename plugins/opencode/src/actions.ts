@@ -21,16 +21,19 @@ export const actions = [
 ] as const
 
 export const usage = new Map<string, string>([
-  ['write', 'user:tty message'], ['finger', 'user[:tty]'], ['talk', 'user[:tty] [message]'],
-  ['plan', 'message | --clear'], ['mesg', 'y|n'],
+  ['write', 'user:tty message'],
+  ['finger', 'user[:tty]'],
+  ['talk', 'user[:tty] [message]'],
+  ['plan', 'message | --clear'],
+  ['mesg', 'y|n'],
 ])
-type Prepared = { verb: string, to?: string, message?: string }
+type Prepared = { verb: string; to?: string; message?: string }
 type Dialogs = Pick<Context['ui']['dialog'], 'prompt' | 'select'>
 
 export function parse(verb: string, raw: string): Prepared | string {
   const args = raw.trim()
   const hint = `Usage: /biff/${verb} ${usage.get(verb) ?? ''}`.trim()
-  if (!actions.some(([, name]): boolean => verb === name)) return 'Usage: /biff'
+  if (!actions.some(([, name]: (typeof actions)[number]): boolean => verb === name)) return 'Usage: /biff'
   const action: Prepared = { verb }
   if (verb === 'write' || verb === 'talk' || verb === 'finger') {
     const match = /^@?(\S+)(?:\s([\s\S]*))?$/.exec(verb === 'finger' ? args : raw.trimStart())
@@ -45,29 +48,51 @@ export function parse(verb: string, raw: string): Prepared | string {
 }
 
 // Only the explicitly opened picker and panel offer interactive input.
-export async function compose(verb: string, dialog: Dialogs, peers: string[]): Promise<Prepared | string | undefined> {
+export async function compose(
+  verb: string,
+  dialog: Dialogs,
+  peers: string[],
+): Promise<Prepared | string | undefined> {
   if (verb === 'write' || verb === 'talk' || verb === 'finger') {
-    const picked = peers.length ? await dialog.select({ title: 'Recipient', options: [
-      ...peers.map(value => ({ title: value, value })), { title: 'Enter an address…', value: '' },
-    ] }) : ''
+    const picked = peers.length
+      ? await dialog.select({
+          title: 'Recipient',
+          options: [
+            ...peers.map((value: string) => ({ title: value, value })),
+            { title: 'Enter an address…', value: '' },
+          ],
+        })
+      : ''
     if (picked === undefined) return
-    const to = (picked || await dialog.prompt({ title: 'Recipient', placeholder: 'kai:tty2' }))?.trim().replace(/^@/, '')
+    const to = (picked || (await dialog.prompt({ title: 'Recipient', placeholder: 'kai:tty2' })))
+      ?.trim()
+      .replace(/^@/, '')
     if (!to) return
     if (/\s/.test(to)) return `Usage: /biff/${verb} ${usage.get(verb)}`
     if (verb === 'finger') return parse(verb, to)
     if (verb === 'write' && !address.safeParse(to).success) return 'Usage: /biff/write user:tty message'
-    const message = await dialog.prompt({ title: `Message to ${to}`, placeholder: verb === 'talk' ? 'Leave blank to invite' : 'Enter to send' })
+    const message = await dialog.prompt({
+      title: `Message to ${to}`,
+      placeholder: verb === 'talk' ? 'Leave blank to invite' : 'Enter to send',
+    })
     if (message === undefined || (verb === 'write' && !message.trim())) return
     return parse(verb, message === '' ? to : `${to} ${message}`)
   }
   if (verb === 'plan') {
-    const message = await dialog.prompt({ title: 'New plan (visible to others)', placeholder: 'Leave blank to clear' })
+    const message = await dialog.prompt({
+      title: 'New plan (visible to others)',
+      placeholder: 'Leave blank to clear',
+    })
     return message === undefined ? undefined : parse(verb, message || '--clear')
   }
   if (verb === 'mesg') {
-    const value = await dialog.select({ title: 'Message notifications', options: [
-      { title: 'Enable', value: 'y' }, { title: 'Disable', value: 'n' },
-    ] })
+    const value = await dialog.select({
+      title: 'Message notifications',
+      options: [
+        { title: 'Enable', value: 'y' },
+        { title: 'Disable', value: 'n' },
+      ],
+    })
     return value ? parse(verb, value) : undefined
   }
   return parse(verb, '')

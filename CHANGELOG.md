@@ -4,6 +4,9 @@
 
 ### Fixed
 
+- Adapter checks now reject unchecked TypeScript and JavaScript, missing
+  package entries, empty test runs and coverage regressions. Pi's tests run
+  on Node 22.19. OpenCode checks the real terminal SDK declarations.
 - OpenCode remembers `/biff/connect` per checkout and terminal profile.
   Reopening a session restores its mailbox. New sessions get separate
   mailboxes. Connection retries now cover daemon startup and restarts.

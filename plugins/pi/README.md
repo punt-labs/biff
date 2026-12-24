@@ -45,5 +45,6 @@ daemon-issued ID under Pi's session ID and passes it on every operation.
 It leaves CLI defaults under Biff's control because restoring a saved default
 could overwrite a later choice made in another terminal.
 
-Run `npm ci`, `npm test` and `npm run smoke`. The smoke test requires Pi,
+Run `make check-plugin-pi` from the Biff repository, then `npm run smoke`
+from this package. The smoke test requires Pi,
 Biff, Git and tar. It installs into a temporary home and uses a local daemon.

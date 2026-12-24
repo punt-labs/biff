@@ -8,6 +8,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
+import { z } from 'zod'
+import { Location } from '@opencode/plugin'
+import { required } from './fixture-http.mjs'
 import { WakeSession } from '../../../devin-plugin/scripts/biff-wake.ts'
 import { attach } from '../src/daemon.ts'
 import { setupNotices } from '../src/notices.ts'
@@ -20,6 +23,7 @@ const env = { HOME: join(root, 'home'), PATH: process.env.PATH, PUNT_TELEMETRY: 
 const config = { root, repo, directory: repo, env }
 const ctrl = new AbortController()
 
+/** @param {string} label @param {() => boolean | Promise<boolean>} check @returns {Promise<void>} */
 async function until(label, check) {
   for (let i = 0; i < 200; i++) {
     if (await check()) return
@@ -29,23 +33,42 @@ async function until(label, check) {
 }
 
 // A recording host simulates permission, not the inbox or a Devin turn.
+/** @typedef {import('../src/daemon.ts').Attachment} Attachment */
+/** @param {Attachment} owner @param {Attachment} sibling @returns {Promise<void>} */
 async function checkRevocation(owner, sibling) {
   const target = { id: 'primary', run: 'test', mailbox: (await owner.snapshot()).address }
   const other = { id: 'secondary', run: 'test', mailbox: (await sibling.snapshot()).address }
   const lifetime = new AbortController()
+  /** @type {string[]} */
   const reminders = []
   let revoke = true
   let lookups = 0
   const wake = new WakeSession(target, {
     async pending(signal) {
-      const { data } = await owner.command('arrivals', {}, signal)
+      const result = await owner.command('arrivals', {}, signal)
+      const data = z
+        .object({
+          user: z.string(),
+          tty_name: z.string(),
+          mark: z.number(),
+          unread: z.number(),
+          mesg: z.boolean(),
+        })
+        .parse(result.data)
       lookups++
       assert.equal(data.unread, 1)
       assert.equal(`${data.user}:${data.tty_name}`, target.mailbox)
       if (revoke) lifetime.abort()
       signal.throwIfAborted()
-      return { ...target, enabled: true, permitted: true, state: 'idle',
-        mark: data.mark, unread: data.unread, mesg: data.mesg }
+      return {
+        ...target,
+        enabled: true,
+        permitted: true,
+        state: 'idle',
+        mark: data.mark,
+        unread: data.unread,
+        mesg: data.mesg,
+      }
     },
     async submit(destination, text) {
       assert.deepEqual(destination, target)
@@ -71,34 +94,138 @@ async function checkRevocation(owner, sibling) {
   wake.revoke()
 }
 
+/**
+ * The read-only observer has no permission to use host services. Fail on access.
+ * @returns {import('@opencode/plugin').Plugin.Context}
+ */
+function observerContext() {
+  const directory = Location.Info.fields.directory.make(repo)
+  const id = Location.Info.fields.project.fields.id.global
+  const location = Location.Info.make({ directory, project: { directory, canonical: directory, id } })
+  /** @returns {never} */
+  function unavailable() {
+    assert.fail('Read-only observer accessed an OpenCode service')
+  }
+  return {
+    location,
+    options: {},
+    get app() {
+      return unavailable()
+    },
+    get agent() {
+      return unavailable()
+    },
+    get aisdk() {
+      return unavailable()
+    },
+    get command() {
+      return unavailable()
+    },
+    get credential() {
+      return unavailable()
+    },
+    get event() {
+      return unavailable()
+    },
+    get experimental() {
+      return unavailable()
+    },
+    get integration() {
+      return unavailable()
+    },
+    get mcp() {
+      return unavailable()
+    },
+    get model() {
+      return unavailable()
+    },
+    get generate() {
+      return unavailable()
+    },
+    get permission() {
+      return unavailable()
+    },
+    get plugin() {
+      return unavailable()
+    },
+    get provider() {
+      return unavailable()
+    },
+    get reference() {
+      return unavailable()
+    },
+    get rpc() {
+      return unavailable()
+    },
+    get session() {
+      return unavailable()
+    },
+    get shell() {
+      return unavailable()
+    },
+    get skill() {
+      return unavailable()
+    },
+    get storage() {
+      return unavailable()
+    },
+    get tool() {
+      return unavailable()
+    },
+    get vcs() {
+      return unavailable()
+    },
+    get websearch() {
+      return unavailable()
+    },
+    get worktree() {
+      return unavailable()
+    },
+  }
+}
+
+/** @type {import('./devin-peer.mjs').Exercise} */
 async function exercise(peer, owner, prompt) {
   const { signal } = ctrl
   const claude = await attach({ id: randomUUID(), user: 'claude', run: '', cwd: repo }, signal)
   const opencode = await attach({ id: randomUUID(), user: 'opencode', run: '', cwd: repo }, signal)
-  const human = (...args) => execFileSync(join(bin, 'biff'), ['--user', 'kai', ...args], {
-    cwd: repo, env, encoding: 'utf8', timeout: 15000,
-  })
+  /** @type {(...args: string[]) => string} */
+  const human = (...args) =>
+    execFileSync(join(bin, 'biff'), ['--user', 'kai', ...args], {
+      cwd: repo,
+      env,
+      encoding: 'utf8',
+      timeout: 15000,
+    })
+  /** @type {(to: string, message: string) => Promise<void>} */
   const send = async (to, message) => {
     const result = await claude.call('write', { to, message }, signal)
-    assert.ok(!result.isError && /sent|delivered/i.test(result.content[0].text))
+    assert.ok(!result.isError && /sent|delivered/i.test(required(result.content[0]).text))
   }
   const checkOtherAccounts = async () => {
     assert.match(human('read'), /No new messages/)
     for (const account of [claude, opencode]) {
       const result = await account.call('read_messages', {}, signal)
       assert.ok(!result.isError)
-      assert.match(result.content[0].text, /No new messages/)
+      assert.match(required(result.content[0]).text, /No new messages/)
     }
   }
   await peer('tty', { name: 'primary' })
   await peer('set_poll_interval', { interval: '5m' })
   // Borrow the fixture's attachment for an independent, read-only OpenCode
   // observer. The Devin prompt hook must also work when it is disconnected.
-  const observer = setupNotices({ location: { directory: repo } }, {
-    connect: async () => ({ port: Number(owner.host.split(':')[1]), binding: owner.binding }),
-    changed: async () => {},
-  }, signal)
-  const watch = async generation => {
+  const observer = setupNotices(
+    observerContext(),
+    {
+      connect: async () => ({ port: Number(owner.host.split(':')[1]), binding: owner.binding }),
+      changed: async () => {
+        /* The observer only reads status. */
+      },
+    },
+    signal,
+  )
+  /** @type {(generation: string) => Promise<void>} */
+  const watch = async (generation) => {
     observer.watch('observer', generation)
     await until('event snapshot', () => observer.status('observer').mode === 'push')
   }
@@ -120,10 +247,10 @@ async function exercise(peer, owner, prompt) {
     assert.equal(prompt(), '')
     assert.equal(otherPrompt(), '')
     assert.match(human('read'), /private-for-kai/)
-    for (const [account, name] of [[claude, 'claude'], [opencode, 'opencode']]) {
+    for (const [name, account] of Object.entries({ claude, opencode })) {
       const reply = await account.call('read_messages', {}, signal)
       assert.ok(!reply.isError)
-      assert.match(reply.content[0].text, new RegExp(`private-for-${name}`))
+      assert.match(required(reply.content[0]).text, new RegExp(`private-for-${name}`))
       await account.call('who', {}, signal)
     }
     await watch('first')
@@ -182,8 +309,10 @@ try {
   mkdirSync(join(repo, '.punt-labs/biff'))
   writeFileSync(join(repo, '.punt-labs/biff/enabled'), '')
   for (const user of ['claude', 'devin', 'opencode']) {
-    writeFileSync(join(repo, `.punt-labs/ethos/identities/${user}.yaml`),
-      `kind: agent\nname: ${user}\nhandle: ${user}\n`)
+    writeFileSync(
+      join(repo, `.punt-labs/ethos/identities/${user}.yaml`),
+      `kind: agent\nname: ${user}\nhandle: ${user}\n`,
+    )
   }
   writeFileSync(join(repo, '.punt-labs/ethos.yaml'), 'agent: claude\n')
   const options = { cwd: repo, env }

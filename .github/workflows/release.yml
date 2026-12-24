@@ -65,7 +65,7 @@ jobs:
           node-version: "22.23.2"
       - name: Build the OpenCode release asset and pin it in the CLI
         run: |
-          npm ci --prefix plugins/opencode --omit=dev --ignore-scripts --no-bin-links --no-audit --no-fund
+          npm --prefix plugins/opencode run deps:release
           python tools/opencode_release.py "${GITHUB_REF_NAME#v}"
       - name: Bundle the Pi extension with the CLI
         run: |

@@ -2,7 +2,7 @@
   "checks": {
     "full-gate": {
       "profile": "linux-worktree-v1",
-      "epoch": "biff-v1",
+      "epoch": "biff-v2",
       "sources": {
         "mode": "worktree"
       },
@@ -21,10 +21,19 @@
       },
       "runtime": {
         "platforms": {
+          "darwin-arm64": {
+            "bundle": "biff-handoff-darwin-arm64.tar.gz",
+            "sha256": "72b1cf22f69b823f70aeec6ecd8c0411279857f69caf8cc8c6861df4897f056a",
+            "url": "https://github.com/punt-labs/biff/releases/download/handoff-runtime-v4/biff-handoff-darwin-arm64.tar.gz",
+            "path": [
+              "{runtime}/bin",
+              "{runtime}/node/bin"
+            ]
+          },
           "linux-amd64": {
             "bundle": "biff-handoff-linux-amd64.tar.gz",
-            "sha256": "e508148c2d7a2be3b3645f0dd32237546c2116f40e14a8d977f3de698675d4a6",
-            "url": "https://github.com/punt-labs/biff/releases/download/handoff-runtime-v2/biff-handoff-linux-amd64.tar.gz",
+            "sha256": "0c2a931b200208cea7f41fd6970acebc06b9b2cbcfb0527106398f84ce71d8fb",
+            "url": "https://github.com/punt-labs/biff/releases/download/handoff-runtime-v4/biff-handoff-linux-amd64.tar.gz",
             "path": [
               "{runtime}/bin",
               "{runtime}/node/bin"
@@ -37,7 +46,9 @@
           "bash",
           "git",
           "jq",
-          "make"
+          "make",
+          "tar",
+          "true"
         ]
       },
       "scratch": {
@@ -45,6 +56,10 @@
           ".venv",
           ".pytest_cache",
           ".tmp",
+          "plugins/opencode/node_modules",
+          "plugins/pi/node_modules",
+          "tools/plugin-quality/node_modules",
+          "tools/plugin-quality/coverage",
           "tests/transcripts"
         ],
         "seed": {

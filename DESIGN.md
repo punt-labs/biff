@@ -12772,3 +12772,25 @@ We rejected connecting every enabled checkout by default because a shared
 marker cannot express one terminal user's intent. Saving only the session
 binding loses that choice on a new session. Reusing a single checkout mailbox
 would give unrelated sessions access to each other's directed messages.
+
+## DES-153: Verify host adapters from a checkout inventory
+
+The OpenCode unit suite could pass without measuring the server entry,
+renderer or stdio bridge. Pi's test used a Node API absent from its minimum
+version. The standalone Devin wake helper was outside both package projects.
+
+Use the Git inventory as a separate check on the compiler, linter, package
+and coverage inputs. Each adapter has its own dependency lock or, for the
+standalone helper, uses the private quality project. Pin the formatter,
+type-aware linter and coverage runner there. Fail on warnings, omitted files,
+empty suites and drops in statements, branches or functions. Keep the real
+terminal SDK declarations in development dependencies. Narrow layout nodes
+at runtime before reading their geometry. Restrict the stdio bridge to the
+server's private Unix socket and split Pi command arguments in linear time.
+
+We rejected a compiler-only gate because it misses unhandled promises and
+unexecuted entry points. We rejected one shared coverage number because an
+improvement in one adapter could conceal a regression in another. Each CI
+matrix member runs the same target used by `make check-plugins`, and the
+required test job rejects any failed member. Build the offline handoff cache
+from the same locks and test it before publishing a toolchain.
