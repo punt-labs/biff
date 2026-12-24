@@ -263,20 +263,8 @@ class NatsLink(NatsConnector):
         closed avoids forcing a full reconnect/re-provisioning cycle on every
         publish when the client is already live — the common case.
 
-        ``self._nc is None or self._nc.is_closed`` is the *complete* and
-        *sufficient* staleness predicate here, not an approximation: every
-        path that discards the live client — ``_force_reconnect`` (wedge
-        teardown), ``_on_closed`` (nats-py gives up reconnecting), and
-        ``close()`` — sets ``self._nc`` to ``None`` (or
-        leaves it in a state where ``is_closed`` is ``True``) as part of
-        that same transition, unconditionally.  There is no reachable state
-        in which the live connection has been superseded or torn down but
-        ``self._nc`` still holds a non-``None``, non-closed reference to
-        it — nats-py's own in-place keepalive reconnect (``reconnected_cb``)
-        never replaces the client object at all, only ``generation``-
-        bumping events do, and every one of those clears this exact pair of
-        conditions.  So a cached client that is neither ``None`` nor closed
-        is, by construction, the live one.
+        A reconnecting client still owns its subscriptions. Fail the poke
+        immediately while nats-py restores them on the same client.
 
         Two additional guards close gaps a bare staleness check leaves
         open. First, ``self._closed`` — set only by :meth:`close` —
@@ -292,8 +280,8 @@ class NatsLink(NatsConnector):
         """
         if self._closed:
             raise self._closed_error()
-        nc = self._nc
-        if nc is None or nc.is_closed:
+        nc = self._available_client()
+        if nc is None:
             async with asyncio.timeout(_NOTIFY_RECONNECT_TIMEOUT):
                 return await self.get_nc()
         return nc

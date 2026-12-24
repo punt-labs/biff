@@ -3061,10 +3061,10 @@
   },
   "packages/punt-biff-daemon/src/biff/daemon/stores/nats_connector.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.54,
-    "max_complexity": 6.0,
-    "avg_complexity": 2.62,
-    "module_size": 205.0,
+    "avg_params": 0.5,
+    "max_complexity": 5.0,
+    "avg_complexity": 2.75,
+    "module_size": 224.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -3123,7 +3123,7 @@
     "encapsulation_ratio": 1.0,
     "avg_params": 0.44,
     "max_complexity": 9.0,
-    "avg_complexity": 3.44,
+    "avg_complexity": 3.33,
     "module_size": 98.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,

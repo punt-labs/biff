@@ -48,7 +48,8 @@ _MAX_OUTSTANDING_PINGS = 3  # unanswered PINGs before the conn is declared dead
 # ``_on_reconnect`` + handle invalidation restore service when the server
 # returns.  ``_on_closed`` still fires on explicit close.
 _MAX_RECONNECT_ATTEMPTS = -1  # infinite
-_RECONNECT_TIME_WAIT = 2  # seconds between reconnect attempts (nats-py default)
+_RECONNECT_TIME_WAIT = 2  # initial wait in seconds
+_MAX_RECONNECT_WAIT = 30
 
 
 @dataclass(frozen=True, slots=True)
@@ -182,16 +183,31 @@ class NatsConnector:
         self,
     ) -> tuple[JetStreamContext, KeyValue] | None:
         """Return cached handles if connection is alive, else None."""
-        js, kv, nc, names_kv = self._js, self._kv, self._nc, self._names_kv
+        js, kv = self._js, self._kv
         if (
-            js is not None
+            self._available_client() is not None
+            and js is not None
             and kv is not None
-            and names_kv is not None
-            and nc is not None
-            and not nc.is_closed
+            and self._names_kv is not None
         ):
             return js, kv
         return None
+
+    def _available_client(self) -> NatsClient | None:
+        """Fail a request promptly while nats-py restores its subscriptions."""
+        nc = self._nc
+        if nc is None or nc.is_closed:
+            return None
+        if not nc.is_connected:
+            raise RelayConnectError("Relay is reconnecting")
+        return nc
+
+    def _back_off(self) -> None:
+        """Set nats-py's delay before it selects the server again."""
+        nc = self._nc
+        if nc is not None and not nc.is_connected and not nc.is_closed:
+            wait = nc.options["reconnect_time_wait"]
+            nc.options["reconnect_time_wait"] = min(2 * wait, _MAX_RECONNECT_WAIT)
 
     @staticmethod
     def _closed_error() -> ConnectionError:
@@ -225,6 +241,8 @@ class NatsConnector:
                 return  # stale callback from a superseded client
             # Health tracker owns the log line (with recovery latency).
             self._health.record_reconnected()
+            if self._nc is not None:
+                self._nc.options["reconnect_time_wait"] = _RECONNECT_TIME_WAIT
             self._setup.finish("recovered")
             # A transparent same-object reconnect completed: advance the epoch
             # so a force-reconnect whose gate observed the earlier value skips
@@ -247,6 +265,7 @@ class NatsConnector:
             if self._generation != generation:
                 return  # stale callback from a superseded client
             self._setup.record(exc)
+            self._back_off()
 
         return {
             "disconnected_cb": _on_disconnect,
@@ -291,6 +310,7 @@ class NatsConnector:
                     reconnect_time_wait=0,
                     connect_timeout=_INITIAL_CONNECT_TIMEOUT,
                     allow_reconnect=False,
+                    pending_size=0,  # never queue offline publishes for reconnect
                     disconnected_cb=callbacks["disconnected_cb"],
                     reconnected_cb=callbacks["reconnected_cb"],
                     closed_cb=callbacks["closed_cb"],
@@ -334,15 +354,21 @@ class NatsConnector:
         self._wtmp_available = await self._provisioner.provision_wtmp(js)
         return js, kv, names_kv
 
+    async def _discard_failed_client(self, nc: NatsClient) -> None:
+        """Leave an installed client to recover if provisioning lost its socket."""
+        if self._nc is nc and not nc.is_connected:
+            return
+        await NatsSupport.close(nc)
+        self._nc = self._js = self._kv = self._names_kv = None
+
     async def _open_connection(self) -> tuple[JetStreamContext, KeyValue]:
         """Create a new NATS connection and provision infrastructure.
 
         Must be called while holding ``_connect_lock``.
         """
-        nc = self._nc
-        is_new_connection = False
-        if nc is None or nc.is_closed:
-            is_new_connection = True
+        nc = self._available_client()
+        is_new_connection = nc is None
+        if nc is None:
             # Capture this dial's generation.  A callback belongs to the
             # current client only while ``self._generation`` still equals the
             # value it closed over; a superseded client's late callback finds a
@@ -379,8 +405,7 @@ class NatsConnector:
             # later.  Re-raising after cleanup preserves cancellation
             # semantics; ``asyncio.timeout()``'s own ``__aexit__`` converts
             # it to ``TimeoutError`` at its boundary as usual.
-            await NatsSupport.close(nc)
-            self._nc = self._js = self._kv = self._names_kv = None
+            await self._discard_failed_client(nc)
             raise
 
         self._nc, self._js, self._kv, self._names_kv = nc, js, kv, names_kv
