@@ -537,6 +537,9 @@ candidate source checkout after `uv sync --locked --extra dev`. Set
 `DEVIN_CHECKOUT` to the enabled repository you open in Devin if different.
 The [installation check](TESTING.md#checking-a-linked-devin-installation)
 does not switch plugins or restart the shared daemon.
+If startup says the installed client cannot build the Devin mailbox
+request, use matching Biff packages and plugin sources. Restarting Devin
+alone does not update the client, even if the version numbers match.
 
 Open Devin in an enabled Git checkout. To opt in privately, run
 `biff enable --scope local` there and restart Devin. The plugin needs

@@ -203,6 +203,11 @@ A nonzero result means unverified. Preserve the registration. Check login,
 duplicate sources, overrides, checkout enablement and the agent declaration.
 Do not adopt a personal, managed, disabled or ambiguous registration.
 
+The installed client at `76fc6948` rejected `expected_session_key` before
+connecting. The candidate wheels at `4c51e800` accepted the same request.
+Both reported 1.31.0. Check that the Devin startup hook identifies the
+incompatible client without invoking the proxy, even for cleanup.
+
 `make test-devin-install` checks the inventory and installer without login.
 On Linux, `make test-devin-rollback` needs `strace` and the offline wheel
 cache. It uses an isolated home, simulated Devin manager and proxy, wheel

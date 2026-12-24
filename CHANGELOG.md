@@ -14,6 +14,8 @@
 
 ### Fixed
 
+- Devin reports an incompatible Biff client at startup instead of
+  attempting remote cleanup for a connection it never tried to open.
 - Devin requests its own Biff session in Claude-default checkouts.
   Startup requires a local `devin` agent declaration and the installed
   Biff client. A failed registration cannot launch the mailbox tools.
