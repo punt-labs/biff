@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 
+from biff.client.errors import DaemonError
 from biff.commands.cli_daemon_wire import WireResult
 from biff.commands.cli_talk_outcome import TalkOutcome
 from biff.daemon.domain.talk_queue import MAX_TALK_QUEUE
@@ -106,6 +107,110 @@ async def test_a_line_is_drained_once(pair: _Pair) -> None:
     await pair.say(pair.kai, pair.eric_at, "once")
     await pair.read(pair.eric)
     assert (await pair.read(pair.eric))["lines"] == []
+
+
+async def test_talk_display_retries_only_the_original_run(
+    pair: _Pair, harness: Harness
+) -> None:
+    await pair.connect()
+    await pair.say(pair.kai, pair.eric_at, "private line")
+    first = await pair.eric.request_held("talk_read", hold=True)
+    assert "private line" in str(_data(first.result)["lines"])
+    await pair.eric.close()
+    resumed = await harness.connect("s-eric", "eric")
+    retry = await resumed.request_held("talk_read", hold=True)
+    assert retry.result == first.result
+    replacement = await harness.connect("s-eric", "eric", main_agent_id="m2")
+    assert "private line" not in str(await replacement.request("talk_read", hold=True))
+
+
+async def test_unbound_talk_reader_cannot_claim_a_held_line(
+    pair: _Pair, harness: Harness
+) -> None:
+    await pair.connect()
+    await pair.say(pair.kai, pair.eric_at, "only for eric")
+    held = await pair.eric.request_held("talk_read", hold=True)
+    unbound = await harness.connect("s-eric", "eric", main_agent_id="")
+    with pytest.raises(DaemonError, match="Inactive Talk reader"):
+        await unbound.request("talk_read", hold=True)
+    with pytest.raises(DaemonError, match="unknown param"):
+        await pair.eric.request("talk_read", hold=True, other=True)
+    assert await pair.eric.request("talk_read", hold=True) == held.result
+    assert not _data(await pair.eric.request("talk_read", hold=False))["lines"]
+
+
+async def test_unconfirmed_invite_remains_visible_after_expiry(
+    pair: _Pair, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await pair.say(pair.kai, pair.eric_at, "")
+    held = await pair.eric.request_held("talk_read", hold=True)
+    assert _data(held.result)["invites"]
+    monkeypatch.setattr("biff.daemon.operations.talk_inbox._EXPIRY", InviteExpiry(0.0))
+    assert await pair.eric.request("talk_read", hold=True) == held.result
+    assert not _data(await pair.eric.request("talk_read", hold=True))["invites"]
+
+
+async def test_oversized_talk_batch_advances_only_after_each_display(
+    pair: _Pair, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await pair.connect()
+    lines = [f"line {i} " + '界"\\' * 60 for i in range(8)]
+    for line in lines:
+        await pair.say(pair.kai, pair.eric_at, line)
+    monkeypatch.setattr("biff.daemon.operations.read_method.READ_BUDGET_BYTES", 2048)
+    monkeypatch.setattr("biff.daemon.operations.request_answerer.MAX_FRAME_BYTES", 4096)
+    received: list[str] = []
+    fragments: list[str] = []
+    for index in range(1, 100):
+        held = await pair.eric.request_held("talk_read", hold=True)
+        assert await pair.eric.request("talk_read", hold=True) == held.result
+        frame = cast("dict[str, object]", held.result)
+        received.append(str(frame["text"]))
+        page = _data(held.result)
+        assert page["index"] == index
+        assert page["total"] == index + cast("int", frame["more"])
+        fragments.append(str(page["json_fragment"]))
+        if not frame.get("more"):
+            break
+    assert len(received) > 1
+    data = json.loads("".join(fragments))
+    assert "\n".join(data["lines"]) == "".join(received)
+    assert len(data["messages"]) == len(lines)
+    assert data["phase"] == "connected"
+    assert "".join(received) == "\n".join(
+        f"{HEADER_PREFIX}{pair.kai_at}: {line}" for line in lines
+    )
+    assert _data(await pair.eric.request("talk_read", hold=True))["lines"] == []
+
+
+async def test_an_ordinary_reader_cannot_overtake_a_held_batch(
+    pair: _Pair, harness: Harness
+) -> None:
+    await pair.connect()
+    sibling = await harness.connect("s-eric", "eric")
+    await pair.say(pair.kai, pair.eric_at, "earlier")
+    first = await pair.eric.request_held("talk_read", hold=True)
+    await pair.say(pair.kai, pair.eric_at, "later")
+    with pytest.raises(DaemonError, match="awaits display"):
+        await sibling.request("talk_read")
+    assert "earlier" in str(first.result)
+    await first.confirm()
+    assert "later" in str(await sibling.request("talk_read"))
+
+
+async def test_old_talk_confirmation_cannot_clear_a_new_batch(pair: _Pair) -> None:
+    await pair.connect()
+    await pair.say(pair.kai, pair.eric_at, "first line")
+    first = await pair.eric.request_held("talk_read", hold=True)
+    await pair.say(pair.kai, pair.eric_at, "second line")
+    retry = await pair.eric.request_held("talk_read", hold=True)
+    assert first.result == retry.result
+    await retry.confirm()
+    second = await pair.eric.request_held("talk_read", hold=True)
+    assert "second line" in str(_data(second.result)["lines"])
+    await first.confirm()
+    assert await pair.eric.request("talk_read", hold=True) == second.result
+    assert _data(await pair.eric.request("talk_read", hold=True))["lines"] == []
 
 
 @pytest.mark.parametrize("hangs_up", ["kai", "eric"])
@@ -514,6 +619,44 @@ async def _read_text(who: DaemonClient) -> str:
     return cast(
         "str", cast("dict[str, object]", await who.request("talk_read"))["text"]
     )
+
+
+async def test_full_outgoing_queue_refuses_new_lines_without_losing_older_ones(
+    pair: _Pair, bus: TalkBus
+) -> None:
+    await pair.connect()
+    bus.refused_types = {"message"}
+    for i in range(100):
+        await pair.kai.request("talk", to=pair.eric_at, message=f"queued {i}")
+    refused = cast(
+        "dict[str, object]",
+        await pair.kai.request("talk", to=pair.eric_at, message="overflow"),
+    )
+    assert refused["error"] is True
+    assert "not queued" in str(refused["text"])
+    held = await pair.kai.request_held("talk_read", hold=True)
+    assert _data(held.result)["waiting"] == [f"queued {i}" for i in range(100)]
+    await held.confirm()
+    bus.refused_types = set()
+    await pair.read(pair.kai)
+    received = cast("list[str]", (await pair.read(pair.eric))["lines"])
+    assert received == [f"{HEADER_PREFIX}{pair.kai_at}: queued {i}" for i in range(100)]
+
+
+async def test_oversized_waiting_line_can_be_confirmed(
+    pair: _Pair, bus: TalkBus, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await pair.connect()
+    bus.refused_types = {"message"}
+    for i in range(4):
+        await pair.kai.request("talk", to=pair.eric_at, message=f"{i}" + "界" * 500)
+    assert bus.refusals
+    monkeypatch.setattr("biff.daemon.operations.read_method.READ_BUDGET_BYTES", 2048)
+    monkeypatch.setattr("biff.daemon.operations.request_answerer.MAX_FRAME_BYTES", 4096)
+    held = await pair.kai.request_held("talk_read", hold=True)
+    assert _data(held.result)["index"] == 1
+    assert await pair.kai.request("talk_read", hold=True) == held.result
+    assert _data(await pair.kai.request("talk_read", hold=True))["index"] == 2
 
 
 async def test_an_opening_line_the_accept_could_not_send_goes_with_the_next_read(

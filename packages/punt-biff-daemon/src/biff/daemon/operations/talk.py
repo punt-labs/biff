@@ -170,6 +170,12 @@ async def send_line(
             text=f"Already connected to {display}. Provide a message to send.",
             error=True,
         )
+    if talk_state.lines.outbox.full:
+        return CommandResult(
+            text="Talk outbox full. This line was not queued. "
+            "Use talk_read to retry earlier lines before sending this one.",
+            error=True,
+        )
     entry = talk_state.queue_line(message)
     reports = talk_state.lines.reports
     reports.claim((entry,))

@@ -268,7 +268,9 @@ async function checkTerminal(sessionID, historyID, freshID, detachedID, daemon) 
         return (
           view.includes('• ' + to) &&
           view.includes('WALL') &&
-          (wide ? view.includes('/biff/wall') : !view.includes('/biff/wall'))
+          (wide
+            ? view.includes('/biff/wall') && view.includes('Release freeze')
+            : !view.includes('/biff/wall'))
         )
       })
       // The sidebar mounts before its first measured layout. Compare one settled frame.
@@ -813,14 +815,44 @@ try {
   if (process.env.BIFF_TEST_NATS) {
     await expectWake('talk_read', () => run(other, 'talk', { to: 'opencode:beta' }), /wants to talk/)
     assert.match(await run(target, 'talk', { to: 'opencode:alpha' }), /accepted/i)
-    await until(
-      async () => (await run(other, 'talk_read')).includes('accepted') || (await snapshot(other)).talk,
-    )
+    const token = required(tokens.get(other))
+    const readTalk = () => rpc.run({ action: { sessionID: other, verb: 'talk_read' }, token }, { location })
+    /** @param {string} receipt */
+    const confirmTalk = (receipt) => rpc.displayed({ sessionID: other, token, receipt }, { location })
+    await until(async () => {
+      const accepted = await readTalk()
+      if (accepted.display) assert.equal(await confirmTalk(accepted.display.receipt), true)
+      return accepted.text.includes('accepted') || (await snapshot(other)).talk
+    })
     await expectWake(
       'talk_read',
       () => run(other, 'talk', { to: 'opencode:beta', message: 'private line' }),
       /private line/,
     )
+    assert.match(await run(target, 'talk', { to: 'opencode:alpha', message: 'hold this Talk line' }), /sent/i)
+    const held = await until(async () => {
+      const batch = await readTalk()
+      if (batch.text.includes('hold this Talk line')) return required(batch.display)
+      if (batch.display) assert.equal(await confirmTalk(batch.display.receipt), true)
+      return undefined
+    })
+    const retry = await readTalk()
+    assert.match(retry.text, /hold this Talk line/)
+    const repeated = required(retry.display)
+    assert.equal(repeated.messageID, held.messageID)
+    assert.notEqual(held.receipt, repeated.receipt)
+    assert.equal(
+      await rpc.displayed(
+        { sessionID: other, token: required(tokens.get(target)), receipt: repeated.receipt },
+        { location },
+      ),
+      false,
+    )
+    assert.equal(await confirmTalk(repeated.receipt), true)
+    assert.equal(await confirmTalk(held.receipt), false)
+    assert.equal(await confirmTalk(repeated.receipt), false)
+    assert.doesNotMatch((await readTalk()).text, /hold this Talk line/)
+    console.log('Talk retry kept the same line until display; stale, foreign and repeated receipts rejected')
     await run(other, 'talk_end')
   }
   await expectWake(

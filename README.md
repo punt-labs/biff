@@ -261,7 +261,9 @@ Teammates with the biff status bar installed see `WALL: release freeze` in bold 
 Invite sent to kai. Your first line goes to them when they accept; talk_read shows replies.
 ```
 
-Talk works like BSD `talk`: you send an invite, and the conversation starts when the other side accepts. Talk messages are not stored; they reach only a session that is connected at the time. Either side can end the conversation.
+Talk works like BSD `talk`: you send an invite, and the conversation starts when the other side accepts. Either side can end the conversation.
+
+Talk has no offline mailbox. During a relay outage, Biff keeps up to 100 unsent lines in memory per conversation. When the queue is full, Biff tells you the next line was not queued. Read Talk to retry the queued lines before sending that line again.
 
 In a terminal, `biff talk user:tty` (or `talk user:tty` in the `biff` shell) opens the same conversation: it invites, or accepts an invite, and then you type lines and `end` hangs up. biffd holds the conversation, so it needs a NATS relay; on the local relay `biff talk` says so and exits 1.
 
@@ -651,6 +653,13 @@ and ends the current mailbox. Automatic wake requires separate consent.
 Commands run immediately. The manager and agent share the command and
 result in the OpenCode session, including mail and Talk. `/biff/panel`
 opens the keyboard browser. The agent calls Biff through MCP.
+
+If you close the panel or disconnect during a read, repeat `/biff/read` or
+`/biff/talk_read` in the same session. Biff waits for the originating view
+to accept the batch. Other Talk readers in that session wait for the pending
+batch to be confirmed. Unconfirmed Talk lines cannot survive a new session
+run or a daemon restart.
+
 The sidebar shows the agent address, unread total, other sessions online,
 talk activity and a two-line wall preview. When the sidebar is hidden,
 Biff uses a single status line above the prompt. Click the Biff heading or

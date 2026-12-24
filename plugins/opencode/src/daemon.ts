@@ -31,6 +31,7 @@ const reply = z.object({
     data: z.unknown(),
     error: z.boolean(),
     more: z.number().int().nonnegative().optional(),
+    batch_id: z.uuidv4().optional(),
   }),
 })
 const refusal = z.object({

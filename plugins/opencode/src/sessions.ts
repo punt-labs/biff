@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { AlreadyEnded, attach, type Attachment, type Identity, type ToolResult } from './daemon.ts'
-import { clean, type Action } from './mail.ts'
+import { clean, cleanPage, type Action } from './mail.ts'
 import type { setupNotices, WakeKind } from './notices.ts'
 
 const record = z.strictObject({
@@ -25,11 +25,30 @@ type Host = {
 }
 
 type Live = { identity: Identity; client: Attachment }
+type PendingRead = { verb: 'read' | 'talk_read'; client: Attachment; confirm: () => Promise<void> }
+type HeldRead = PendingRead & { messageID: string; expires: number }
+type Receipts = Map<string, HeldRead>
+
+function reserve(receipts: Receipts, held: HeldRead): string {
+  for (const [token, previous] of receipts) {
+    if (
+      previous.expires <= Date.now() ||
+      (previous.verb === held.verb && (held.verb === 'read' || previous.messageID !== held.messageID))
+    )
+      receipts.delete(token)
+  }
+  // Match the daemon's bound on outstanding acknowledgements per attachment.
+  const oldest = receipts.keys().next().value
+  if (receipts.size >= 256 && oldest) receipts.delete(oldest)
+  const receipt = randomUUID()
+  receipts.set(receipt, held)
+  return receipt
+}
 type Delivery = {
   paired: boolean
   dispatched?: boolean
   detachGrant?: string
-  pending?: { client: Attachment; confirm: () => Promise<void> }
+  pending?: PendingRead
   messageID?: string
 }
 const batch = z.array(z.object({ id: z.uuid() })).min(1)
@@ -71,10 +90,7 @@ export function sessions(host: Host): Sessions {
   }
   const locks = new Map<string, Promise<unknown>>()
   const reads = new Map<AbortController, string>()
-  const pending = new Map<
-    string,
-    { receipt: string; client: Attachment; confirm: () => Promise<void>; expires: number }
-  >()
+  const pending = new Map<string, Receipts>()
   async function serialized<T>(id: string, work: () => Promise<T>): Promise<T> {
     const result = (locks.get(id) ?? Promise.resolve()).then(work, work)
     locks.set(id, result)
@@ -286,12 +302,12 @@ export function sessions(host: Host): Sessions {
         : action.verb === 'mesg'
           ? { value: action.message }
           : args
-    const result = await client.command(method, params, signal)
-    if (verb === 'read' && !result.error) {
+    const result = await client.command(method, verb === 'talk_read' ? { hold: true } : params, signal)
+    if ((verb === 'read' || verb === 'talk_read') && !result.error) {
       const items = batch.safeParse(result.data)
-      if (items.success) {
-        delivery.pending = { client, confirm: result.confirm }
-        const ids = items.data.map((item: { id: string }) => item.id)
+      const ids = verb === 'talk_read' ? result.batch_id : items.data?.map((item: { id: string }) => item.id)
+      if (ids) {
+        delivery.pending = { verb, client, confirm: result.confirm }
         delivery.messageID =
           'msg_' +
           createHash('sha256')
@@ -299,8 +315,12 @@ export function sessions(host: Host): Sessions {
             .digest('hex')
       }
     }
-    const more = result.more ? `\n${result.more} more unread. Read again for the next batch.` : ''
-    const text = clean(result.text) + more + warning
+    const more = result.more
+      ? verb === 'talk_read'
+        ? `\n${result.more} more Talk pages. Read Talk again to continue.`
+        : `\n${result.more} more unread. Read again for the next batch.`
+      : ''
+    const text = (verb === 'talk_read' ? cleanPage(result.text) : clean(result.text)) + more + warning
     if (verb !== 'status') return text
     const status = host.notices.status(id)
     const mode = `automatic wake: ${waking.has(id) ? 'on' : 'off'}`
@@ -318,8 +338,9 @@ export function sessions(host: Host): Sessions {
   return {
     async displayed(id: string, token: string, receipt: string, signal: AbortSignal): Promise<boolean> {
       return serialized(id, async (): Promise<boolean> => {
-        const held = pending.get(id)
-        if (!held || held.receipt !== receipt || held.expires <= Date.now()) return false
+        const batches = pending.get(id)
+        const held = batches?.get(receipt)
+        if (!batches || !held || held.expires <= Date.now()) return false
         const saved = await lookup(id)
         const current = live.get(id)
         if (
@@ -331,17 +352,19 @@ export function sessions(host: Host): Sessions {
         )
           return false
         try {
-          await host.authorize(id, 'read', undefined, signal)
+          await host.authorize(id, held.verb, undefined, signal)
           if (
-            pending.get(id) !== held ||
+            pending.get(id)?.get(receipt) !== held ||
             held.client.signal.aborted ||
             signal.aborted ||
             host.stop.aborted ||
             held.expires <= Date.now()
           )
             return false
-          pending.delete(id)
+          batches.delete(receipt)
           await held.confirm()
+          for (const [key, item] of batches)
+            if (item.verb === held.verb && item.messageID === held.messageID) batches.delete(key)
           return true
         } catch {
           return false
@@ -458,7 +481,7 @@ export function sessions(host: Host): Sessions {
         }
       }
       // Register before joining the queue: retirement must also cancel queued reads.
-      const read = ['read', 'inbox'].includes(action.verb) ? new AbortController() : undefined
+      const read = ['read', 'inbox', 'talk_read'].includes(action.verb) ? new AbortController() : undefined
       if (read) {
         reads.set(read, action.sessionID)
         signal = AbortSignal.any([signal, host.stop, read.signal])
@@ -491,8 +514,13 @@ export function sessions(host: Host): Sessions {
           }
           if (read && signal.aborted) return interrupted
           if (delivery.pending && delivery.messageID && host.record) {
-            const receipt = randomUUID()
-            pending.set(action.sessionID, { ...delivery.pending, receipt, expires: Date.now() + 60000 })
+            const batches = pending.get(action.sessionID) ?? new Map<string, HeldRead>()
+            const receipt = reserve(batches, {
+              ...delivery.pending,
+              messageID: delivery.messageID,
+              expires: Date.now() + 60000,
+            })
+            pending.set(action.sessionID, batches)
             return { text, display: { receipt, messageID: delivery.messageID } }
           }
           return { text }

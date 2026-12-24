@@ -12831,3 +12831,33 @@ read permission before acknowledging the daemon request. A newer batch
 replaces the pending receipt. Retirement invalidates it, and it expires after
 one minute. Missing confirmation leaves mail available for another read.
 The receipt holds no message text. Talk uses a separate daemon operation.
+
+## DES-155: Keep one unconfirmed Talk batch for the same session run
+
+OpenCode requests `talk_read` with `hold: true`. The daemon finishes an
+initiated drain even if the client disconnects. It retains one result in
+memory for that session and run. Reading again returns the same batch ID
+and text until confirmation. New arrivals wait in the ordinary Talk queue.
+The paired terminal checks `talk_read` permission separately from mail and
+confirms through the daemon's existing acknowledgement endpoint.
+
+Overlapping reads of the same page get separate receipts. The first valid
+confirmation retires all receipts for that page. An oversized reply carries
+numbered pages of text and `data.json_fragment`. Joining the fragments in
+index order reconstructs the original JSON, including invites and reports.
+An unconfirmed invitation can still be displayed after it expires; the
+receipt never extends the time allowed to accept it.
+
+Each conversation accepts up to 100 unsent lines, including a line in flight.
+If the relay stays unavailable, Biff refuses the next send explicitly and
+preserves the queue in order. This bounds the outgoing backlog copied into
+a held reply. Reading Talk retries the queued sends.
+
+We rejected replaying a drain because it can also send queued lines or
+accept an invitation. Keeping the result avoids repeating those effects.
+Ordinary reads still drain immediately unless the same session has an
+unconfirmed terminal batch. In that case, the daemon reports a conflict
+so a later read cannot overtake the held lines. An older daemon
+rejects the unknown parameter before draining. The client never falls back
+to a consuming read. A replacement run cannot recover the previous run's
+batch. A daemon restart or session expiry ends this in-memory guarantee.
