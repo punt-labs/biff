@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Added
+
+- `make check-devin-install` compares a manual Devin link with the
+  candidate checkout and reports mismatched launchers and Biff builds.
+
 ### Changed
 
 - Talk queues up to 100 unsent lines per conversation during a relay outage.
@@ -11,6 +16,8 @@
 
 ### Fixed
 
+- Devin reports an incompatible Biff client at startup instead of
+  attempting remote cleanup for a connection it never tried to open.
 - Devin's `/biff:talk decline` leaves the invitation unanswered without
   sending a reply. `/biff:wall` treats a request for one repository as
   unsupported, not as text to broadcast to the team.

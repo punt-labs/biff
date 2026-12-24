@@ -61,6 +61,17 @@ test-nats-local: ## Run MCP and relay tests over a local nats-server
 .PHONY: test-devin test-devin-hooks test-devin-mail test-devin-talk test-devin-opencode
 .PHONY: prob-devin prob-devin-controls test-devin-wheel check-devin-inputs
 
+.PHONY: check-devin-install test-devin-install test-devin-rollback
+check-devin-install: ## Compare the signed-in local link and Biff installation without changing either
+	@.venv/bin/python -B -m tools.devin_deployment
+
+test-devin-install: ## Check linked sources, receipts, selective removal and profile preservation
+	uv run --locked --extra dev pytest tests/test_devin_deployment.py tests/test_harness_install.py \
+		tests/test_devin_install.py tests/test_proxy_profile.py tests/test_installer_acceptance.py
+
+test-devin-rollback: installer-wheels ## Rehearse a local link change against the wheel CLI in a disposable home
+	$(INSTALLER_ENV)/bin/python -I -B tests/devin_rollback.py
+
 test-devin: test-devin-hooks test-devin-mail test-devin-talk test-devin-opencode ## Run private Devin checks without a signed-in account
 
 test-devin-hooks: ## Exercise the packaged Devin hooks, registration and reconnects

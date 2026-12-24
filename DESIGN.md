@@ -12383,6 +12383,12 @@ the checkout would change other clients' defaults. A second credential
 would require separate provisioning and rotation. Use Biff's Python
 environment, not project imports.
 
+**Installed client mismatch (PL-2460).** A client that rejects the
+mailbox expectation cannot open the requested session. Report the
+package mismatch before connecting. Never retry without the expectation
+or send an end hook for an attachment that could not start. Reserve
+cleanup for failed confirmations and uncertain connection outcomes.
+
 The daemon retains the session after the short connection closes. Its
 normal start hook confirms the expected mailbox, run and checkout, writes
 the lifecycle files and issues the registration. Request a matching end

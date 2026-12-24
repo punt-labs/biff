@@ -389,6 +389,11 @@ def attach(root: Path, sid: str, run: str) -> None:
         raise RefusedError("check .punt-labs/ethos/identities/devin.yaml (kind: agent)")
     if result.returncode == 3:
         raise RefusedError("Biff refused the requested session or relay")
+    if result.returncode == 4:
+        raise RefusedError(
+            "The installed Biff client cannot build the Devin mailbox request; "
+            "install matching Biff packages"
+        )
     result.check_returncode()
 
 

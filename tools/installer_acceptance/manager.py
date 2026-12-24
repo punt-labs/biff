@@ -80,7 +80,11 @@ def other_query(catalog: Catalog, name: str, args: list[str], state: str) -> str
             return "Not logged in" if state == "logged-out" else "Logged in"
         if args == ["plugins", "list"]:
             return "\n".join(
-                f"biff ({r['scope']}) {r['source']}"
+                (
+                    f"biff unversioned {r['source']}"
+                    if Path(r["source"]).is_absolute()
+                    else f"biff ({r['scope']}) {r['source']}"
+                )
                 + ("" if r["enabled"] else " disabled")
                 for r in rows
             )
@@ -117,13 +121,33 @@ def run(root: Path, name: str, args: list[str], state: str, scope: str) -> str:
         or state in {"logged-out", "blocked", "calculator", "below-minimum"}
     ):
         raise ValueError("invalid host or project scope")
-    if name == "claude" and args[:2] == ["plugin", "marketplace"]:
+    change(catalog, name, args)
+    return ""
+
+
+def change(catalog: Catalog, name: str, args: list[str]) -> None:
+    root = catalog.home.parent
+    if name == "devin" and args == [
+        "plugins",
+        "install",
+        "--local",
+        str(catalog.home / "prior-plugin"),
+    ]:
+        if catalog.rows(name) or catalog.destination != "local":
+            raise ValueError("expected an empty local slot")
+        catalog.register(name)
+        rows = catalog.rows(name)
+        rows[0]["source"] = args[-1]
+        catalog.store(name).write_text(json.dumps(rows))
+    elif name == "claude" and args[:2] == ["plugin", "marketplace"]:
         catalog.marketplace(args[2:])
     else:
         catalog.change(name, args)
+        if name == "devin" and "install" in args and (root / "fail-after-add").exists():
+            (root / "fail-after-add").rename(root / "failed-add")
+            raise ValueError("interrupted local installation")
         if name == "claude" and "install" in args:
             doctor_fault(root, catalog.home)
-    return ""
 
 
 def main(state: str, scope: str) -> None:

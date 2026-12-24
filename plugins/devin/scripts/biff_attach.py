@@ -24,17 +24,20 @@ async def attach(session: str, run: str) -> None:
         raise SystemExit(2)
     if resolve_mcp_identity(root, "devin")[2] != "agent":
         raise SystemExit(2)
-    client = await DaemonClient.connect(
-        run_dir=RunDir.default(),
-        identity=ClientIdentity(
+    expected = routing.session_key("devin")
+    try:
+        caller = ClientIdentity(
             client="plugin",
             user="devin",
             session_id=session,
             main_agent_id=run,
             cwd=str(root),
-            expected_session_key=routing.session_key("devin"),
-        ),
-    )
+            expected_session_key=expected,
+        )
+    except TypeError as exc:
+        # The installed client rejected the request before any connection.
+        raise SystemExit(4) from exc
+    client = await DaemonClient.connect(run_dir=RunDir.default(), identity=caller)
     # Biff retains the session, not the connection. The HTTP start hook
     # confirms the same account, run and checkout and issues the MCP reference.
     await client.close()

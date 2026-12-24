@@ -15,6 +15,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
+from unittest.mock import patch
 
 import pytest
 import yaml
@@ -238,6 +239,34 @@ def test_installed_python_from_launcher(proxy: Path) -> None:
     (directory / "biff").write_text(f"#!{interpreter}\n")
     _run_hook(proxy, root)
     assert (proxy / "attached").is_file()
+
+
+async def test_old_client_refuses_before_connecting(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _enabled(tmp_path / "repo")
+    declare_agent(root)
+    monkeypatch.chdir(root)
+    with patch("biff.client.identity.ClientIdentity", object):
+        script = runpy.run_path(str(_SURFACE / "scripts/biff_attach.py"))
+    attach = cast("Callable[[str, str], Awaitable[None]]", script["attach"])
+    with (
+        patch("biff.client.connection.DaemonClient.connect") as connect,
+        pytest.raises(SystemExit) as error,
+    ):
+        await attach("fresh", "11")
+    assert error.value.code == 4
+    connect.assert_not_called()
+
+
+def test_start_reports_incompatible_client_without_end_hook(proxy: Path) -> None:
+    root = _enabled(proxy / "repo")
+    (proxy / "bin/python").write_text("#!/bin/sh\nexit 4\n")
+    (proxy / "bin/mcp-proxy").write_text('#!/bin/sh\ntouch "$HOME/contacted"\n')
+    result = _run_hook(proxy, root)
+    assert "Biff mailbox unavailable" in result.stdout
+    assert "install matching Biff packages" in result.stdout
+    assert not (proxy / "contacted").exists()
 
 
 def test_start_checks_handle_parent_before_attachment(proxy: Path) -> None:

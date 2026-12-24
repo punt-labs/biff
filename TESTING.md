@@ -200,6 +200,51 @@ with that tag, not just the version string. The signed `v1.30.0` commit
 The signed-out dry run used wheels from `b490463e` with Devin CLI
 3000.17.20. Do not label a candidate wheel as a released installation.
 
+### Checking a linked Devin installation
+
+Run `make check-devin-install DEVIN_CHECKOUT=/absolute/path/to/repo` from
+the candidate checkout with its locked development environment. Use a
+fresh shell with the installed Biff on PATH, not the project environment.
+The target only uses the project interpreter to run the diagnostic.
+It compares the signed-in inventory, folder, startup command, effective
+MCP command, profile, Python sources, service PID and configured executable.
+It runs `biff install --plugins devin --devin-scope local --dry-run`.
+A nonzero result means unverified. Preserve the registration. Check login,
+duplicate sources, overrides, checkout enablement and the agent declaration.
+Do not adopt a personal, managed, disabled or ambiguous registration.
+
+The installed client at `76fc6948` rejected `expected_session_key` before
+connecting. The candidate wheels at `4c51e800` accepted the same request.
+Both reported 1.31.0. Check that the Devin startup hook identifies the
+incompatible client without invoking the proxy, even for cleanup.
+
+`make test-devin-install` checks the inventory and installer without login.
+On Linux, `make test-devin-rollback` needs `strace` and the offline wheel
+cache. It uses an isolated home, simulated Devin manager and proxy, wheel
+CLI and private daemon. The simulated manager fails after registering.
+Biff removes the partial installation; the simulated operator restores
+the old link. The test repeats install, edits the profile, removes only
+Devin, restores the link and checks daemon health. It does not switch a
+live installation, verify the signed-in manager or test service restart.
+
+For an approved signed-in test, keep the prior folder and installer
+artifacts. Record the previous source privately; never copy credentials.
+Check other connected clients before scheduling a shared service change.
+Only for a confirmed manual local link, run `devin plugins remove biff
+--local` and `devin plugins install --local "$candidate/plugins/devin"`
+with a permanent checkout. Pair the tested Biff packages and proxy with
+that build. After an approved restart rerun the check and open a fresh
+Devin process. Compare `/biff:status` and `/biff:who` with the expected
+`devin:ttyN`, manager, checkout and other clients. Use only private test
+mail to check sibling isolation, a body-free prompt, explicit read and exit.
+
+On failure, verify the selected link is still the candidate before
+removing it locally. Restore the prior folder with `devin plugins install
+--local "$prior"`, restore matching packages and repeat the health and
+identity checks. Retain redacted before, after and rollback results with
+commit, scope, host mode, versions and commands. A disk match does not
+prove what an already running process loaded.
+
 ## Trigger map (TST-1, TST-3)
 
 | Trigger | Entry point and runner | Budget target | Result |
