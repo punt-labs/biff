@@ -133,9 +133,11 @@ await test('a crash permits cleanup only of the confirmed ID with a dead owner',
   writeFileSync(receipt, `${process.pid}:${id}`)
   const resumed = session('a')
   await assert.rejects(resumed.who(), /connect/)
+  assert.match(required(notices.at(-1)).message, /already in use/)
   assert.equal(calls().length, 2)
   writeFileSync(receipt, 'invalid')
   await resumed.command('retry')
+  assert.match(required(notices.at(-1)).message, /owner record/)
   assert.equal(calls().length, 2)
   writeFileSync(receipt, `2147483647:${id}`)
   await resumed.command('retry')
@@ -185,6 +187,7 @@ await test('recovery checks a confirmed ID and name, and backs off until the CLI
     assert.equal(required(calls().at(-1))[2], 'ls')
   }
   rmSync(`${cwd}/fail`)
+  assert.equal(notices.filter((notice: Notice) => notice.severity === 'warning').length, 1)
   writeFileSync(`${cwd}/sessions`, '{}')
   await a.command('retry')
   assert.match(required(notices.at(-1)).message, /unconfirmed/)
@@ -287,6 +290,8 @@ await test('a lost response blocks queued reconnects and never ends an unconfirm
   await Promise.all([a.command('connect'), a.command('connect')])
   await assert.rejects(a.who(), /unconfirmed.*operator/)
   await a.command('disconnect')
+  assert.match(required(notices.at(-1)).message, /off.*unconfirmed/)
+  assert.doesNotMatch(required(notices.at(-1)).message, /retry/)
   await a.command('connect')
   await a.shutdown()
   assert.equal(readFileSync(`${cwd}/created`, 'utf8').trim().split('\n').length, 1)
@@ -297,7 +302,8 @@ await test('a lost response blocks queued reconnects and never ends an unconfirm
   for (const notice of notices.slice(0, 4)) {
     assert.equal(notice.severity, 'error')
     assert.ok(notice.message.includes(name))
-    assert.match(notice.message, /biff session ls.*biff session end ID.*\/biff retry/)
+    assert.match(notice.message, /biff session ls.*biff session end ID/)
+    if (!notice.message.includes('off')) assert.match(notice.message, /\/biff retry/)
   }
 })
 

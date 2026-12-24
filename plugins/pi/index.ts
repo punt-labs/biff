@@ -13,6 +13,7 @@ const usage =
 
 class MissingCli extends Error {}
 class UnconfirmedSession extends Error {}
+class OwnerError extends Error {}
 
 function plain(text: string): string {
   return stripVTControlCharacters(text)
@@ -82,12 +83,12 @@ class Preferences {
     const path = `${this.path}.owner`
     if (!existsSync(path)) return undefined
     const match = /^(\d+):(cli-[0-9a-f]{16})$/.exec(readFileSync(path, 'utf8'))
-    if (!match) throw new Error('Invalid Biff owner record')
+    if (!match) throw new OwnerError('Invalid Biff owner record. Check ~/.punt-labs/biff/pi. Retrying.')
     const pid = Number(match[1])
     if (pid !== 0) {
       try {
         process.kill(pid, 0)
-        throw new Error('Pi session already in use')
+        throw new OwnerError('Pi session already in use. Retrying after the other process exits.')
       } catch (error) {
         if (!(error instanceof Error && 'code' in error && error.code === 'ESRCH')) throw error
       }
@@ -114,6 +115,7 @@ class Connection {
   private timer?: NodeJS.Timeout
   private delay = 1000
   private stopped = false
+  private lastFailure?: string
   private live = false
   private id?: string
   private uncertain = false
@@ -130,7 +132,7 @@ class Connection {
     this.background()
   }
 
-  private background(initial: boolean = true): void {
+  private background(): void {
     void this.enqueue(async (): Promise<string> => {
       this.desired = this.preferences.load()
       if (this.stopped || !this.desired || this.live) return ''
@@ -140,7 +142,8 @@ class Connection {
         if (message) this.ui.notify(message, 'info')
       },
       (error: Error): void => {
-        if (initial || !this.timer) this.ui.notify(error.message, 'warning')
+        if (this.lastFailure !== error.message) this.ui.notify(error.message, 'warning')
+        this.lastFailure = error.message
       },
     )
   }
@@ -149,7 +152,7 @@ class Connection {
     if (this.stopped || this.timer) return
     this.timer = setTimeout((): void => {
       this.timer = undefined
-      this.background(false)
+      this.background()
     }, this.delay).unref()
     this.delay = Math.min(60000, this.delay * 2)
   }
@@ -158,6 +161,7 @@ class Connection {
     clearTimeout(this.timer)
     this.timer = undefined
     this.delay = 1000
+    this.lastFailure = undefined
   }
 
   private async listed(id: string): Promise<boolean> {
@@ -200,7 +204,8 @@ class Connection {
       return `Connected: ${this.id}. Use /biff status for your address.`
     } catch (error) {
       this.schedule()
-      if (error instanceof MissingCli || error instanceof UnconfirmedSession) throw error
+      if (error instanceof MissingCli || error instanceof UnconfirmedSession || error instanceof OwnerError)
+        throw error
       throw new Error('Biff on; reconnecting. Check biff doctor.')
     }
   }
@@ -224,9 +229,9 @@ class Connection {
 
   private recovery(): Error {
     return new UnconfirmedSession(
-      `Biff connection unconfirmed. Check biff session ls for ${this.name}. ` +
-        'Only if you confirm it is your abandoned session, run biff session end ID. ' +
-        'Once the name is free, run /biff retry. Automatic retries continue while on.',
+      `Biff ${this.desired ? 'on' : 'off'}; connection unconfirmed. Check biff session ls for ${this.name}. ` +
+        'Only if you confirm it is your abandoned session, run biff session end ID.' +
+        (this.desired ? ' Retrying automatically. Once the name is free, run /biff retry to try now.' : ''),
     )
   }
 
@@ -260,7 +265,15 @@ class Connection {
 
   // Serialize creation and shutdown with mail delivery, including across failed calls.
   request(input: string, signal?: AbortSignal): Promise<string> {
-    return this.enqueue((): Promise<string> => this.perform(input.trim(), signal))
+    return this.enqueue(async (): Promise<string> => {
+      try {
+        return await this.perform(input.trim(), signal)
+      } catch (error) {
+        if (error instanceof UnconfirmedSession || error instanceof MissingCli || error instanceof OwnerError)
+          this.lastFailure = error.message
+        throw error
+      }
+    })
   }
 
   private enqueue(work: () => Promise<string>): Promise<string> {

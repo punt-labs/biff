@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
+import { execFileSync, spawn, type ChildProcess, type ChildProcessByStdio } from 'node:child_process'
+import type { Readable, Writable } from 'node:stream'
 import { once } from 'node:events'
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createInterface } from 'node:readline'
@@ -113,7 +114,10 @@ process.exit(result.status || 1);
     const file = `${home}/session.jsonl`
     const header = { type: 'session', version: 3, id: 'pilot', cwd, timestamp: new Date().toISOString() }
     writeFileSync(file, JSON.stringify(header) + '\n')
-    const launch = () => {
+    const launch = (): {
+      pi: ChildProcessByStdio<Writable, Readable, null>
+      lines: AsyncIterator<string>
+    } => {
       const pi = spawn(piBin, ['--mode', 'rpc', '--session', file], {
         cwd,
         env: piEnv,
