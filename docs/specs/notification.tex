@@ -4850,8 +4850,15 @@ durable state afresh, so it absorbs an unseen $k$ ($EmitChannel$).
   watchState' = watchState
 \end{schema}
 
-$ToolCallRun$ is a tool call: the sender runs on one, so a kind that has
-exhausted its retries ($chanDormant$) may try again.
+$ToolCallRun$ is a tool call: the sender runs on one, so a kind whose
+notification send timed out twice ($chanDormant$) may try again.
+This bound concerns a send whose delivery is uncertain. A failed read of
+relay state precedes any send. It leaves the kind pending and schedules
+another read after one second, doubling the delay to a ceiling of thirty
+seconds with no attempt limit. Each kind has its own deadline. A shorter
+receipt deadline cannot advance that read. The abstract sender treats the
+wait for readable state as stuttering; it never enters $chanDormant$ on
+a read failure.
 
 \subsection{The client and the user: initialised, mesg, polling}
 
@@ -5519,8 +5526,8 @@ $\quad \land\; k \notin kindClosed \land winSent < rateLimit
 is \textsc{true} for the two talk kinds (227{,}926 product states) and for the
 mail and wall pair (882{,}198 product states).  The property says that no guard and no
 invariant of the state schema gets in the sender's way.  The $chanDormant$
-conjunct is the one condition the sender itself imposes: a kind that has
-exhausted its retries waits for an arrival, a tool call or a reconnect
+conjunct is the one condition the sender itself imposes: a kind whose
+send timed out twice waits for an arrival, a tool call or a reconnect
 (check~7).
 
 \paragraph{Check 5: bounded reachability.}  For each kind $k$ in the run,

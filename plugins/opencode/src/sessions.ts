@@ -446,7 +446,7 @@ export function sessions(host: Host): Sessions {
       activate(id)
       const active = await join(id, saved, signal)
       return (
-        'Automatic wake on. Any relay sender can spend model turns. Run /biff/wake off to stop.' +
+        'Automatic wake on. Any relay sender can spend model turns. Run /biff/wake-off to stop.' +
         (active ? '' : ' Biff unavailable. Reconnecting…') +
         warning
       )
