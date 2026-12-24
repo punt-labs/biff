@@ -507,6 +507,19 @@ void test('a disconnected mailbox stays disconnected for agent calls and remembe
   ])
 })
 
+void test('a preference write failure cannot leave wake and retries active after detach', async (): Promise<void> => {
+  const { service, run, host, key, attached } = fixture()
+  await run(connect)
+  await run({ ...connect, verb: 'wake' })
+  host.preference = async (): Promise<never> => {
+    throw Error('settings offline')
+  }
+  const reply = await service.run({ ...connect, verb: 'detach' }, host.stop, key, undefined, randomUUID())
+  assert.match(reply.text, /retry/i)
+  assert.equal(service.consent('a', required(attached[0]).id), undefined)
+  assert.equal(service.current('a', required(attached[0]).id), false)
+})
+
 void test('cold start arms one retry watcher, rechecks access and stops on detach', async (): Promise<void> => {
   const { host, run, state, attached, service } = fixture()
   const watches = new Map<string, string>()
