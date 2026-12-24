@@ -18,6 +18,7 @@ type Fixture = {
     removal: boolean
     confirmed: number
     failEnd: boolean
+    failMesg?: 'throw' | 'reject'
     closed: number
     failAck: boolean
   }
@@ -30,7 +31,14 @@ function fixture(): Fixture {
   const store = new Map<string, unknown>()
   const commands: [string, object][] = []
   const attached: Identity[] = []
-  const state = { fail: false, removal: false, confirmed: 0, failEnd: false, closed: 0, failAck: false }
+  const state: Fixture['state'] = {
+    fail: false,
+    removal: false,
+    confirmed: 0,
+    failEnd: false,
+    closed: 0,
+    failAck: false,
+  }
   const stop = new AbortController()
   const host: Parameters<typeof sessions>[0] = {
     cwd: '/repo',
@@ -84,10 +92,11 @@ function fixture(): Fixture {
         },
         async command(method: string, params: object = {}): ReturnType<Attachment['command']> {
           commands.push([method, params])
+          if (method === 'mesg' && state.failMesg === 'throw') throw Error('lost reply')
           if (state.failEnd && method === 'end') throw Error('failed end')
           if (method === 'write') throw Error('private text')
           return {
-            error: false,
+            error: method === 'mesg' && state.failMesg === 'reject',
             text: method === 'talk_read' ? '\n  \x1b[31mresult\x1b[0m\x07  \n' : '\x1b[31mresult\x1b[0m\x07',
             data: method === 'read' ? [{ id: identity.id }] : null,
             ...(method === 'talk_read' ? { batch_id: identity.id } : {}),
@@ -549,6 +558,26 @@ void test('denying background notification restoration leaves the mailbox usable
     setImmediate(resolve)
   })
   assert.deepEqual(commands.at(-1), ['mesg', { value: 'n' }])
+})
+
+void test('a failed notification command retries on the same attachment', async (t: import('node:test').TestContext): Promise<void> => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  for (const failure of ['throw', 'reject'] as const) {
+    const { run, commands, state, attached } = fixture()
+    await run(connect)
+    state.failMesg = failure
+    const reply = await run({ ...connect, verb: 'mesg', message: 'n' })
+    delete state.failMesg
+    t.mock.timers.tick(500)
+    await run({ ...connect, verb: 'who' })
+    assert.deepEqual(commands.slice(1), [
+      ['mesg', { value: 'n' }],
+      ['mesg', { value: 'n' }],
+      ['who', {}],
+    ])
+    assert.match(reply.text, /retrying/i)
+    assert.equal(attached.length, 1)
+  }
 })
 
 void test('a tool notification change replaces the terminal setting on reconnect', async (): Promise<void> => {

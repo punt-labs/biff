@@ -202,16 +202,20 @@ export function sessions(host: Host): Sessions {
       if (result.error) throw Error('Notification setting unavailable')
       current.notificationRetry = undefined
     } catch {
-      if (current.client.signal.aborted || host.stop.aborted || paused.has(id)) return
-      const timer = setTimeout((): void => {
-        void serialized(id, async (): Promise<void> => {
-          if (live.get(id) === current && current.notificationRetry === timer && !paused.has(id))
-            await restoreNotifications(id, current, owner, Math.min(delay * 2, 30000))
-        })
-      }, delay)
-      current.notificationRetry = timer
-      timer.unref?.()
+      retryNotifications(id, current, owner, delay)
     }
+  }
+  function retryNotifications(id: string, current: Live, owner: string, delay: number): void {
+    if (current.client.signal.aborted || host.stop.aborted || paused.has(id)) return
+    clearTimeout(current.notificationRetry)
+    const timer = setTimeout((): void => {
+      void serialized(id, async (): Promise<void> => {
+        if (live.get(id) === current && current.notificationRetry === timer && !paused.has(id))
+          await restoreNotifications(id, current, owner, Math.min(delay * 2, 30000))
+      })
+    }, delay)
+    current.notificationRetry = timer
+    timer.unref?.()
   }
   async function open(
     id: string,
@@ -523,7 +527,18 @@ export function sessions(host: Host): Sessions {
         : action.verb === 'mesg'
           ? { value: action.message }
           : args
-    const result = await client.command(method, verb === 'talk_read' ? { hold: true } : params, signal)
+    let result: Awaited<ReturnType<Attachment['command']>>
+    try {
+      result = await client.command(method, verb === 'talk_read' ? { hold: true } : params, signal)
+    } catch (error) {
+      if (verb !== 'mesg') throw error
+      retryNotifications(id, current, owner, 500)
+      return `Notification setting unconfirmed. Retrying automatically.${warning}`
+    }
+    if (verb === 'mesg' && result.error) {
+      retryNotifications(id, current, owner, 500)
+      warning += ' Notification setting pending. Retrying automatically.'
+    }
     if ((verb === 'read' || verb === 'talk_read') && !result.error) {
       const items = batch.safeParse(result.data)
       const ids = verb === 'talk_read' ? result.batch_id : items.data?.map((item: { id: string }) => item.id)
