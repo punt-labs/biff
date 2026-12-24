@@ -12831,3 +12831,19 @@ read permission before acknowledging the daemon request. A newer batch
 replaces the pending receipt. Retirement invalidates it, and it expires after
 one minute. Missing confirmation leaves mail available for another read.
 The receipt holds no message text. Talk uses a separate daemon operation.
+
+## DES-155: Keep one unconfirmed Talk batch for the same session run
+
+OpenCode requests `talk_read` with `hold: true`. The daemon finishes an
+initiated drain even if the client disconnects. It retains one result in
+memory for that session and run. Reading again returns the same batch ID
+and text until confirmation. New arrivals wait in the ordinary Talk queue.
+The paired terminal checks `talk_read` permission separately from mail and
+confirms through the daemon's existing acknowledgement endpoint.
+
+We rejected replaying a drain because it can also send queued lines or
+accept an invitation. Keeping the result avoids repeating those effects.
+Callers that omit `hold` retain their current behavior. An older daemon
+rejects the unknown parameter before draining. The client never falls back
+to a consuming read. A replacement run cannot recover the previous run's
+batch. A daemon restart or session expiry ends this in-memory guarantee.
