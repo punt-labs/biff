@@ -1,0 +1,7 @@
+mission: m-2026-12-23-021
+commit: a04b9129a7b2e9be6c1b50e5053d2f586653b0f6
+command: make check-plugin-opencode
+job: https://github.com/punt-labs/biff/actions/runs/51489479087/job/159121480225
+result: >-
+  All 105 OpenCode tests passed. The entry-point tests exercised MCP discovery
+  through the stdio bridge and rejected sockets outside the private directory.

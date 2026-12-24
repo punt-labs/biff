@@ -1,0 +1,8 @@
+mission: m-2026-12-23-025
+commit: a04b9129a7b2e9be6c1b50e5053d2f586653b0f6
+command: make check-plugin-pi
+job: https://github.com/punt-labs/biff/actions/runs/51489479087/job/159121480633
+result: >-
+  Six tests passed on Node 22.19.0, including identity isolation between two
+  sessions and reconnect handling after a lost response. Statement coverage
+  was 100 percent and branch coverage was 96 percent.

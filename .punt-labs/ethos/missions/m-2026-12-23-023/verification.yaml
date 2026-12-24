@@ -1,0 +1,8 @@
+mission: m-2026-12-23-023
+commit: a04b9129a7b2e9be6c1b50e5053d2f586653b0f6
+command: make check-plugin-opencode
+job: https://github.com/punt-labs/biff/actions/runs/51489479087/job/159121480225
+result: >-
+  The compiler and SDK checks passed. Conformance checked 14 runtime files.
+  The renderer test verified measured width and ignored clicks on destroyed nodes.
+  Statement coverage was 89.14 percent.
