@@ -23,8 +23,8 @@
         "platforms": {
           "linux-amd64": {
             "bundle": "biff-handoff-linux-amd64.tar.gz",
-            "sha256": "e508148c2d7a2be3b3645f0dd32237546c2116f40e14a8d977f3de698675d4a6",
-            "url": "https://github.com/punt-labs/biff/releases/download/handoff-runtime-v2/biff-handoff-linux-amd64.tar.gz",
+            "sha256": "2bcca99b14f34590bb3b2eaf22a245d4da284da1d5fd518b416554d55d7d542a",
+            "url": "https://github.com/punt-labs/biff/releases/download/handoff-runtime-v3/biff-handoff-linux-amd64.tar.gz",
             "path": [
               "{runtime}/bin",
               "{runtime}/node/bin"

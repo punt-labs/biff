@@ -1,5 +1,5 @@
 {
-  "opencode": { "statements": 86.13, "branches": 83.44, "functions": 80.48 },
-  "pi": { "statements": 100, "branches": 93.15, "functions": 100 },
+  "opencode": { "statements": 86.24, "branches": 83.49, "functions": 80.64 },
+  "pi": { "statements": 100, "branches": 96, "functions": 100 },
   "devin": { "statements": 100, "branches": 97.82, "functions": 100 }
 }
