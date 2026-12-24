@@ -120,7 +120,7 @@ class Hosts:
         elif host == "claude":
             self.installed[host] = self.claude_version
         elif host == "devin":
-            self.installed[host] = "biff (local) punt-labs/biff#devin-plugin"
+            self.installed[host] = "biff (local) punt-labs/biff#plugins/devin"
         else:
             self.installed[host] = argv[2] if host == "pi" else argv[3]
             if host == "pi" and Path(argv[2]).is_absolute():
@@ -183,7 +183,7 @@ def test_local_and_pinned(hosts: Hosts) -> None:
     installer(*HOSTS).install()
     assert f"claude plugin marketplace add {URL}" in hosts.mutations
     assert "claude plugin install biff@punt-labs --scope user" in hosts.mutations
-    assert "devin plugins install punt-labs/biff#devin-plugin --local --yes" in (
+    assert "devin plugins install punt-labs/biff#plugins/devin --local --yes" in (
         hosts.mutations
     )
     assert f"pi install {PI} --no-approve" in hosts.mutations
@@ -245,19 +245,19 @@ def test_devin_normalized_source_requires_local_receipt(
     hosts: Hosts, version: str
 ) -> None:
     hosts.installed["devin"] = (
-        f"  biff   {version}  https://github.com/punt-labs/biff#devin-plugin"
+        f"  biff   {version}  https://github.com/punt-labs/biff#plugins/devin"
     )
     change = installer("devin")
     with pytest.raises(RuntimeError, match=r"local.*stays unmanaged"):
         change.install()
-    HarnessReceipt("devin").record("punt-labs/biff#devin-plugin")
+    HarnessReceipt("devin").record("punt-labs/biff#plugins/devin")
     change.verify()
     assert not hosts.mutations
 
 
 def test_devin_header_does_not_hide_explicit_local_source(hosts: Hosts) -> None:
     hosts.installed["devin"] = (
-        "Installed plugins\n\n  • biff (local) punt-labs/biff#devin-plugin active"
+        "Installed plugins\n\n  • biff (local) punt-labs/biff#plugins/devin active"
     )
     change = installer("devin")
     assert not change.preflight(automatic=True)
@@ -290,7 +290,7 @@ def test_devin_rollback_after_local_registration(
         if argv[1:3] == ("plugins", "install"):
             assert argv[-2:] == ("--local", "--yes")
             hosts.installed["devin"] = (
-                "  biff  unversioned  https://github.com/punt-labs/biff#devin-plugin"
+                "  biff  unversioned  https://github.com/punt-labs/biff#plugins/devin"
             )
             raise RuntimeError("failed after registration")
         return result
@@ -562,7 +562,7 @@ def test_foreign_spec_after_install(hosts: Hosts) -> None:
     assert (Path.home() / ".punt-labs/biff/plugins/pi.json").exists()
 
 
-DEVIN_SOURCE = "https://github.com/punt-labs/biff#devin-plugin"
+DEVIN_SOURCE = "https://github.com/punt-labs/biff#plugins/devin"
 
 
 def test_devin_manager_then_account_update(
@@ -604,7 +604,7 @@ def test_devin_manager_then_account_update(
         f"biff v1.1.0 {DEVIN_SOURCE}x",
         f"biff v1.1.0 {DEVIN_SOURCE}\nbiff v1.1.0 /checkout",
         "biff v1.1.0 /checkout",
-        "biff (cloud) v1.1.0 punt-labs/biff#devin-plugin",
+        "biff (cloud) v1.1.0 punt-labs/biff#plugins/devin",
         f"biff v1.20.0 {DEVIN_SOURCE}",
         f"biff unversioned {DEVIN_SOURCE}",
     ],
@@ -673,7 +673,7 @@ elif command == 'auth login':
 elif command == 'plugins list':
     print(state.read_text())
 elif command == 'update':
-    state.write_text('biff v1.0.0 https://github.com/punt-labs/biff#devin-plugin')
+    state.write_text('biff v1.0.0 https://github.com/punt-labs/biff#plugins/devin')
 elif command == 'plugins update biff':
     state.write_text(state.read_text().replace('1.0.0', '1.2.3'))
 else:
@@ -760,7 +760,7 @@ def test_devin_upgrade_preserves_explicit_scope(hosts: Hosts) -> None:
     assert not cloud.upgrade(bool, dry_run=True)
     assert not cloud.upgrade(lambda _: pytest.fail("cloud prompt"), dry_run=False)
     hosts.installed["devin"] = f"biff v1.2.3 {DEVIN_SOURCE}"
-    HarnessReceipt("devin").record("punt-labs/biff#devin-plugin")
+    HarnessReceipt("devin").record("punt-labs/biff#plugins/devin")
     assert not installer("devin").upgrade(bool, dry_run=False)
     assert not hosts.mutations
 

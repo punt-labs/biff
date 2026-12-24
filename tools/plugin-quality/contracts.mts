@@ -26,7 +26,6 @@ export function owner(file: string): Host {
   if (file.startsWith('plugins/pi/')) return 'pi'
   if (
     file.startsWith('plugins/devin/scripts/') ||
-    file.startsWith('devin-plugin/scripts/') ||
     file === 'tests/fixtures/devin_wake.mjs' ||
     file.startsWith('tools/plugin-quality/')
   )

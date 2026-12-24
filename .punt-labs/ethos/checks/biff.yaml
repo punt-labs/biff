@@ -43,7 +43,7 @@ checks:
     timeout: 30s
   - name: shellcheck-embedded-commit
     stage: commit
-    files: ["devin-plugin/hooks.json"]
+    files: ["plugins/devin/hooks.json"]
     adapter: make
     target: lint
     on_fail: block

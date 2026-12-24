@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 
-@pytest.mark.parametrize("tree", ["devin-plugin", "plugins/devin", "plugins/opencode"])
+@pytest.mark.parametrize("tree", ["plugins/devin", "plugins/opencode"])
 def test_devin_archive_rejects_dirty_tree(tmp_path: Path, tree: str) -> None:
     shutil.copyfile(Path(__file__).parents[1] / "Makefile", tmp_path / "Makefile")
 

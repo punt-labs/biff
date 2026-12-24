@@ -32,21 +32,8 @@ daemon or cross-host messaging is exercised here.
 Edit [Devin](devin/), [OpenCode](opencode/) or [Pi](pi/) here. Claude Code
 continues to use [plugin/](../plugin/) for development and installation.
 
-Devin installs `punt-labs/biff#devin-plugin`. Its upgrade check recognizes
-that exact source. Keep `devin-plugin/` as a self-contained distribution.
-Edit only `plugins/devin/`, including its hidden manifests. From the repository
-root, stage your source changes and generate the distribution:
-
-```sh
-git add plugins/devin
-make sync-devin
-make check-devin
-```
-
-The sync command applies the staged changes to the distribution and stages
-the result. Commit both directories together. `make lint` and release
-preparation compare their Git trees, including hidden files and executable
-bits. Release preparation stamps both manifests with the project version.
+Devin installs directly from `punt-labs/biff#plugins/devin`. Its manifest,
+hooks, scripts, skills and proxy profile ship together.
 
 ## Validate a candidate
 
@@ -81,8 +68,8 @@ differs, inspect `devin plugins info biff` before changing the registration.
 Check `biff doctor` for a daemon version mismatch.
 
 Ship the compatible daemon, CLI and profile first. Keep the Claude marketplace
-on `plugin/` and the [Devin URL](https://github.com/punt-labs/biff/tree/main/devin-plugin)
-on `devin-plugin/`. Verify installs and upgrades on real hosts before recording
+on `plugin/` and the [Devin URL](https://github.com/punt-labs/biff/tree/main/plugins/devin)
+on `plugins/devin/`. Verify installs and upgrades on real hosts before recording
 a tier. Roll back consumers to their previous compatible tag before reverting
 the daemon. Restore a managed profile with `biff proxy-profile rollback`.
 Retire a legacy path only after its consumers migrate and their owners agree.

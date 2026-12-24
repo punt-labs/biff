@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Devin installs directly from `punt-labs/biff#plugins/devin`. Reinstall
+  existing Devin registrations from the new source.
+
 ### Fixed
 
 - Devin requests its own Biff session in Claude-default checkouts.

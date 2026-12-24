@@ -25,7 +25,7 @@ from biff.wire.session_routing import SessionRouting
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Iterator
 
-_SURFACE = Path(__file__).resolve().parent.parent / "devin-plugin"
+_SURFACE = Path(__file__).resolve().parent.parent / "plugins/devin"
 _CONFIG = ".punt-labs/biff/config.local.yaml"
 _IDENTITY = ".punt-labs/ethos/identities/devin.yaml"
 _SESSIONS = ".punt-labs/biff/devin"

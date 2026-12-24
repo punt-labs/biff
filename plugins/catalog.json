@@ -11,8 +11,8 @@
       "minimum_proxy_version": "0.7.0"
     },
     "devin": {
-      "distribution": "devin-plugin",
-      "resource": "devin-plugin/profile/devin.toml",
+      "distribution": "plugins/devin",
+      "resource": "plugins/devin/profile/devin.toml",
       "schema_versions": [1],
       "minimum_proxy_version": "0.7.0"
     }
@@ -41,7 +41,7 @@
     },
     "devin": {
       "source": "plugins/devin",
-      "published_root": "devin-plugin",
+      "published_root": "plugins/devin",
       "install": "git-subdir",
       "version_source": "pyproject.toml#project.version",
       "host_minimum": ["plugins", "stdio-mcp", "SessionStart"],
