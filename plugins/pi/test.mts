@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test, { type TestContext } from 'node:test'
@@ -39,6 +39,7 @@ function host(t: TestContext): Fixture {
   })
   process.env = {
     ...process.env,
+    HOME: cwd,
     PATH: `${cwd}:${process.env.PATH}`,
     BIFF_SESSION: 'someone-else',
     CLAUDE_CODE_SESSION_ID: 'inherited',
@@ -89,6 +90,10 @@ if (args[2] === 'new' && fs.existsSync('lost')) {
   process.exit(1);
 }
 if (fs.existsSync('fail')) process.exit(1);
+if (args[2] === 'ls') {
+  console.log(fs.existsSync('sessions') ? fs.readFileSync('sessions','utf8') : '[]');
+  process.exit(0);
+}
 if (args[2] === 'read' && fs.existsSync('large')) console.log('x'.repeat(300000));
 else if (args[0] === '--json' && !fs.existsSync('invalid')) {
   const n = fs.readFileSync('log','utf8').trim().split('\\n').length;
@@ -110,6 +115,105 @@ else if (args[0] === '--json' && !fs.existsSync('invalid')) {
       })
   return { session, calls, tools, notices, cwd }
 }
+
+await test('invalid and unwritable preferences are visible and never enable a session', async (t: TestContext) => {
+  const { session, calls, cwd, notices } = host(t)
+  const a = session('a')
+  await a.command('disconnect')
+  await a.shutdown()
+  const dir = join(cwd, '.punt-labs', 'biff', 'pi')
+  writeFileSync(join(dir, required(readdirSync(dir)[0])), 'invalid')
+  const resumed = session('a')
+  await assert.rejects(resumed.who(), /connect/)
+  assert.match(required(notices.at(-1)).message, /Cannot read/)
+  rmSync(dir, { recursive: true })
+  writeFileSync(dir, '')
+  await resumed.command('connect')
+  assert.match(required(notices.at(-1)).message, /not saved/)
+  assert.deepEqual(calls(), [])
+})
+
+await test('recovery checks a confirmed ID and name, and backs off until the CLI returns', async (t: TestContext) => {
+  const { session, calls, cwd, notices } = host(t)
+  const a = session('a')
+  await a.command('connect')
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  writeFileSync(`${cwd}/fail`, '')
+  await a.command('plan confidential')
+  for (const delay of [1000, 2000, 4000, 8000, 16000, 32000, 60000, 60000]) {
+    const count = calls().length
+    t.mock.timers.tick(delay - 1)
+    await a.command('status')
+    assert.match(required(notices.at(-1)).message, /reconnecting/)
+    assert.equal(calls().length, count)
+    t.mock.timers.tick(1)
+    await a.command('status')
+    assert.equal(calls().length, count + 1)
+    assert.equal(required(calls().at(-1))[2], 'ls')
+  }
+  rmSync(`${cwd}/fail`)
+  writeFileSync(`${cwd}/sessions`, '{}')
+  await a.command('retry')
+  assert.match(required(notices.at(-1)).message, /unconfirmed/)
+  writeFileSync(
+    `${cwd}/sessions`,
+    JSON.stringify([{ id: 'cli-0000000000000001', name: calls()[0]?.[4], state: 'live' }]),
+  )
+  t.mock.timers.tick(60000)
+  await a.who()
+  assert.equal(calls().filter((args: string[]) => args[2] === 'new').length, 1)
+  assert.equal(calls().filter((args: string[]) => args[2] === 'plan').length, 1)
+  await a.shutdown()
+})
+
+await test('resume restores on and off independently of shutdown and other sessions', async (t: TestContext) => {
+  const { session, calls, notices } = host(t)
+  const a = session('a')
+  await a.command('connect')
+  await a.shutdown()
+  const b = session('b')
+  await assert.rejects(b.who(), /connect/)
+  const resumed = session('a')
+  assert.equal(required((await resumed.who()).content[0]).text, 'data')
+  await resumed.command('disconnect')
+  await resumed.shutdown()
+  const count = calls().length
+  const off = session('a')
+  await off.command('status')
+  assert.match(required(notices.at(-1)).message, /off/)
+  await off.command('retry')
+  await assert.rejects(off.who(), /connect/)
+  assert.equal(calls().length, count)
+})
+
+await test('outage retries after a failed write without replaying mail', async (t: TestContext) => {
+  const { session, calls, cwd, notices } = host(t)
+  const a = session('a')
+  await a.command('connect')
+  writeFileSync(`${cwd}/fail`, '')
+  await a.command('write kai private')
+  assert.match(required(notices.at(-1)).message, /retrying/)
+  rmSync(`${cwd}/fail`)
+  await new Promise<void>((resolve: () => void) => setTimeout(resolve, 1500))
+  await a.who()
+  assert.equal(calls().filter((args: string[]) => args[2] === 'new').length, 2)
+  assert.equal(calls().filter((args: string[]) => args[2] === 'write').length, 1)
+  await a.shutdown()
+})
+
+await test('offline disconnect survives restart and denies commands even if end fails', async (t: TestContext) => {
+  const { session, calls, cwd, notices } = host(t)
+  const a = session('a')
+  await a.command('connect')
+  writeFileSync(`${cwd}/fail`, '')
+  await a.command('disconnect')
+  assert.match(required(notices.at(-1)).message, /off/)
+  rmSync(`${cwd}/fail`)
+  await assert.rejects(a.who(), /connect/)
+  await a.shutdown()
+  await assert.rejects(session('a').who(), /connect/)
+  assert.equal(calls().filter((args: string[]) => args[2] === 'new').length, 1)
+})
 
 await test('a lost response blocks queued reconnects and never ends an unconfirmed session', async (t: TestContext) => {
   const { session, notices, cwd, calls } = host(t)
@@ -163,6 +267,7 @@ await test('a missing Biff binary reports the setup requirement without binding'
   await a.command('connect')
   assert.match(required(notices.at(-1)).message, /install Biff and make sure `biff` is on PATH/)
   await assert.rejects(a.who(), /connect/)
+  await a.shutdown()
 })
 
 await test('two Pi sessions share a process but never a Biff identity', async (t: TestContext) => {

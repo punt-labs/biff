@@ -118,7 +118,7 @@ process.exit(result.status || 1);
     children.push(pi)
     const lines = createInterface({ input: pi.stdout })[Symbol.asyncIterator]()
     async function request(type: string, message?: string, expectError: boolean = false): Promise<unknown> {
-      pi.stdin.write(JSON.stringify({ type, message }) + '\n')
+      if (type !== 'await_recovery') pi.stdin.write(JSON.stringify({ type, message }) + '\n')
       while (true) {
         const line = await lines.next()
         assert.ok(!line.done, 'Pi exited early')
@@ -158,7 +158,7 @@ process.exit(result.status || 1);
       [peer.id, orphan.id].sort((a: string, b: string) => a.localeCompare(b)),
     )
     biff('--session', peer.id, 'session', 'end', orphan.id)
-    const connected = await command('retry')
+    const connected = checked(Type.String(), await request('await_recovery'))
     assert.match(connected, /Connected: cli-/)
     const sessions = list()
     assert.equal(sessions.length, 2)
