@@ -48,7 +48,7 @@ function fixture(): Fixture {
     async authorize(id: string): Promise<void> {
       if (id === 'blocked') throw Error('denied')
     },
-    get: async (id) => store.get(id),
+    get: async (id: string) => store.get(id),
     async set(id: string, record: Parameters<SessionHost['set']>[1]): Promise<void> {
       if (record) store.set(id, record)
       else if (state.removal) throw Error('storage offline')
@@ -111,7 +111,7 @@ void test('cancellation before dispatch never creates an entry for an unexecuted
   const { run, host, service, key, commands } = fixture()
   await run(connect)
   const recorded: string[] = []
-  host.record = async (_, text) => {
+  host.record = async (_: Action, text: string) => {
     recorded.push(text)
   }
   const stop = new AbortController()
@@ -121,7 +121,7 @@ void test('cancellation before dispatch never creates an entry for an unexecuted
   await service.run({ ...connect, verb: 'read' }, stop.signal, key)
   assert.deepEqual(recorded, [])
   assert.deepEqual(
-    commands.map(([name]) => name),
+    commands.map(([name]: [string, object]) => name),
     ['status'],
   )
 })
@@ -131,7 +131,7 @@ void test('retrying an unconfirmed read uses the same session message ID for the
   await run(connect)
   state.failAck = true
   const ids: (string | undefined)[] = []
-  host.record = async (_, text, _width, id) => {
+  host.record = async (_: Action, text: string, _width: number | undefined, id: string | undefined) => {
     if (text === 'result') ids.push(id)
   }
   await run({ ...connect, verb: 'read' })
@@ -148,13 +148,13 @@ void test('failed session persistence leaves the batch unread and never retries 
   const reply = await run({ ...connect, verb: 'read' })
   assert.match(reply.text, /result.*could not save/s)
   assert.equal(state.confirmed, 0)
-  assert.equal(commands.filter(([method]) => method === 'read').length, 1)
+  assert.equal(commands.filter(([method]: [string, object]) => method === 'read').length, 1)
 })
 
 void test('an unpaired caller, failed pairing and passive snapshots cannot add history', async () => {
   const { run, host, store } = fixture()
   const recorded: string[] = []
-  host.record = async (_, text) => {
+  host.record = async (_: Action, text: string) => {
     recorded.push(text)
   }
   store.set('a', { id: randomUUID(), run: randomUUID(), user: 'opencode' })
@@ -180,7 +180,7 @@ void test('wake toggles immediately, is bound to this profile and clears on deta
   assert.equal(snapshot.parse(JSON.parse((await run({ ...connect, verb: 'snapshot' })).text)).wake, true)
   assert.equal((await run(toggle)).text, 'Automatic wake off.')
   assert.equal(
-    commands.some(([name]) => name === 'wake'),
+    commands.some(([name]: [string, object]) => name === 'wake'),
     false,
   )
   await run(toggle)
@@ -204,7 +204,7 @@ void test('revoking wake permission blocks dispatch but cannot prevent switching
 void test('wake cannot be enabled if background permission checks would fail', async () => {
   const { run, host } = fixture()
   await run(connect)
-  host.authorize = async (_, verb) => {
+  host.authorize = async (_: string, verb: string) => {
     if (verb === 'snapshot') throw Error('no background access')
   }
   assert.match((await run({ ...connect, verb: 'wake' })).text, /denied/i)
@@ -214,7 +214,7 @@ void test('a failed acknowledgement displays the batch with a warning without re
   await run(connect)
   state.failAck = true
   const recorded: string[] = []
-  host.record = async (_, text) => {
+  host.record = async (_: Action, text: string) => {
     recorded.push(text)
   }
   const { text } = await run({ ...connect, verb: 'read' })
@@ -223,7 +223,7 @@ void test('a failed acknowledgement displays the batch with a warning without re
   assert.match(text, /result/)
   assert.match(text, /unconfirmed/i)
   assert.doesNotMatch(text, /private detail/)
-  assert.equal(commands.filter(([verb]) => verb === 'read').length, 1)
+  assert.equal(commands.filter(([verb]: [string, object]) => verb === 'read').length, 1)
 })
 void test('knowing another session ID never authorizes its mailbox', async () => {
   const { run, commands } = fixture()
@@ -236,7 +236,7 @@ void test('knowing another session ID never authorizes its mailbox', async () =>
 
 void test('two sessions have distinct daemon identities and simultaneous connects are idempotent', async () => {
   const { run, attached } = fixture()
-  await Promise.all(['a', 'b', 'a'].map((sessionID) => run({ sessionID, verb: 'connect' })))
+  await Promise.all(['a', 'b', 'a'].map((sessionID: string) => run({ sessionID, verb: 'connect' })))
   assert.equal(attached.length, 2)
   assert.notEqual(required(attached[0]).id, required(attached[1]).id)
   assert.deepEqual(await run({ sessionID: 'a', verb: 'who' }), { text: 'result' })
@@ -583,7 +583,7 @@ void test('a cancelled queue entry never starts an approval', async () => {
 
 void test('an agent-created mailbox requires separate pairing permission for a new client', async () => {
   const { host, service, run } = fixture()
-  host.authorize = async (_, verb) => {
+  host.authorize = async (_: string, verb: string) => {
     if (verb === 'pair') throw Error('unverified client')
   }
   await service.call('a', 'who', {}, new AbortController().signal)
@@ -592,7 +592,7 @@ void test('an agent-created mailbox requires separate pairing permission for a n
 
 void test('recipient grants apply to both accepted spellings', async () => {
   const { service, host } = fixture()
-  host.authorize = async (_, verb, to) => {
+  host.authorize = async (_: string, verb: string, to: string | undefined) => {
     if (to === 'kai:tty2') throw Error(`blocked ${verb}`)
   }
   for (const name of ['write', 'talk', 'finger']) {
@@ -607,7 +607,7 @@ void test('disconnect invalidates the current generation until a newer binding r
   const { run, host, service, attached } = fixture()
   let close: () => void = () => assert.fail('No active attachment')
   const attach = required(host.attach)
-  host.attach = async (...args) => {
+  host.attach = async (...args: Parameters<typeof attach>) => {
     const connection = await attach(...args)
     close = connection.close
     return connection

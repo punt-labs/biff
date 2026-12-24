@@ -71,7 +71,7 @@ void test(
     assert.ok(
       catalog
         .parse(await request('tools/list', 6))
-        .result.tools.some((tool) => tool.name === 'read_messages'),
+        .result.tools.some((tool: { name: string }) => tool.name === 'read_messages'),
     )
     assert.deepEqual(await request('unknown', 7), {
       jsonrpc: '2.0',
@@ -98,7 +98,7 @@ void test('renderer honors measured width and toggles only on the live heading',
       insert: (_: unknown, value: () => unknown): unknown => value(),
     },
   })
-  const { statusNode } = await import('../src/renderer.ts')
+  const { statusNode, activity, textNode } = await import('../src/renderer.ts')
   const root = {
     on: (name: string, measure: () => void): void => {
       assert.equal(name, 'layout-changed')
@@ -133,5 +133,57 @@ void test('renderer honors measured width and toggles only on the live heading',
     assert.equal(toggle.mock.callCount(), 1)
     dispose()
     assert.equal(root.off.mock.callCount(), 1)
+  })
+  node.isDestroyed = false
+  const measured = t.mock.fn()
+  const remove = t.mock.fn()
+  const tool = {
+    type: 'tool',
+    name: 'biff_who',
+    state: { status: 'completed', content: [{ type: 'text', text: 'kai:tty1' }] },
+  }
+  const list = t.mock.fn(() => [{ type: 'assistant', content: [tool, tool, tool] }])
+  const panel = {
+    renderer: { root, height: 3 },
+    theme: { text: { base: 'white', muted: 'gray', feedback: { success: { base: 'green' } } } },
+    ui: {
+      router: { current: () => ({ type: 'session', sessionID: 'active' }) },
+      slot: ({ render }: { render(input: { sessionID: string }): unknown }) => {
+        assert.equal(render({ sessionID: 'other' }), node)
+        assert.equal(list.mock.callCount(), 0)
+        assert.equal(render({ sessionID: 'active' }), node)
+        return remove
+      },
+    },
+    keymap: {
+      commands: () => [{ id: 'session.verbosity.cycle', title: 'Verbosity: High' }],
+      layer: (build: () => { enabled(): boolean; commands: { run(): void | false }[] }): void => {
+        const layer = build()
+        if (layer.enabled()) {
+          assert.equal(layer.commands.length, 2)
+          for (const command of layer.commands) assert.equal(command.run(), undefined)
+        }
+      },
+    },
+    data: { session: { message: { list } } },
+  }
+  createRoot((dispose: () => void): void => {
+    const context = panel as unknown as Parameters<typeof activity>[0]
+    assert.equal(
+      textNode(context, () => [[{ text: 'Online', tone: 'success', bold: true }]]),
+      node,
+    )
+    assert.deepEqual(properties.get('style'), { fg: 'green', bold: true })
+    const detach = activity(context, measured)
+    assert.equal(list.mock.callCount(), 1)
+    assert.equal(properties.get('height'), 2)
+    assert.deepEqual(
+      measured.mock.calls.map((call: { arguments: unknown[] }) => call.arguments),
+      [[50], [50]],
+    )
+    detach()
+    dispose()
+    assert.equal(remove.mock.callCount(), 1)
+    assert.equal(root.off.mock.callCount(), 3)
   })
 })

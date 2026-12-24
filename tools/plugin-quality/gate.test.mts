@@ -42,7 +42,7 @@ void test('type-aware lint catches an unhandled promise, unsafe JSON, empty catc
   writeFileSync(join(cwd, 'tsconfig.json'), '{"compilerOptions":{"strict":true,"target":"ES2023"}}')
   writeFileSync(
     join(cwd, 'fixture.ts'),
-    `import 'bun:ffi'; Promise.resolve(1); const x = JSON.parse('[]'); try { x() } catch {} function implicit(){return 1}`,
+    `import 'bun:ffi'; Promise.resolve(1); const x = JSON.parse('[]'); try { x() } catch {} function implicit(arg){return arg}`,
   )
   const engine = new ESLint({
     cwd,
@@ -53,13 +53,14 @@ void test('type-aware lint catches an unhandled promise, unsafe JSON, empty catc
   })
   const [result] = await engine.lintFiles(['fixture.ts'])
   assert.ok(result)
-  const rules = result.messages.map((message) => message.ruleId)
+  const rules = result.messages.map((message: { ruleId: string | null }) => message.ruleId)
   for (const id of [
     '@typescript-eslint/no-floating-promises',
     '@typescript-eslint/no-unsafe-assignment',
     'no-empty',
     'no-restricted-imports',
     'no-restricted-syntax',
+    '@typescript-eslint/typedef',
   ])
     assert.ok(rules.includes(id), id)
 })
@@ -77,7 +78,10 @@ void test('actual strict options catch unchecked indexing and unused declaration
   assert.ok(options)
   const compiler = ts.createCompilerHost(options)
   const getSource = compiler.getSourceFile.bind(compiler)
-  compiler.getSourceFile = (file, ...args) =>
+  compiler.getSourceFile = (
+    file: string,
+    ...args: Parameters<typeof getSource> extends [string, ...infer Rest] ? Rest : never
+  ) =>
     file === name
       ? ts.createSourceFile(
           name,
@@ -88,9 +92,9 @@ void test('actual strict options catch unchecked indexing and unused declaration
   const program = ts.createProgram([name], options, compiler)
   const codes = program
     .getSemanticDiagnostics(program.getSourceFile(name))
-    .map((diagnostic) => diagnostic.code)
+    .map((diagnostic: ts.Diagnostic) => diagnostic.code)
   assert.ok(codes.includes(2322), 'possibly undefined element')
-  assert.equal(codes.filter((code) => code === 6133).length, 2)
+  assert.equal(codes.filter((code: number) => code === 6133).length, 2)
 })
 
 void test('inventory rejects an unknown file, missing lint input, disabled strict mode and a missing package export', (): void => {

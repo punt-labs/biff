@@ -48,13 +48,13 @@ function host(t: TestContext): Fixture {
   const tools: Record<string, Tool> = {}
   const notices: Notice[] = []
   biff({
-    on: (name, handler) => {
+    on: (name: Parameters<Host['on']>[0], handler: Hook): void => {
       hooks[name] = handler
     },
-    registerCommand: (name, spec) => {
+    registerCommand: (name: string, spec: Parameters<Host['registerCommand']>[1]) => {
       commands[name] = spec
     },
-    registerTool: (tool) => {
+    registerTool: (tool: Tool) => {
       tools[tool.name] = tool
     },
   })
@@ -63,7 +63,7 @@ function host(t: TestContext): Fixture {
       cwd,
       sessionManager: { getSessionId: () => id },
       ui: {
-        notify: (message, severity) => {
+        notify: (message: string, severity: 'info' | 'warning' | 'error' | undefined) => {
           notices.push({ message, severity })
         },
       },
@@ -103,7 +103,7 @@ else if (args[0] === '--json' && !fs.existsSync('invalid')) {
     readFileSync(`${cwd}/log`, 'utf8')
       .split('\n')
       .filter(Boolean)
-      .map((line) => {
+      .map((line: string) => {
         const value: unknown = JSON.parse(line)
         assert.ok(Value.Check(args, value))
         return value
@@ -111,7 +111,7 @@ else if (args[0] === '--json' && !fs.existsSync('invalid')) {
   return { session, calls, tools, notices, cwd }
 }
 
-await test('a lost response blocks queued reconnects and never ends an unconfirmed session', async (t) => {
+await test('a lost response blocks queued reconnects and never ends an unconfirmed session', async (t: TestContext) => {
   const { session, notices, cwd, calls } = host(t)
   const a = session('a')
   writeFileSync(`${cwd}/lost`, '')
@@ -132,7 +132,7 @@ await test('a lost response blocks queued reconnects and never ends an unconfirm
   }
 })
 
-await test('a mismatched response cannot authorize cleanup, even across reload', async (t) => {
+await test('a mismatched response cannot authorize cleanup, even across reload', async (t: TestContext) => {
   const { session, calls, cwd } = host(t)
   writeFileSync(`${cwd}/foreign`, '')
   for (let i = 0; i < 2; i++) {
@@ -145,7 +145,7 @@ await test('a mismatched response cannot authorize cleanup, even across reload',
   assert.deepEqual(calls()[0], calls()[1])
 })
 
-await test('display a large mail batch without dropping acknowledged output', async (t) => {
+await test('display a large mail batch without dropping acknowledged output', async (t: TestContext) => {
   const { session, notices, cwd } = host(t)
   const a = session('a')
   writeFileSync(`${cwd}/large`, '')
@@ -155,7 +155,7 @@ await test('display a large mail batch without dropping acknowledged output', as
   await a.shutdown()
 })
 
-await test('a missing Biff binary reports the setup requirement without binding', async (t) => {
+await test('a missing Biff binary reports the setup requirement without binding', async (t: TestContext) => {
   const { session, notices, cwd } = host(t)
   rmSync(`${cwd}/biff`)
   process.env.PATH = cwd
@@ -165,7 +165,7 @@ await test('a missing Biff binary reports the setup requirement without binding'
   await assert.rejects(a.who(), /connect/)
 })
 
-await test('two Pi sessions share a process but never a Biff identity', async (t) => {
+await test('two Pi sessions share a process but never a Biff identity', async (t: TestContext) => {
   const { session, calls, tools } = host(t)
   const a = session('a'),
     b = session('b')
@@ -202,7 +202,7 @@ await test('two Pi sessions share a process but never a Biff identity', async (t
   ])
 })
 
-await test('reject invalid bindings and unsafe verbs, redact errors, cancel and drain on shutdown', async (t) => {
+await test('reject invalid bindings and unsafe verbs, redact errors, cancel and drain on shutdown', async (t: TestContext) => {
   const { session, calls, notices, cwd } = host(t)
   const a = session('a')
   writeFileSync(`${cwd}/invalid`, '')

@@ -1,3 +1,4 @@
+import type { Rows } from './footer.ts'
 import { Plugin } from '@opencode/plugin/tui'
 import type { Context, KeymapCommand, KeymapLayer } from '@opencode/plugin/tui/context'
 import { address, request } from './mail.ts'
@@ -89,7 +90,7 @@ export default Plugin.define({
       const sessionID = current()
       if (!sessionID) return notice('Open an existing session first.')
       if (verb === 'toggle') {
-        await updateView((draft): void => {
+        await updateView((draft: { open: boolean }): void => {
           draft.open = !draft.open
         }).catch(() => notice('Could not save Biff sidebar preference.'))
         return
@@ -139,7 +140,7 @@ export default Plugin.define({
             result.text
               .split('\n')
               .map((line: string): string => line.trim().split(/\s+/, 1)[0] ?? '')
-              .filter((value) => address.safeParse(value).success),
+              .filter((value: string) => address.safeParse(value).success),
           )
         if (verb === 'detach') recipients.delete(sessionID)
         if (current() !== sessionID) return
@@ -170,12 +171,16 @@ export default Plugin.define({
             const id = current()
             const selected = await dialog.select({
               title: 'Biff',
-              options: menu.map(([, value, description]) => ({ title: value, value, description })),
+              options: menu.map(([, value, description]: (typeof menu)[number]) => ({
+                title: value,
+                value,
+                description,
+              })),
             })
             if (selected && id === current()) await run(selected)
           },
         },
-        ...menu.map(([, verb, title]): KeymapCommand => ({
+        ...menu.map(([, verb, title]: (typeof menu)[number]): KeymapCommand => ({
           id: `biff.${verb}`,
           title,
           group: 'Biff',
@@ -193,22 +198,23 @@ export default Plugin.define({
     }
     if (typeof ctx.ui.slot === 'function') {
       return import('./renderer.ts')
-        .then(({ textNode, statusNode, activity }): (() => void) => {
+        .then(({ textNode, statusNode, activity }: typeof import('./renderer.ts')): (() => void) => {
           const removeActivity = activity(ctx, (width: number): void => {
             contentWidth = width
           })
           const dispose = mount(
             ctx,
             current,
-            (verb, show, signal) => run(verb, undefined, show, signal),
+            (verb: string, show: (text: string) => void, signal: AbortSignal | undefined) =>
+              run(verb, undefined, show, signal),
             status,
             panelName,
-            (rows) => textNode(ctx, rows),
-            (placement, rows) =>
+            (rows: () => Rows) => textNode(ctx, rows),
+            (placement: import('./footer.ts').Placement, rows: (width: number, open?: boolean) => Rows) =>
               statusNode(
                 ctx,
                 placement,
-                (width) => rows(width, view.open),
+                (width: number) => rows(width, view.open),
                 () => {
                   void run('toggle')
                 },

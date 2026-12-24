@@ -1,3 +1,5 @@
+import type { TestContext } from 'node:test'
+import type { Segment } from '../src/footer.ts'
 import assert from 'node:assert/strict'
 import { required } from './required.ts'
 import test from 'node:test'
@@ -61,13 +63,13 @@ void test('a change event recovers an unavailable footer after either transport 
     await watch.refresh()
     assert.equal(watch.text(), 'Biff unavailable')
     notify({ data: { sessionID: 's1' } })
-    await new Promise((resolve) => setImmediate(resolve))
+    await new Promise((resolve: (value: unknown) => void) => setImmediate(resolve))
     assert.match(watch.text(), /4 unread/)
     dispose()
   }
 })
 
-void test('no polling when the host has no event stream', (t) => {
+void test('no polling when the host has no event stream', (t: TestContext) => {
   const interval = t.mock.method(globalThis, 'setInterval')
   const dispose = listen(
     undefined,
@@ -80,7 +82,7 @@ void test('no polling when the host has no event stream', (t) => {
   assert.equal(interval.mock.callCount(), 0)
 })
 
-void test('a dropped startup RPC retries without a notification and cancels on disposal', async (t: import('node:test').TestContext): Promise<void> => {
+void test('a dropped startup RPC retries without a notification and cancels on disposal', async (t: TestContext): Promise<void> => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
   let calls = 0
   const watch = observe(
@@ -102,7 +104,7 @@ void test('a dropped startup RPC retries without a notification and cancels on d
   assert.equal(calls, 3)
 })
 
-void test('changing sessions resets snapshot backoff', async (t: import('node:test').TestContext): Promise<void> => {
+void test('changing sessions resets snapshot backoff', async (t: TestContext): Promise<void> => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
   let key = 'first',
     attempts = 0
@@ -129,7 +131,7 @@ void test('the sidebar distinguishes active wake from stale read-only polling', 
   const view = (): string =>
     rows(state, 'sidebar', 37)
       .flat()
-      .map((s) => s.text)
+      .map((s: Segment) => s.text)
       .join('')
   assert.match(view(), /Wake on/)
   state.delivery = 'stale'
@@ -155,7 +157,7 @@ void test('returning to a session never lets an older refresh overwrite its new 
   const replies: ((text: string) => void)[] = []
   const watch = observe(
     () => key,
-    () => new Promise((resolve) => replies.push(resolve)),
+    () => new Promise((resolve: (value: string | PromiseLike<string>) => void) => replies.push(resolve)),
   )
   const old = watch.refresh()
   key = 'b'
@@ -184,7 +186,7 @@ void test('denied snapshots stop background requests until another explicit acti
   assert.match(watch.text(), /4 unread/)
 })
 
-void test('an explicit recovery after denial can retry a dropped snapshot', async (t: import('node:test').TestContext): Promise<void> => {
+void test('an explicit recovery after denial can retry a dropped snapshot', async (t: TestContext): Promise<void> => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
   let attempts = 0
   const view = observe(
@@ -213,7 +215,7 @@ void test('a denial while viewing another tab revokes the old preview', async ()
     () => key,
     async () => {
       if (!first)
-        return new Promise<string>((resolve) => {
+        return new Promise<string>((resolve: (value: string | PromiseLike<string>) => void) => {
           deny = resolve
         })
       first = false
@@ -244,7 +246,7 @@ void test('sidebar shows only session totals, with a single compact fallback', (
     online: 8,
   }
   const lines = (parts: ReturnType<typeof rows>): string[] =>
-    parts.map((line) => line.map((part) => part.text).join(''))
+    parts.map((line: Segment[]) => line.map((part: Segment) => part.text).join(''))
   const quiet = lines(rows(state, 'sidebar', 34))
   assert.equal(quiet.length, 3)
   assert.match(required(quiet[0]), /Biff/)
@@ -283,7 +285,7 @@ void test('the unread count fits even the smallest fallback without wrapping', (
       width,
     )
     assert.ok(line)
-    const text = line.map((part) => part.text).join('')
+    const text = line.map((part: Segment) => part.text).join('')
     assert.ok(text.length <= width, `${text} exceeds ${width}`)
     assert.match(text, /3/)
   }
@@ -304,7 +306,7 @@ void test('collapsed sidebar keeps the unread count without exposing content', (
   assert.equal(folded.length, 1)
   assert.equal(
     required(folded[0])
-      .map((s) => s.text)
+      .map((s: Segment) => s.text)
       .join(''),
     '▶ Biff (3 unread)',
   )
@@ -315,7 +317,7 @@ void test('collapsed sidebar keeps the unread count without exposing content', (
   ] as const) {
     const muted = rows({ ...state, enabled: false }, placement, 34, open)
       .flat()
-      .map((segment) => segment.text)
+      .map((segment: Segment) => segment.text)
       .join('')
     assert.match(muted, /3 unread/)
     assert.match(muted, /mesg off/)
@@ -323,13 +325,13 @@ void test('collapsed sidebar keeps the unread count without exposing content', (
   assert.deepEqual(rows(state, 'compact', 60, false), rows(state, 'compact', 60, true))
   assert.equal(
     required(rows(state, 'sidebar', 32, true)[0])
-      .map((s) => s.text)
+      .map((s: Segment) => s.text)
       .join(''),
     '▼ Biff',
   )
 })
 
-void test('an idle wall expires in the sidebar and panel without fetching or polling', async (t) => {
+void test('an idle wall expires in the sidebar and panel without fetching or polling', async (t: TestContext) => {
   t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1000 })
   let calls = 0
   const watch = observe(
@@ -355,7 +357,7 @@ void test('wall preview is two terminal lines with no control characters or spli
       'sidebar',
       30,
     )
-    const preview = result.slice(-2).map((line) => line.map((part) => part.text).join(''))
+    const preview = result.slice(-2).map((line: Segment[]) => line.map((part: Segment) => part.text).join(''))
     assert.match(required(preview[1]), /…$/)
     for (const line of preview) {
       assert.doesNotMatch(line, /[\u0000-\u001f]|\u200d…|👩…/u)
@@ -371,7 +373,7 @@ void test('events during an outstanding snapshot schedule one follow-up for the 
     () => 'active',
     async () =>
       ++count === 1
-        ? new Promise<string>((done) => {
+        ? new Promise<string>((done: (value: string | PromiseLike<string>) => void) => {
             resolve = done
           })
         : status,
@@ -390,7 +392,7 @@ void test('no token means no request; overlapping refreshes coalesce and obsolet
   const replies: ((text: string) => void)[] = []
   const watch = observe(
     () => token,
-    () => new Promise((resolve) => replies.push(resolve)),
+    () => new Promise((resolve: (value: string | PromiseLike<string>) => void) => replies.push(resolve)),
   )
   await watch.refresh()
   assert.equal(replies.length, 0)

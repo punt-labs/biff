@@ -1,3 +1,4 @@
+import type { Segment } from '../src/footer.ts'
 import assert from 'node:assert/strict'
 import { required } from './required.ts'
 import test from 'node:test'
@@ -32,7 +33,7 @@ void test('agent activity follows native verbosity for direct and Code Mode tool
   const show = (level: string): string =>
     agentRows(messages, `Verbosity: ${level}`, 100)
       .flat()
-      .map((p) => p.text)
+      .map((p: Segment) => p.text)
       .join('')
   assert.equal(show('Low'), '')
   assert.match(show('Medium'), /who.*online/)
@@ -42,7 +43,9 @@ void test('agent activity follows native verbosity for direct and Code Mode tool
 })
 
 function render(verb: string, text: string, width: number): string[] {
-  const lines = resultRows(verb, text, width).map((row) => row.map((part) => part.text).join(''))
+  const lines = resultRows(verb, text, width).map((row: Segment[]) =>
+    row.map((part: Segment) => part.text).join(''),
+  )
   for (const line of lines) assert.ok(widthOf(line) <= width, line)
   return lines
 }
@@ -51,7 +54,7 @@ void test('wide roster keeps headers aligned, including blank agent and manager 
   const lines = render('who', who, 110)
   assert.deepEqual(
     lines,
-    who.split('\n').map((line) => line.slice(3)),
+    who.split('\n').map((line: string) => line.slice(3)),
   )
   const rows = resultRows('who', who, 110)
   assert.ok(rows[0]?.[0]?.bold && rows[1]?.[0]?.bold)
@@ -81,7 +84,7 @@ void test('mixed Code Mode activity shows Biff results without displaying unrela
   ]
   const high = agentRows(messages, 'Verbosity: High', 100)
     .flat()
-    .map((p) => p.text)
+    .map((p: Segment) => p.text)
     .join('')
   assert.match(high, /opencode:tty1/)
   assert.doesNotMatch(high, /unrelated/)

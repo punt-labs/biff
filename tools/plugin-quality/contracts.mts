@@ -58,10 +58,10 @@ export function checkTests(output: string): void {
 
 export function checkCoverage(report: unknown, files: string[], baseline: Floor): Floor {
   const data = z.record(z.string(), counters).parse(report)
-  const rows = Object.entries(data).filter(([key]) => key !== 'total')
+  const rows = Object.entries(data).filter(([key]: [string, z.infer<typeof counters>]) => key !== 'total')
   exact(
     'coverage',
-    rows.map(([name]) => relative(root, name)),
+    rows.map(([name]: [string, z.infer<typeof counters>]) => relative(root, name)),
     files,
   )
   for (const [path, row] of rows) assert.ok(row.statements.covered > 0, `No runtime coverage: ${path}`)
@@ -95,7 +95,7 @@ export function checkCompiler(raw: unknown, files: string[], directory: string):
   }
   exact(
     'compiler',
-    config.files.map((file) => relative(root, resolve(directory, file))),
+    config.files.map((file: string) => relative(root, resolve(directory, file))),
     files,
   )
 }

@@ -50,48 +50,60 @@ const tools = {
   talk_end: ['End this Biff conversation.', empty],
   status: ['Check Biff activation in this checkout.', empty],
 } as const
-const catalog = Object.entries(tools).map(([name, [description, schema]]) => ({
-  name,
-  description,
-  inputSchema: z.toJSONSchema(schema, { target: 'draft-7' }),
-}))
+const catalog = Object.entries(tools).map(
+  ([name, [description, schema]]: [string, (typeof tools)[keyof typeof tools]]) => ({
+    name,
+    description,
+    inputSchema: z.toJSONSchema(schema, { target: 'draft-7' }),
+  }),
+)
 
 // Code Mode stores the script's return value, which can omit a nested call's
 // result entirely. Attach the Biff parts to the same assistant message.
 export async function captureActivity(ctx: Plugin.Context): Promise<(sessionID: string) => void> {
   type Entry = { name: string; input: unknown; text: string; error: boolean }
   const pending = new Map<string, Entry[]>()
-  await ctx.tool.hook('execute.after', (event) => {
-    const key = `${event.sessionID}:${event.messageID}`
-    if (event.codemode && event.tool.startsWith('biff_')) {
-      const name = event.tool.slice(5)
-      if (!Object.hasOwn(tools, name)) return
-      const args = tools[name as keyof typeof tools][1].safeParse(event.input)
-      if (!args.success) return
-      const content = event.status === 'completed' ? event.result.content : event.error.message
-      const text =
-        typeof content === 'string'
-          ? content
-          : (content?.map((p) => (p.type === 'text' ? p.text : '')).join('\n') ?? '')
-      const entries = pending.get(key) ?? []
-      entries.push({ name: event.tool, input: args.data, text: clean(text), error: event.status === 'error' })
-      pending.set(key, entries)
-      return
-    }
-    if (event.tool !== 'execute' || event.codemode) return
-    const biff = pending.get(key)
-    pending.delete(key)
-    if (!biff) return
-    if (event.status === 'completed') {
-      event.result = { ...event.result, metadata: { ...event.result.metadata, biff } }
-    } else {
-      event.error = new ToolError({
-        message: event.error.message,
-        error: event.error.error,
-        metadata: { ...event.error.metadata, biff },
-      })
-    }
-  })
+  await ctx.tool.hook(
+    'execute.after',
+    (event: import('@opencode/plugin/promise/tool').ToolHooks['execute.after']) => {
+      const key = `${event.sessionID}:${event.messageID}`
+      if (event.codemode && event.tool.startsWith('biff_')) {
+        const name = event.tool.slice(5)
+        if (!Object.hasOwn(tools, name)) return
+        const args = tools[name as keyof typeof tools][1].safeParse(event.input)
+        if (!args.success) return
+        const content = event.status === 'completed' ? event.result.content : event.error.message
+        const text =
+          typeof content === 'string'
+            ? content
+            : (content
+                ?.map((p: { type: string; text?: string }) => (p.type === 'text' ? p.text : ''))
+                .join('\n') ?? '')
+        const entries = pending.get(key) ?? []
+        entries.push({
+          name: event.tool,
+          input: args.data,
+          text: clean(text),
+          error: event.status === 'error',
+        })
+        pending.set(key, entries)
+        return
+      }
+      if (event.tool !== 'execute' || event.codemode) return
+      const biff = pending.get(key)
+      pending.delete(key)
+      if (!biff) return
+      if (event.status === 'completed') {
+        event.result = { ...event.result, metadata: { ...event.result.metadata, biff } }
+      } else {
+        event.error = new ToolError({
+          message: event.error.message,
+          error: event.error.error,
+          metadata: { ...event.error.metadata, biff },
+        })
+      }
+    },
+  )
   return (sessionID: string): void => {
     for (const key of pending.keys()) if (key.startsWith(`${sessionID}:`)) pending.delete(key)
   }
@@ -142,7 +154,10 @@ export async function dispatch(raw: unknown, invoke: Invoke, signal: AbortSignal
           ...reply,
           result: {
             ...result,
-            content: result.content.map((block) => ({ ...block, text: clean(block.text) })),
+            content: result.content.map((block: import('./daemon.ts').ToolResult['content'][number]) => ({
+              ...block,
+              text: clean(block.text),
+            })),
           },
         }
       } catch {
@@ -171,7 +186,7 @@ export async function serve(invoke: Invoke, signal: AbortSignal): Promise<string
   const dir = await mkdtemp(join(tmpdir(), 'biff-oc-'))
   const path = join(dir, 'rpc')
   const clients = new Set<Socket>()
-  const server = createServer((socket) => {
+  const server = createServer((socket: Socket) => {
     clients.add(socket)
     const cancel = new AbortController()
     socket.on('close', () => {
@@ -182,7 +197,7 @@ export async function serve(invoke: Invoke, signal: AbortSignal): Promise<string
     socket.setTimeout(90000, () => socket.destroy())
     let line = ''
     socket.setEncoding('utf8')
-    socket.on('data', (chunk) => {
+    socket.on('data', (chunk: string | Buffer) => {
       line += chunk
       if (line.length > 1048576) return socket.destroy()
       if (!line.includes('\n')) return
@@ -190,7 +205,7 @@ export async function serve(invoke: Invoke, signal: AbortSignal): Promise<string
       void Promise.resolve()
         .then(() => dispatch(JSON.parse(line), invoke, cancel.signal))
         .then(
-          (result) => socket.end(JSON.stringify(result) + '\n'),
+          (result: Response) => socket.end(JSON.stringify(result) + '\n'),
           () => socket.destroy(),
         )
     })
@@ -201,10 +216,12 @@ export async function serve(invoke: Invoke, signal: AbortSignal): Promise<string
       void rm(dir, { recursive: true, force: true })
     })
   }
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', reject)
-    server.listen(path, resolve)
-  }).catch((error) => {
+  await new Promise<void>(
+    (resolve: (value: void | PromiseLike<void>) => void, reject: (reason: unknown) => void) => {
+      server.once('error', reject)
+      server.listen(path, resolve)
+    },
+  ).catch((error: unknown) => {
     close()
     throw error
   })

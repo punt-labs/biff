@@ -283,7 +283,7 @@ export function sessions(host: Host): Sessions {
       delivery.confirm = result.confirm
       const items = batch.safeParse(result.data)
       if (items.success) {
-        const ids = items.data.map((item) => item.id)
+        const ids = items.data.map((item: { id: string }) => item.id)
         delivery.messageID =
           'msg_' +
           createHash('sha256')

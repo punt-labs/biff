@@ -33,7 +33,7 @@ type Dialogs = Pick<Context['ui']['dialog'], 'prompt' | 'select'>
 export function parse(verb: string, raw: string): Prepared | string {
   const args = raw.trim()
   const hint = `Usage: /biff/${verb} ${usage.get(verb) ?? ''}`.trim()
-  if (!actions.some(([, name]): boolean => verb === name)) return 'Usage: /biff'
+  if (!actions.some(([, name]: (typeof actions)[number]): boolean => verb === name)) return 'Usage: /biff'
   const action: Prepared = { verb }
   if (verb === 'write' || verb === 'talk' || verb === 'finger') {
     const match = /^@?(\S+)(?:\s([\s\S]*))?$/.exec(verb === 'finger' ? args : raw.trimStart())
@@ -58,7 +58,7 @@ export async function compose(
       ? await dialog.select({
           title: 'Recipient',
           options: [
-            ...peers.map((value) => ({ title: value, value })),
+            ...peers.map((value: string) => ({ title: value, value })),
             { title: 'Enter an address…', value: '' },
           ],
         })

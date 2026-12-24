@@ -1,3 +1,5 @@
+import type { Rows } from '../src/footer.ts'
+import type { Segment } from '../src/footer.ts'
 import assert from 'node:assert/strict'
 import { required } from './required.ts'
 import test from 'node:test'
@@ -38,26 +40,26 @@ void test('session slots isolate routes, respect keyboard focus and release reso
   const dispose = mount(
     ctx,
     () => active,
-    async (verb, show) => {
+    async (verb: string, show: (text: string) => void) => {
       called.push(verb)
       if (verb === 'talk_read')
-        await new Promise<void>((resolve) => {
+        await new Promise<void>((resolve: (value: void | PromiseLike<void>) => void) => {
           finish = resolve
         })
       show?.('first private line\nsecond private line')
     },
     status,
     'biff.mail',
-    (rows) => ({
+    (rows: () => Rows) => ({
       text: () =>
         rows()
-          .map((line) => line.map((part) => part.text).join(''))
+          .map((line: Segment[]) => line.map((part: Segment) => part.text).join(''))
           .join('\n'),
     }),
-    (_, rows) => ({
+    (_: import('../src/footer.ts').Placement, rows: (width: number, open?: boolean) => Rows) => ({
       text: () =>
         rows(40)
-          .map((line) => line.map((part) => part.text).join(''))
+          .map((line: Segment[]) => line.map((part: Segment) => part.text).join(''))
           .join('\n'),
     }),
   )
@@ -83,7 +85,12 @@ void test('session slots isolate routes, respect keyboard focus and release reso
     const view = required(panel(props)())
     assert.match(view.text(), /Inspect inbox without marking read/)
     const layer = required(registered)
-    const key = (bind: string) => required(layer.commands?.find((item) => item.bind === bind)).run()
+    const key = (bind: string) =>
+      required(
+        layer.commands?.find(
+          (item: import('@opencode/plugin/tui/context').KeymapCommand) => item.bind === bind,
+        ),
+      ).run()
     const enabled = () => (typeof layer.enabled === 'function' ? layer.enabled() : layer.enabled)
     assert.equal(enabled(), false)
     for (const bind of ['r', 'up', 'down', 'f', 'escape']) assert.equal(await key(bind), false)

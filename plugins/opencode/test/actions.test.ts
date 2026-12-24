@@ -41,7 +41,10 @@ void test('incomplete or malformed commands return usage without changing anythi
 
 void test('optional composer completes roster addresses and preserves multiline input and cancellation', async () => {
   const dialog: Parameters<typeof compose>[1] = {
-    select: async ({ options }) => options[0]?.value,
+    select: async <Value>({
+      options,
+    }: import('@opencode/plugin/tui/context').DialogSelectOptions<Value>): Promise<Value | undefined> =>
+      options[0]?.value,
     prompt: async () => 'one\ntwo',
   }
   assert.deepEqual(await compose('write', dialog, ['kai:tty2']), {

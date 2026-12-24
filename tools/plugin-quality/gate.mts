@@ -35,7 +35,7 @@ const files = execFileSync('/usr/bin/git', ['ls-files', '-z', '--cached', '--oth
   env: { PATH: '/usr/bin:/bin' },
 })
   .split('\0')
-  .filter((file) => source.test(file) && owner(file) === host)
+  .filter((file: string) => source.test(file) && owner(file) === host)
 const shipped = files.filter(runtime)
 assert.ok(shipped.length, `Missing ${host} source`)
 
@@ -56,13 +56,13 @@ async function lint(): Promise<void> {
       languageOptions: { parserOptions: { project: join(cwd, 'tsconfig.json'), tsconfigRootDir: root } },
     },
   })
-  const rows = await engine.lintFiles(files.map((file) => join(root, file)))
+  const rows = await engine.lintFiles(files.map((file: string) => join(root, file)))
   exact(
     'ESLint',
-    rows.map((row) => relative(root, row.filePath)),
+    rows.map((row: ESLint.LintResult) => relative(root, row.filePath)),
     files,
   )
-  if (rows.some((row) => row.warningCount || row.errorCount)) {
+  if (rows.some((row: ESLint.LintResult) => row.warningCount || row.errorCount)) {
     console.error(await (await engine.loadFormatter('stylish')).format(rows))
     throw Error(`Lint failed: ${host}`)
   }
@@ -113,10 +113,10 @@ function pack(name: Exclude<Host, 'devin'>): void {
     const [packed] = z
       .tuple([z.object({ filename: z.string(), files: z.array(z.object({ path: z.string() })) })])
       .parse(JSON.parse(output))
-    const runtimePaths = shipped.map((file) => relative(cwd, join(root, file)))
+    const runtimePaths = shipped.map((file: string) => relative(cwd, join(root, file)))
     exact(
       'npm pack',
-      packed.files.map((f) => f.path),
+      packed.files.map((f: { path: string }) => f.path),
       ['LICENSE', 'package.json', 'README.md', ...runtimePaths],
     )
     for (const path of paths) assert.ok(runtimePaths.includes(path.slice(2)), `Missing entry ${path}`)
@@ -138,8 +138,10 @@ function coverage(): void {
     '--reporter=text',
     '--reporter=json-summary',
     '--reports-dir=' + reports,
-    ...['.js', '.mjs', '.ts', '.mts', '.cts', '.cjs', '.tsx', '.jsx'].map((ext) => '--extension=' + ext),
-    ...shipped.flatMap((file) => ['--include=' + file]),
+    ...['.js', '.mjs', '.ts', '.mts', '.cts', '.cjs', '.tsx', '.jsx'].map(
+      (ext: string) => '--extension=' + ext,
+    ),
+    ...shipped.flatMap((file: string) => ['--include=' + file]),
     '--src=' + { devin: 'devin-plugin/scripts', pi: 'plugins/pi', opencode: 'plugins/opencode/src' }[host],
     process.execPath,
     npm,

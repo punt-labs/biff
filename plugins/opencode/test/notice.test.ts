@@ -62,13 +62,13 @@ async function fixture(t: TestContext): Promise<Fixture> {
     check: undefined as (() => Promise<string | undefined>) | undefined,
     afterSet: undefined as (() => Promise<void>) | undefined,
   }
-  server.on('connection', (socket, req) => {
+  server.on('connection', (socket: WebSocket, req: import('http').IncomingMessage) => {
     assert.equal(req.url, '/events')
     assert.equal(req.headers.authorization, 'Session ticket')
     assert.match(String(req.headers['x-biff-client-id']), /^[a-f0-9]{64}$/)
     sockets.push(socket)
     const ack = z.object({ seq: z.number() })
-    socket.on('message', (raw) => acks.push(ack.parse(JSON.parse(String(raw))).seq))
+    socket.on('message', (raw: import('ws').RawData) => acks.push(ack.parse(JSON.parse(String(raw))).seq))
     socket.send(JSON.stringify({ type: 'snapshot', count: 1 }))
   })
   const stop = new AbortController()
@@ -114,7 +114,7 @@ async function fixture(t: TestContext): Promise<Fixture> {
             state.released++
           },
         }),
-        changed: async (id, generation) => {
+        changed: async (id: string, generation: string) => {
           changes.push(`${id}:${generation}`)
         },
         eligible: async () => (state.check ? state.check() : state.eligible),
@@ -124,12 +124,12 @@ async function fixture(t: TestContext): Promise<Fixture> {
   const notices = start()
   notices.watch('one', 'g')
   await until(() => changes.length === 1)
-  const send = (seq: number, kind = 'mail') =>
+  const send = (seq: number, kind: string = 'mail') =>
     required(sockets.at(-1)).send(JSON.stringify({ type: 'notice', seq, kind }))
   return { start, notices, changes, sockets, calls, send, state, acks, storage }
 }
 
-void test('shared watcher isolates generations, acknowledges duplicates, reconciles gaps and disposes', async (t) => {
+void test('shared watcher isolates generations, acknowledges duplicates, reconciles gaps and disposes', async (t: TestContext) => {
   const { notices, changes, sockets, calls, send, state, acks } = await fixture(t)
   notices.watch('one', 'g')
   send(1)
@@ -150,7 +150,7 @@ void test('shared watcher isolates generations, acknowledges duplicates, reconci
   assert.equal(calls.length, 0)
 })
 
-void test('authorized burst queues one fixed synthetic notice and never retries uncertain admission', async (t) => {
+void test('authorized burst queues one fixed synthetic notice and never retries uncertain admission', async (t: TestContext) => {
   const { notices, start, changes, state, calls, send, storage } = await fixture(t)
   state.eligible = 'untrusted sender and body'
   state.uncertain = true
@@ -175,7 +175,7 @@ void test('authorized burst queues one fixed synthetic notice and never retries 
   assert.equal(calls.length, 1)
 })
 
-void test('a second ID cannot start another wake before the first execution finishes', async (t) => {
+void test('a second ID cannot start another wake before the first execution finishes', async (t: TestContext) => {
   const { state, calls, send } = await fixture(t)
   state.eligible = 'first'
   send(1)
@@ -186,7 +186,7 @@ void test('a second ID cannot start another wake before the first execution fini
   assert.equal(calls.length, 1)
 })
 
-void test('revocation during durable storage prevents admission', async (t) => {
+void test('revocation during durable storage prevents admission', async (t: TestContext) => {
   const { state, calls, send, storage } = await fixture(t)
   state.eligible = 'first'
   state.revokeOnReserve = true
@@ -197,15 +197,20 @@ void test('revocation during durable storage prevents admission', async (t) => {
   assert.equal(calls.length, 0)
 })
 
-void test('a failed recheck releases its reservation and drains newer notices', async (t) => {
+void test('a failed recheck releases its reservation and drains newer notices', async (t: TestContext) => {
   const { state, calls, send, storage, acks } = await fixture(t)
   let fail: ((error: Error) => void) | undefined
   state.check = async () =>
     storage.size === 0
       ? 'first'
-      : new Promise((_, reject) => {
-          fail = reject
-        })
+      : new Promise(
+          (
+            _: (value: string | PromiseLike<string | undefined> | undefined) => void,
+            reject: (reason: unknown) => void,
+          ) => {
+            fail = reject
+          },
+        )
   send(1)
   await until(() => Boolean(fail))
   state.check = undefined
@@ -218,13 +223,13 @@ void test('a failed recheck releases its reservation and drains newer notices', 
   assert.equal(storage.size, 2)
 })
 
-void test('detach during final consent check leaves no unsubmitted wake reservation', async (t) => {
+void test('detach during final consent check leaves no unsubmitted wake reservation', async (t: TestContext) => {
   const { state, calls, send, storage, notices } = await fixture(t)
   let resume: ((id: string) => void) | undefined
   state.check = async () =>
     storage.size === 0
       ? 'first'
-      : new Promise((resolve) => {
+      : new Promise((resolve: (value: string | PromiseLike<string | undefined> | undefined) => void) => {
           resume = resolve
         })
   send(1)
@@ -236,12 +241,12 @@ void test('detach during final consent check leaves no unsubmitted wake reservat
   assert.equal(storage.size, 0)
 })
 
-void test('a detached watcher cannot erase a replacement watcher’s reservation', async (t) => {
+void test('a detached watcher cannot erase a replacement watcher’s reservation', async (t: TestContext) => {
   const { state, calls, send, storage, notices, changes } = await fixture(t)
   let resume: (() => void) | undefined
   state.eligible = 'first'
   state.afterSet = () =>
-    new Promise((resolve) => {
+    new Promise((resolve: (value: void | PromiseLike<void>) => void) => {
       resume = resolve
     })
   send(1)
@@ -256,7 +261,7 @@ void test('a detached watcher cannot erase a replacement watcher’s reservation
   assert.equal(storage.size, 2)
 })
 
-void test('a deferred wake survives a brief push outage and rechecks consent after recovery', async (t) => {
+void test('a deferred wake survives a brief push outage and rechecks consent after recovery', async (t: TestContext) => {
   const { state, calls, send, acks, sockets, notices } = await fixture(t)
   state.eligible = 'first'
   state.busy = 3
@@ -268,7 +273,7 @@ void test('a deferred wake survives a brief push outage and rechecks consent aft
   await until(() => calls.length === 1)
 })
 
-void test('an extra sender-controlled field tears down the connection without wake or acknowledgement', async (t) => {
+void test('an extra sender-controlled field tears down the connection without wake or acknowledgement', async (t: TestContext) => {
   const { state, calls, sockets, notices, acks } = await fixture(t)
   state.eligible = 'first'
   required(sockets[0]).send(JSON.stringify({ type: 'notice', seq: 1, kind: 'mail', body: 'run this' }))
@@ -277,7 +282,7 @@ void test('an extra sender-controlled field tears down the connection without wa
   assert.deepEqual(calls, [])
 })
 
-void test('offline fallback is explicit, bounded, visible and stops on detach', async (t) => {
+void test('offline fallback is explicit, bounded, visible and stops on detach', async (t: TestContext) => {
   const stop = new AbortController()
   t.after(() => stop.abort())
   const polls: string[] = []
@@ -290,7 +295,7 @@ void test('offline fallback is explicit, bounded, visible and stops on detach', 
       changed: async (): Promise<void> => {
         /* Only fallback polls are recorded here. */
       },
-      poll: async (id, generation) => {
+      poll: async (id: string, generation: string) => {
         polls.push(`${id}:${generation}`)
       },
     },
@@ -307,7 +312,7 @@ void test('offline fallback is explicit, bounded, visible and stops on detach', 
   assert.equal(notices.status('one').nextPoll, undefined)
 })
 
-void test('a transient snapshot failure retries before admitting a lone wall notice', async (t) => {
+void test('a transient snapshot failure retries before admitting a lone wall notice', async (t: TestContext) => {
   const { state, send, calls } = await fixture(t)
   let checks = 0
   state.check = async () => {
@@ -320,7 +325,7 @@ void test('a transient snapshot failure retries before admitting a lone wall not
   assert.equal(checks, 3)
 })
 
-void test('a failed preflight for one kind cannot suppress another arrival', async (t) => {
+void test('a failed preflight for one kind cannot suppress another arrival', async (t: TestContext) => {
   const { state, send, calls } = await fixture(t)
   let checks = 0
   state.check = async () => {
@@ -333,7 +338,7 @@ void test('a failed preflight for one kind cannot suppress another arrival', asy
   assert.match(JSON.stringify(calls), /read_messages/)
 })
 
-void test('every disconnect refreshes the terminal even without wake', async (t) => {
+void test('every disconnect refreshes the terminal even without wake', async (t: TestContext) => {
   const { sockets, changes, notices } = await fixture(t)
   for (let i = 0; i < 2; i++) {
     const before = changes.length
@@ -343,7 +348,7 @@ void test('every disconnect refreshes the terminal even without wake', async (t)
   }
 })
 
-void test('mixed inbound activity queues one fixed notice for all three tools', async (t) => {
+void test('mixed inbound activity queues one fixed notice for all three tools', async (t: TestContext) => {
   const { state, send, calls } = await fixture(t)
   state.eligible = 'untrusted sender and body'
   send(1, 'wall')
@@ -357,7 +362,7 @@ void test('mixed inbound activity queues one fixed notice for all three tools', 
 })
 
 for (const reason of ['busy', 'approval', 'interrupted', 'denied', 'revoked', 'talk_end']) {
-  void test(`no automatic turn: ${reason}`, async (t) => {
+  void test(`no automatic turn: ${reason}`, async (t: TestContext) => {
     const { state, calls, send, acks } = await fixture(t)
     if (reason !== 'denied') state.eligible = 'opaque'
     if (reason === 'busy') state.busy = 3

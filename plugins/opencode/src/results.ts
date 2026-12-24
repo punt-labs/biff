@@ -23,7 +23,7 @@ export function managerEntry(
   const display =
     columns && ['who', 'last', 'read', 'inbox'].includes(verb)
       ? resultRows(verb, result, columns)
-          .map((row) => row.map((p) => p.text).join(''))
+          .map((row: Segment[]) => row.map((p: Segment) => p.text).join(''))
           .join('\n')
       : result
   return {
@@ -58,7 +58,7 @@ const tool = z.object({
 
 function brief(verb: string, text: string): string {
   if (verb === 'who' || verb === 'last') {
-    const count = text.split('\n').filter((line) => /^   [^\s:]+:[^\s:]+ /.test(line)).length
+    const count = text.split('\n').filter((line: string) => /^   [^\s:]+:[^\s:]+ /.test(line)).length
     if (count) return `${count} ${verb === 'who' ? 'online' : 'sessions'}`
   }
   if (verb === 'read_messages') return text.match(/^▶\s+(\d+ new messages?)/m)?.[1] ?? 'mail checked'
@@ -77,7 +77,9 @@ export function agentRows(
   const full = title === 'Verbosity: High'
   if (!full && title !== 'Verbosity: Medium') return []
   const rows: Rows = []
-  const start = messages.findLastIndex((m) => m.type === 'user' || m.type === 'synthetic')
+  const start = messages.findLastIndex(
+    (m: { type: string; content?: unknown }) => m.type === 'user' || m.type === 'synthetic',
+  )
   for (const message of messages.slice(start + 1)) {
     if (message.type !== 'assistant' || !Array.isArray(message.content)) continue
     for (const item of message.content) {
@@ -93,8 +95,8 @@ export function agentRows(
         continue
       }
       const calls = state.metadata?.toolCalls ?? []
-      const names = name === 'execute' ? calls.map((c) => c.tool) : [name]
-      const verbs = names.filter((n) => /^biff[._]\w+$/.test(n)).map((n) => n.slice(5))
+      const names = name === 'execute' ? calls.map((c: { tool: string }) => c.tool) : [name]
+      const verbs = names.filter((n: string) => /^biff[._]\w+$/.test(n)).map((n: string) => n.slice(5))
       if (!verbs.length) continue
       if (verbs.length !== names.length) {
         rows.push([{ text: `Agent · Biff · ${verbs.join(', ')} · mixed Code Mode call`, bold: true }])
@@ -104,7 +106,9 @@ export function agentRows(
       const text = clean(
         error
           ? (state.error?.message ?? 'Failed')
-          : (state.content?.map((p) => p.text ?? '').join('\n') ?? ''),
+          : (state.content
+              ?.map((p: { type: string; text?: string | undefined }) => p.text ?? '')
+              .join('\n') ?? ''),
       )
       rows.push(
         ...activityRows(
@@ -168,7 +172,11 @@ function wrap(text: string, width: number): string[] {
 // positions, never at whitespace in dates, names or private message bodies.
 type Cell = { key: string; start: number; value: string }
 function cells(line: string, fields: RegExpExecArray[]): Cell[] {
-  const values = fields.map((field): Cell => ({ key: field[0], start: field.index - 3, value: '' }))
+  const values = fields.map((field: RegExpExecArray): Cell => ({
+    key: field[0],
+    start: field.index - 3,
+    value: '',
+  }))
   let cell = values[0]
   if (!cell) return values
   let col = 0,
@@ -197,10 +205,11 @@ function style(key: string, text: string): Segment {
 export function resultRows(verb: string, text: string, width: number): Rows {
   const lines = text.replaceAll('\t', '    ').split('\n')
   const header = ['who', 'last', 'inbox', 'read'].includes(verb)
-    ? lines.findIndex((line) => /^(?:▶  |   )(?:NAME  |FROM  )/.test(line))
+    ? lines.findIndex((line: string) => /^(?:▶  |   )(?:NAME  |FROM  )/.test(line))
     : -1
   const fields = [...(lines[header] ?? '').matchAll(/[A-Z]+/g)]
-  const compact = fields.length > 0 && lines.slice(header).some((line) => widthOf(line.trimEnd()) - 3 > width)
+  const compact =
+    fields.length > 0 && lines.slice(header).some((line: string) => widthOf(line.trimEnd()) - 3 > width)
   const rows: Rows = []
   for (const [i, line] of lines.entries()) {
     if (!fields.length || i < header || (!line.startsWith('   ') && i > header)) {
@@ -211,7 +220,7 @@ export function resultRows(verb: string, text: string, width: number): Rows {
       const values = cells(line.slice(3).trimEnd(), fields)
       if (!compact) {
         rows.push(
-          values.map(({ key, start, value }, j): Segment => {
+          values.map(({ key, start, value }: Cell, j: number): Segment => {
             const next = values[j + 1]
             const gap = next ? next.start - start - widthOf(value) : 0
             return style(key, value + ' '.repeat(Math.max(0, gap)))

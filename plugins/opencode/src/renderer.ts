@@ -4,7 +4,7 @@ import type { MouseEvent, Renderable } from '@opentui/core'
 import type { Context } from '@opencode/plugin/tui/context'
 import { createMemo, createSignal, onCleanup, type JSX } from 'solid-js'
 import { agentRows } from './results.ts'
-import type { Placement, Rows } from './footer.ts'
+import type { Placement, Rows, Segment } from './footer.ts'
 
 type Node = ReturnType<typeof createElement>
 
@@ -25,7 +25,7 @@ export function activity(ctx: Context, measured: (width: number) => void): () =>
   let warned = false
   return ctx.ui.slot({
     prepend: 'session.composer.top',
-    render: (input): JSX.Element => {
+    render: (input: { readonly sessionID: string }): JSX.Element => {
       let mounted = true
       const active = (): boolean => {
         const route = ctx.ui.router.current()
@@ -37,7 +37,12 @@ export function activity(ctx: Context, measured: (width: number) => void): () =>
       const data = createMemo((): Rows => {
         const id = input.sessionID
         if (!active()) return []
-        const level = ctx.keymap.commands().find((c) => c.id === 'session.verbosity.cycle')?.title ?? ''
+        const level =
+          ctx.keymap
+            .commands()
+            .find(
+              (c: import('@opencode/plugin/tui/context').KeymapCommand) => c.id === 'session.verbosity.cycle',
+            )?.title ?? ''
         if (level && !/^Verbosity: (Low|Medium|High)$/.test(level) && !warned) {
           warned = true
           console.warn('Biff: unknown OpenCode verbosity label; using native tool display')
@@ -132,8 +137,8 @@ function paint(ctx: Context, node: Node, rows: () => Rows): void {
   insert(node, () => {
     const lines = rows()
     return lines
-      .flatMap((line, i) => (i ? [{ text: '\n' }, ...line] : line))
-      .map(({ text, tone, bold }) => {
+      .flatMap((line: Segment[], i: number) => (i ? [{ text: '\n' }, ...line] : line))
+      .map(({ text, tone, bold }: Segment) => {
         const span = createElement('span')
         if (tone || bold) {
           const fg = !tone

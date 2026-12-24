@@ -119,7 +119,7 @@ function authenticate(
   token: string,
   client: string,
   frame: unknown,
-  host = '',
+  host: string = '',
 ): { daemon_nonce: string; mac: string } {
   const { daemon_nonce, mac } = proof.parse(frame)
   const sign = (text: string) => createHmac('sha256', token).update(text).digest()
@@ -205,7 +205,11 @@ export type Attachment = {
 export class AlreadyEnded extends Error {}
 
 // A live authenticated attachment selects the agent before HTTP calls join it.
-export async function attach(identity: Identity, stop: AbortSignal, ends = false): Promise<Attachment> {
+export async function attach(
+  identity: Identity,
+  stop: AbortSignal,
+  ends: boolean = false,
+): Promise<Attachment> {
   const { host, token } = await endpoint()
   stop.throwIfAborted()
   const socket = new WebSocket(`ws://${host}/session`, { maxPayload: maxBytes, handshakeTimeout: 5000 })
@@ -222,48 +226,54 @@ export async function attach(identity: Identity, stop: AbortSignal, ends = false
   const start = challenge()
   const timer = setTimeout(close, 12000)
   try {
-    const { binding, session_key } = await new Promise<z.infer<typeof hello>['result']>((resolve, reject) => {
-      const fail = () => reject(Error('Biff attachment failed'))
-      socket.on('error', fail)
-      socket.once('close', fail)
-      socket.once('open', () => socket.send(JSON.stringify(start)))
-      socket.once('message', (raw) => {
-        try {
-          const { mac } = authenticate(token, start.client_nonce, JSON.parse(raw.toString()))
-          socket.once('message', (data) => {
-            try {
-              const answer: unknown = JSON.parse(data.toString())
-              if (ends && ended.safeParse(answer).success) return reject(new AlreadyEnded())
-              resolve(hello.parse(answer).result)
-            } catch {
-              fail()
-            }
-          })
-          socket.send(
-            JSON.stringify({
-              version,
-              type: 'hello',
-              client: 'plugin',
-              mac,
-              user: identity.user,
-              session_id: identity.id,
-              main_agent_id: identity.run,
-              cwd: identity.cwd,
-              ends,
-              relay: {},
-            }),
-          )
-        } catch {
-          fail()
-        }
-      })
-    })
+    const { binding, session_key } = await new Promise<z.infer<typeof hello>['result']>(
+      (resolve: (value: z.infer<typeof hello>['result']) => void, reject: (reason: unknown) => void) => {
+        const fail = () => reject(Error('Biff attachment failed'))
+        socket.on('error', fail)
+        socket.once('close', fail)
+        socket.once('open', () => socket.send(JSON.stringify(start)))
+        socket.once('message', (raw: WebSocket.RawData): void => {
+          try {
+            const { mac } = authenticate(token, start.client_nonce, JSON.parse(raw.toString()))
+            socket.once('message', (data: WebSocket.RawData): void => {
+              try {
+                const answer: unknown = JSON.parse(data.toString())
+                if (ends && ended.safeParse(answer).success) return reject(new AlreadyEnded())
+                resolve(hello.parse(answer).result)
+              } catch {
+                fail()
+              }
+            })
+            socket.send(
+              JSON.stringify({
+                version,
+                type: 'hello',
+                client: 'plugin',
+                mac,
+                user: identity.user,
+                session_id: identity.id,
+                main_agent_id: identity.run,
+                cwd: identity.cwd,
+                ends,
+                relay: {},
+              }),
+            )
+          } catch {
+            fail()
+          }
+        })
+      },
+    )
     clearTimeout(timer)
     const signal = controller.signal
     let serial = 0
     const headers = bearer(binding)
     let presence: { online: number; observedAt: number } | undefined
-    async function command(method: string, params: object = {}, cancel = signal): Promise<Result> {
+    async function command(
+      method: string,
+      params: object = {},
+      cancel: AbortSignal = signal,
+    ): Promise<Result> {
       if (ends && method !== 'end') throw Error('End-only attachment')
       const timeout = AbortSignal.any([signal, cancel, AbortSignal.timeout(30000)])
       const id = ++serial
@@ -297,7 +307,9 @@ export async function attach(identity: Identity, stop: AbortSignal, ends = false
       if (method === 'who' && !frame.result.error) {
         const visible = roster.parse(frame.result.data)
         presence = {
-          online: visible.filter((row) => `${row.user}:${row.tty}` !== session_key).length,
+          online: visible.filter(
+            (row: z.infer<typeof roster>[number]) => `${row.user}:${row.tty}` !== session_key,
+          ).length,
           observedAt: Date.now(),
         }
       }
@@ -319,12 +331,14 @@ export async function attach(identity: Identity, stop: AbortSignal, ends = false
     let manager: string | undefined
     if (!ends) {
       const rows = roster.parse((await command('who')).data)
-      const me = rows.find((row) => `${row.user}:${row.tty}` === session_key)
+      const me = rows.find((row: z.infer<typeof roster>[number]) => `${row.user}:${row.tty}` === session_key)
       if (!me || me.kind !== 'agent' || me.user !== identity.user) {
         if (me && me.user === identity.user) await command('end')
         throw Error('Expected a registered Ethos agent')
       }
-      manager = [me.owner_git, me.launched_by].find((name) => /^[\w.-]+$/.test(name) && name !== me.user)
+      manager = [me.owner_git, me.launched_by].find(
+        (name: string) => /^[\w.-]+$/.test(name) && name !== me.user,
+      )
     }
     async function inspect(cancel: AbortSignal): Promise<z.infer<typeof arrivals>> {
       const data = arrivals.parse((await command('arrivals', {}, cancel)).data)

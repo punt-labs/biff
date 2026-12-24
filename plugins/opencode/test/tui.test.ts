@@ -83,7 +83,7 @@ async function terminal(connected: boolean = true): Promise<{
   }
   const cleanup = await tui.setup(context as unknown as Parameters<typeof tui.setup>[0])
   const run = (verb: string, input?: string): ReturnType<KeymapCommand['run']> =>
-    required(entries.find((e) => e.id === `biff.${verb}`)).run(input)
+    required(entries.find((e: KeymapCommand) => e.id === `biff.${verb}`)).run(input)
   return {
     run,
     alerts,
@@ -130,14 +130,19 @@ void test('a fresh terminal can turn off checkout auto-connect before its first 
 
 void test('slash-only registration and immediate actions including write and read', async () => {
   const { entries, calls, run, alerts } = await terminal()
-  const expected = ['biff', 'biff/panel', 'biff/toggle', ...actions.map(([, verb]) => `biff/${verb}`)]
-  assert.deepEqual(entries.map((entry) => entry.slash?.name).sort(), expected.sort())
-  assert.equal(new Set(entries.map((entry) => entry.id)).size, expected.length)
-  assert.ok(entries.every((entry) => entry.palette && !entry.bind && !entry.slash?.aliases))
+  const expected = [
+    'biff',
+    'biff/panel',
+    'biff/toggle',
+    ...actions.map(([, verb]: (typeof actions)[number]) => `biff/${verb}`),
+  ]
+  assert.deepEqual(entries.map((entry: KeymapCommand) => entry.slash?.name).sort(), expected.sort())
+  assert.equal(new Set(entries.map((entry: KeymapCommand) => entry.id)).size, expected.length)
+  assert.ok(entries.every((entry: KeymapCommand) => entry.palette && !entry.bind && !entry.slash?.aliases))
   assert.deepEqual(
     entries
-      .filter((entry) => entry.slash?.arguments)
-      .map((entry) => entry.id)
+      .filter((entry: KeymapCommand) => entry.slash?.arguments)
+      .map((entry: KeymapCommand) => entry.id)
       .sort(),
     ['biff.finger', 'biff.mesg', 'biff.plan', 'biff.talk', 'biff.write'],
   )
@@ -146,7 +151,7 @@ void test('slash-only registration and immediate actions including write and rea
   await run('write', 'devin:tty3 Ready for review?')
   assert.deepEqual(
     calls,
-    ['read', 'who', 'write'].map((verb) => ({
+    ['read', 'who', 'write'].map((verb: string) => ({
       action: {
         sessionID: 'session1',
         verb,

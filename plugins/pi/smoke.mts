@@ -32,7 +32,7 @@ const commands = Type.Object({ commands: Type.Array(Type.Object({ name: Type.Str
 await test(
   "install the tarball contents in Pi, exchange local mail and end only Pi's session",
   { timeout: 180000 },
-  async (t) => {
+  async (t: import('node:test').TestContext) => {
     const home = mkdtempSync(`${process.cwd()}/.smoke-`)
     const cwd = `${home}/pilot`
     const pkg = `${home}/package`
@@ -117,7 +117,7 @@ process.exit(result.status || 1);
     })
     children.push(pi)
     const lines = createInterface({ input: pi.stdout })[Symbol.asyncIterator]()
-    async function request(type: string, message?: string, expectError = false): Promise<unknown> {
+    async function request(type: string, message?: string, expectError: boolean = false): Promise<unknown> {
       pi.stdin.write(JSON.stringify({ type, message }) + '\n')
       while (true) {
         const line = await lines.next()
@@ -138,27 +138,31 @@ process.exit(result.status || 1);
     }
     const command = async (args: string): Promise<string> =>
       checked(Type.String(), await request('prompt', `/biff ${args}`))
-    assert.ok(checked(commands, await request('get_commands')).commands.some((c) => c.name === 'biff'))
+    assert.ok(
+      checked(commands, await request('get_commands')).commands.some(
+        (c: { name: string }) => c.name === 'biff',
+      ),
+    )
     const warning = checked(Type.String(), await request('prompt', '/biff connect', true))
     const created = list()
     assert.equal(created.length, 2)
-    const orphan = created.find((s) => s.id !== peer.id)
+    const orphan = created.find((s: Static<typeof session>) => s.id !== peer.id)
     assert.ok(orphan)
     assert.ok(warning.includes(orphan.name))
     assert.equal(await request('prompt', '/biff connect', true), warning)
     assert.equal(await request('prompt', '/biff retry', true), warning)
     assert.deepEqual(
       list()
-        .map((s) => s.id)
-        .sort((a, b) => a.localeCompare(b)),
-      [peer.id, orphan.id].sort((a, b) => a.localeCompare(b)),
+        .map((s: Static<typeof session>) => s.id)
+        .sort((a: string, b: string) => a.localeCompare(b)),
+      [peer.id, orphan.id].sort((a: string, b: string) => a.localeCompare(b)),
     )
     biff('--session', peer.id, 'session', 'end', orphan.id)
     const connected = await command('retry')
     assert.match(connected, /Connected: cli-/)
     const sessions = list()
     assert.equal(sessions.length, 2)
-    const own = sessions.find((s) => s.id !== peer.id)
+    const own = sessions.find((s: Static<typeof session>) => s.id !== peer.id)
     assert.ok(own)
     assert.equal(own.name, orphan.name)
     assert.notEqual(own.id, orphan.id)
@@ -176,7 +180,7 @@ process.exit(result.status || 1);
     assert.match(await command('read'), /hello Pi/)
     await request('new_session')
     assert.deepEqual(
-      list().map((s) => s.id),
+      list().map((s: Static<typeof session>) => s.id),
       [peer.id],
     )
     const fresh = await command('connect')
@@ -185,7 +189,7 @@ process.exit(result.status || 1);
     pi.stdin.end()
     assert.equal((await once(pi, 'exit'))[0], 0)
     assert.deepEqual(
-      list().map((s) => s.id),
+      list().map((s: Static<typeof session>) => s.id),
       [peer.id],
     )
     daemon.kill()

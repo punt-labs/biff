@@ -16,7 +16,7 @@ export function listen(
     return (): void => {
       /* No event stream to unsubscribe from. */
     }
-  return events.on('changed', ({ data }): void => {
+  return events.on('changed', ({ data }: { data: { sessionID: string } }): void => {
     if (data.sessionID === current()) void refresh()
   })
 }
@@ -63,7 +63,7 @@ function parse(text: string): State | string {
 
 const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
 
-function fit(text: string, width: number, suffix = '…'): string {
+function fit(text: string, width: number, suffix: string = '…'): string {
   if (widthOf(text) <= width) return text
   if (width < widthOf(suffix)) return ''
   let used = widthOf(suffix),
@@ -129,14 +129,22 @@ export function rows(state: State | string, placement: Placement, width: number,
     if (!live) parts.push({ text: state.delivery ?? 'unknown', tone: 'warning' })
     if (state.talk) parts.push({ text: 'TALK', tone: 'warning' })
     if (wall) parts.push({ text: 'WALL', tone: 'error' })
-    const size = (): number => 2 + parts.reduce((sum, p) => sum + widthOf(p.text), 0) + 3 * (parts.length - 1)
+    const size = (): number =>
+      2 + parts.reduce((sum: number, p: Segment) => sum + widthOf(p.text), 0) + 3 * (parts.length - 1)
     if (size() > width && parts[1] !== count) parts.splice(1, 1)
     if (size() > width) parts.shift()
     while (size() > width && parts.length > 1) parts.pop()
     if (size() > width) {
       return [[{ text: fit(String(state.unread), width), tone: count.tone }]]
     }
-    return [[dot, ...parts.flatMap((p, i): Segment[] => (i ? [{ text: ' · ', tone: 'muted' }, p] : [p]))]]
+    return [
+      [
+        dot,
+        ...parts.flatMap((p: Segment, i: number): Segment[] =>
+          i ? [{ text: ' · ', tone: 'muted' }, p] : [p],
+        ),
+      ],
+    ]
   }
   const result: Rows = [title, [dot, ...pair({ text: state.address, bold: true }, count, width - 2)]]
   if (!state.enabled) result.push([{ text: '  mesg off', tone: 'muted' }])
@@ -243,7 +251,7 @@ export function observe(identity: () => string | undefined, fetch: () => Promise
     text: (): string => detail(current()),
     rows: (placement: Placement, width: number, open?: boolean): Rows =>
       rows(current(), placement, width, open),
-    async refresh(explicit = false): Promise<void> {
+    async refresh(explicit: boolean | undefined = false): Promise<void> {
       if (disposed) return
       clearTimeout(retry)
       const key = identity()

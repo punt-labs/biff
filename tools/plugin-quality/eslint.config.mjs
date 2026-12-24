@@ -32,6 +32,7 @@ export default defineConfig(
   {
     files: ['**/*.{ts,tsx,mts,cts}'],
     rules: {
+      '@typescript-eslint/typedef': ['error', { arrowParameter: true, parameter: true }],
       'no-restricted-syntax': [
         'error',
         {

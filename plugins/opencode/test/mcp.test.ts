@@ -86,10 +86,10 @@ void test('missing metadata, spoofing and unsupported commands never open an att
 void test('only transport metadata can identify the session, even under concurrency', async () => {
   const ids = ['ses_a', 'ses_b']
   const responses = await Promise.all(
-    ids.map(async (id) =>
+    ids.map(async (id: string) =>
       dispatch(
         { ...input, params: { name: 'who', _meta: { 'ai.opencode/sessionID': id } } },
-        async (session, name, args) => {
+        async (session: string, name: string, args: { [key: string]: unknown }) => {
           assert.equal(name, 'who')
           assert.deepEqual(args, {})
           return { content: [{ type: 'text', text: session }] }
@@ -113,7 +113,7 @@ void test('inbox inspection respects read denial before opening the daemon', asy
     set: async () => {
       throw Error('not allowed')
     },
-    authorize: async (_, verb) => {
+    authorize: async (_: string, verb: string) => {
       actions.push(verb)
       throw Error('deny')
     },
