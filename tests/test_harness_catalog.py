@@ -20,6 +20,18 @@ from biff.wire.session_routing import SessionRouting
 ROOT = Path(__file__).resolve().parents[1]
 
 
+@pytest.mark.parametrize(
+    "directory", ["plugins/pi", "plugins/opencode", "tools/plugin-quality"]
+)
+@pytest.mark.parametrize("filename", ["package.json", "package-lock.json"])
+def test_handoff_build_tracks_npm_inputs(directory: str, filename: str) -> None:
+    workflow = ROOT / ".github/workflows/handoff-runtime.yml"
+    config = yaml.safe_load(workflow.read_text(encoding="utf-8"))
+    patterns = config["on"]["pull_request"]["paths"]
+    path = Path(directory) / filename
+    assert any(path.full_match(pattern) for pattern in patterns)
+
+
 @pytest.mark.parametrize("host", ["opencode", "pi"])
 def test_lint_includes_plugin_docs_only(host: str) -> None:
     patterns = json.loads((ROOT / ".markdownlint-cli2.jsonc").read_text())["ignores"]

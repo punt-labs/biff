@@ -1,12 +1,14 @@
 name: Handoff runtime
 
-on:
+"on":
   pull_request:
     paths:
       - .github/workflows/handoff-runtime.yml
       - .punt-labs/ethos/checks/snapshots/biff.yaml
       - Makefile
+      - plugins/*/package.json
       - plugins/*/package-lock.json
+      - tools/plugin-quality/package.json
       - tools/plugin-quality/package-lock.json
       - pyproject.toml
       - scripts/*handoff-runtime.sh
