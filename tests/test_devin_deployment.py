@@ -134,3 +134,22 @@ def test_service_must_be_the_answering_process(
 
 def test_candidate_interpreter_resolves_matching_sources() -> None:
     assert deployment.package_source(Path(sys.executable)) == "matching Python sources"
+
+
+@pytest.mark.parametrize("name", ["commands/doctor.py", "harness/obsolete.py"])
+def test_mixed_installation_is_not_matching(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    extra = tmp_path / "biff" / name
+    extra.parent.mkdir(parents=True)
+    extra.write_text("# from another installation\n")
+    query = deployment.query
+
+    def mixed(*args: str, cwd: Path = deployment.ROOT) -> str:
+        if args[0] == sys.executable:
+            setup = f"import sys; sys.path.insert(0, {str(tmp_path)!r})\n"
+            return query(*args[:-1], setup + args[-1], cwd=cwd)
+        return query(*args, cwd=cwd)
+
+    monkeypatch.setattr(deployment, "query", mixed)
+    assert deployment.package_source(Path(sys.executable)).startswith("different")

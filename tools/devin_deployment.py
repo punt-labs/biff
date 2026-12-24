@@ -165,32 +165,29 @@ def version(text: str) -> str:
 
 
 def package_source(python: Path) -> str:
-    """Ask the launcher's interpreter where it resolves each Biff package."""
-    roots = query(
-        str(python),
-        "-I",
-        "-B",
-        "-c",
-        "from importlib.util import find_spec\n"
-        "for name in ('biff.__main__','biff.cli.admin','biff.client',"
-        "'biff.daemon','biff.wire','biff.mcp','biff.claude_code'):\n"
-        " print(find_spec(name).origin)",
+    """Compare the complete namespace, including split editable installations."""
+    locations = query(
+        str(python), "-I", "-B", "-c", r"import biff; print(*biff.__path__, sep='\n')"
     ).splitlines()
-    packages = ("", "cli", "client", "daemon", "wire", "mcp", "claude_code")
-    if len(roots) != len(packages):
+    if not locations:
         return UNKNOWN
-    for name, raw in zip(packages, roots, strict=True):
-        package = "daemon" if name == "mcp" else name.replace("_", "-")
-        source = ROOT / "packages" / f"punt-biff-{package}" if name else ROOT
-        directory = source / "src/biff" / name
-        installed = Path(raw).parent
-        if not installed.is_absolute() or not directory.is_dir():
+    sources = [ROOT / "src/biff", *ROOT.glob("packages/punt-biff-*/src/biff")]
+    expected = {
+        path.relative_to(source): path
+        for source in sources
+        for path in source.rglob("*.py")
+    }
+    for installed in dict.fromkeys(map(Path, locations)):
+        if not installed.is_absolute() or installed.name != "biff":
             return UNKNOWN
-        for path in directory.rglob("*.py"):
-            other = installed / path.relative_to(directory)
-            if not other.is_file() or other.read_bytes() != path.read_bytes():
-                return f"different ({name or 'entry'}, {revision(installed)})"
-    return "matching Python sources"
+        for path in installed.rglob("*.py"):
+            relative = path.relative_to(installed)
+            candidate = expected.pop(relative, None)
+            if not candidate or not path.is_file() or path.is_symlink():
+                return f"different (unexpected source, {revision(installed)})"
+            if path.read_bytes() != candidate.read_bytes():
+                return f"different ({relative.parts[0]}, {revision(installed)})"
+    return "different (missing sources)" if expected else "matching Python sources"
 
 
 def service(status: str, python: Path) -> str:
