@@ -84,7 +84,7 @@ export default Plugin.define({
     async function run(
       verb: string,
       input?: string,
-      show?: (text: string) => void,
+      show?: (text: string) => boolean,
       cancel?: AbortSignal,
     ): Promise<void> {
       const sessionID = current()
@@ -144,8 +144,8 @@ export default Plugin.define({
           )
         if (verb === 'detach') recipients.delete(sessionID)
         if (current() !== sessionID || signal.aborted) return
-        if (show) show(result.text)
-        else if (result.unsaved) notice(result.text)
+        if (show && !show(result.text)) return
+        if (!show && result.unsaved) notice(result.text)
         if (result.display) {
           const { receipt, messageID } = result.display
           const { message, pending } = ctx.data.session
@@ -226,7 +226,7 @@ export default Plugin.define({
           const dispose = mount(
             ctx,
             current,
-            (verb: string, show: (text: string) => void, signal: AbortSignal | undefined) =>
+            (verb: string, show: (text: string) => boolean, signal: AbortSignal | undefined) =>
               run(verb, undefined, show, signal),
             status,
             panelName,

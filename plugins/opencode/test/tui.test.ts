@@ -48,7 +48,7 @@ async function terminal(connected: boolean = true): Promise<{
           },
         },
         message: {
-          get: (id: string, messageID: string) =>
+          get: (id: string, messageID: string): { id: string } | undefined =>
             state.visible && id === 'session1' && messageID === 'msg_read' ? { id: messageID } : undefined,
           sync: async (): Promise<void> => {
             /* Controlled by state.visible. */

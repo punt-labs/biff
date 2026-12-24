@@ -12794,3 +12794,18 @@ improvement in one adapter could conceal a regression in another. Each CI
 matrix member runs the same target used by `make check-plugins`, and the
 required test job rejects any failed member. Build the offline handoff cache
 from the same locks and test it before publishing a toolchain.
+
+## DES-154: Confirm OpenCode mail in the originating terminal
+
+Writing a batch to session history can succeed after a terminal disconnects.
+We rejected acknowledging on that write because the caller may never receive
+the result. The server now returns a single-use receipt for the read. The
+terminal sends `displayed` only after the active session view contains the
+batch or the focused panel accepts the result. This confirms delivery to the
+view; it cannot establish that the user read every line.
+
+The server checks the paired credential, current attachment, session run and
+read permission before acknowledging the daemon request. A newer batch
+replaces the pending receipt. Retirement invalidates it, and it expires after
+one minute. Missing confirmation leaves mail available for another read.
+The receipt holds no message text. Talk uses a separate daemon operation.

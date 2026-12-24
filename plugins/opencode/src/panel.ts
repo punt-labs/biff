@@ -7,7 +7,7 @@ import type { Footer, Placement, Rows } from './footer.ts'
 export function mount(
   ctx: Context,
   current: () => string | undefined,
-  run: (verb: string, show: (text: string) => void, signal?: AbortSignal) => Promise<void>,
+  run: (verb: string, show: (text: string) => boolean, signal?: AbortSignal) => Promise<void>,
   status: Footer,
   panelName: string,
   textNode: (rows: () => Rows) => object,
@@ -50,6 +50,10 @@ export function mount(
         const [offset, setOffset] = createSignal(0)
         let sequence = 0
         let pending: AbortController | undefined
+        onCleanup((): void => {
+          sequence++
+          pending?.abort()
+        })
         function lines(): Rows {
           const width = Math.max(1, Math.floor(panel.width) - 2)
           const detail = result()
@@ -67,18 +71,17 @@ export function mount(
               key(bind, async (): Promise<void> => {
                 if (pending) return
                 pending = new AbortController()
-                const consumes = verb === 'talk_read' || verb === 'read'
                 const request = ++sequence
                 try {
                   await run(
                     verb,
-                    (text: string): void => {
-                      if (current() !== id) return
-                      if (request !== sequence) return
+                    (text: string): boolean => {
+                      if (!focused() || request !== sequence) return false
                       setOffset(0)
                       setResult({ verb, text })
+                      return true
                     },
-                    consumes ? undefined : pending.signal,
+                    verb === 'talk_read' ? undefined : pending.signal,
                   )
                 } finally {
                   pending = undefined
