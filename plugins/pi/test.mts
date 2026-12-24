@@ -116,6 +116,39 @@ else if (args[0] === '--json' && !fs.existsSync('invalid')) {
   return { session, calls, tools, notices, cwd }
 }
 
+await test('a crash permits cleanup only of the confirmed ID with a dead owner', async (t: TestContext) => {
+  const { session, calls, cwd, notices } = host(t)
+  const a = session('a')
+  await a.command('connect')
+  const dir = join(cwd, '.punt-labs', 'biff', 'pi')
+  const receipt = join(dir, required(readdirSync(dir).find((file: string) => file.endsWith('.owner'))))
+  const id = 'cli-0000000000000001'
+  const name = calls()[0]?.[4]
+  assert.equal(readFileSync(receipt, 'utf8'), `${process.pid}:${id}`)
+  writeFileSync(`${cwd}/sessions`, JSON.stringify([{ id, name, state: 'dormant' }]))
+  writeFileSync(`${cwd}/fail`, '')
+  await a.shutdown()
+  assert.match(required(notices.at(-1)).message, /cleanup failed/)
+  rmSync(`${cwd}/fail`)
+  writeFileSync(receipt, `${process.pid}:${id}`)
+  const resumed = session('a')
+  await assert.rejects(resumed.who(), /connect/)
+  assert.equal(calls().length, 2)
+  writeFileSync(receipt, 'invalid')
+  await resumed.command('retry')
+  assert.equal(calls().length, 2)
+  writeFileSync(receipt, `2147483647:${id}`)
+  await resumed.command('retry')
+  await resumed.who()
+  assert.deepEqual(calls().slice(2), [
+    ['--json', 'session', 'ls'],
+    ['--session', id, 'session', 'end', id],
+    ['--json', 'session', 'new', '--tty', name],
+    ['--session', 'cli-0000000000000005', 'who'],
+  ])
+  await resumed.shutdown()
+})
+
 await test('invalid and unwritable preferences are visible and never enable a session', async (t: TestContext) => {
   const { session, calls, cwd, notices } = host(t)
   const a = session('a')
@@ -166,6 +199,22 @@ await test('recovery checks a confirmed ID and name, and backs off until the CLI
   await a.shutdown()
 })
 
+await test('a dormant confirmed session keeps its name and revives on the next command', async (t: TestContext) => {
+  const { session, calls, cwd } = host(t)
+  const a = session('a')
+  await a.command('connect')
+  const id = 'cli-0000000000000001'
+  writeFileSync(`${cwd}/fail`, '')
+  await a.command('read')
+  rmSync(`${cwd}/fail`)
+  writeFileSync(`${cwd}/sessions`, JSON.stringify([{ id, name: calls()[0]?.[4], state: 'dormant' }]))
+  await a.command('retry')
+  await a.who()
+  assert.deepEqual(calls().at(-1), ['--session', id, 'who'])
+  assert.equal(calls().filter((args: string[]) => args[2] === 'read').length, 1)
+  await a.shutdown()
+})
+
 await test('resume restores on and off independently of shutdown and other sessions', async (t: TestContext) => {
   const { session, calls, notices } = host(t)
   const a = session('a')
@@ -186,15 +235,31 @@ await test('resume restores on and off independently of shutdown and other sessi
   assert.equal(calls().length, count)
 })
 
+await test('a timer queued during successful manual retry cannot report a second connection', async (t: TestContext) => {
+  const { session, cwd, notices } = host(t)
+  const a = session('a')
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  writeFileSync(`${cwd}/fail`, '')
+  await a.command('connect')
+  rmSync(`${cwd}/fail`)
+  const retry = a.command('retry')
+  t.mock.timers.tick(1000)
+  await retry
+  await a.who()
+  assert.equal(notices.filter((notice: Notice) => notice.message.startsWith('Connected:')).length, 1)
+  await a.shutdown()
+})
+
 await test('outage retries after a failed write without replaying mail', async (t: TestContext) => {
   const { session, calls, cwd, notices } = host(t)
   const a = session('a')
   await a.command('connect')
+  t.mock.timers.enable({ apis: ['setTimeout'] })
   writeFileSync(`${cwd}/fail`, '')
   await a.command('write kai private')
   assert.match(required(notices.at(-1)).message, /retrying/)
   rmSync(`${cwd}/fail`)
-  await new Promise<void>((resolve: () => void) => setTimeout(resolve, 1500))
+  t.mock.timers.tick(1000)
   await a.who()
   assert.equal(calls().filter((args: string[]) => args[2] === 'new').length, 2)
   assert.equal(calls().filter((args: string[]) => args[2] === 'write').length, 1)

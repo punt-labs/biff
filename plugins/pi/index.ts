@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { stripVTControlCharacters, promisify } from 'node:util'
@@ -40,7 +40,7 @@ async function cli(cwd: string, args: string[], signal?: AbortSignal): Promise<s
     // Node's execFile error includes the entire command, potentially private mail.
     if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
       throw new MissingCli(
-        'Biff unavailable. Check the working directory, install Biff and make sure `biff` is on PATH.',
+        'Biff unavailable; retrying connection. Check the working directory, install Biff and make sure `biff` is on PATH.',
       )
     }
     throw new Error('Biff command failed. Check biff doctor and biff session ls before retrying.')
@@ -71,11 +71,36 @@ class Preferences {
   }
 
   save(enabled: boolean): void {
-    const temp = `${this.path}.${randomUUID()}`
+    this.write(this.path, enabled ? 'on' : 'off')
+  }
+
+  owner(pid: number, id: string): void {
+    this.write(`${this.path}.owner`, `${pid}:${id}`)
+  }
+
+  abandoned(): string | undefined {
+    const path = `${this.path}.owner`
+    if (!existsSync(path)) return undefined
+    const match = /^(\d+):(cli-[0-9a-f]{16})$/.exec(readFileSync(path, 'utf8'))
+    if (!match) throw new Error('Invalid Biff owner record')
+    const pid = Number(match[1])
+    if (pid !== 0) {
+      try {
+        process.kill(pid, 0)
+        throw new Error('Pi session already in use')
+      } catch (error) {
+        if (!(error instanceof Error && 'code' in error && error.code === 'ESRCH')) throw error
+      }
+    }
+    return match[2]
+  }
+
+  private write(path: string, value: string): void {
+    const temp = `${path}.${randomUUID()}`
     try {
       mkdirSync(this.directory, { recursive: true, mode: 0o700 })
-      writeFileSync(temp, enabled ? 'on' : 'off', { mode: 0o600, flag: 'wx', flush: true })
-      renameSync(temp, this.path)
+      writeFileSync(temp, value, { mode: 0o600, flag: 'wx', flush: true })
+      renameSync(temp, path)
     } catch {
       throw new Error('Biff preference not saved. Check ~/.punt-labs/biff/pi and try again.')
     }
@@ -105,10 +130,10 @@ class Connection {
     this.background()
   }
 
-  private background(initial = true): void {
+  private background(initial: boolean = true): void {
     void this.enqueue(async (): Promise<string> => {
-      if (this.stopped || !this.preferences.load()) return ''
-      this.desired = true
+      this.desired = this.preferences.load()
+      if (this.stopped || !this.desired || this.live) return ''
       return this.ensureConnected()
     }).then(
       (message: string): void => {
@@ -135,30 +160,44 @@ class Connection {
     this.delay = 1000
   }
 
+  private async listed(id: string): Promise<boolean> {
+    const rows: unknown = JSON.parse(await cli(this.cwd, ['--json', 'session', 'ls']))
+    if (!Array.isArray(rows)) throw this.recovery()
+    return rows.some(
+      (row: unknown): boolean =>
+        typeof row === 'object' &&
+        row !== null &&
+        'id' in row &&
+        row.id === id &&
+        'name' in row &&
+        row.name === this.name &&
+        'state' in row &&
+        (row.state === 'live' || row.state === 'dormant'),
+    )
+  }
+
   private async ensureConnected(): Promise<string> {
     try {
-      if (!this.live && this.id) {
-        const rows: unknown = JSON.parse(await cli(this.cwd, ['--json', 'session', 'ls']))
-        if (!Array.isArray(rows)) throw this.recovery()
-        if (
-          !rows.some(
-            (row: unknown): boolean =>
-              typeof row === 'object' &&
-              row !== null &&
-              'id' in row &&
-              row.id === this.id &&
-              'name' in row &&
-              row.name === this.name &&
-              'state' in row &&
-              row.state === 'live',
-          )
-        )
+      if (!this.id) {
+        const abandoned = this.preferences.abandoned()
+        if (abandoned && (await this.listed(abandoned))) {
+          await cli(this.cwd, ['--session', abandoned, 'session', 'end', abandoned])
+        }
+        this.id = await this.connect()
+      } else if (!this.live) {
+        if (await this.listed(this.id)) {
+          // A dormant session retains its name. Attach by ID to renew it.
+          await cli(this.cwd, ['--session', this.id, 'status'])
+        } else {
+          this.preferences.owner(0, this.id)
           this.id = undefined
+          this.id = await this.connect()
+        }
       }
-      if (!this.id) await this.connect()
+      if (!this.live) this.preferences.owner(process.pid, this.id)
       this.live = true
       this.cancel()
-      return `Connected: ${this.id} (repository CLI default). Use /biff status for your address.`
+      return `Connected: ${this.id}. Use /biff status for your address.`
     } catch (error) {
       this.schedule()
       if (error instanceof MissingCli || error instanceof UnconfirmedSession) throw error
@@ -176,6 +215,7 @@ class Connection {
     this.live = false
     if (this.uncertain) throw this.recovery()
     if (this.id) {
+      this.preferences.owner(0, this.id)
       await cli(this.cwd, ['--session', this.id, 'session', 'end', this.id])
       this.id = undefined
     }
@@ -190,7 +230,7 @@ class Connection {
     )
   }
 
-  private async connect(): Promise<void> {
+  private async connect(): Promise<string> {
     try {
       const raw = await cli(this.cwd, ['--json', 'session', 'new', '--tty', this.name])
       const record: unknown = JSON.parse(raw)
@@ -207,8 +247,8 @@ class Connection {
       ) {
         throw new Error('Invalid Biff session response')
       }
-      this.id = record.id
       this.uncertain = false
+      return record.id
     } catch (error) {
       if (error instanceof MissingCli) throw error
       // A failed process or malformed reply can follow successful creation.
@@ -271,7 +311,8 @@ class Connection {
       throw new Error("Run /biff connect first. It sets this repository's default CLI session.")
     if (!this.live || !this.id) throw new Error('Biff on; reconnecting. Check /biff status.')
     try {
-      return plain(await cli(this.cwd, ['--session', this.id, ...args], signal))
+      const result = plain(await cli(this.cwd, ['--session', this.id, ...args], signal))
+      return input === 'status' ? `Biff on; connected: ${this.id}\n${result}` : result
     } catch (error) {
       signal?.throwIfAborted()
       this.live = false
