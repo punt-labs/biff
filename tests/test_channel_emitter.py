@@ -28,8 +28,9 @@ from biff.mcp.channel_content import EventKind
 from biff.mcp.channel_emitter import RETRY_SECONDS, ChannelEmitter
 from biff.mcp.channel_gate import Gate
 from biff.mcp.channel_instructions import INSTRUCTIONS
-from biff.mcp.channel_rate import RateLimit
+from biff.mcp.channel_rate import RateLimit, RateWindow
 from biff.mcp.channel_reading import Reading
+from biff.mcp.channel_receipts import ChannelReceipts
 from biff.mcp.daemon_arrivals import DaemonArrivals, DaemonGate
 from biff.mcp.daemon_channel import DaemonChannelFeed
 from biff.mcp.handshake_delivery import HandshakeDelivery
@@ -95,12 +96,15 @@ class _Arrivals:
     def __init__(self, inner: DaemonArrivals) -> None:
         self.inner = inner
         self.reads = 0
+        self.mail_reads = 0
         self.fails_with: Exception | None = None
 
     async def reading(self, kind: EventKind) -> Reading:
         self.reads += 1
-        if self.fails_with is not None and kind is EventKind.MAIL:
-            raise self.fails_with
+        if kind is EventKind.MAIL:
+            self.mail_reads += 1
+            if self.fails_with is not None:
+                raise self.fails_with
         return await self.inner.reading(kind)
 
 
@@ -138,22 +142,23 @@ class _Biffd:
     walls_posted: int = 0
 
     def push(self) -> None:
-        self.arrivals.refresh(
-            ArrivalsSnapshot(
-                mark=self.mark,
-                unread=self.unread,
-                wall=self.wall,
-                invites=tuple(self.invites),
-                talk_pending=0,
-                talk_lines=self.lines,
-                mesg_on=self.mesg_on,
-                plan="",
-                phase="idle",
-                partner="",
-                partner_tty="",
-                tty_name="",
-                user="kai",
-            )
+        self.arrivals.refresh(self.snapshot())
+
+    def snapshot(self) -> ArrivalsSnapshot:
+        return ArrivalsSnapshot(
+            mark=self.mark,
+            unread=self.unread,
+            wall=self.wall,
+            invites=tuple(self.invites),
+            talk_pending=0,
+            talk_lines=self.lines,
+            mesg_on=self.mesg_on,
+            plan="",
+            phase="idle",
+            partner="",
+            partner_tty="",
+            tty_name="",
+            user="kai",
         )
 
 
@@ -1049,6 +1054,47 @@ class TestFailureLogging:
 
 
 class TestFailedReads:
+    async def test_short_wall_receipts_respect_the_mail_read_deadline(
+        self, rig: _Rig
+    ) -> None:
+        rig.open()
+        rig.mail()
+        rig.wall()
+        rig.arrivals.fails_with = TimeoutError()
+        receipts = ChannelReceipts(_rate=RateWindow(RateLimit(per_kind=0.5), rig.clock))
+
+        async def check() -> float | None:
+            return await rig.emitter.check_numbered(receipts, rig.biffd.snapshot())
+
+        # Mail should be attempted at 0, 1 and 3 seconds; wall every half second.
+        for count in (1, 1, 2, 2, 2):
+            assert await check() == 0.5
+            assert rig.arrivals.mail_reads == count
+            rig.clock.advance(0.5)
+        assert rig.sink.metas == [{"kind": "wall", "seq": "1"}] * 5
+        assert receipts.confirm(1)
+        rig.arrivals.fails_with = None
+        assert await check() == 0.5  # the remaining mail delay, no receipt due
+        assert rig.arrivals.mail_reads == 2
+        rig.clock.advance(0.5)
+        assert await check() == 0.5
+        assert rig.arrivals.mail_reads == 3
+        assert rig.sink.metas[-1] == {"kind": "mail", "seq": "2"}
+        assert not rig.emitter.is_timer_armed()
+
+    async def test_numbered_reconnect_rechecks_mail_before_the_old_deadline(
+        self, rig: _Rig
+    ) -> None:
+        rig.open()
+        rig.mail()
+        receipts = ChannelReceipts()
+        rig.arrivals.fails_with = TimeoutError()
+        assert await rig.emitter.check_numbered(receipts, rig.biffd.snapshot()) == 1
+        rig.arrivals.fails_with = None
+        rig.emitter.reconnected()
+        await rig.emitter.check_numbered(receipts, rig.biffd.snapshot())
+        assert rig.sink.metas == [{"kind": "mail", "seq": "1"}]
+
     async def test_a_read_that_fails_once_is_retried_by_the_deferred_send(
         self, rig: _Rig
     ) -> None:
@@ -1101,6 +1147,25 @@ class TestFailedReads:
         rig.clock.advance(2)
         await rig.emitter.deferred_send()
 
+        assert rig.sink.metas == [{"kind": "mail", "count": "1"}]
+
+    async def test_unreadable_gate_pokes_keep_the_owed_read_deadline(
+        self, rig: _Rig
+    ) -> None:
+        rig.open()
+        rig.mail()
+        rig.gate.unreadable = True
+        await rig.emitter.check()
+        rig.clock.advance(1)
+        await rig.emitter.deferred_send()  # gate still down; next try at t=3
+        rig.clock.advance(0.5)
+        await rig.emitter.check()  # unrelated feed poke during the two-second wait
+        rig.gate.unreadable = False
+        rig.clock.advance(1)
+        await rig.emitter.deferred_send()
+        assert rig.sink.frames == []
+        rig.clock.advance(0.5)
+        await rig.emitter.deferred_send()
         assert rig.sink.metas == [{"kind": "mail", "count": "1"}]
 
     async def test_a_mesg_read_failure_at_firing_holds_the_kind_again(

@@ -3401,10 +3401,10 @@
   },
   "packages/punt-biff-daemon/src/biff/mcp/channel_emitter.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.81,
+    "avg_params": 0.77,
     "max_complexity": 7.0,
-    "avg_complexity": 2.38,
-    "module_size": 304.0,
+    "avg_complexity": 2.36,
+    "module_size": 316.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
