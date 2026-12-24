@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test, { type TestContext } from 'node:test'
@@ -165,6 +165,9 @@ await test('invalid and unwritable preferences are visible and never enable a se
   writeFileSync(dir, '')
   await resumed.command('connect')
   assert.match(required(notices.at(-1)).message, /not saved/)
+  await resumed.command('disconnect')
+  assert.match(required(notices.at(-1)).message, /Biff off.*not saved.*restart/)
+  await resumed.shutdown()
   assert.deepEqual(calls(), [])
 })
 
@@ -266,6 +269,40 @@ await test('outage retries after a failed write without replaying mail', async (
   await a.who()
   assert.equal(calls().filter((args: string[]) => args[2] === 'new').length, 2)
   assert.equal(calls().filter((args: string[]) => args[2] === 'write').length, 1)
+  await a.shutdown()
+})
+
+await test('disconnect retains ownership on failed cleanup', async (t: TestContext) => {
+  const { session, cwd } = host(t)
+  const a = session('a')
+  await a.command('connect')
+  const dir = join(cwd, '.punt-labs', 'biff', 'pi')
+  const receipt = join(dir, required(readdirSync(dir).find((file: string) => file.endsWith('.owner'))))
+  writeFileSync(`${cwd}/fail`, '')
+  await a.command('disconnect')
+  assert.equal(readFileSync(receipt, 'utf8'), `${process.pid}:cli-0000000000000001`)
+  rmSync(`${cwd}/fail`)
+  await a.shutdown()
+})
+
+await test('disconnect stops access before a failed save and retries only the preference', async (t: TestContext) => {
+  const { session, cwd, calls, notices } = host(t)
+  const a = session('a')
+  await a.command('connect')
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const dir = join(cwd, '.punt-labs', 'biff', 'pi')
+  const path = join(dir, required(readdirSync(dir).find((file: string) => !file.endsWith('.owner'))))
+  renameSync(dir, `${dir}.saved`)
+  writeFileSync(dir, '')
+  await a.command('disconnect')
+  await assert.rejects(a.who(), /connect/)
+  assert.match(required(notices.at(-1)).message, /restart/i)
+  rmSync(dir)
+  renameSync(`${dir}.saved`, dir)
+  t.mock.timers.tick(1000)
+  await a.command('status')
+  assert.equal(readFileSync(path, 'utf8'), 'off')
+  assert.equal(calls().length, 2)
   await a.shutdown()
 })
 

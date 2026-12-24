@@ -112,6 +112,8 @@ class Connection {
   private readonly preferences: Preferences
   private readonly ui: Context['ui']
   private desired = false
+  private unsaved = false
+  private released?: string
   private timer?: NodeJS.Timeout
   private delay = 1000
   private stopped = false
@@ -134,7 +136,15 @@ class Connection {
 
   private background(): void {
     void this.enqueue(async (): Promise<string> => {
-      this.desired = this.preferences.load()
+      if (this.stopped) return ''
+      try {
+        if (this.unsaved) this.saveChoice()
+        else this.desired = this.preferences.load()
+        this.releaseOwner()
+      } catch (error) {
+        this.schedule()
+        throw error
+      }
       if (this.stopped || !this.desired || this.live) return ''
       return this.ensureConnected()
     }).then(
@@ -155,6 +165,18 @@ class Connection {
       this.background()
     }, this.delay).unref()
     this.delay = Math.min(60000, this.delay * 2)
+  }
+
+  private saveChoice(): void {
+    this.unsaved = true
+    this.preferences.save(this.desired)
+    this.unsaved = false
+  }
+
+  private releaseOwner(): void {
+    if (!this.released) return
+    this.preferences.owner(0, this.released)
+    this.released = undefined
   }
 
   private cancel(): void {
@@ -220,9 +242,10 @@ class Connection {
     this.live = false
     if (this.uncertain) throw this.recovery()
     if (this.id) {
-      this.preferences.owner(0, this.id)
       await cli(this.cwd, ['--session', this.id, 'session', 'end', this.id])
+      this.released = this.id
       this.id = undefined
+      this.releaseOwner()
     }
     return 'Disconnected'
   }
@@ -288,13 +311,27 @@ class Connection {
   private async perform(input: string, signal?: AbortSignal): Promise<string> {
     if (input === 'connect' || input === 'disconnect') {
       const enabled = input === 'connect'
-      this.preferences.save(enabled)
       this.desired = enabled
+      this.cancel()
+      try {
+        this.saveChoice()
+        this.releaseOwner()
+      } catch {
+        this.schedule()
+        const warning = 'Preference not saved. Retrying automatically. A restart may restore the old setting.'
+        if (enabled) throw new Error(`Biff on; connection pending. ${warning}`)
+        try {
+          await this.end()
+        } catch {
+          throw new Error(`Biff off; cleanup incomplete. Check biff session ls. ${warning}`)
+        }
+        throw new Error(`Biff off. ${warning}`)
+      }
       if (!enabled) {
-        this.cancel()
         try {
           return await this.end()
         } catch (error) {
+          if (this.released) this.schedule()
           if (error instanceof UnconfirmedSession) throw error
           throw new Error('Biff off; cleanup failed. Inspect biff session ls.')
         }
