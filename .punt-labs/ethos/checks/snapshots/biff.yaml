@@ -2,7 +2,7 @@
   "checks": {
     "full-gate": {
       "profile": "linux-worktree-v1",
-      "epoch": "biff-v1",
+      "epoch": "biff-v2",
       "sources": {
         "mode": "worktree"
       },
@@ -37,7 +37,9 @@
           "bash",
           "git",
           "jq",
-          "make"
+          "make",
+          "tar",
+          "true"
         ]
       },
       "scratch": {
@@ -45,6 +47,10 @@
           ".venv",
           ".pytest_cache",
           ".tmp",
+          "plugins/opencode/node_modules",
+          "plugins/pi/node_modules",
+          "tools/plugin-quality/node_modules",
+          "tools/plugin-quality/coverage",
           "tests/transcripts"
         ],
         "seed": {

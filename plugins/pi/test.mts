@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import test, { type TestContext } from 'node:test'
 import { Type } from 'typebox'
 import { Value } from 'typebox/value'
@@ -16,7 +18,7 @@ function required<T>(value: T | undefined): T {
 }
 
 function host(t: TestContext) {
-  const cwd = mkdtempSync(`${process.cwd()}/.smoke-`)
+  const cwd = mkdtempSync(join(tmpdir(), 'biff-pi-test-'))
   t.after(() => rmSync(cwd, { recursive: true }))
   // Node 22.19 has no MockTracker.property. Restore even after a failed assertion.
   const original = process.env

@@ -194,6 +194,9 @@ handoff-runtime: ## Install the pinned offline runtime for Ethos handoff checks
 
 handoff-runtime-npm-cache:
 	npx --yes --package=$(MARKDOWNLINT_CLI) -- node --version
+	npm ci --prefix tools/plugin-quality --ignore-scripts --no-audit --no-fund
+	npm ci --prefix plugins/pi --ignore-scripts --no-audit --no-fund
+	npm ci --prefix plugins/opencode --ignore-scripts --no-audit --no-fund
 
 check-oo: ## Check the OO must-improve ratchet
 	uv run oo-ratchet oo check $(OO_BASE)
