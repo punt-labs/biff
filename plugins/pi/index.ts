@@ -1,6 +1,16 @@
 import { execFile } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import {
+  closeSync,
+  existsSync,
+  fsyncSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { stripVTControlCharacters, promisify } from 'node:util'
@@ -100,8 +110,19 @@ class Preferences {
     const temp = `${path}.${randomUUID()}`
     try {
       mkdirSync(this.directory, { recursive: true, mode: 0o700 })
-      writeFileSync(temp, value, { mode: 0o600, flag: 'wx', flush: true })
-      renameSync(temp, path)
+      const fd = openSync(temp, 'wx', 0o600)
+      try {
+        try {
+          writeFileSync(fd, value)
+          fsyncSync(fd)
+        } finally {
+          closeSync(fd)
+        }
+        renameSync(temp, path)
+      } catch (error) {
+        rmSync(temp, { force: true })
+        throw error
+      }
     } catch {
       throw new Error('Biff preference not saved. Check ~/.punt-labs/biff/pi and try again.')
     }

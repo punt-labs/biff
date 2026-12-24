@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test, { type TestContext } from 'node:test'
@@ -269,6 +269,23 @@ await test('outage retries after a failed write without replaying mail', async (
   await a.who()
   assert.equal(calls().filter((args: string[]) => args[2] === 'new').length, 2)
   assert.equal(calls().filter((args: string[]) => args[2] === 'write').length, 1)
+  await a.shutdown()
+})
+
+await test('failed preference replacements leave no temporary files during retries', async (t: TestContext) => {
+  const { session, cwd } = host(t)
+  const a = session('a')
+  await a.command('disconnect')
+  const dir = join(cwd, '.punt-labs', 'biff', 'pi')
+  const name = required(readdirSync(dir)[0])
+  const path = join(dir, name)
+  rmSync(path)
+  mkdirSync(path)
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  await a.command('disconnect')
+  t.mock.timers.tick(1000)
+  await a.command('status')
+  assert.deepEqual(readdirSync(dir), [name])
   await a.shutdown()
 })
 
