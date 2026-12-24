@@ -840,7 +840,7 @@ try {
     assert.match(retry.text, /hold this Talk line/)
     const repeated = required(retry.display)
     assert.equal(repeated.messageID, held.messageID)
-    assert.equal(await confirmTalk(held.receipt), false)
+    assert.notEqual(held.receipt, repeated.receipt)
     assert.equal(
       await rpc.displayed(
         { sessionID: other, token: required(tokens.get(target)), receipt: repeated.receipt },
@@ -849,6 +849,7 @@ try {
       false,
     )
     assert.equal(await confirmTalk(repeated.receipt), true)
+    assert.equal(await confirmTalk(held.receipt), false)
     assert.equal(await confirmTalk(repeated.receipt), false)
     assert.doesNotMatch((await readTalk()).text, /hold this Talk line/)
     console.log('Talk retry kept the same line until display; stale, foreign and repeated receipts rejected')

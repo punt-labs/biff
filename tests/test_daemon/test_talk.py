@@ -139,6 +139,17 @@ async def test_unbound_talk_reader_cannot_claim_a_held_line(
     assert not _data(await pair.eric.request("talk_read", hold=False))["lines"]
 
 
+async def test_unconfirmed_invite_remains_visible_after_expiry(
+    pair: _Pair, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await pair.say(pair.kai, pair.eric_at, "")
+    held = await pair.eric.request_held("talk_read", hold=True)
+    assert _data(held.result)["invites"]
+    monkeypatch.setattr("biff.daemon.operations.talk_inbox._EXPIRY", InviteExpiry(0.0))
+    assert await pair.eric.request("talk_read", hold=True) == held.result
+    assert not _data(await pair.eric.request("talk_read", hold=True))["invites"]
+
+
 async def test_oversized_talk_batch_advances_only_after_each_display(
     pair: _Pair, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -149,14 +160,23 @@ async def test_oversized_talk_batch_advances_only_after_each_display(
     monkeypatch.setattr("biff.daemon.operations.read_method.READ_BUDGET_BYTES", 2048)
     monkeypatch.setattr("biff.daemon.operations.request_answerer.MAX_FRAME_BYTES", 4096)
     received: list[str] = []
-    for _ in range(20):
+    fragments: list[str] = []
+    for index in range(1, 100):
         held = await pair.eric.request_held("talk_read", hold=True)
         assert await pair.eric.request("talk_read", hold=True) == held.result
         frame = cast("dict[str, object]", held.result)
         received.append(str(frame["text"]))
+        page = _data(held.result)
+        assert page["index"] == index
+        assert page["total"] == index + cast("int", frame["more"])
+        fragments.append(str(page["json_fragment"]))
         if not frame.get("more"):
             break
     assert len(received) > 1
+    data = json.loads("".join(fragments))
+    assert "\n".join(data["lines"]) == "".join(received)
+    assert len(data["messages"]) == len(lines)
+    assert data["phase"] == "connected"
     assert "".join(received) == "\n".join(
         f"{HEADER_PREFIX}{pair.kai_at}: {line}" for line in lines
     )

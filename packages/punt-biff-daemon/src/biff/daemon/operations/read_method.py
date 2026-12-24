@@ -193,7 +193,8 @@ class ReadMethod:
             payload = await self._fetch(reader, params)
             data = payload["data"]
             if isinstance(data, dict) and any(
-                data.get(k) for k in ("messages", "reports", "dropped")
+                data.get(k)
+                for k in ("messages", "invites", "reports", "dropped", "ended")
             ):
                 pages = _talk_pages(payload)
                 self._pending[session] = (run, pages)
@@ -213,32 +214,38 @@ def _talk_pages(payload: dict[str, JsonValue]) -> deque[dict[str, JsonValue]]:
     """Keep ordinary replies intact and page oversized terminal text without loss."""
     if len(to_json(payload)) <= READ_BUDGET_BYTES:
         return deque([{**payload, "batch_id": str(uuid4())}])
-    # The terminal consumes text. Repeating the structured copy of every line
-    # in every page could itself exceed the frame limit. JSON escapes a control
-    # character in at most six bytes; leave the other half for the envelope.
-    parts = _talk_chunks(str(payload["text"]), max(1, READ_BUDGET_BYTES // 6))
-    return deque(
-        {
-            "text": part,
-            "data": None,
-            "error": payload["error"],
-            "batch_id": str(uuid4()),
-            "more": len(parts) - index,
+    # Reserve half the payload for each stream. Raw controls can expand to
+    # six bytes. Already encoded JSON has no raw controls (four bytes at most).
+    text = str(payload["text"])
+    encoded = to_json(payload["data"]).decode()
+    total = max(_page_count(text, 6), _page_count(encoded, 4))
+    pages: deque[dict[str, JsonValue]] = deque()
+    for index in range(total):
+        data: dict[str, JsonValue] = {
+            "json_fragment": _part(encoded, index, total),
+            "index": index + 1,
+            "total": total,
         }
-        for index, part in enumerate(parts, 1)
-    )
+        pages.append(
+            {
+                "text": _part(text, index, total),
+                "data": data,
+                "error": payload["error"],
+                "batch_id": str(uuid4()),
+                "more": total - index - 1,
+            }
+        )
+    return pages
 
 
-def _talk_chunks(text: str, limit: int) -> list[str]:
-    """Prefer a line boundary unless one line exceeds the page budget."""
-    parts: list[str] = []
-    start = 0
-    while start + limit < len(text):
-        end = text.rfind("\n", start, start + limit) + 1 or start + limit
-        parts.append(text[start:end])
-        start = end
-    parts.append(text[start:])
-    return parts
+def _page_count(value: str, bytes_per_character: int) -> int:
+    limit = max(1, READ_BUDGET_BYTES // (2 * bytes_per_character))
+    return (len(value) + limit - 1) // limit
+
+
+def _part(value: str, index: int, total: int) -> str:
+    """Distribute both streams across the same pages without splitting UTF-8."""
+    return value[len(value) * index // total : len(value) * (index + 1) // total]
 
 
 def _require_run(reader: Attachment) -> None:

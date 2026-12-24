@@ -26,7 +26,24 @@ type Host = {
 
 type Live = { identity: Identity; client: Attachment }
 type PendingRead = { verb: 'read' | 'talk_read'; client: Attachment; confirm: () => Promise<void> }
-type HeldRead = PendingRead & { receipt: string; expires: number }
+type HeldRead = PendingRead & { messageID: string; expires: number }
+type Receipts = Map<string, HeldRead>
+
+function reserve(receipts: Receipts, held: HeldRead): string {
+  for (const [token, previous] of receipts) {
+    if (
+      previous.expires <= Date.now() ||
+      (previous.verb === held.verb && (held.verb === 'read' || previous.messageID !== held.messageID))
+    )
+      receipts.delete(token)
+  }
+  // Match the daemon's bound on outstanding acknowledgements per attachment.
+  const oldest = receipts.keys().next().value
+  if (receipts.size >= 256 && oldest) receipts.delete(oldest)
+  const receipt = randomUUID()
+  receipts.set(receipt, held)
+  return receipt
+}
 type Delivery = {
   paired: boolean
   dispatched?: boolean
@@ -73,7 +90,7 @@ export function sessions(host: Host): Sessions {
   }
   const locks = new Map<string, Promise<unknown>>()
   const reads = new Map<AbortController, string>()
-  const pending = new Map<string, Map<PendingRead['verb'], HeldRead>>()
+  const pending = new Map<string, Receipts>()
   async function serialized<T>(id: string, work: () => Promise<T>): Promise<T> {
     const result = (locks.get(id) ?? Promise.resolve()).then(work, work)
     locks.set(id, result)
@@ -322,9 +339,8 @@ export function sessions(host: Host): Sessions {
     async displayed(id: string, token: string, receipt: string, signal: AbortSignal): Promise<boolean> {
       return serialized(id, async (): Promise<boolean> => {
         const batches = pending.get(id)
-        const held =
-          batches && [...batches.values()].find((item: HeldRead): boolean => item.receipt === receipt)
-        if (!held || held.expires <= Date.now()) return false
+        const held = batches?.get(receipt)
+        if (!batches || !held || held.expires <= Date.now()) return false
         const saved = await lookup(id)
         const current = live.get(id)
         if (
@@ -338,14 +354,15 @@ export function sessions(host: Host): Sessions {
         try {
           await host.authorize(id, held.verb, undefined, signal)
           if (
-            pending.get(id)?.get(held.verb) !== held ||
+            pending.get(id)?.get(receipt) !== held ||
             held.client.signal.aborted ||
             signal.aborted ||
             host.stop.aborted ||
             held.expires <= Date.now()
           )
             return false
-          batches.delete(held.verb)
+          for (const [key, item] of batches)
+            if (item.verb === held.verb && item.messageID === held.messageID) batches.delete(key)
           await held.confirm()
           return true
         } catch {
@@ -496,9 +513,12 @@ export function sessions(host: Host): Sessions {
           }
           if (read && signal.aborted) return interrupted
           if (delivery.pending && delivery.messageID && host.record) {
-            const receipt = randomUUID()
-            const batches = pending.get(action.sessionID) ?? new Map<PendingRead['verb'], HeldRead>()
-            batches.set(delivery.pending.verb, { ...delivery.pending, receipt, expires: Date.now() + 60000 })
+            const batches = pending.get(action.sessionID) ?? new Map<string, HeldRead>()
+            const receipt = reserve(batches, {
+              ...delivery.pending,
+              messageID: delivery.messageID,
+              expires: Date.now() + 60000,
+            })
             pending.set(action.sessionID, batches)
             return { text, display: { receipt, messageID: delivery.messageID } }
           }

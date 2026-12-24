@@ -122,13 +122,13 @@ void test('Talk holds a stable batch across interruption and rechecks Talk permi
   assert.equal(first.messageID, retry.messageID)
   assert.notEqual(mail.messageID, retry.messageID)
   assert.notEqual(first.receipt, retry.receipt)
-  assert.equal(await service.displayed('a', key, first.receipt, host.stop), false)
   assert.equal(state.confirmed, 0)
   const checked: string[] = []
   host.authorize = async (_: string, verb: string): Promise<void> => {
     checked.push(verb)
   }
-  assert.equal(await service.displayed('a', key, retry.receipt, host.stop), true)
+  assert.equal(await service.displayed('a', key, first.receipt, host.stop), true)
+  assert.equal(await service.displayed('a', key, first.receipt, host.stop), false)
   assert.equal(await service.displayed('a', key, retry.receipt, host.stop), false)
   assert.equal(await service.displayed('a', key, mail.receipt, host.stop), true)
   assert.deepEqual(checked, ['talk_read', 'read'])

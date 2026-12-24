@@ -12841,6 +12841,13 @@ and text until confirmation. New arrivals wait in the ordinary Talk queue.
 The paired terminal checks `talk_read` permission separately from mail and
 confirms through the daemon's existing acknowledgement endpoint.
 
+Overlapping reads of the same page get separate receipts. The first valid
+confirmation retires all receipts for that page. An oversized reply carries
+numbered pages of text and `data.json_fragment`. Joining the fragments in
+index order reconstructs the original JSON, including invites and reports.
+An unconfirmed invitation can still be displayed after it expires; the
+receipt never extends the time allowed to accept it.
+
 We rejected replaying a drain because it can also send queued lines or
 accept an invitation. Keeping the result avoids repeating those effects.
 Callers that omit `hold` retain their current behavior. An older daemon
