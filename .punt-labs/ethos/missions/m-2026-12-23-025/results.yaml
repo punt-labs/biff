@@ -1,0 +1,42 @@
+results:
+    - mission: m-2026-12-23-025
+      round: 1
+      created_at: "2026-12-24T01:01:58Z"
+      author: opencode
+      verdict: pass
+      confidence: 0.97
+      files_changed:
+        - path: plugins/pi/README.md
+          added: 2
+          removed: 1
+        - path: plugins/pi/index.ts
+          added: 155
+          removed: 90
+        - path: plugins/pi/package-lock.json
+          added: 3
+          removed: 3
+        - path: plugins/pi/package.json
+          added: 11
+          removed: 3
+        - path: plugins/pi/smoke.mjs
+          added: 0
+          removed: 113
+        - path: plugins/pi/smoke.mts
+          added: 194
+          removed: 0
+        - path: plugins/pi/test.mjs
+          added: 0
+          removed: 159
+        - path: plugins/pi/test.mts
+          added: 239
+          removed: 0
+        - path: plugins/pi/test/quality.mts
+          added: 2
+          removed: 0
+        - path: plugins/pi/tsconfig.json
+          added: 15
+          removed: 0
+      evidence:
+        - name: Strict tsc, ESLint and real package checks on the integrated adapter worktree; 105 OpenCode tests, six Pi tests and six standalone and quality tests passed.
+          status: pass
+      prose: Integration evidence recorded by OpenCode from the tested implementation and the worker reports. No product release.

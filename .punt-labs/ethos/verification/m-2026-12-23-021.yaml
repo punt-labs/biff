@@ -1,0 +1,13 @@
+mission: m-2026-12-23-021
+first_commit: feb1ecd5
+scope: OpenCode test fixtures and indexed reads
+assessment: OpenCode recorded integration results. No separate djb verdict was recorded.
+timing: The first test change landed within five minutes. Integration and closure exceeded the 60-minute budget.
+results_sha256: 01ebdb9b1a50033366f1615df5ab31f2def6bdde4f85a99b46a34db6aa7d1d40
+merged_as: f540342c64c910e0b07521db5efb1e4d16c59b12
+commit: a04b9129a7b2e9be6c1b50e5053d2f586653b0f6
+command: make check-plugin-opencode
+job: https://github.com/punt-labs/biff/actions/runs/51489479087/job/159121480225
+result: >-
+  All 105 OpenCode tests passed. The entry-point tests exercised MCP discovery
+  through the stdio bridge and rejected sockets outside the private directory.
