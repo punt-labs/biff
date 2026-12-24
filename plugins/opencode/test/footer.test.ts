@@ -12,7 +12,7 @@ void test('change events refresh only the active session and unsubscribe on disp
   let stopped = false
   const dispose = listen(
     {
-      on(name, handler) {
+      on(name: 'changed', handler: typeof notify): () => void {
         assert.equal(name, 'changed')
         notify = handler
         return () => {
@@ -48,7 +48,7 @@ void test('a change event recovers an unavailable footer after either transport 
     )
     const dispose = listen(
       {
-        on(_, handler) {
+        on(_: 'changed', handler: typeof notify): () => void {
           notify = handler
           return (): void => {
             /* No live subscription. */

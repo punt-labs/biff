@@ -8,7 +8,7 @@ import type { Plugin } from '@opencode/plugin'
 import { WebSocketServer, type WebSocket } from 'ws'
 import { setupNotices } from '../src/notices.ts'
 
-async function until(check: () => boolean) {
+async function until(check: () => boolean): Promise<void> {
   for (let i = 0; i < 300; i++) {
     if (check()) return
     await delay(10)
@@ -16,7 +16,30 @@ async function until(check: () => boolean) {
   assert.fail(String(check))
 }
 
-async function fixture(t: TestContext) {
+type Fixture = {
+  start(): ReturnType<typeof setupNotices>
+  notices: ReturnType<typeof setupNotices>
+  changes: string[]
+  sockets: WebSocket[]
+  calls: unknown[]
+  send(seq: number, kind?: string): void
+  state: {
+    eligible?: string
+    outcome: string
+    busy: number
+    idle: number
+    approval: boolean
+    uncertain: boolean
+    released: number
+    revokeOnReserve: boolean
+    check?: () => Promise<string | undefined>
+    afterSet?: () => Promise<void>
+  }
+  acks: number[]
+  storage: Map<string, unknown>
+}
+
+async function fixture(t: TestContext): Promise<Fixture> {
   const server = new WebSocketServer({ host: '127.0.0.1', port: 0 })
   await once(server, 'listening')
   const address = server.address()

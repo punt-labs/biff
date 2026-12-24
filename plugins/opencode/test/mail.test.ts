@@ -5,9 +5,28 @@ import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { sessions } from '../src/sessions.ts'
 import { request, type Action } from '../src/mail.ts'
-import type { Identity } from '../src/daemon.ts'
+import type { Attachment, Identity, Snapshot, ToolResult } from '../src/daemon.ts'
 
-function fixture() {
+type SessionHost = Parameters<typeof sessions>[0]
+type Fixture = {
+  store: Map<string, unknown>
+  host: SessionHost
+  run(action: Action, token?: string): ReturnType<ReturnType<typeof sessions>['run']>
+  key: string
+  state: {
+    fail: boolean
+    removal: boolean
+    confirmed: number
+    failEnd: boolean
+    closed: number
+    failAck: boolean
+  }
+  attached: Identity[]
+  commands: [string, object][]
+  service: ReturnType<typeof sessions>
+}
+
+function fixture(): Fixture {
   const store = new Map<string, unknown>()
   const commands: [string, object][] = []
   const attached: Identity[] = []
@@ -26,16 +45,16 @@ function fixture() {
       },
       status: () => ({ mode: 'push', seq: 1 }),
     },
-    async authorize(id) {
+    async authorize(id: string): Promise<void> {
       if (id === 'blocked') throw Error('denied')
     },
     get: async (id) => store.get(id),
-    async set(id, record) {
+    async set(id: string, record: Parameters<SessionHost['set']>[1]): Promise<void> {
       if (record) store.set(id, record)
       else if (state.removal) throw Error('storage offline')
       else store.delete(id)
     },
-    async attach(identity) {
+    async attach(identity: Identity): Promise<Attachment> {
       attached.push(identity)
       if (state.fail) throw Error('connection lost')
       const cancel = new AbortController()
@@ -47,7 +66,7 @@ function fixture() {
         },
         host: '127.0.0.1:8424',
         binding: 'local',
-        async snapshot() {
+        async snapshot(): Promise<Snapshot> {
           return {
             address: 'opencode:tty1',
             unread: 1,
@@ -57,13 +76,13 @@ function fixture() {
             manager: 'kai',
           }
         },
-        async call() {
+        async call(): Promise<ToolResult> {
           return { content: [] }
         },
-        async pending() {
+        async pending(): Promise<string> {
           return 'first'
         },
-        async command(method, params = {}) {
+        async command(method: string, params: object = {}): ReturnType<Attachment['command']> {
           commands.push([method, params])
           if (state.failEnd && method === 'end') throw Error('failed end')
           if (method === 'write') throw Error('private text')

@@ -11,13 +11,25 @@ type Host = Parameters<typeof biff>[0]
 type Hook = Parameters<Host['on']>[1]
 type Tool = Parameters<Host['registerTool']>[0]
 type Notice = { message: string; severity?: string }
+type Session = {
+  command(input: string): Promise<void>
+  shutdown(): ReturnType<Hook>
+  who(signal?: AbortSignal): ReturnType<Tool['execute']>
+}
+type Fixture = {
+  session(id: string): Session
+  calls(): string[][]
+  tools: Record<string, Tool>
+  notices: Notice[]
+  cwd: string
+}
 
 function required<T>(value: T | undefined): T {
   assert.ok(value !== undefined)
   return value
 }
 
-function host(t: TestContext) {
+function host(t: TestContext): Fixture {
   const cwd = mkdtempSync(join(tmpdir(), 'biff-pi-test-'))
   t.after(() => rmSync(cwd, { recursive: true }))
   // Node 22.19 has no MockTracker.property. Restore even after a failed assertion.
@@ -46,7 +58,7 @@ function host(t: TestContext) {
       tools[tool.name] = tool
     },
   })
-  function session(id: string) {
+  function session(id: string): Session {
     const ctx: Parameters<Hook>[1] = {
       cwd,
       sessionManager: { getSessionId: () => id },

@@ -108,8 +108,11 @@ const envelope = z.object({
   params: z.unknown().optional(),
 })
 type Invoke = ReturnType<typeof sessions>['call']
+type Response = { jsonrpc: string; id: string | number } & (
+  { result: object } | { error: { code: number; message: string } }
+)
 
-export async function dispatch(raw: unknown, invoke: Invoke, signal: AbortSignal) {
+export async function dispatch(raw: unknown, invoke: Invoke, signal: AbortSignal): Promise<Response> {
   const request = envelope.parse(raw)
   const reply = { jsonrpc: '2.0', id: request.id }
   switch (request.method) {
@@ -164,7 +167,7 @@ export async function dispatch(raw: unknown, invoke: Invoke, signal: AbortSignal
 
 // Only the local OpenCode child uses this private socket. No Biff credentials
 // or per-session routing values are put into MCP configuration or arguments.
-export async function serve(invoke: Invoke, signal: AbortSignal) {
+export async function serve(invoke: Invoke, signal: AbortSignal): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), 'biff-oc-'))
   const path = join(dir, 'rpc')
   const clients = new Set<Socket>()

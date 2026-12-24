@@ -53,6 +53,33 @@ void test(
     bridge.stdin.write('invalid\n{"jsonrpc":"2.0","id":4,"method":"ping"}\n')
     const [line] = z.tuple([z.string()]).parse(await reply)
     assert.deepEqual(JSON.parse(line), { jsonrpc: '2.0', id: 4, result: {} })
+    const request = async (method: string, id: number): Promise<unknown> => {
+      const response = once(lines, 'line')
+      bridge.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method }) + '\n')
+      const [body] = z.tuple([z.string()]).parse(await response)
+      return JSON.parse(body)
+    }
+    const hello = z.object({
+      id: z.literal(5),
+      result: z.object({ serverInfo: z.object({ name: z.literal('biff') }) }),
+    })
+    assert.ok(hello.safeParse(await request('initialize', 5)).success)
+    const catalog = z.object({
+      id: z.literal(6),
+      result: z.object({ tools: z.array(z.object({ name: z.string() })) }),
+    })
+    assert.ok(
+      catalog
+        .parse(await request('tools/list', 6))
+        .result.tools.some((tool) => tool.name === 'read_messages'),
+    )
+    assert.deepEqual(await request('unknown', 7), {
+      jsonrpc: '2.0',
+      id: 7,
+      error: { code: -32601, message: 'Method not found' },
+    })
+    assert.equal(ctx.permission.hook.mock.callCount(), 1)
+    assert.equal(ctx.rpc.register.mock.callCount(), 1)
     const exit = once(bridge, 'exit')
     bridge.stdin.end()
     assert.deepEqual(await exit, [0, null])

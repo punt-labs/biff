@@ -80,11 +80,15 @@ export default Plugin.define({
           if (!grant) throw Error('Wake disabled')
           await agent.poll(id, generation, AbortSignal.any([signal, grant]))
         },
-        async connect(id, generation, signal) {
+        async connect(
+          id: string,
+          generation: string,
+          signal: AbortSignal,
+        ): ReturnType<typeof agent.connection> {
           await verify(id)
           return agent.connection(id, generation, signal)
         },
-        async changed(sessionID, generation) {
+        async changed(sessionID: string, generation: string): Promise<void> {
           if (!agent.current(sessionID, generation)) return
           await verify(sessionID)
           dirty.add(sessionID)

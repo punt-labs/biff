@@ -42,7 +42,7 @@ void test('type-aware lint catches an unhandled promise, unsafe JSON, empty catc
   writeFileSync(join(cwd, 'tsconfig.json'), '{"compilerOptions":{"strict":true,"target":"ES2023"}}')
   writeFileSync(
     join(cwd, 'fixture.ts'),
-    `import 'bun:ffi'; Promise.resolve(1); const x = JSON.parse('[]'); try { x() } catch {}`,
+    `import 'bun:ffi'; Promise.resolve(1); const x = JSON.parse('[]'); try { x() } catch {} function implicit(){return 1}`,
   )
   const engine = new ESLint({
     cwd,
@@ -59,6 +59,7 @@ void test('type-aware lint catches an unhandled promise, unsafe JSON, empty catc
     '@typescript-eslint/no-unsafe-assignment',
     'no-empty',
     'no-restricted-imports',
+    'no-restricted-syntax',
   ])
     assert.ok(rules.includes(id), id)
 })
