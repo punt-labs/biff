@@ -36,6 +36,14 @@ registration and session models. It also runs `make prob-devin-controls`,
 which checks four deliberately weakened copies and requires coverage of
 stale alias routing with two aliases.
 
+Run `make test-devin-wheel` with warm uv and npm caches to repeat the mail and
+Talk checks against installed candidate wheels. Start with clean package
+sources. The target prints the commit and archives the Devin plugin and
+OpenCode test client from that commit. It uses the installer environment
+for `biff` and `biffd`, the archived OpenCode lockfile and MCP Proxy
+from PATH. This tests packaging, not a signed release or a signed-in
+Devin session.
+
 ## Devin host probe
 
 Use a signed-in disposable account home, a short data directory for the

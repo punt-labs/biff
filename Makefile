@@ -143,7 +143,23 @@ test-installer-acceptance: installer-wheels ## Run Punt Kit installer fixtures o
 test-installer-core: installer-wheels ## Bootstrap with real offline uv and probe a private biffd on Linux
 	$(INSTALLER_ENV)/bin/python -I -B tests/installer_core_smoke.py
 
-.PHONY: smoke-release installer-wheels test-installer-acceptance test-installer-core
+DEVIN_FIXTURE := $(INSTALLER_ENV)/fixture
+DEVIN_CLIENT := $(DEVIN_FIXTURE)/plugins/opencode
+DEVIN_PEER := PATH="$(CURDIR)/$(INSTALLER_ENV)/bin:$$PATH" node --experimental-strip-types $(DEVIN_CLIENT)/test/devin-mail.mjs
+test-devin-wheel: installer-wheels ## Check the archived Devin plugin with the installed candidate CLI and daemon
+	@files=$$(git status --porcelain --untracked-files=all -- packages src pyproject.toml uv.lock) && \
+		test -z "$$files" || { echo "Cannot verify wheel inputs; check package changes" >&2; exit 1; }
+	git rev-parse HEAD
+	git archive --output=$(INSTALLER_ENV)/devin.tar HEAD devin-plugin plugins/opencode
+	mkdir $(DEVIN_FIXTURE)
+	tar -xf $(INSTALLER_ENV)/devin.tar -C $(DEVIN_FIXTURE)
+	npm --prefix $(DEVIN_CLIENT) ci --offline --ignore-scripts --no-audit --no-fund
+	mkdir $(DEVIN_FIXTURE)/.venv
+	ln -s ../../bin $(DEVIN_FIXTURE)/.venv/bin
+	$(DEVIN_PEER)
+	$(DEVIN_PEER) --talk
+
+.PHONY: smoke-release installer-wheels test-installer-acceptance test-installer-core test-devin-wheel
 
 test-wheel: smoke-release ## Run the installed CLI and MCP round-trip against a freshly built wheel
 
