@@ -608,10 +608,43 @@ try {
   assert.equal((await snapshot(b)).unread, 1)
   assert.match(await run(b, 'read', {}, tokenA), /denied/)
   assert.doesNotMatch(await run(a, 'read'), /isolated greeting/)
-  assert.match(await run(b, 'read'), /isolated greeting/)
+  const tokenB = required(tokens.get(b))
+  const greeting = await rpc.run({ action: { sessionID: b, verb: 'read' }, token: tokenB }, { location })
+  assert.match(greeting.text, /isolated greeting/)
+  const { receipt, messageID } = required(greeting.display)
+  assert.ok((await client.session.inbox.list({ sessionID: b })).some((entry) => entry.id === messageID))
+  assert.equal((await snapshot(b)).unread, 1)
+  assert.equal(await rpc.displayed({ sessionID: b, token: tokenA, receipt }, { location }), false)
+  assert.equal((await snapshot(b)).unread, 1)
+  await client.session.update({
+    sessionID: b,
+    permissions: [
+      { action: 'biff', resource: '*', effect: 'allow' },
+      { action: 'biff', resource: 'snapshot', effect: 'deny' },
+      { action: 'biff', resource: 'status', effect: 'deny' },
+    ],
+  })
+  assert.equal(await rpc.displayed({ sessionID: b, token: tokenB, receipt }, { location }), true)
+  await client.session.update({
+    sessionID: b,
+    permissions: [{ action: 'biff', resource: '*', effect: 'allow' }],
+  })
+  assert.equal(await rpc.displayed({ sessionID: b, token: tokenB, receipt }, { location }), false)
+  assert.equal((await snapshot(b)).unread, 0)
   await run(b, 'write', { to: `opencode:${tty(first)}`, message: 'private reply' })
   assert.doesNotMatch(await run(b, 'read'), /private reply/)
-  assert.match(await run(a, 'read'), /private reply/)
+  const reply = await rpc.run({ action: { sessionID: a, verb: 'read' }, token: tokenA }, { location })
+  assert.match(reply.text, /private reply/)
+  assert.equal((await snapshot(a)).unread, 1)
+  assert.equal(
+    await rpc.displayed(
+      { sessionID: a, token: tokenA, receipt: required(reply.display).receipt },
+      { location },
+    ),
+    true,
+  )
+  assert.equal((await snapshot(a)).unread, 0)
+  console.log('Terminal display receipt: unread until confirmed, foreign token and replay rejected')
   for (const sessionID of [a, b]) {
     assert.match(await run(sessionID, 'detach'), /ended/)
     const session = await client.session.get({ sessionID })

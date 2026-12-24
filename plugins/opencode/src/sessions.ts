@@ -18,7 +18,7 @@ type Host = {
   set(id: string, value: Record | null): Promise<void>
   preference?(profile: string, value?: boolean): Promise<boolean>
   authorize(id: string, verb: string, to: string | undefined, signal: AbortSignal): Promise<void>
-  record?(action: Action, text: string, columns?: number, id?: string): Promise<void>
+  record?(action: Action, text: string, columns?: number, id?: string, signal?: AbortSignal): Promise<void>
   stop: AbortSignal
   notices: ReturnType<typeof setupNotices>
   attach?: typeof attach
@@ -29,12 +29,13 @@ type Delivery = {
   paired: boolean
   dispatched?: boolean
   detachGrant?: string
-  confirm?: () => Promise<void>
+  pending?: { client: Attachment; confirm: () => Promise<void> }
   messageID?: string
 }
 const batch = z.array(z.object({ id: z.uuid() })).min(1)
-type TerminalReply = { text: string; unsaved?: boolean }
+type TerminalReply = { text: string; unsaved?: boolean; display?: { receipt: string; messageID: string } }
 export interface Sessions {
+  displayed(id: string, token: string, receipt: string, signal: AbortSignal): Promise<boolean>
   connection(id: string, generation: string, signal: AbortSignal): Promise<{ port: number; binding: string }>
   current(id: string, generation: string): boolean
   unread(id: string): Promise<boolean>
@@ -69,6 +70,11 @@ export function sessions(host: Host): Sessions {
     return waking.delete(id)
   }
   const locks = new Map<string, Promise<unknown>>()
+  const reads = new Map<AbortController, string>()
+  const pending = new Map<
+    string,
+    { receipt: string; client: Attachment; confirm: () => Promise<void>; expires: number }
+  >()
   async function serialized<T>(id: string, work: () => Promise<T>): Promise<T> {
     const result = (locks.get(id) ?? Promise.resolve()).then(work, work)
     locks.set(id, result)
@@ -84,6 +90,7 @@ export function sessions(host: Host): Sessions {
     const previous = live.get(id)
     if (previous?.identity.id === saved.id && !previous.client.signal.aborted) return previous
     previous?.client.close()
+    pending.delete(id)
     const identity = { id: saved.id, run: saved.run, user: saved.user, cwd: host.cwd }
     // Request cancellation owns the handshake only. Once attached the socket
     // belongs to the plugin, so the original RPC deadline cannot close it.
@@ -119,6 +126,7 @@ export function sessions(host: Host): Sessions {
     return saved
   }
   async function end(id: string, saved: Record): Promise<string> {
+    pending.delete(id)
     revoke(id)
     host.notices.unwatch(id)
     generations.delete(id)
@@ -280,9 +288,9 @@ export function sessions(host: Host): Sessions {
           : args
     const result = await client.command(method, params, signal)
     if (verb === 'read' && !result.error) {
-      delivery.confirm = result.confirm
       const items = batch.safeParse(result.data)
       if (items.success) {
+        delivery.pending = { client, confirm: result.confirm }
         const ids = items.data.map((item: { id: string }) => item.id)
         delivery.messageID =
           'msg_' +
@@ -308,6 +316,38 @@ export function sessions(host: Host): Sessions {
       .join('\n')
   }
   return {
+    async displayed(id: string, token: string, receipt: string, signal: AbortSignal): Promise<boolean> {
+      return serialized(id, async (): Promise<boolean> => {
+        const held = pending.get(id)
+        if (!held || held.receipt !== receipt || held.expires <= Date.now()) return false
+        const saved = await lookup(id)
+        const current = live.get(id)
+        if (
+          !current ||
+          current.client !== held.client ||
+          current.identity.id !== saved?.id ||
+          current.identity.run !== saved.run ||
+          saved.owner !== createHash('sha256').update(token).digest('hex')
+        )
+          return false
+        try {
+          await host.authorize(id, 'read', undefined, signal)
+          if (
+            pending.get(id) !== held ||
+            held.client.signal.aborted ||
+            signal.aborted ||
+            host.stop.aborted ||
+            held.expires <= Date.now()
+          )
+            return false
+          pending.delete(id)
+          await held.confirm()
+          return true
+        } catch {
+          return false
+        }
+      })
+    },
     async poll(id: string, generation: string, signal: AbortSignal): Promise<void> {
       await host.authorize(id, 'snapshot', 'wake', signal)
       const current = live.get(id)
@@ -417,46 +457,54 @@ export function sessions(host: Host): Sessions {
           retry.cancel.abort()
         }
       }
-      return serialized(action.sessionID, async () => {
-        let text: string
-        try {
-          text = await terminal(action, signal, token, delivery, profile)
-        } catch {
-          text =
-            (action.verb === 'connect' || action.verb === 'snapshot') && generations.has(action.sessionID)
-              ? 'Biff unavailable. Reconnecting…'
-              : ['write', 'talk'].includes(action.verb)
-                ? 'Delivery unknown. Check before retrying.'
-                : 'Biff unavailable. Check the agent identity, biff doctor and daemon status.'
-        }
-        if (action.verb === 'snapshot') return { text }
-        if (!delivery.paired || (signal.aborted && !delivery.dispatched)) return { text, unsaved: true }
-        if (host.record) {
+      // Register before joining the queue: retirement must also cancel queued reads.
+      const read = ['read', 'inbox'].includes(action.verb) ? new AbortController() : undefined
+      if (read) {
+        reads.set(read, action.sessionID)
+        signal = AbortSignal.any([signal, host.stop, read.signal])
+      }
+      const interrupted = { text: 'Read interrupted. Check the original session.', unsaved: true }
+      try {
+        const reply = await serialized(action.sessionID, async (): Promise<TerminalReply> => {
+          if (read && signal.aborted) return interrupted
+          let text: string
           try {
-            await host.record(action, text, columns, delivery.messageID)
+            text = await terminal(action, signal, token, delivery, profile)
           } catch {
-            return { text: `${text}\nBiff could not save this result in the session.`, unsaved: true }
+            text =
+              (action.verb === 'connect' || action.verb === 'snapshot') && generations.has(action.sessionID)
+                ? 'Biff unavailable. Reconnecting…'
+                : ['write', 'talk'].includes(action.verb)
+                  ? 'Delivery unknown. Check before retrying.'
+                  : 'Biff unavailable. Check the agent identity, biff doctor and daemon status.'
           }
-        }
-        // A consumed batch must be durable in OpenCode before acknowledgement.
-        if (delivery.confirm) {
-          try {
-            await delivery.confirm()
-          } catch {
-            const warning = 'Read receipt unconfirmed. This batch may appear again.'
-            const warningID = delivery.messageID && `${delivery.messageID}_receipt`
+          if (read && signal.aborted) return interrupted
+          if (action.verb === 'snapshot') return { text }
+          if (!delivery.paired || (signal.aborted && !delivery.dispatched)) return { text, unsaved: true }
+          if (host.record) {
             try {
-              await host.record?.(action, warning, columns, warningID)
+              await host.record(action, text, columns, delivery.messageID, read ? signal : undefined)
             } catch {
-              return { text: `${warning}\n${text}`, unsaved: true }
+              if (read && signal.aborted) return interrupted
+              return { text: `${text}\nBiff could not save this result in the session.`, unsaved: true }
             }
-            return { text: `${warning}\n${text}` }
           }
-        }
-        return { text }
-      })
+          if (read && signal.aborted) return interrupted
+          if (delivery.pending && delivery.messageID && host.record) {
+            const receipt = randomUUID()
+            pending.set(action.sessionID, { ...delivery.pending, receipt, expires: Date.now() + 60000 })
+            return { text, display: { receipt, messageID: delivery.messageID } }
+          }
+          return { text }
+        })
+        return read && signal.aborted ? interrupted : reply
+      } finally {
+        if (read) reads.delete(read)
+      }
     },
     async remove(id: string): Promise<void> {
+      pending.delete(id)
+      for (const [read, sessionID] of reads) if (sessionID === id) read.abort()
       revoke(id)
       host.notices.unwatch(id)
       return serialized(id, async () => {

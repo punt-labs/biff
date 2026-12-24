@@ -84,7 +84,7 @@ export default Plugin.define({
     async function run(
       verb: string,
       input?: string,
-      show?: (text: string) => void,
+      show?: (text: string) => boolean,
       cancel?: AbortSignal,
     ): Promise<void> {
       const sessionID = current()
@@ -121,17 +121,17 @@ export default Plugin.define({
         const columns =
           ctx.renderer &&
           Math.max(16, Math.min(1024, ctx.renderer.width - 12, (contentWidth ?? ctx.renderer.width) - 8))
+        const token = tokens[sessionID] ?? crypto.randomUUID()
+        const location = ctx.location ?? ctx.data.location.default()
+        const signal = cancel ? AbortSignal.any([cancel, deadline]) : deadline
         const result = await rpc.run(
           {
             action,
-            token: tokens[sessionID] ?? crypto.randomUUID(),
+            token,
             columns,
             ...(verb === 'connect' || verb === 'detach' ? { profile: profile.id } : {}),
           },
-          {
-            location: ctx.location ?? ctx.data.location.default(),
-            signal: cancel ? AbortSignal.any([cancel, deadline]) : deadline,
-          },
+          { location, signal },
         )
         if (!inFlight.has(call)) return
         if (verb === 'who')
@@ -143,10 +143,31 @@ export default Plugin.define({
               .filter((value: string) => address.safeParse(value).success),
           )
         if (verb === 'detach') recipients.delete(sessionID)
-        if (current() !== sessionID) return
+        if (current() !== sessionID || signal.aborted) return
+        if (show && !show(result.text)) return
+        if (!show && result.unsaved) notice(result.text)
+        if (result.display) {
+          const { receipt, messageID } = result.display
+          const { message, pending } = ctx.data.session
+          const visible = (): boolean =>
+            pending.list(sessionID).some((entry: { id: string }) => entry.id === messageID) ||
+            !!message.get(sessionID, messageID)
+          if (!show && !visible()) {
+            await pending.sync(sessionID)
+            for (let retry = 0; retry < 20 && !visible(); retry++) {
+              if (!inFlight.has(call) || current() !== sessionID || signal.aborted) return
+              await new Promise<void>((resolve: () => void): void => {
+                setTimeout(resolve, 50)
+              })
+            }
+          }
+          if (!inFlight.has(call) || current() !== sessionID || signal.aborted) return
+          const confirmed =
+            (show || visible()) && (await rpc.displayed({ sessionID, token, receipt }, { location, signal }))
+          if (!inFlight.has(call) || current() !== sessionID || signal.aborted) return
+          if (!confirmed) notice('Read receipt unconfirmed. This batch may appear again.')
+        }
         if (typeof ctx.ui.slot === 'function') void status.refresh(true)
-        if (show) show(result.text)
-        else if (result.unsaved) notice(result.text)
       } catch {
         if (current() !== sessionID || !inFlight.has(call) || cancel?.aborted) return
         notice(
@@ -205,7 +226,7 @@ export default Plugin.define({
           const dispose = mount(
             ctx,
             current,
-            (verb: string, show: (text: string) => void, signal: AbortSignal | undefined) =>
+            (verb: string, show: (text: string) => boolean, signal: AbortSignal | undefined) =>
               run(verb, undefined, show, signal),
             status,
             panelName,

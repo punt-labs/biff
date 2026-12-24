@@ -9,6 +9,8 @@ import { mount } from '../src/panel.ts'
 void test('session slots isolate routes, respect keyboard focus and release resources on unload', async () => {
   const slots = new Map<string, (props: object) => () => { text(): string } | null>()
   const called: string[] = []
+  const shown: boolean[] = []
+  const cancelled: boolean[] = []
   let finish: () => void = () => assert.fail('No pending talk read')
   let registered: KeymapLayer | undefined
   const ctx = {
@@ -40,13 +42,14 @@ void test('session slots isolate routes, respect keyboard focus and release reso
   const dispose = mount(
     ctx,
     () => active,
-    async (verb: string, show: (text: string) => void) => {
+    async (verb: string, show: (text: string) => boolean, signal?: AbortSignal): Promise<void> => {
       called.push(verb)
-      if (verb === 'talk_read')
+      if (verb === 'talk_read' || verb === 'read')
         await new Promise<void>((resolve: (value: void | PromiseLike<void>) => void) => {
           finish = resolve
         })
-      show?.('first private line\nsecond private line')
+      shown.push(show('first private line\nsecond private line'))
+      if (verb === 'read') cancelled.push(signal?.aborted === true)
     },
     status,
     'biff.mail',
@@ -103,9 +106,17 @@ void test('session slots isolate routes, respect keyboard focus and release reso
     await waiting
     assert.deepEqual(called, ['talk_read', 'closed'])
     assert.doesNotMatch(view.text(), /talk_read ·/)
+    const reading = key('r')
+    await key('escape')
+    finish()
+    await reading
+    assert.deepEqual(cancelled, [true])
+    assert.deepEqual(shown, [false, false])
+    assert.doesNotMatch(view.text(), /private/)
     called.length = 0
     assert.equal(enabled(), true)
     await key('i')
+    assert.equal(shown.at(-1), true)
     assert.match(view.text(), /first private line/)
     await key('down')
     assert.doesNotMatch(view.text(), /first private line/)

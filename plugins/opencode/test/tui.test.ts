@@ -10,7 +10,14 @@ async function terminal(connected: boolean = true): Promise<{
   alerts: string[]
   calls: { action: object; token: string }[]
   panels: string[]
-  state: { id: string; switchOnReply: boolean; fail: boolean }
+  state: {
+    id: string
+    switchOnReply: boolean
+    fail: boolean
+    visible: boolean
+    receipts: number
+    confirmed: boolean
+  }
   entries: readonly KeymapCommand[]
   listeners: Set<string>
   reconnect(): void
@@ -19,13 +26,35 @@ async function terminal(connected: boolean = true): Promise<{
   const calls: { action: object; token: string }[] = []
   const alerts: string[] = []
   const panels: string[] = []
-  const state = { id: 'session1', switchOnReply: false, fail: false }
+  const state = {
+    id: 'session1',
+    switchOnReply: false,
+    fail: false,
+    visible: true,
+    receipts: 0,
+    confirmed: true,
+  }
   let entries: readonly KeymapCommand[] = []
   const listeners = new Set<string>()
   let reconnect = (): void => assert.fail('No reconnect listener registered')
   const tokens = connected ? { session1: 'client-key' } : {}
   const context = {
     data: {
+      session: {
+        pending: {
+          list: (): never[] => [],
+          sync: async (): Promise<void> => {
+            /* No queued items. */
+          },
+        },
+        message: {
+          get: (id: string, messageID: string): { id: string } | undefined =>
+            state.visible && id === 'session1' && messageID === 'msg_read' ? { id: messageID } : undefined,
+          sync: async (): Promise<void> => {
+            /* Controlled by state.visible. */
+          },
+        },
+      },
       on: (name: string, handler: () => void): (() => void) => {
         if (name === 'server.connected') reconnect = handler
         listeners.add(name)
@@ -67,10 +96,19 @@ async function terminal(connected: boolean = true): Promise<{
     client: {
       rpc: () => ({
         canResume: async (): Promise<boolean> => false,
-        run: async (input: (typeof calls)[number]): Promise<{ text: string }> => {
+        displayed: async (input: { sessionID: string; token: string; receipt: string }): Promise<boolean> => {
+          assert.deepEqual(input, { sessionID: 'session1', token: 'client-key', receipt: 'receipt' })
+          state.receipts++
+          return state.confirmed
+        },
+        run: async (
+          input: (typeof calls)[number],
+        ): Promise<{ text: string; display?: { messageID: string; receipt: string } }> => {
           calls.push(input)
           if (state.switchOnReply) state.id = 'session2'
           if (state.fail) throw Error('lost')
+          if ('verb' in input.action && input.action.verb === 'read')
+            return { text: 'stored', display: { messageID: 'msg_read', receipt: 'receipt' } }
           return { text: 'stored' }
         },
       }),
@@ -98,6 +136,24 @@ async function terminal(connected: boolean = true): Promise<{
     },
   }
 }
+
+void test('only the originating terminal confirms visible mail and warns on failed confirmation', async (): Promise<void> => {
+  const ui = await terminal()
+  ui.state.visible = false
+  await ui.run('read')
+  assert.equal(ui.state.receipts, 0)
+  assert.match(required(ui.alerts.pop()), /unconfirmed/i)
+  ui.state.visible = true
+  ui.state.confirmed = false
+  await ui.run('read')
+  assert.equal(ui.state.receipts, 1)
+  assert.match(required(ui.alerts.pop()), /unconfirmed/i)
+  ui.state.switchOnReply = true
+  await ui.run('read')
+  assert.equal(ui.state.receipts, 1)
+  assert.deepEqual(ui.alerts, [])
+  await ui.dispose()
+})
 
 void test('viewing a fresh session without checkout consent keeps the connect-first guard', async (): Promise<void> => {
   const ui = await terminal(false)

@@ -105,9 +105,16 @@ export default Plugin.define({
       user: 'opencode',
       stop: stop.signal,
       notices,
-      async record(action: Action, text: string, columns?: number, id?: string): Promise<void> {
+      async record(
+        action: Action,
+        text: string,
+        columns?: number,
+        id?: string,
+        signal: AbortSignal = stop.signal,
+      ): Promise<void> {
         const { sessionID, verb } = action
         await verify(sessionID)
+        signal.throwIfAborted()
         await ctx.session.synthetic(
           {
             sessionID,
@@ -117,7 +124,7 @@ export default Plugin.define({
             ...managerEntry(action, text, columns),
             metadata: { biff: { verb, actor: 'manager' } },
           },
-          { signal: AbortSignal.any([stop.signal, AbortSignal.timeout(10000)]) },
+          { signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]) },
         )
       },
       get: (id: string) => ctx.storage.get(key(id)),
@@ -178,6 +185,10 @@ export default Plugin.define({
         })
     })
     const rpc = await ctx.rpc.register(Biff, {
+      displayed: async (
+        { sessionID, token, receipt }: { sessionID: string; token: string; receipt: string },
+        context: { signal: AbortSignal },
+      ): Promise<boolean> => agent.displayed(sessionID, token, receipt, context.signal),
       // This hint prevents unused credentials. The snapshot checks consent,
       // ownership and permissions again inside the session lock.
       canResume: async ({ profile }: { profile: string }): Promise<boolean> =>
