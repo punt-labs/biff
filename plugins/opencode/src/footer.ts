@@ -247,8 +247,9 @@ export function observe(identity: () => string | undefined, fetch: () => Promise
   function current(): State | string {
     const key = identity()
     if (!key) return '/biff/connect'
-    if (denied.has(key)) return deniedHint
+    // Read the signal even while denied so recovery repaints the mounted view.
     const value = last()
+    if (denied.has(key)) return deniedHint
     return value?.key === key ? value.state : 'Biff …'
   }
   function schedule(key: string): void {
