@@ -40,7 +40,7 @@
       "tested_capabilities": ["release-archive", "proxy-launch"]
     },
     "devin": {
-      "source": "devin-plugin",
+      "source": "plugins/devin",
       "published_root": "devin-plugin",
       "install": "git-subdir",
       "version_source": "pyproject.toml#project.version",

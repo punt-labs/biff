@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { WakeSession } from '../../devin-plugin/scripts/biff-wake.ts'
+import { WakeSession } from '../../plugins/devin/scripts/biff-wake.ts'
 
-/** @import { Host, Snapshot } from "../../devin-plugin/scripts/biff-wake.ts" */
+/** @import { Host, Snapshot } from "../../plugins/devin/scripts/biff-wake.ts" */
 
 const executable = process.argv[2]
 assert.ok(executable, 'expected the Devin stub executable path')

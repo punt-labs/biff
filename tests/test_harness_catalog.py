@@ -129,7 +129,8 @@ def test_catalog(host: str) -> None:
     }
     assert catalog["harnesses"].keys() == ROOTS.keys()
     entry = catalog["harnesses"][host]
-    assert entry["source"] == entry["published_root"] == ROOTS[host]
+    assert entry["published_root"] == ROOTS[host]
+    assert entry["source"] == ("plugin" if host == "claude" else f"plugins/{host}")
     native = host in {"pi", "opencode"}
     assert set(entry) == {
         *(["host_target", "node_minimum"] if native else []),
@@ -291,6 +292,7 @@ def release(tmp_path_factory: pytest.TempPathFactory) -> Path:
         "devin-plugin",
         "plugins",
         "scripts/release-plugin.sh",
+        "scripts/sync-devin.sh",
         "scripts/restore-dev-plugin.sh",
         "pyproject.toml",
     ]
@@ -692,6 +694,7 @@ def bumped_repo(release: Path, tmp_path: Path) -> Path:
         "pyproject.toml",
         "plugin/.claude-plugin/plugin.json",
         "devin-plugin/.devin-plugin/plugin.json",
+        "plugins/devin/.devin-plugin/plugin.json",
         "plugins/pi/package.json",
         "plugins/pi/package-lock.json",
         "plugins/opencode/package.json",
@@ -774,7 +777,55 @@ echo untouched > scratch
         "plugins/opencode/package.json",
         "plugin/.claude-plugin/plugin.json",
         "devin-plugin/.devin-plugin/plugin.json",
+        "plugins/devin/.devin-plugin/plugin.json",
     )
+
+
+def test_devin_distribution_matches_source(release: Path) -> None:
+    """Git tree equality covers hidden files, contents and executable modes."""
+    for tree in ("HEAD", _run(release, "git", "write-tree").decode().strip()):
+        assert _run(release, "git", "rev-parse", f"{tree}:plugins/devin") == _run(
+            release, "git", "rev-parse", f"{tree}:devin-plugin"
+        )
+
+
+def test_sync_devin_stages_only_the_source_tree(bumped_repo: Path) -> None:
+    repo = bumped_repo
+    script = "scripts/sync-devin.sh"
+    source = repo / "plugins/devin"
+    (source / "scripts/new.sh").write_text("#!/bin/sh\nexit 0\n")
+    (source / "scripts/new.sh").chmod(0o755)
+    (source / "rules/biff-mail-poll.md").unlink()
+    _run(repo, "git", "add", "plugins/devin")
+    with pytest.raises(subprocess.CalledProcessError):
+        _run(repo, script, "--check")
+    _run(repo, script, "--write")
+    _run(repo, script, "--check")
+    assert (repo / "devin-plugin/scripts/new.sh").stat().st_mode & 0o111
+    assert not (repo / "devin-plugin/rules/biff-mail-poll.md").exists()
+    assert not _run(repo, "git", "diff", "HEAD", "--", "plugin")
+
+
+def test_release_refuses_devin_drift_before_mutation(bumped_repo: Path) -> None:
+    source = bumped_repo / "plugins/devin/hooks.json"
+    source.write_text("{}\n")
+    _run(bumped_repo, "git", "commit", "-qam", "change only the source")
+    before = _run(bumped_repo, "git", "rev-parse", "HEAD")
+    with pytest.raises(subprocess.CalledProcessError):
+        _run(bumped_repo, "scripts/release-plugin.sh")
+    assert _run(bumped_repo, "git", "rev-parse", "HEAD") == before
+    assert not _run(bumped_repo, "git", "status", "--porcelain")
+
+
+def test_sync_devin_preserves_local_distribution_edits(bumped_repo: Path) -> None:
+    path = bumped_repo / "devin-plugin/hooks.json"
+    path.write_text("local\n")
+    for staged in (False, True):
+        if staged:
+            _run(bumped_repo, "git", "add", "devin-plugin/hooks.json")
+        with pytest.raises(subprocess.CalledProcessError):
+            _run(bumped_repo, "scripts/sync-devin.sh", "--write")
+        assert path.read_text() == "local\n"
 
 
 def test_release_updates_native_versions(release: Path, bumped_repo: Path) -> None:
@@ -785,6 +836,9 @@ def test_release_updates_native_versions(release: Path, bumped_repo: Path) -> No
     previous_plugin = json.loads(_text(release / path))
     previous_plugin["version"] = future
     assert json.loads(_run(repo, "git", "show", f"HEAD:{path}")) == previous_plugin
+    assert _run(repo, "git", "rev-parse", "HEAD:plugins/devin") == _run(
+        repo, "git", "rev-parse", "HEAD:devin-plugin"
+    )
     for host in ("pi", "opencode"):
         directory = ROOTS[host]
         manifest = json.loads(

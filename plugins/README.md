@@ -27,6 +27,27 @@ no installed release tier has been proven. `tested_capabilities` records only
 the local checks. A stub proxy verifies argument forwarding; no live host,
 daemon or cross-host messaging is exercised here.
 
+## Edit a host adapter
+
+Edit [Devin](devin/), [OpenCode](opencode/) or [Pi](pi/) here. Claude Code
+continues to use [plugin/](../plugin/) for development and installation.
+
+Devin installs `punt-labs/biff#devin-plugin`. Its upgrade check recognizes
+that exact source. Keep `devin-plugin/` as a self-contained distribution.
+Edit only `plugins/devin/`, including its hidden manifests. From the repository
+root, stage your source changes and generate the distribution:
+
+```sh
+git add plugins/devin
+make sync-devin
+make check-devin
+```
+
+The sync command applies the staged changes to the distribution and stages
+the result. Commit both directories together. `make lint` and release
+preparation compare their Git trees, including hidden files and executable
+bits. Release preparation stamps both manifests with the project version.
+
 ## Validate a candidate
 
 Stage the candidate inputs, then run `uv run pytest tests/test_harness_catalog.py`.

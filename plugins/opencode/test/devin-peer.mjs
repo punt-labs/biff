@@ -26,7 +26,7 @@ const textResult = z.object({ content: z.tuple([z.object({ text: z.string() })])
  */
 export async function withDevin({ root, repo, directory, env }, exercise) {
   const plugin = join(root, `Devin plugin ${randomUUID()}`)
-  cpSync(new URL('../../../devin-plugin/', import.meta.url), plugin, { recursive: true })
+  cpSync(new URL('../../devin/', import.meta.url), plugin, { recursive: true })
   const { command, args, start, prompt, end } = launcher(plugin)
   const span = randomUUID().replaceAll('-', '').slice(0, 16)
   const trace = randomUUID().replaceAll('-', '')
