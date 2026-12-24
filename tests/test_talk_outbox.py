@@ -54,6 +54,17 @@ def _add(outbox: Outbox, line: str) -> Outgoing:
     return outbox.add(line, partner="eric:tty1", key="eric:k")
 
 
+def test_direct_accept_lines_cannot_overflow_the_outbox() -> None:
+    outbox, reports = _outbox()
+    accepted = tuple(_add(outbox, str(i)) for i in range(100))
+    for i in range(3):
+        line = f"accept {i}"
+        rejected = _add(outbox, line)
+        assert reports.take_for((rejected,)) == (_report(line, "not_sent"),)
+    assert outbox.waiting == accepted
+    assert reports.take() == ()
+
+
 async def test_lines_go_in_the_order_they_were_queued() -> None:
     outbox, reports = _outbox()
     relay = _Relay()
