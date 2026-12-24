@@ -18,6 +18,7 @@ type Fixture = {
     removal: boolean
     confirmed: number
     failEnd: boolean
+    failMesg?: 'throw' | 'reject'
     closed: number
     failAck: boolean
   }
@@ -30,7 +31,14 @@ function fixture(): Fixture {
   const store = new Map<string, unknown>()
   const commands: [string, object][] = []
   const attached: Identity[] = []
-  const state = { fail: false, removal: false, confirmed: 0, failEnd: false, closed: 0, failAck: false }
+  const state: Fixture['state'] = {
+    fail: false,
+    removal: false,
+    confirmed: 0,
+    failEnd: false,
+    closed: 0,
+    failAck: false,
+  }
   const stop = new AbortController()
   const host: Parameters<typeof sessions>[0] = {
     cwd: '/repo',
@@ -84,10 +92,11 @@ function fixture(): Fixture {
         },
         async command(method: string, params: object = {}): ReturnType<Attachment['command']> {
           commands.push([method, params])
+          if (method === 'mesg' && state.failMesg === 'throw') throw Error('lost reply')
           if (state.failEnd && method === 'end') throw Error('failed end')
           if (method === 'write') throw Error('private text')
           return {
-            error: false,
+            error: method === 'mesg' && state.failMesg === 'reject',
             text: method === 'talk_read' ? '\n  \x1b[31mresult\x1b[0m\x07  \n' : '\x1b[31mresult\x1b[0m\x07',
             data: method === 'read' ? [{ id: identity.id }] : null,
             ...(method === 'talk_read' ? { batch_id: identity.id } : {}),
@@ -311,7 +320,7 @@ void test('an unpaired caller, failed pairing and passive snapshots cannot add h
   await run({ ...connect, verb: 'who' }, randomUUID())
   assert.deepEqual(recorded, ['result'])
 })
-void test('wake toggles immediately, is bound to this profile and clears on detach', async () => {
+void test('wake toggles immediately and resumes only for the original owner after retirement', async () => {
   const { run, service, commands } = fixture()
   await run(connect)
   const toggle = { ...connect, verb: 'wake' } as const
@@ -326,8 +335,9 @@ void test('wake toggles immediately, is bound to this profile and clears on deta
   )
   await run(toggle)
   await service.remove('a')
+  assert.equal(service.consent('a', 'retired'), undefined)
   await run(connect)
-  assert.equal(snapshot.parse(JSON.parse((await run({ ...connect, verb: 'snapshot' })).text)).wake, false)
+  assert.equal(snapshot.parse(JSON.parse((await run({ ...connect, verb: 'snapshot' })).text)).wake, true)
 })
 void test('revoking wake permission blocks dispatch but cannot prevent switching off', async () => {
   const { run, host, service, attached } = fixture()
@@ -450,10 +460,10 @@ void test('checkout opt-in restores an owned session and gives a new session a d
   await passive('a', key, randomUUID())
   await passive('blocked', randomUUID())
   assert.equal(attached.length, 1)
-  assert.equal(snapshot.parse(JSON.parse((await passive('a', key)).text)).wake, false)
+  assert.equal(snapshot.parse(JSON.parse((await passive('a', key)).text)).wake, true)
   assert.deepEqual(attached[1], attached[0])
   const other = randomUUID()
-  await passive('b', other)
+  assert.equal(snapshot.parse(JSON.parse((await passive('b', other)).text)).wake, false)
   assert.equal(attached.length, 3)
   assert.notEqual(required(attached[2]).id, required(attached[0]).id)
   await service.call('agent', 'who', {}, host.stop)
@@ -468,6 +478,154 @@ void test('checkout opt-in restores an owned session and gives a new session a d
   await next.run({ sessionID: 'b', verb: 'detach' }, host.stop, other, undefined, profile)
   assert.match((await passive('c', randomUUID())).text, /connect/)
   assert.equal(store.has('c'), false)
+})
+
+void test('an older paired session migrates without granting access to another terminal', async (): Promise<void> => {
+  const { run, host, attached, key } = fixture()
+  await run(connect)
+  const profile = randomUUID()
+  let enabled = false
+  host.preference = async (_: string, value?: boolean): Promise<boolean> => (enabled = value ?? enabled)
+  const server = sessions(host)
+  const preview = (token: string): ReturnType<typeof run> =>
+    server.run({ ...connect, verb: 'snapshot' }, host.stop, token, undefined, profile)
+  assert.match((await preview(randomUUID())).text, /denied/)
+  assert.equal(enabled, false)
+  assert.equal(snapshot.parse(JSON.parse((await preview(key)).text)).wake, false)
+  assert.equal(enabled, true)
+  assert.deepEqual(attached[0], attached[1])
+})
+
+void test('offline wake on replaces a prior mute on reconnect', async (): Promise<void> => {
+  const { run, service, attached } = fixture()
+  await run(connect)
+  await run({ ...connect, verb: 'wake', message: 'off' })
+  await run({ ...connect, verb: 'detach' })
+  assert.match((await run({ ...connect, verb: 'wake', message: 'on' })).text, /Paused/)
+  await run(connect)
+  assert.ok(service.consent('a', required(attached.at(-1)).id))
+})
+
+void test('offline wake warns about failed storage without reconnecting', async (): Promise<void> => {
+  const { run, host, attached } = fixture()
+  await run(connect)
+  await run({ ...connect, verb: 'detach' })
+  host.set = async (): Promise<void> => {
+    throw Error('disk full')
+  }
+  assert.match((await run({ ...connect, verb: 'wake', message: 'off' })).text, /wake off.*retrying.*restart/i)
+  assert.equal(attached.length, 1)
+})
+
+void test('a disconnected mailbox stays disconnected for agent calls and remembers offline notification changes', async (): Promise<void> => {
+  const { run, host, state, key, attached, commands } = fixture()
+  await run(connect)
+  state.failEnd = true
+  await run({ ...connect, verb: 'detach' })
+  const server = sessions(host)
+  await assert.rejects(server.call('a', 'who', {}, host.stop), /disconnected/)
+  assert.match((await server.run({ ...connect, verb: 'snapshot' }, host.stop, key)).text, /disconnected/)
+  assert.match(
+    (await server.run({ ...connect, verb: 'mesg', message: 'n' }, host.stop, key)).text,
+    /Notifications off/,
+  )
+  assert.equal(attached.length, 1)
+  await server.run(connect, host.stop, key)
+  assert.deepEqual(commands.slice(-2), [
+    ['mesg', { value: 'n' }],
+    ['status', {}],
+  ])
+})
+
+void test('denying background notification restoration leaves the mailbox usable and retries separately', async (t: import('node:test').TestContext): Promise<void> => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const { run, host, key, commands } = fixture()
+  await run(connect)
+  await run({ ...connect, verb: 'mesg', message: 'n' })
+  const server = sessions(host)
+  host.authorize = async (_id: string, verb: string): Promise<void> => {
+    if (verb === 'snapshot') throw Error('permission')
+  }
+  const result = await server.run(connect, host.stop, key)
+  assert.match(result.text, /result/)
+  assert.match(result.text, /notification.*retry/i)
+  assert.equal((await server.run({ ...connect, verb: 'who' }, host.stop, key)).text, 'result')
+  host.authorize = async (): Promise<void> => {
+    /* Restored. */
+  }
+  t.mock.timers.tick(500)
+  await new Promise<void>((resolve: () => void): void => {
+    setImmediate(resolve)
+  })
+  assert.deepEqual(commands.at(-1), ['mesg', { value: 'n' }])
+})
+
+void test('a failed notification command retries on the same attachment', async (t: import('node:test').TestContext): Promise<void> => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  for (const failure of ['throw', 'reject'] as const) {
+    const { run, commands, state, attached } = fixture()
+    await run(connect)
+    state.failMesg = failure
+    const reply = await run({ ...connect, verb: 'mesg', message: 'n' })
+    delete state.failMesg
+    t.mock.timers.tick(500)
+    await run({ ...connect, verb: 'who' })
+    assert.deepEqual(commands.slice(1), [
+      ['mesg', { value: 'n' }],
+      ['mesg', { value: 'n' }],
+      ['who', {}],
+    ])
+    assert.match(reply.text, /retrying/i)
+    assert.equal(attached.length, 1)
+  }
+})
+
+void test('a tool notification change replaces the terminal setting on reconnect', async (): Promise<void> => {
+  const { host, run, service, key, commands } = fixture()
+  await run(connect)
+  await run({ ...connect, verb: 'mesg', message: 'n' })
+  await service.call('a', 'mesg', { enabled: true }, host.stop)
+  await sessions(host).run(connect, host.stop, key)
+  assert.deepEqual(commands.at(-2), ['mesg', { value: 'y' }])
+})
+
+void test('wake off cancels immediately and retries a failed save until it sticks', async (t: import('node:test').TestContext): Promise<void> => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const { host, run, service, key, attached } = fixture()
+  await run(connect)
+  await run({ ...connect, verb: 'wake', message: 'on' })
+  const save = host.set
+  let attempts = 0
+  host.set = async (id: string, value: Parameters<SessionHost['set']>[1]): Promise<void> => {
+    if (++attempts < 3) throw Error('disk full')
+    await save(id, value)
+  }
+  const result = await run({ ...connect, verb: 'wake', message: 'off' })
+  assert.match(result.text, /retrying/i)
+  assert.equal(service.consent('a', required(attached[0]).id), undefined)
+  for (const delay of [500, 1000]) {
+    t.mock.timers.tick(delay)
+    await new Promise<void>((resolve: () => void): void => {
+      setImmediate(resolve)
+    })
+  }
+  assert.equal(attempts, 3)
+  const restarted = sessions(host)
+  await restarted.run(connect, host.stop, key)
+  assert.equal(restarted.consent('a', required(attached[0]).id), undefined)
+})
+
+void test('a preference write failure cannot leave wake and retries active after detach', async (): Promise<void> => {
+  const { service, run, host, key, attached } = fixture()
+  await run(connect)
+  await run({ ...connect, verb: 'wake' })
+  host.preference = async (): Promise<never> => {
+    throw Error('settings offline')
+  }
+  const reply = await service.run({ ...connect, verb: 'detach' }, host.stop, key, undefined, randomUUID())
+  assert.match(reply.text, /retry/i)
+  assert.equal(service.consent('a', required(attached[0]).id), undefined)
+  assert.equal(service.current('a', required(attached[0]).id), false)
 })
 
 void test('cold start arms one retry watcher, rechecks access and stops on detach', async (): Promise<void> => {
@@ -497,7 +655,7 @@ void test('cold start arms one retry watcher, rechecks access and stops on detac
   await assert.rejects(service.connection('a', required(attached[0]).id, host.stop))
 })
 
-void test('cancel during first attachment cannot arm retries or opt in', async (): Promise<void> => {
+void test('losing a connect reply preserves an authorized opt-in without keeping the cancelled handshake', async (): Promise<void> => {
   const { host, key } = fixture()
   const cancel = new AbortController()
   let writes = 0,
@@ -514,7 +672,44 @@ void test('cancel during first attachment cannot arm retries or opt in', async (
     watchers++
   }
   await sessions(host).run(connect, cancel.signal, key, undefined, randomUUID())
-  assert.deepEqual([writes, watchers], [0, 0])
+  assert.deepEqual([writes, watchers], [1, 0])
+})
+
+void test('wake on and off survive server reload, daemon loss and an explicit reconnect', async (): Promise<void> => {
+  const { host, key, service, state } = fixture()
+  const profile = randomUUID()
+  let connected = false
+  host.preference = async (_: string, value?: boolean): Promise<boolean> => (connected = value ?? connected)
+  const call = (
+    server: ReturnType<typeof sessions>,
+    verb: 'connect' | 'detach' | 'snapshot' | 'wake',
+    message?: 'on' | 'off',
+  ): ReturnType<typeof service.run> =>
+    server.run(
+      request.parse({ ...connect, verb, ...(message ? { message } : {}) }),
+      host.stop,
+      key,
+      undefined,
+      profile,
+    )
+  await call(service, 'connect')
+  assert.match((await call(service, 'wake', 'on')).text, /Automatic wake on/)
+  assert.match((await call(service, 'wake', 'on')).text, /Automatic wake on/)
+  state.fail = true
+  const second = sessions(host)
+  assert.match((await call(second, 'snapshot')).text, /Reconnecting/)
+  assert.equal((await call(second, 'wake', 'off')).text, 'Automatic wake off.')
+  assert.equal((await call(second, 'wake', 'off')).text, 'Automatic wake off.')
+  state.fail = false
+  const third = sessions(host)
+  assert.equal(snapshot.parse(JSON.parse((await call(third, 'snapshot')).text)).wake, false)
+  await call(third, 'wake', 'on')
+  await call(third, 'detach')
+  assert.equal(connected, false)
+  const fourth = sessions(host)
+  assert.match((await call(fourth, 'snapshot')).text, /connect/)
+  await call(fourth, 'connect')
+  assert.equal(snapshot.parse(JSON.parse((await call(fourth, 'snapshot')).text)).wake, true)
 })
 
 void test('a cancelled retry closes the late socket without starting another watcher', async (): Promise<void> => {
@@ -657,7 +852,8 @@ void test('detach finishes after preference removal starts even if the terminal 
   }
   await service.run(connect, host.stop, key, undefined, profile)
   await service.run({ ...connect, verb: 'detach' }, cancel.signal, key, undefined, profile)
-  assert.equal(store.size, 0)
+  assert.equal(store.has('a'), false)
+  assert.deepEqual([...store.keys()], ['preferences:a'])
 })
 
 void test('failure to save a preference still connects and warns the manager', async (): Promise<void> => {

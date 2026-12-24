@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from contextlib import suppress
+from contextlib import nullcontext, suppress
 from contextvars import Context
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final, Self, cast, final
@@ -76,6 +76,7 @@ class DaemonChannelFeed:
         "_link",
         "_logged",
         "_pass",
+        "_retiring",
         "_retry",
         "_slow",
         "_stable",
@@ -95,6 +96,7 @@ class DaemonChannelFeed:
     _told: set[str]
     _pass: asyncio.Event
     _task: asyncio.Task[None] | None
+    _retiring: set[asyncio.Task[None]]
     _wait: float
     _stable: float
     _up_since: float | None
@@ -133,6 +135,7 @@ class DaemonChannelFeed:
         self._up_since = None
         self._pass = asyncio.Event()
         self._task = None
+        self._retiring = set()
         return self
 
     @property
@@ -152,14 +155,20 @@ class DaemonChannelFeed:
         a new session may start lower, and a send still running for the old one
         must not record its mark against the new one.
         """
-        previous = self._task
+        # The replacement can itself be cancelled before its first turn.
+        # Retire the previous task now and retain it until cleanup finishes.
+        if self._task is not None and not self._task.done():
+            self._retiring.add(self._task)
+            # Let an already accepted notice finish its current turn.
+            asyncio.get_running_loop().call_soon(self._task.cancel)
         # A fresh context: bind runs in a request that a notification must not use.
         self._task = asyncio.create_task(
-            self._move(previous, routing.session_id),
+            self._move(tuple(self._retiring), routing.session_id),
             name="channel feed",
             context=Context(),
         )
         self._task.add_done_callback(self._ended)
+        self._task.add_done_callback(self._retiring.discard)
 
     async def unbind(self) -> None:
         """Detach the channel and tool connections when activation is withdrawn."""
@@ -168,11 +177,12 @@ class DaemonChannelFeed:
         await self._emitter.reset()
         self._arrivals.forget()
 
-    async def _move(self, previous: asyncio.Task[None] | None, session_id: str) -> None:
+    async def _move(
+        self, previous: tuple[asyncio.Task[None], ...], session_id: str
+    ) -> None:
         """Stop the old session's feed and sends, forget it, then follow the new."""
-        if previous is not None:
-            previous.cancel()
-            await asyncio.gather(previous, return_exceptions=True)
+        if previous:
+            await asyncio.shield(asyncio.gather(*previous, return_exceptions=True))
         self._hub.open()  # only now: nothing of the old session is still drawing
         await self._link.release(keep=session_id)  # and its looks end with it
         # Only now: the old feed may have been inside a notice that landed after
@@ -202,18 +212,18 @@ class DaemonChannelFeed:
         """
         self._hub.close()
         task, self._task = self._task, None
-        if task is None:
-            return
-        if task.done():
-            if not task.cancelled() and (exc := task.exception()) is not None:
+        if task is not None:
+            if not task.done():
+                self._retiring.add(task)  # a concurrent unbind must wait too
+                task.cancel()
+            elif not task.cancelled() and (exc := task.exception()) is not None:
                 logger.warning(
                     "the channel feed had ended with %s",
                     UnloggableError.loggable(exc),
                     exc_info=UnloggableError.traceable(exc),
                 )
-            return
-        task.cancel()
-        await asyncio.gather(task, return_exceptions=True)
+        # A cancelled replacement may have stopped waiting for its predecessor.
+        await asyncio.gather(*self._retiring, return_exceptions=True)
 
     async def _follow(self, session_id: str) -> None:
         """Hold a subscription for *session_id*, opening it again when it is lost.
@@ -314,9 +324,6 @@ class DaemonChannelFeed:
             self._arrivals.is_whom(user, frozenset({tty, str(who["tty_name"])}))
             await client.subscribe()
             await self._refresh(client)
-            self._logged.clear()  # the next refusal is news again
-            self._told.clear()
-            self._arrivals.subscribed()  # what waited before this subscription
             self._emitter.reconnected()  # what came while no subscription ran
             self._up_since = asyncio.get_running_loop().time()
             try:
@@ -330,6 +337,7 @@ class DaemonChannelFeed:
                 # decides whether the feed retries slowly or as a lost connection.
                 raise self._cause_of(failed) from failed
         finally:
+            self._arrivals.refresh(None)
             await client.close()
 
     async def _events(self, client: DaemonConnection) -> None:
@@ -360,13 +368,19 @@ class DaemonChannelFeed:
         try:
             snapshot = ArrivalsSnapshot.of(data)
         except ValueError as exc:
+            self._arrivals.refresh(None)
             # A reply this client cannot read must not end a healthy subscription:
             # the last good display stays, and each cause is said once.
             if str(exc) not in self._logged:
                 self._logged.add(str(exc))
                 logger.warning("biffd sent arrivals that cannot be read: %s", exc)
             return None
+        after_gap = self._arrivals.mesg_on is None
         self._arrivals.refresh(snapshot)
+        if after_gap:
+            self._logged.clear()  # the next refusal is news again
+            self._told.clear()
+            self._arrivals.subscribed()  # count talk queued before a usable reply
         await self._hub.show(snapshot, ticket)
         return snapshot
 
@@ -385,23 +399,23 @@ class DaemonChannelFeed:
         ``mesg`` turned back on, or a read, changes what is owed without any
         event.
         """
-        if isinstance(client, ReceiptSource):
-            receipts = client.receipts
-            with receipts.listening(self.poke):
-                delay = None
-                while True:
-                    with suppress(TimeoutError):
-                        await asyncio.wait_for(self._pass.wait(), delay)
-                    self._pass.clear()
-                    snapshot = await self._refresh(client)
-                    delay = (
-                        RETRY_SECONDS
-                        if snapshot is None
-                        else await self._emitter.check_numbered(receipts, snapshot)
-                    )
-        else:
+        receipts = client.receipts if isinstance(client, ReceiptSource) else None
+        listener = receipts.listening(self.poke) if receipts else nullcontext()
+        with listener:
+            delay: float | None = None
+            retry = self._retry
             while True:
-                await self._pass.wait()
+                with suppress(TimeoutError):
+                    await asyncio.wait_for(self._pass.wait(), delay)
                 self._pass.clear()
-                await self._refresh(client)
-                await self._emitter.check()
+                snapshot = await self._refresh(client)
+                if snapshot is None:
+                    delay = retry
+                    retry = min(2 * retry, MAX_RETRY_SECONDS)
+                    continue
+                retry = self._retry
+                if receipts is None:
+                    await self._emitter.check()
+                    delay = None
+                else:
+                    delay = await self._emitter.check_numbered(receipts, snapshot)

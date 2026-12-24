@@ -96,6 +96,7 @@ function wakeQueue(
   status: Status,
 ): Wake {
   const pending = new Map<WakeKind, number>()
+  const deferred = new Map<WakeKind, { seq: number; wait: number }>()
   let consent: AbortSignal | undefined
   let running = false
   // Retry only a failed, read-only preflight. A refusal or an uncertain
@@ -104,14 +105,26 @@ function wakeQueue(
     const cancel = AbortSignal.any([signal, grant])
     if (cancel.aborted || !host.eligible) return
     try {
-      return await host.eligible(sessionID, generation, cancel, kind, seq)
+      const result = await host.eligible(sessionID, generation, cancel, kind, seq)
+      deferred.delete(kind)
+      return result
     } catch {
       if (cancel.aborted || pending.has(kind)) return
-      await delay(250, undefined, { signal: cancel }).catch((): void => {
-        /* Check cancellation below. */
-      })
-      if (cancel.aborted || pending.has(kind)) return
-      return host.eligible(sessionID, generation, cancel, kind, seq).catch((): undefined => undefined)
+      const previous = deferred.get(kind)
+      const retry = { seq, wait: previous?.seq === seq ? Math.min(30000, previous.wait * 2) : 250 }
+      deferred.set(kind, retry)
+      // A delayed read of one kind must not block other kinds or replay a turn.
+      void delay(retry.wait, undefined, { signal: cancel }).then(
+        (): void => {
+          if (cancel.aborted || deferred.get(kind) !== retry || pending.has(kind)) return
+          pending.set(kind, seq)
+          void drain()
+        },
+        (): void => {
+          /* Revocation or disposal cancels the pending check. */
+        },
+      )
+      return
     }
   }
   async function dispatch(batch: Map<WakeKind, number>, grant: AbortSignal): Promise<'wait' | undefined> {
@@ -196,7 +209,11 @@ function wakeQueue(
   return (kind: WakeKind, seq: number): void => {
     const grant = host.consent ? host.consent(sessionID, generation) : signal
     if (!grant || grant.aborted || !host.eligible) return
-    if (grant !== consent) pending.clear()
+    if (grant !== consent) {
+      pending.clear()
+      deferred.clear()
+    }
+    deferred.delete(kind)
     consent = grant
     pending.set(kind, seq)
     void drain()

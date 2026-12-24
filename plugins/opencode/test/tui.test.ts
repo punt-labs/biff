@@ -184,12 +184,30 @@ void test('a fresh terminal can turn off checkout auto-connect before its first 
   await ui.dispose()
 })
 
+void test('explicit controls select the requested state without toggling it', async (): Promise<void> => {
+  const ui = await terminal()
+  for (const verb of ['wake-on', 'wake-on', 'wake-off', 'disconnect']) await ui.run(verb)
+  assert.deepEqual(
+    ui.calls.map((item: { action: object }) => item.action),
+    [
+      { sessionID: 'session1', verb: 'wake', message: 'on' },
+      { sessionID: 'session1', verb: 'wake', message: 'on' },
+      { sessionID: 'session1', verb: 'wake', message: 'off' },
+      { sessionID: 'session1', verb: 'detach' },
+    ],
+  )
+  await ui.dispose()
+})
+
 void test('slash-only registration and immediate actions including write and read', async () => {
   const { entries, calls, run, alerts } = await terminal()
   const expected = [
     'biff',
     'biff/panel',
     'biff/toggle',
+    'biff/wake-on',
+    'biff/wake-off',
+    'biff/disconnect',
     ...actions.map(([, verb]: (typeof actions)[number]) => `biff/${verb}`),
   ]
   assert.deepEqual(entries.map((entry: KeymapCommand) => entry.slash?.name).sort(), expected.sort())

@@ -21,11 +21,12 @@ export const actions = [
 ] as const
 
 export const usage = new Map<string, string>([
+  ['wake', '[on|off]'],
   ['write', 'user:tty message'],
   ['finger', 'user[:tty]'],
   ['talk', 'user[:tty] [message]'],
   ['plan', 'message | --clear'],
-  ['mesg', 'y|n'],
+  ['mesg', 'on|off|y|n'],
 ])
 type Prepared = { verb: string; to?: string; message?: string }
 type Dialogs = Pick<Context['ui']['dialog'], 'prompt' | 'select'>
@@ -40,9 +41,12 @@ export function parse(verb: string, raw: string): Prepared | string {
     if (!match || (verb === 'finger' && match[2]) || (match[2] !== undefined && !match[2].trim())) return hint
     action.to = match[1]
     if (match[2]) action.message = match[2]
+  } else if (verb === 'wake' && args) {
+    action.message = args
   } else if (verb === 'plan' || verb === 'mesg') {
     if (!args) return hint
-    action.message = verb === 'plan' && args === '--clear' ? '' : args
+    if (verb === 'mesg') action.message = args === 'on' ? 'y' : args === 'off' ? 'n' : args
+    else action.message = args === '--clear' ? '' : args
   } else if (args) return hint
   return request.safeParse({ ...action, sessionID: 'check' }).success ? action : hint
 }
