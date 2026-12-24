@@ -12367,6 +12367,28 @@ presentation never calls the daemon or adds another model message.
 **Status:** SETTLED
 **Topic:** The Devin plugin's transport and session attribution.
 
+**Account selection (PL-2362).** A Claude-default checkout refused startup
+unless a test first opened the Devin session. The plugin now uses the
+installed Biff client's authenticated `Hello.user` request, as OpenCode
+does. Require a local Devin agent declaration (DES-092). Keep the manager
+separate. A user header would only repeat the caller's claim. Editing
+the checkout would change other clients' defaults. A second credential
+would require separate provisioning and rotation. Use Biff's Python
+environment, not project imports.
+
+The daemon retains the session after the short connection closes. Its
+normal start hook confirms the expected mailbox, run and checkout, writes
+the lifecycle files and issues the registration. Request a matching end
+after an interrupted attachment or failed confirmation. Prompt checks
+and reconnects never bootstrap an account. See `session-model.tex` and
+`proxy-registration.tex` for the run and registration checks.
+
+The private fixture verifies the address through MCP before attaching
+an observer. The local transport authenticates a client of the OS user's
+daemon. Neither a checkout declaration nor an address distinguishes
+mutually untrusted processes under that login. Routing does not prove
+independent account authorization.
+
 **Revision (2026-12-22).** The launcher and hooks share one isolated
 Python script. A checkout may enable Biff but cannot supply a session
 record, install an identity, or authorize a paid turn. Keep the trace

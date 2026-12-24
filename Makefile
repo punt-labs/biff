@@ -58,6 +58,37 @@ test-subprocess: ## Run real biff subprocesses over stdio
 test-nats-local: ## Run MCP and relay tests over a local nats-server
 	uv run pytest -m 'nats_local and not quarantine'
 
+.PHONY: test-devin test-devin-hooks test-devin-mail test-devin-talk test-devin-opencode
+.PHONY: prob-devin prob-devin-controls test-devin-wheel check-devin-inputs
+
+test-devin: test-devin-hooks test-devin-mail test-devin-talk test-devin-opencode ## Run private Devin checks without a signed-in account
+
+test-devin-hooks: ## Exercise the packaged Devin hooks, registration and reconnects
+	@command -v mcp-proxy >/dev/null || { echo "Missing mcp-proxy on PATH" >&2; exit 1; }
+	uv run pytest tests/test_devin_*.py tests/test_plugins/test_devin_*.py \
+		tests/test_daemon/test_session_admission.py tests/test_plugins/test_daemon_hooks.py \
+		tests/test_daemon/test_hook_session_open.py tests/test_daemon/test_claude_end_review.py \
+		'tests/test_harness_catalog.py::test_isolated_release[devin]'
+
+test-devin-mail: ## Exercise two Devin launches and four accounts on a private daemon
+	uv run node --experimental-strip-types plugins/opencode/test/devin-mail.mjs
+
+test-devin-talk: ## Check two-way Talk, private wall notices and mail over loopback NATS
+	uv run node --experimental-strip-types plugins/opencode/test/devin-mail.mjs --talk
+
+test-devin-opencode: plugin-quality-deps ## Exercise the installed OpenCode peer using a local test model
+	npm --prefix plugins/opencode run check
+	npm --prefix plugins/opencode test
+	BIFF_TEST_PEER=1 BIFF_TEST_NATS=1 uv run npm --prefix plugins/opencode run test:installed
+
+prob-devin: ## Check the session and proxy registration models and their negative controls
+	$(MAKE) fuzz prob SPEC=docs/specs/proxy-registration.tex
+	$(MAKE) prob-session
+	$(MAKE) prob-devin-controls
+
+prob-devin-controls:
+	uv run python tests/fixtures/devin_models.py "$(PROBCLI)" "$(PROB_LOG_DIR)"
+
 test-docker: ## Build the relay image and run tests against it
 	uv run pytest -m 'nats_docker and not quarantine'
 
@@ -112,6 +143,33 @@ test-installer-acceptance: installer-wheels ## Run Punt Kit installer fixtures o
 
 test-installer-core: installer-wheels ## Bootstrap with real offline uv and probe a private biffd on Linux
 	$(INSTALLER_ENV)/bin/python -I -B tests/installer_core_smoke.py
+
+DEVIN_TREES := devin-plugin plugins/devin plugins/opencode tools/plugin-quality/fixture-tools.mts
+DEVIN_INPUTS := $(DEVIN_TREES) packages src pyproject.toml uv.lock README.md LICENSE
+DEVIN_FIXTURE := $(INSTALLER_ENV)/fixture
+
+check-devin-inputs: ## Refuse dirty package or archive inputs before building the candidate
+	@files=$$(git status --porcelain --untracked-files=all -- $(DEVIN_INPUTS)) || \
+		{ echo "Cannot check Devin candidate inputs" >&2; exit 1; }; \
+		test -z "$$files" || { echo "Uncommitted Devin candidate inputs:" >&2; echo "$$files" >&2; exit 1; }
+
+test-devin-wheel: check-devin-inputs check-devin ## Verify committed plugin sources against offline installed wheels
+	@set -eu; revision=$$(git rev-parse --verify HEAD); echo "Candidate: $$revision"; \
+		$(MAKE) installer-wheels; \
+		$(MAKE) check-devin-inputs; \
+		test "$$(git rev-parse HEAD)" = "$$revision"; \
+		git archive --output=$(INSTALLER_ENV)/devin.tar "$$revision" $(DEVIN_TREES)
+	shasum -a 256 .tmp/smoke-dist/*.whl $(INSTALLER_ENV)/devin.tar
+	mkdir -p $(DEVIN_FIXTURE)/.venv
+	tar -xf $(INSTALLER_ENV)/devin.tar -C $(DEVIN_FIXTURE)
+	ln -s ../../bin $(DEVIN_FIXTURE)/.venv/bin
+	npm --prefix $(DEVIN_FIXTURE)/plugins/opencode ci --offline --ignore-scripts --no-audit --no-fund
+	@set -eu; export PATH="$(CURDIR)/$(INSTALLER_ENV)/bin:$$PATH"; \
+		for binary in biff biffd mcp-proxy nats-server node; do command -v "$$binary" || \
+			{ echo "Missing $$binary" >&2; exit 1; }; done; \
+		for mode in --local --talk; do \
+			node --experimental-strip-types $(DEVIN_FIXTURE)/plugins/opencode/test/devin-mail.mjs "$$mode"; \
+		done
 
 .PHONY: smoke-release installer-wheels test-installer-acceptance test-installer-core
 

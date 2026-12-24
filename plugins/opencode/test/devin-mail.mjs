@@ -15,6 +15,8 @@ import { WakeSession } from '../../devin/scripts/biff-wake.ts'
 import { attach } from '../src/daemon.ts'
 import { setupNotices } from '../src/notices.ts'
 import { withDevin } from './devin-peer.mjs'
+import { checkTalk } from './devin-talk.mjs'
+import { privateNats } from './private-nats.mjs'
 
 const bin = fileURLToPath(new URL('../../../.venv/bin/', import.meta.url))
 const root = mkdtempSync(join(tmpdir(), 'biff-devin-'))
@@ -210,10 +212,16 @@ async function exercise(peer, owner, prompt) {
       assert.match(required(result.content[0]).text, /No new messages/)
     }
   }
+  human('who')
+  const initial = await peer('who')
+  for (const agent of ['claude', 'opencode', 'devin']) {
+    assert.match(initial, new RegExp(`${agent}:tty\\d+\\s+\\[A\\]\\s+manager\\s+repo`))
+  }
+  assert.match(initial, /kai:tty\d+/)
+  console.log(initial)
   await peer('tty', { name: 'primary' })
   await peer('set_poll_interval', { interval: '5m' })
-  // Borrow the fixture's attachment for an independent, read-only OpenCode
-  // observer. The Devin prompt hook must also work when it is disconnected.
+  // The prompt hook must also work when the observer is disconnected.
   const observer = setupNotices(
     observerContext(),
     {
@@ -282,15 +290,34 @@ async function exercise(peer, owner, prompt) {
     await watch('reconnect')
     await send('devin', 'shared-three')
     await until('shared delivery', async () => (await sibling.snapshot()).unread === 1)
+    await until('shared visibility', async () => (await owner.snapshot()).unread === 1)
     await checkOtherAccounts()
-    assert.match(await second('read_messages'), /shared-three/)
-    assert.doesNotMatch(await peer('read_messages'), /shared-three/)
-    assert.equal((await owner.snapshot()).unread, 1)
-    await second('who')
+    // A concurrent pull on a consuming NATS inbox can refuse one reader.
+    // Never count a refusal as an empty inbox or retry an uncertain read.
+    const reads = await Promise.allSettled([second('read_messages'), peer('read_messages')])
+    let delivered = 0
+    for (const read of reads) {
+      if (read.status === 'fulfilled') {
+        if (read.value.includes('shared-three')) delivered++
+        else assert.match(read.value, /No new messages/)
+      } else {
+        assert.ok(talk && read.reason instanceof Error)
+        assert.match(
+          read.reason.message,
+          /^Devin MCP read_messages: read failed: nats: ServiceUnavailableError:/,
+        )
+        console.warn('NATS refused the concurrent reader; checking the confirmed inbox separately')
+      }
+    }
+    assert.equal(delivered, 1)
+    // The local relay counts reserved mail until confirmation. NATS consumes on fetch.
+    if (!talk) assert.equal((await owner.snapshot()).unread, 1)
+    await Promise.all([second('who'), peer('who')])
     await until('confirmed shared read', async () => (await owner.snapshot()).unread === 0)
-    assert.doesNotMatch(await peer('read_messages'), /shared-three/)
+    assert.match(await peer('read_messages'), /No new messages/)
+    assert.match(await second('read_messages'), /No new messages/)
     await send('devin:secondary', 'returned-four')
-    assert.equal((await sibling.snapshot()).unread, 1)
+    await until('directed delivery before exit', async () => (await sibling.snapshot()).unread === 1)
   })
   await until('mail returned after exit', async () => (await owner.snapshot()).unread === 1)
   await checkOtherAccounts()
@@ -301,7 +328,9 @@ async function exercise(peer, owner, prompt) {
   await opencode.command('end')
 }
 
-let daemon
+/** @type {import('node:child_process').ChildProcess[]} */
+const services = []
+const talk = process.argv.includes('--talk')
 try {
   process.env.HOME = env.HOME
   mkdirSync(env.HOME, { mode: 0o700 })
@@ -318,17 +347,23 @@ try {
   const options = { cwd: repo, env }
   execFileSync('/usr/bin/git', ['init', '-q'], options)
   execFileSync('/usr/bin/git', ['config', 'user.name', 'manager'], options)
-  daemon = spawn(join(bin, 'biffd'), ['--port', '0'], { ...options, stdio: 'ignore' })
+  if (talk) await privateNats(config, services)
+  const daemon = spawn(join(bin, 'biffd'), ['--port', '0'], { ...options, stdio: 'ignore' })
   await once(daemon, 'spawn')
+  services.push(daemon)
   await until('private daemon', () => existsSync(join(env.HOME, '.punt-labs/biff/run/serve.port')))
   await withDevin(config, exercise)
-  console.log('Two simulated Devin sessions: directed, shared and returned mail verified after attachment')
+  console.log('Two plugin-created Devin sessions: directed, shared and returned mail passed')
+  if (talk) await checkTalk(config, until)
 } finally {
   ctrl.abort()
-  if (daemon?.pid && daemon.exitCode === null && daemon.signalCode === null) {
-    const closed = once(daemon, 'close')
-    daemon.kill()
+  for (const child of services.reverse()) {
+    if (child.exitCode !== null || child.signalCode !== null) continue
+    const closed = once(child, 'close')
+    child.kill()
+    const timeout = setTimeout(() => child.kill('SIGKILL'), 3000)
     await closed
+    clearTimeout(timeout)
   }
   rmSync(root, { recursive: true, force: true })
 }
