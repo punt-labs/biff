@@ -83,7 +83,10 @@ needed. Missing arguments show usage. The picker and panel offer guided input.
 4. `/biff/panel` opens the keyboard panel. Use `i` to inspect without marking
    mail read, `w` for people, `t` for talk, `a` for wall and `p` for plan.
    Use arrows to scroll, `f` for full screen and Escape to go back.
-   Explicit read saves the batch in OpenCode before acknowledging it.
+   Mail and Talk reads wait for the active session view or focused panel to
+   accept the result. If interrupted, read again in the same session. Biff
+   keeps unconfirmed Talk lines in memory for that run. Ending the session
+   or restarting the daemon discards them.
 5. `/biff/detach` clears automatic connection for this checkout and profile
    and ends the current agent session. Biff forwards unread mail to the
    shared agent account on end or expiry. Check pending mail before detaching.
@@ -133,10 +136,12 @@ text appears in a status display or reminder.
 
 ### Automatic wake
 
-Wake starts off. In a connected session, run `/biff/wake` or press `b` in
-the panel. Run the same command again to turn it off immediately.
+Wake starts off. Use `/biff/wake-on` and `/biff/wake-off` for explicit choices.
+Run `/biff/wake` or press `b` in the panel to toggle the saved choice.
 Check `/biff/status` or the sidebar. This choice applies to the paired session,
-including other terminals viewing it. Detach or plugin restart turns it off.
+including other terminals viewing it. Restarting restores the choice.
+Disconnect pauses it until you reconnect. A different session or owner
+does not inherit permission to spend model turns.
 
 **Anyone on the relay can spend model turns.** Sender names are unverified.
 Each new mail, Talk invitation, Talk line or other session's wall post can
@@ -147,8 +152,8 @@ work first. Biff does not resume an interrupted session.
 
 If push disconnects, wake pauses. While opted in, Biff checks status at
 most once every 30 seconds during reconnect attempts. Polls cannot start
-turns. `/biff/status` shows delivery and retry times. `/biff/wake` switches
-off both automatic turns and fallback polling. Background checks require
+turns. `/biff/status` shows delivery and retry times. `/biff/wake-off` stops
+both automatic turns and fallback polling. Background checks require
 noninteractive permission for `wake`, `snapshot` and `status`.
 
 The turn receives a fixed reminder to call `read_messages`, `talk_read` or
@@ -162,14 +167,20 @@ Use `biff who` for agent presence and `biff session ls` for CLI sessions.
 
 ### Reconnecting
 
-After upgrading, use `/biff/connect` once to remember your choice. When you
+Use `/biff/connect` to stay connected. An older paired session migrates
+when the original terminal supplies its stored credential. When you
 open a session in that checkout, Biff reconnects to its original mailbox or
 creates a separate mailbox for a fresh session. An existing unpaired mailbox
 still requires explicit pairing. Automatic connections need noninteractive
-permission for `snapshot`, `connect` and `status`. They never enable wake.
+permission for `snapshot`, `connect` and `status`. They restore a saved wake
+choice only for the paired session. `/biff/mesg on` and `/biff/mesg off`
+set notifications independently of wake.
 
 If `biffd` is unavailable, Biff retries the connection with exponential
-backoff capped at 30 seconds, including on first connection. Writes and Talk
+backoff capped at 30 seconds, including on first connection. Attempts continue
+until you disconnect. `/biff/disconnect` and `/biff/detach` are equivalent.
+If saving fails, Biff retries the save. Restarting before it succeeds may
+restore the prior setting. Writes and Talk
 messages are never replayed automatically. Other live sessions stay connected
 when you detach the current one.
 
@@ -211,7 +222,9 @@ and unread mail returned at session end. A recording host revokes a
 test grant during an authenticated lookup. It checks that a sibling
 cannot grant permission and that a fresh grant permits one body-free
 reminder. The message must remain unread. This does not start Devin,
-verify a real operator grant or test concurrent reads before confirmation.
+or verify a real operator grant. Concurrent shared reads must return one
+copy. A NATS refusal is reported separately from an empty inbox. The
+test checks both inboxes again after confirmation.
 
 Run `node test/probe.mjs` for per-call routing and
 `node test/notice-host.mjs` for controlled wake and interruption cases.

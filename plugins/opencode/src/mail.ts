@@ -18,7 +18,6 @@ export const request = z.discriminatedUnion('verb', [
       'read',
       'detach',
       'snapshot',
-      'wake',
       'inbox',
       'last',
       'wall',
@@ -26,6 +25,7 @@ export const request = z.discriminatedUnion('verb', [
       'talk_end',
     ]),
   }),
+  z.strictObject({ sessionID, verb: z.literal('wake'), message: z.enum(['on', 'off']).optional() }),
   z.strictObject({ sessionID, verb: z.literal('finger'), to: peer }),
   z.strictObject({ sessionID, verb: z.literal('talk'), to: peer, message: message.optional() }),
   z.strictObject({ sessionID, verb: z.literal('plan'), message: message.max(512) }),
@@ -34,7 +34,7 @@ export const request = z.discriminatedUnion('verb', [
 ])
 export type Action = z.infer<typeof request>
 
-export const clean = (text: string): string =>
-  stripVTControlCharacters(text)
-    .replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g, '')
-    .trim()
+export const cleanPage = (text: string): string =>
+  stripVTControlCharacters(text).replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g, '')
+
+export const clean = (text: string): string => cleanPage(text).trim()

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
+import { execFileSync, spawn, type ChildProcess, type ChildProcessByStdio } from 'node:child_process'
+import type { Readable, Writable } from 'node:stream'
 import { once } from 'node:events'
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createInterface } from 'node:readline'
@@ -31,7 +32,7 @@ const commands = Type.Object({ commands: Type.Array(Type.Object({ name: Type.Str
 
 await test(
   "install the tarball contents in Pi, exchange local mail and end only Pi's session",
-  { timeout: 180000 },
+  { timeout: 300000 },
   async (t: import('node:test').TestContext) => {
     const home = mkdtempSync(`${process.cwd()}/.smoke-`)
     const cwd = `${home}/pilot`
@@ -110,15 +111,24 @@ process.exit(result.status || 1);
     )
     writeFileSync(`${bin}/package.json`, '{"type":"commonjs"}')
     const piEnv = { ...env, PATH: `${bin}:${env.PATH}` }
-    const pi = spawn(piBin, ['--mode', 'rpc', '--no-session'], {
-      cwd,
-      env: piEnv,
-      stdio: ['pipe', 'pipe', 'inherit'],
-    })
-    children.push(pi)
-    const lines = createInterface({ input: pi.stdout })[Symbol.asyncIterator]()
+    const file = `${home}/session.jsonl`
+    const header = { type: 'session', version: 3, id: 'pilot', cwd, timestamp: new Date().toISOString() }
+    writeFileSync(file, JSON.stringify(header) + '\n')
+    const launch = (): {
+      pi: ChildProcessByStdio<Writable, Readable, null>
+      lines: AsyncIterator<string>
+    } => {
+      const pi = spawn(piBin, ['--mode', 'rpc', '--session', file], {
+        cwd,
+        env: piEnv,
+        stdio: ['pipe', 'pipe', 'inherit'],
+      })
+      children.push(pi)
+      return { pi, lines: createInterface({ input: pi.stdout })[Symbol.asyncIterator]() }
+    }
+    let { pi, lines } = launch()
     async function request(type: string, message?: string, expectError: boolean = false): Promise<unknown> {
-      pi.stdin.write(JSON.stringify({ type, message }) + '\n')
+      if (type !== 'await_recovery') pi.stdin.write(JSON.stringify({ type, message }) + '\n')
       while (true) {
         const line = await lines.next()
         assert.ok(!line.done, 'Pi exited early')
@@ -158,7 +168,7 @@ process.exit(result.status || 1);
       [peer.id, orphan.id].sort((a: string, b: string) => a.localeCompare(b)),
     )
     biff('--session', peer.id, 'session', 'end', orphan.id)
-    const connected = await command('retry')
+    const connected = checked(Type.String(), await request('await_recovery'))
     assert.match(connected, /Connected: cli-/)
     const sessions = list()
     assert.equal(sessions.length, 2)
@@ -167,7 +177,8 @@ process.exit(result.status || 1);
     assert.equal(own.name, orphan.name)
     assert.notEqual(own.id, orphan.id)
     assert.ok(connected.includes(own.id))
-    assert.ok((await command('status')).includes(own.name))
+    const status = await command('status')
+    assert.ok(status.includes(own.name), status)
     assert.ok((await command('who')).includes(`${peer.user}:${peer.name}`))
     await command('plan pilot-plan')
     assert.match(
@@ -178,6 +189,18 @@ process.exit(result.status || 1);
     assert.match(JSON.stringify(biff('--session', peer.id, 'read')), /--hello peer/)
     biff('--session', peer.id, 'write', `${own.user}:${own.name}`, 'hello Pi')
     assert.match(await command('read'), /hello Pi/)
+    pi.kill('SIGKILL')
+    await once(pi, 'exit')
+    ;({ pi, lines } = launch())
+    assert.match(checked(Type.String(), await request('await_recovery')), /Connected: cli-/)
+    const replacement = list().find((s: Static<typeof session>) => s.name === own.name)
+    assert.ok(replacement && replacement.id !== own.id)
+    assert.equal(await command('disconnect'), 'Disconnected')
+    pi.stdin.end()
+    assert.equal((await once(pi, 'exit'))[0], 0)
+    ;({ pi, lines } = launch())
+    assert.match(await command('status'), /Biff off/)
+    assert.match(await command('connect'), /Connected: cli-/)
     await request('new_session')
     assert.deepEqual(
       list().map((s: Static<typeof session>) => s.id),

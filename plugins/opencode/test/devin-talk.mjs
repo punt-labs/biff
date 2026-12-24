@@ -7,7 +7,9 @@ import { withDevin } from './devin-peer.mjs'
 /** @param {Attachment} client */
 async function arrivals(client) {
   const result = await client.command('arrivals')
-  return z.object({ phase: z.string(), talk_lines: z.number().optional() }).parse(result.data)
+  return z
+    .object({ phase: z.string(), talk_lines: z.number(), invites: z.array(z.unknown()) })
+    .parse(result.data)
 }
 
 /** @param {Parameters<typeof withDevin>[0]} config @param {Wait} until @returns {Promise<void>} */
@@ -18,8 +20,16 @@ export async function checkTalk(config, until) {
       await callee('tty', { name: 'callee' })
       await caller('set_poll_interval', { interval: '5m' })
       await callee('set_poll_interval', { interval: '5m' })
+      // Declining locally sends nothing. Only the caller can withdraw the invite.
       await caller('talk', { to: 'devin:callee' })
-      await until('invitation', async () => (await sibling.snapshot()).talk)
+      await until('unanswered invite', async () => (await sibling.snapshot()).talk)
+      assert.match(await callee('talk_read'), /wants to talk/)
+      assert.match(await caller('talk_end'), /withdrawn\./)
+      await until('withdrawal', async () => (await arrivals(sibling)).invites.length === 0)
+      assert.equal(second(), '')
+      assert.doesNotMatch(await callee('talk_read'), /wants to talk/)
+      await caller('talk', { to: 'devin:callee' })
+      await until('invitation', async () => (await arrivals(sibling)).invites.length === 1)
       assert.match(second(), /Talk invitation/)
       assert.equal(second(), '')
       assert.equal(first(), '')
@@ -53,14 +63,21 @@ export async function checkTalk(config, until) {
       })
       assert.match(await caller('read_messages'), /No new messages/)
       assert.match(await callee('read_messages'), /No new messages/)
+      assert.match(await callee('wall'), /No active wall/)
+      assert.match(await callee('mesg', { enabled: false }), /is n/)
       await caller('wall', { message: 'private post', duration: '1h' })
       await until('wall arrival', async () => Boolean((await sibling.snapshot()).wall))
       assert.equal(first(), '')
+      assert.equal(second(), '')
+      assert.match(await callee('mesg', { enabled: true }), /is y/)
       const wall = second()
       assert.match(wall, /wall post/)
       assert.doesNotMatch(wall, /private post/)
       assert.equal(second(), '')
+      assert.match(await callee('wall'), /private post/)
+      assert.match(await caller('wall', { clear: true }), /Wall cleared/)
+      assert.match(await callee('wall'), /No active wall/)
     })
   })
-  console.log('Devin Talk: invitation, acceptance, two-way lines, hangup and wall notices passed')
+  console.log('Devin: cancel, accept, two-way Talk, hangup, team wall and mute passed')
 }

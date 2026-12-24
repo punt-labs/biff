@@ -9,6 +9,8 @@
 
 ### Changed
 
+- Talk queues up to 100 unsent lines per conversation during a relay outage.
+  Biff reports when a line cannot be queued and keeps earlier lines in order.
 - Devin installs directly from `punt-labs/biff#plugins/devin`. Reinstall
   existing Devin registrations from the new source.
 
@@ -16,6 +18,13 @@
 
 - Devin reports an incompatible Biff client at startup instead of
   attempting remote cleanup for a connection it never tried to open.
+- Devin's `/biff:talk decline` leaves the invitation unanswered without
+  sending a reply. `/biff:wall` treats a request for one repository as
+  unsupported, not as text to broadcast to the team.
+- OpenCode waits for the originating terminal to confirm mail and Talk
+  results. Retry an interrupted read in the same session to recover the
+  pending batch. Large Talk results arrive in pages. Unconfirmed Talk
+  lines remain in memory until the session run ends or the daemon stops.
 - Devin requests its own Biff session in Claude-default checkouts.
   Startup requires a local `devin` agent declaration and the installed
   Biff client. A failed registration cannot launch the mailbox tools.
@@ -25,7 +34,14 @@
 - OpenCode remembers `/biff/connect` per checkout and terminal profile.
   Reopening a session restores its mailbox. New sessions get separate
   mailboxes. Connection retries now cover daemon startup and restarts.
-  `/biff/detach` clears the preference. Wake stays off after plugin reload.
+  `/biff/detach` stops reconnection. The paired session remembers wake and
+  notification choices independently. `/biff/wake-on` and `/biff/wake-off`
+  set wake explicitly. Disconnection pauses wake until you reconnect.
+- Pi remembers connect and disconnect across session restarts. A failed
+  command starts connection recovery without resending the command.
+- Relay connections and notification subscriptions keep retrying with
+  increasing delays during outages. Biff refuses offline sends and checks
+  the current notification preference again after recovery.
 - Biff refuses a Devin hook that expects a different mailbox before
   creating a presence entry, replacing a run or closing the session.
   Prompt checks cannot start a session. Reconnecting proxies must

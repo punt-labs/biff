@@ -16,6 +16,9 @@ void test('complete commands take direct arguments without shell expansion or co
   })
   assert.deepEqual(parse('finger', 'kai'), { verb: 'finger', to: 'kai' })
   assert.deepEqual(parse('mesg', 'n'), { verb: 'mesg', message: 'n' })
+  assert.deepEqual(parse('mesg', 'off'), { verb: 'mesg', message: 'n' })
+  assert.deepEqual(parse('mesg', 'on'), { verb: 'mesg', message: 'y' })
+  for (const message of ['on', 'off']) assert.deepEqual(parse('wake', message), { verb: 'wake', message })
   assert.deepEqual(parse('plan', 'a new plan'), { verb: 'plan', message: 'a new plan' })
   assert.deepEqual(parse('plan', '--clear'), { verb: 'plan', message: '' })
   for (const verb of ['connect', 'read', 'talk_read', 'talk_end', 'detach', 'wake'])
@@ -29,9 +32,9 @@ void test('incomplete or malformed commands return usage without changing anythi
     ['finger', 'two names'],
     ['plan', ''],
     ['talk', ''],
-    ['mesg', 'off'],
+    ['mesg', 'maybe'],
     ['read', 'extra'],
-    ['wake', 'on'],
+    ['wake', 'maybe'],
     ['snapshot', ''],
     ['write', 'bad: hi'],
   ] as const) {

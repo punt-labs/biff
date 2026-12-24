@@ -31,6 +31,7 @@ if TYPE_CHECKING:
 __all__ = ["LinePublish", "LineReports", "Outbox", "Outgoing"]
 
 logger = logging.getLogger(__name__)
+_MAX_OUTSTANDING = 100
 
 type LinePublish = Callable[[Outgoing, Handoff], Awaitable[None]]
 type Ready = Callable[[], bool]  # whether the talk's lines may go now
@@ -149,6 +150,11 @@ class Outbox:
         return self
 
     @property
+    def full(self) -> bool:
+        """Reserve a slot for an in-flight line that the relay may refuse."""
+        return len(self._queue) + int(self._sending is not None) >= _MAX_OUTSTANDING
+
+    @property
     def waiting(self) -> tuple[Outgoing, ...]:
         """The lines not yet sent, in the order they go; the one in flight is not."""
         return tuple(self._queue)
@@ -169,9 +175,9 @@ class Outbox:
         return any(entry.line == cut for entry in (*self._gone, *flying, *self._queue))
 
     def add(self, line: str, *, partner: str, key: str) -> Outgoing:
-        """Queue *line* for *partner* at *key*; after close it is not sent."""
+        """Queue *line* for *partner* at *key* or report it unsent if full or closed."""
         entry = Outgoing(line[:MAX_BODY_LEN], partner, key)
-        if self._closed:
+        if self._closed or self.full:
             self._reports.record(entry, "not_sent")
         else:
             self._queue.append(entry)

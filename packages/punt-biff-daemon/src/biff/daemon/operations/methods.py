@@ -33,19 +33,16 @@ _JSON: TypeAdapter[JsonValue] = TypeAdapter(JsonValue)
 
 type Handler = Callable[[CliContext, Params], Awaitable[CommandResult]]
 
-_POLLS = frozenset({"status", "talk_read"})
-"""The methods that are not work: an empty look must not move the activity clock
-that routes mail (a ``read`` is one too, and stamps only when it finds mail)."""
-
 
 @final
 class Methods:
     """Dispatches a method name to its command object."""
 
-    __slots__ = ("_annotate_status", "_read", "_sessions", "_table")
+    __slots__ = ("_annotate_status", "_read", "_sessions", "_table", "_talk_read")
 
     _table: dict[str, Handler]
     _sessions: SessionMethods
+    _talk_read: ReadMethod.Talk
     _read: ReadMethod
     _annotate_status: Callable[[CommandResult], CommandResult]
 
@@ -66,6 +63,7 @@ class Methods:
         self = super().__new__(cls)
         self._sessions = SessionMethods(records, live)
         self._read = ReadMethod(read_budget)
+        self._talk_read = ReadMethod.Talk(Methods._read_talk)
         self._annotate_status = annotate_status
         self._table = {
             "who": Methods._who,
@@ -78,7 +76,6 @@ class Methods:
             "tty": Methods._tty,
             "status": self._status,
             "talk": TalkMethods.talk,
-            "talk_read": TalkMethods.talk_read,
             "talk_end": TalkMethods.talk_end,
             "channel_check": ChannelCheckMethods.check,
         }
@@ -87,7 +84,7 @@ class Methods:
     @property
     def names(self) -> tuple[str, ...]:
         """The served method names."""
-        return ("read", *self._table, *self._sessions.names)
+        return ("read", "talk_read", *self._table, *self._sessions.names)
 
     async def call(
         self, attachment: Attachment, method: str, raw: dict[str, JsonValue]
@@ -104,28 +101,34 @@ class Methods:
         """
         session = attachment.session
         async with session.requests(method):
-            if method == "read":
-                return await self._read.read(attachment, Params(method, raw))
-            if method not in _POLLS:
+            reads = {"read": self._read.read, "talk_read": self._talk_read.read}
+            if method in reads:
+                return await reads[method](attachment, Params(method, raw))
+            # Passive status checks must not change the activity clock used for routing.
+            if method != "status":
                 await count_activity(session)
             if method in self._sessions.names:
                 result = await self._sessions.call(session, method, Params(method, raw))
-                return self._outcome(result)
-            if method in TalkMethods.GATED and not await session.talk.ready(
-                TalkMethods.READY_SECONDS
-            ):
+                return Outcome(self._outcome(result))
+            if await _unavailable(attachment, method):
                 not_ready = TalkMethods.reply(session.context, TalkMethods.NOT_READY)
-                return self._outcome(not_ready)
+                return Outcome(self._outcome(not_ready))
             handler = self._table.get(method)
             if handler is None:
                 msg = f"unknown method {method!r}; served: {', '.join(self.names)}"
                 raise RefusalError.of(ErrorCode.UNKNOWN_METHOD, msg)
-            return self._outcome(await handler(session.context, Params(method, raw)))
+            result = await handler(session.context, Params(method, raw))
+            return Outcome(self._outcome(result))
 
     @staticmethod
-    def _outcome(result: CommandResult) -> Outcome:
+    async def _read_talk(reader: Attachment, params: Params) -> dict[str, JsonValue]:
+        result = await TalkMethods.talk_read(reader.session.context, params)
+        return Methods._outcome(result)
+
+    @staticmethod
+    def _outcome(result: CommandResult) -> dict[str, JsonValue]:
         data = _JSON.validate_python(to_jsonable_python(result.json_data))
-        return Outcome({"data": data, "error": result.error, "text": result.text})
+        return {"data": data, "error": result.error, "text": result.text}
 
     @staticmethod
     async def _who(ctx: CliContext, p: Params) -> CommandResult:
@@ -172,3 +175,9 @@ class Methods:
     async def _status(self, ctx: CliContext, p: Params) -> CommandResult:
         p.done()
         return self._annotate_status(await commands.status(ctx))
+
+
+async def _unavailable(reader: Attachment, method: str) -> bool:
+    return method in TalkMethods.GATED and not await reader.session.talk.ready(
+        TalkMethods.READY_SECONDS
+    )

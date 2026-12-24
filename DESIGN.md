@@ -12367,6 +12367,13 @@ presentation never calls the daemon or adds another model message.
 **Status:** SETTLED
 **Topic:** The Devin plugin's transport and session attribution.
 
+**Wall and Talk scope (PL-2270).** Match the Claude Code wall command:
+view, broadcast or clear. The local relay can acknowledge a peer post
+while changing the current repository's wall. Do not offer a repository
+selector or interpret one as broadcast text. Routing belongs to Biff.
+Leave a declined invitation unanswered. `talk_end` withdraws the caller's
+invitation or ends a conversation; it does not reject an incoming invite.
+
 **Account selection (PL-2362).** A Claude-default checkout refused startup
 unless a test first opened the Devin session. The plugin now uses the
 installed Biff client's authenticated `Hello.user` request, as OpenCode
@@ -12837,3 +12844,58 @@ read permission before acknowledging the daemon request. A newer batch
 replaces the pending receipt. Retirement invalidates it, and it expires after
 one minute. Missing confirmation leaves mail available for another read.
 The receipt holds no message text. Talk uses a separate daemon operation.
+
+## DES-155: Keep one unconfirmed Talk batch for the same session run
+
+OpenCode requests `talk_read` with `hold: true`. The daemon finishes an
+initiated drain even if the client disconnects. It retains one result in
+memory for that session and run. Reading again returns the same batch ID
+and text until confirmation. New arrivals wait in the ordinary Talk queue.
+The paired terminal checks `talk_read` permission separately from mail and
+confirms through the daemon's existing acknowledgement endpoint.
+
+Overlapping reads of the same page get separate receipts. The first valid
+confirmation retires all receipts for that page. An oversized reply carries
+numbered pages of text and `data.json_fragment`. Joining the fragments in
+index order reconstructs the original JSON, including invites and reports.
+An unconfirmed invitation can still be displayed after it expires; the
+receipt never extends the time allowed to accept it.
+
+Each conversation accepts up to 100 unsent lines, including a line in flight.
+If the relay stays unavailable, Biff refuses the next send explicitly and
+preserves the queue in order. This bounds the outgoing backlog copied into
+a held reply. Reading Talk retries the queued sends.
+
+## DES-156: Keep user choices independent of live connections
+
+OpenCode saves an authorized connection request before dialing. A matching
+terminal credential can migrate a paired mailbox from an older installation.
+The checkout preference can create a separate mailbox for a new session;
+it cannot claim a different owner's mailbox. Wake and notification choices
+belong to the paired session. A new run rechecks authorization, and a
+disconnect pauses those effects without changing the choices.
+
+Pi associates the choice with the session and working directory. It stores
+the confirmed mailbox ID separately from the process that owns it. The
+next process checks for a live owner before recovery. A failed write cannot
+serve as a connectivity probe: only connection setup and safe reads retry.
+
+The relay keeps one subscription owner through reconnection. Biff rechecks
+notification state and pending work after a failure. Backoff caps the wait
+between attempts. A failed preference write retries the latest value, never
+the toggle that produced it. An explicit off stops the effect immediately.
+
+We rejected clearing preferences on disconnect or reload. Those events
+carry no evidence that the user changed their mind. We also rejected
+replaying an uncertain notification submission, which could spend another
+model turn. The installed restart test checks both wake choices and confirms
+that a detached terminal stays disconnected.
+
+We rejected replaying a drain because it can also send queued lines or
+accept an invitation. Keeping the result avoids repeating those effects.
+Ordinary reads still drain immediately unless the same session has an
+unconfirmed terminal batch. In that case, the daemon reports a conflict
+so a later read cannot overtake the held lines. An older daemon
+rejects the unknown parameter before draining. The client never falls back
+to a consuming read. A replacement run cannot recover the previous run's
+batch. A daemon restart or session expiry ends this in-memory guarantee.

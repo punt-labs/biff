@@ -261,7 +261,9 @@ Teammates with the biff status bar installed see `WALL: release freeze` in bold 
 Invite sent to kai. Your first line goes to them when they accept; talk_read shows replies.
 ```
 
-Talk works like BSD `talk`: you send an invite, and the conversation starts when the other side accepts. Talk messages are not stored; they reach only a session that is connected at the time. Either side can end the conversation.
+Talk works like BSD `talk`: you send an invite, and the conversation starts when the other side accepts. Either side can end the conversation.
+
+Talk has no offline mailbox. During a relay outage, Biff keeps up to 100 unsent lines in memory per conversation. When the queue is full, Biff tells you the next line was not queued. Read Talk to retry the queued lines before sending that line again.
 
 In a terminal, `biff talk user:tty` (or `talk user:tty` in the `biff` shell) opens the same conversation: it invites, or accepts an invite, and then you type lines and `end` hangs up. biffd holds the conversation, so it needs a NATS relay; on the local relay `biff talk` says so and exits 1.
 
@@ -583,8 +585,8 @@ reading. A polling rule does not schedule a turn.
 - `/biff:status` checks activation and shows the attached mailbox.
   Stop if the address is missing or wrong. The address identifies the
   destination of a read, not who authorized it.
-- `/biff:who`, `/biff:finger kai`
-  and `/biff:last` show presence and history.
+- `/biff:who` and `/biff:finger kai` show presence. `/biff:last` shows
+  session history on NATS. The local relay does not record history.
 - `/biff:tty review` names this session. `/biff:plan reviewing tests`
   publishes a one-line status. `/biff:mesg off` blocks incoming messages.
 - `/biff:read` marks mail read. `/biff:read status` checks the polling
@@ -592,10 +594,13 @@ reading. A polling rule does not schedule a turn.
 - `/biff:wake status` explains why this build cannot start a turn.
   It cannot enable wake or stop an older watcher.
 - `/biff:write kai:review Ready?` targets one session. `/biff:wall`
-  asks before broadcasting.
+  shows the current post. `/biff:wall ready 30m` and `/biff:wall clear`
+  ask before changing the team announcement. The skill does not support
+  `--repo` and must not turn a targeted request into a team broadcast.
 - `/biff:talk invite kai:review` requests a live chat. Use `read`,
   `listen`, `accept kai:review`, `send kai:review Ready?`, `cancel` or
-  `end` with `/biff:talk`. Declining lets an invitation expire.
+  `end` with `/biff:talk`. `decline` leaves an invitation unanswered;
+  it does not notify the caller. Only the caller can withdraw it.
 
 Skills use model turns and require tool permission. A message or notice
 does not authorize a reply or a command.
@@ -655,11 +660,18 @@ its own Biff address. Type `/biff/` to browse commands or `/biff` to open
 the picker. Join the agent's mailbox with `/biff/connect`, run `/biff/who`,
 then send a message with `/biff/write kai:tty2 Ready for review?`.
 OpenCode remembers `/biff/connect` for this checkout and terminal profile.
-It retries when the daemon is offline. `/biff/detach` clears the preference
+It retries until connected. `/biff/detach` or `/biff/disconnect` stops retries
 and ends the current mailbox. Automatic wake requires separate consent.
 Commands run immediately. The manager and agent share the command and
 result in the OpenCode session, including mail and Talk. `/biff/panel`
 opens the keyboard browser. The agent calls Biff through MCP.
+
+If you close the panel or disconnect during a read, repeat `/biff/read` or
+`/biff/talk_read` in the same session. Biff waits for the originating view
+to accept the batch. Other Talk readers in that session wait for the pending
+batch to be confirmed. Unconfirmed Talk lines cannot survive a new session
+run or a daemon restart.
+
 The sidebar shows the agent address, unread total, other sessions online,
 talk activity and a two-line wall preview. When the sidebar is hidden,
 Biff uses a single status line above the prompt. Click the Biff heading or
@@ -667,7 +679,13 @@ use `/biff/toggle` to collapse the section to its unread count.
 By default, unread mail is announced on the next model request. Use
 `/biff/wake` to let new mail, Talk invitations, Talk lines and wall posts
 start a turn in this idle session. Any relay sender can spend model turns.
-Run it again to switch off. Detaching or restarting the plugin clears consent.
+Use `/biff/wake-on` or `/biff/wake-off` to set the choice explicitly.
+Your paired session remembers it across restarts. Disconnect pauses wake;
+reconnecting restores your choice. New sessions start with wake off.
+Use `/biff/mesg off` or `/biff/mesg on` to control notifications separately.
+
+Pi remembers `/biff connect` and `/biff disconnect` for each saved session
+and working directory. See [Pi recovery](plugins/pi/README.md).
 
 ### Other clients
 

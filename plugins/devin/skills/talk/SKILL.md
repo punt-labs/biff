@@ -19,8 +19,9 @@ choice if ambiguous. A changed address requires fresh confirmation.
   If missing or expired, stop. Explain that `talk` can start a new invite
   if it expires during acceptance. Confirm before calling `talk` with
   `to="kai:review"`. Report whether the result says invited or connected.
-- `decline`: do not accept or send. Tell the operator the incoming invite
-  will expire. There is no remote decline tool. Do not end another chat.
+- `decline`: do not call `talk`, `talk_end` or `write`. There is no remote decline
+  tool. Leave the invitation unanswered until it expires or the caller cancels.
+  Tell the operator the caller has not been notified. Do not end another chat.
 - `send kai:review Ready?`: use `talk` with the connected peer as `to`
   and the complete line as `message`. If not connected, stop and ask
   before inviting. Never substitute durable mail.

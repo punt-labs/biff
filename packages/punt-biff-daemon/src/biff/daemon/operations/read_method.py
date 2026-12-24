@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import json
+from collections import deque
 from dataclasses import dataclass
 from functools import partial
 from typing import TYPE_CHECKING, Self, final
-from weakref import WeakValueDictionary
+from uuid import uuid4
+from weakref import WeakKeyDictionary, WeakValueDictionary
 
 from biff.daemon.domain.read_batch import ReadBatcher
 from biff.daemon.domain.refusal import RefusalError
@@ -135,3 +138,144 @@ class ReadMethod:
 
         active = partial(session.holds_read, reader)
         return Outcome(result, shared.reserve(reader, batch, mark, active))
+
+    @final
+    class Talk:
+        """Hold a consuming Talk reply until the same run confirms its display."""
+
+        __slots__ = ("_fetch", "_pending")
+        _pending: WeakKeyDictionary[Session, tuple[str, deque[dict[str, JsonValue]]]]
+        _fetch: Callable[[Attachment, Params], Awaitable[dict[str, JsonValue]]]
+
+        def __new__(
+            cls, fetch: Callable[[Attachment, Params], Awaitable[dict[str, JsonValue]]]
+        ) -> Self:
+            """Keep at most one batch per session without prolonging its life."""
+            self = super().__new__(cls)
+            self._fetch = fetch
+            self._pending = WeakKeyDictionary()
+            return self
+
+        async def read(self, reader: Attachment, params: Params) -> Outcome:
+            """Shield an opt-in Talk drain from caller cancellation."""
+            hold = params.flag("hold", default=False)
+            params.done()
+            if not hold:
+                async with reader.session.hold.exclusive():
+                    if self._current(reader.session):
+                        raise RefusalError.of(
+                            ErrorCode.SESSION_CONFLICT,
+                            "An earlier Talk read awaits display in the terminal.",
+                        )
+                    if not reader.session.holds_read(reader):
+                        raise RefusalError.of(
+                            ErrorCode.SESSION_REPLACED, "Inactive Talk reader"
+                        )
+                    return Outcome(await self._fetch(reader, params))
+            return await Uncancellable.holding(
+                reader.session, partial(self._take, reader, params), "talk_read"
+            )
+
+        def _current(self, session: Session) -> deque[dict[str, JsonValue]] | None:
+            prior = self._pending.get(session)
+            if prior is None:
+                return None
+            if prior[0] == session.run:
+                return prior[1]
+            del self._pending[session]
+            return None
+
+        async def _take(
+            self, reader: Attachment, params: Params, session: Session
+        ) -> Outcome:
+            _require_run(reader)
+            held = self._current(session)
+            if held:
+                payload = held[0]
+            else:
+                payload = await self._capture(reader, params)
+                _require_run(reader)
+            batch = payload.get("batch_id")
+            if not isinstance(batch, str):
+                return Outcome(payload)
+            return Outcome(payload, partial(self._confirm, reader, batch))
+
+        async def _capture(
+            self, reader: Attachment, params: Params
+        ) -> dict[str, JsonValue]:
+            session = reader.session
+            run = session.run
+            payload = await self._fetch(reader, params)
+            data = payload["data"]
+            if isinstance(data, dict) and any(
+                data.get(k)
+                for k in (
+                    "messages",
+                    "invites",
+                    "reports",
+                    "dropped",
+                    "ended",
+                    "waiting",
+                    "lines",
+                )
+            ):
+                pages = _talk_pages(payload)
+                self._pending[session] = (run, pages)
+                return pages[0]
+            return payload
+
+        async def _confirm(self, reader: Attachment, batch: str) -> None:
+            _require_run(reader)
+            held = self._pending.get(reader.session)
+            if held is not None and held[1][0].get("batch_id") == batch:
+                held[1].popleft()
+                if not held[1]:
+                    del self._pending[reader.session]
+
+
+def _encode(value: JsonValue) -> str:
+    """Encode validated wire data without converting unknown objects to text."""
+    return json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+
+
+def _talk_pages(payload: dict[str, JsonValue]) -> deque[dict[str, JsonValue]]:
+    """Keep ordinary replies intact and page oversized terminal text without loss."""
+    if len(_encode(payload).encode("utf-8")) <= READ_BUDGET_BYTES:
+        return deque([{**payload, "batch_id": str(uuid4())}])
+    # Reserve half the payload for each stream. Raw controls can expand to
+    # six bytes. Already encoded JSON has no raw controls (four bytes at most).
+    text = str(payload["text"])
+    encoded = _encode(payload["data"])
+    total = max(_page_count(text, 6), _page_count(encoded, 4))
+    pages: deque[dict[str, JsonValue]] = deque()
+    for index in range(total):
+        data: dict[str, JsonValue] = {
+            "json_fragment": _part(encoded, index, total),
+            "index": index + 1,
+            "total": total,
+        }
+        pages.append(
+            {
+                "text": _part(text, index, total),
+                "data": data,
+                "error": payload["error"],
+                "batch_id": str(uuid4()),
+                "more": total - index - 1,
+            }
+        )
+    return pages
+
+
+def _page_count(value: str, bytes_per_character: int) -> int:
+    limit = max(1, READ_BUDGET_BYTES // (2 * bytes_per_character))
+    return (len(value) + limit - 1) // limit
+
+
+def _part(value: str, index: int, total: int) -> str:
+    """Distribute both streams across the same pages without splitting UTF-8."""
+    return value[len(value) * index // total : len(value) * (index + 1) // total]
+
+
+def _require_run(reader: Attachment) -> None:
+    if not reader.owns_run or not reader.session.holds_read(reader):
+        raise RefusalError.of(ErrorCode.SESSION_REPLACED, "Inactive Talk reader")

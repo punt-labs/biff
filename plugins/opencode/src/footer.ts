@@ -49,11 +49,15 @@ export type Segment = { text: string; tone?: 'warning' | 'success' | 'error' | '
 export type Rows = Segment[][]
 export type Placement = 'sidebar' | 'compact'
 
+const reconnecting = 'Biff unavailable. Reconnecting…'
+const disconnected = 'Biff disconnected. Run /biff/connect.'
+const deniedHint = 'Biff access denied. Check permissions.'
+
 function parse(text: string): State | string {
-  if (text === 'Biff unavailable. Reconnecting…') return 'Biff reconnecting…'
-  if (text === 'Run /biff/connect first.' || text === 'Biff unavailable. Run /biff/connect.')
-    return '/biff/connect'
-  if (text.startsWith('Access denied')) return 'Biff access denied'
+  if (text === reconnecting || text === 'Biff unavailable.') return reconnecting
+  if (text === disconnected || text === 'Biff unavailable. Run /biff/connect.') return disconnected
+  if (text === 'Run /biff/connect first.') return '/biff/connect'
+  if (text.startsWith('Access denied')) return deniedHint
   try {
     return snapshot.parse(JSON.parse(text))
   } catch {
@@ -110,6 +114,14 @@ export function rows(state: State | string, placement: Placement, width: number,
     return [title]
   }
   if (typeof state === 'string') {
+    if (sidebar && [deniedHint, disconnected, reconnecting].includes(state)) {
+      return [
+        title,
+        ...preview(state, width - 2).map((line: string): Segment[] => [
+          { text: `  ${line}`, tone: 'warning' },
+        ]),
+      ]
+    }
     const hint: Segment[] = [{ text: fit((sidebar ? '  ' : '') + state, width), tone: 'muted' }]
     return sidebar ? [title, hint] : [hint]
   }
@@ -235,9 +247,20 @@ export function observe(identity: () => string | undefined, fetch: () => Promise
   function current(): State | string {
     const key = identity()
     if (!key) return '/biff/connect'
-    if (denied.has(key)) return 'Biff access denied'
+    // Read the signal even while denied so recovery repaints the mounted view.
     const value = last()
+    if (denied.has(key)) return deniedHint
     return value?.key === key ? value.state : 'Biff …'
+  }
+  function schedule(key: string): void {
+    retry = setTimeout((): void => {
+      retry = undefined
+      if (identity() !== key) return
+      // Snapshot reads never prompt. Only the timer or explicit action may recheck a denial.
+      denied.delete(key)
+      void view.refresh()
+    }, backoff)
+    backoff = Math.min(30000, backoff * 2)
   }
   const view: Footer = {
     dispose(): void {
@@ -253,11 +276,20 @@ export function observe(identity: () => string | undefined, fetch: () => Promise
       rows(current(), placement, width, open),
     async refresh(explicit: boolean | undefined = false): Promise<void> {
       if (disposed) return
-      clearTimeout(retry)
       const key = identity()
+      if (key && !explicit && denied.has(key) && (active?.key === key || (retryKey === key && retry))) return
+      clearTimeout(retry)
+      retry = undefined
       if (retryKey !== key || explicit) backoff = 500
       retryKey = key
-      if (!key || (!explicit && denied.has(key))) return
+      if (!key) {
+        active = undefined
+        return
+      }
+      if (!explicit && denied.has(key)) {
+        schedule(key)
+        return
+      }
       if (key === active?.key && !explicit) {
         active.dirty = true
         return
@@ -266,34 +298,25 @@ export function observe(identity: () => string | undefined, fetch: () => Promise
       active = pending
       do {
         pending.dirty = false
-        let reply: string
+        let state: State | string
         try {
-          reply = await fetch()
+          state = parse(await fetch())
         } catch {
-          if (active !== pending) return
-          active = undefined
-          if (identity() !== key) return
-          replace(key, 'Biff unavailable')
-          if (explicit) denied.delete(key)
-          retry = setTimeout((): void => {
-            if (identity() === key) void view.refresh()
-          }, backoff)
-          backoff = Math.min(30000, backoff * 2)
-          return
+          state = reconnecting
         }
         if (active !== pending) return
-        backoff = 500
-        // A transport failure can recover on the next event. Only an explicit denial
-        // should suppress further background requests until the user acts.
-        if (reply.startsWith('Access denied')) {
+        if (state === deniedHint) {
           denied.add(key)
-          if (last()?.key === key || identity() === key) replace(key, 'Biff access denied')
+          if (last()?.key === key && identity() !== key) replace(key, deniedHint)
+        } else denied.delete(key)
+        if (identity() !== key) break
+        replace(key, state)
+        if (typeof state === 'string' && state !== '/biff/connect' && state !== disconnected) {
+          schedule(key)
           break
         }
-        denied.delete(key)
-        if (identity() !== key) break
-        replace(key, parse(reply))
-      } while (pending.dirty && !denied.has(key))
+        backoff = 500
+      } while (pending.dirty)
       active = undefined
     },
   }

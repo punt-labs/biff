@@ -111,7 +111,7 @@ class DaemonArrivals:
         self._pending_sent = 0
         self._snap_entries = {}
 
-    def refresh(self, snapshot: ArrivalsSnapshot) -> None:
+    def refresh(self, snapshot: ArrivalsSnapshot | None) -> None:
         """Take *snapshot* as what is true now.
 
         An invite it lists that was not live in the last snapshot has come since,
@@ -120,6 +120,8 @@ class DaemonArrivals:
         unless an arrival of it is already waiting to be announced.
         """
         self._snapshot = snapshot
+        if snapshot is None:
+            return  # require fresh mesg permission, retain announcement records
         live = frozenset(snapshot.invites)
         self._snap_entries = {q: k for q, k in self._snap_entries.items() if k in live}
         for sender, tty in sorted(live - self._live):

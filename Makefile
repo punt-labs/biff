@@ -76,18 +76,24 @@ test-devin: test-devin-hooks test-devin-mail test-devin-talk test-devin-opencode
 
 test-devin-hooks: ## Exercise the packaged Devin hooks, registration and reconnects
 	@command -v mcp-proxy >/dev/null || { echo "Missing mcp-proxy on PATH" >&2; exit 1; }
-	uv run pytest tests/test_devin_*.py tests/test_plugins/test_devin_*.py \
+	uv run --locked --extra dev pytest tests/test_devin_*.py tests/test_plugins/test_devin_*.py \
 		tests/test_daemon/test_session_admission.py tests/test_plugins/test_daemon_hooks.py \
 		tests/test_daemon/test_hook_session_open.py tests/test_daemon/test_claude_end_review.py \
 		'tests/test_harness_catalog.py::test_isolated_release[devin]'
 
-test-devin-mail: ## Exercise two Devin launches and four accounts on a private daemon
-	uv run node --experimental-strip-types plugins/opencode/test/devin-mail.mjs
+.PHONY: devin-peer-deps
+devin-peer-deps:
+	@command -v mcp-proxy >/dev/null || { echo "Missing mcp-proxy on PATH" >&2; exit 1; }
+	npm ci --prefix plugins/opencode --ignore-scripts --no-audit --no-fund
 
-test-devin-talk: ## Check two-way Talk, private wall notices and mail over loopback NATS
-	uv run node --experimental-strip-types plugins/opencode/test/devin-mail.mjs --talk
+test-devin-mail: devin-peer-deps ## Exercise two Devin launches and four accounts on a private daemon
+	uv run --locked --extra dev node --experimental-strip-types plugins/opencode/test/devin-mail.mjs
 
-test-devin-opencode: plugin-quality-deps ## Exercise the installed OpenCode peer using a local test model
+test-devin-talk: devin-peer-deps ## Check two-way Talk, private wall notices and mail over loopback NATS
+	@command -v nats-server >/dev/null || { echo "Missing nats-server on PATH" >&2; exit 1; }
+	uv run --locked --extra dev node --experimental-strip-types plugins/opencode/test/devin-mail.mjs --talk
+
+test-devin-opencode: plugin-quality-deps devin-peer-deps ## Exercise the installed OpenCode peer using a local test model
 	npm --prefix plugins/opencode run check
 	npm --prefix plugins/opencode test
 	BIFF_TEST_PEER=1 BIFF_TEST_NATS=1 uv run npm --prefix plugins/opencode run test:installed
