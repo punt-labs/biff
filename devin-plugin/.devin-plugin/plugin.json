@@ -1,9 +1,0 @@
-{
-  "name": "biff",
-  "version": "1.31.0",
-  "description": "UNIX-style team communication for Devin: mail, presence, plans, wall and Talk",
-  "author": {
-    "name": "Punt Labs",
-    "email": "hello@punt-labs.com"
-  }
-}

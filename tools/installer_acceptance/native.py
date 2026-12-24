@@ -13,7 +13,7 @@ from biff.wire.process_run import ProcessRun
 ROOT = Path(__file__).resolve().parents[2]
 MARKET = "https://github.com/punt-labs/claude-plugins.git"
 CLAUDE = "biff@punt-labs"
-DEVIN = "punt-labs/biff#devin-plugin"
+DEVIN = "punt-labs/biff#plugins/devin"
 HOSTS = ("claude", "devin", "opencode", "pi")
 REGISTRY = ".claude/plugins/installed_plugins.json"
 

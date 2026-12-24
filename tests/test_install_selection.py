@@ -161,7 +161,7 @@ def test_dry_run_reports_unmet_request(home: Path) -> None:
 def test_preview_explains_what_will_change(home: Path, managers: Hosts) -> None:
     binary(home / "pi", VERSIONS["pi"], "pi - AI coding assistant")
     binary(home / "devin", VERSIONS["devin"])
-    managers.installed["devin"] = "biff unversioned /home/example/devin-plugin"
+    managers.installed["devin"] = "biff unversioned /home/example/plugins/devin"
     preview = CliRunner().invoke(app, ["install", "--dry-run"])
     assert preview.exit_code == 0, preview.output
     assert "Preview" in preview.output
@@ -234,7 +234,7 @@ def test_unmanaged_old_proxy_is_blocked_in_preview(home: Path, managers: Hosts) 
 def test_devin_downgrade_is_not_verified(home: Path, managers: Hosts) -> None:
     binary(home / "devin", VERSIONS["devin"])
     binary(home / "mcp-proxy", "mcp-proxy 0.7.0")
-    managers.installed["devin"] = "biff (local) v99.0.0 punt-labs/biff#devin-plugin"
+    managers.installed["devin"] = "biff (local) v99.0.0 punt-labs/biff#plugins/devin"
     result = CliRunner().invoke(app, ["install", "--plugins", "devin"])
     assert result.exit_code == 1, result.output
     assert "downgrade" in result.output

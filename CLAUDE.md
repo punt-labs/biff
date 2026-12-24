@@ -127,7 +127,7 @@ The marketplace installs this directory with Claude Code's `git-subdir` source (
 
 One rule follows from that, and it is load-bearing: **the plugin surface must not reach outside itself at runtime.** A hook script may use `$HOME`, the `biff`/`biff-hook` binaries, and paths under the *consumer's* repo root; it may not reference a file elsewhere in this repo, because that file will not exist on an installed plugin. `${CLAUDE_PLUGIN_ROOT}` is `plugin/`.
 
-The sibling `devin-plugin/` surface ships independently as a git-subdir
+`plugins/devin/` ships independently as a git-subdir
 plugin for Devin: `.devin-plugin/plugin.json`, `.mcp.json`, `hooks.json`,
 `rules/`, and `skills/`, with the SessionStart command inline in `hooks.json`
 so it needs no plugin-root variable. Its runtime references must stay within

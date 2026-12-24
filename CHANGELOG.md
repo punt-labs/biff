@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Devin installs directly from `punt-labs/biff#plugins/devin`. Reinstall
+  existing Devin registrations from the new source.
+
 ### Fixed
 
 - Adapter checks now reject unchecked TypeScript and JavaScript, missing

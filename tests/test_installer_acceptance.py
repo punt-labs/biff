@@ -35,7 +35,7 @@ def test_native_registration(tmp_path: Path) -> None:
     with pytest.raises(ValueError):
         catalog.change(
             "devin",
-            ["plugins", "install", "punt-labs/biff#devin-plugin", "--cloud", "--yes"],
+            ["plugins", "install", "punt-labs/biff#plugins/devin", "--cloud", "--yes"],
         )
     assert catalog.inventory() == {}
     args = ["plugin", "add", f"@punt-labs/biff-opencode@{catalog.release}"]
@@ -131,7 +131,7 @@ def test_policy_and_preview(tmp_path: Path) -> None:
     box.home.mkdir()
     box.catalog.register("devin", enabled=False)
     assert query(box.catalog, "devin", ["plugins", "list"], "") == (
-        "biff (local) punt-labs/biff#devin-plugin disabled"
+        "biff (local) punt-labs/biff#plugins/devin disabled"
     )
     assert preview(box, "")["active"] is None
     result = preview(

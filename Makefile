@@ -134,14 +134,7 @@ coverage-ci: ## Test line and branch coverage with a CI XML report
 # the scan instead of dropping out of a glob.
 PACKAGE_SRC := packages/punt-biff-claude-code/src packages/punt-biff-cli/src packages/punt-biff-client/src packages/punt-biff-daemon/src packages/punt-biff-harness/src packages/punt-biff-testing/src packages/punt-biff-wire/src
 
-.PHONY: sync-devin check-devin
-sync-devin: ## Stage the published Devin tree from staged plugins/devin changes
-	scripts/sync-devin.sh --write
-
-check-devin: ## Verify the direct-install tree matches the Devin source
-	scripts/sync-devin.sh --check
-
-lint: check-comments check-docstrings check-dead check-devin ## Lint and format check (ruff + shellcheck)
+lint: check-comments check-docstrings check-dead ## Lint and format check (ruff + shellcheck)
 	uv run ruff check .
 	uv run ruff format --check .
 	shellcheck plugin/hooks/*.sh install.sh scripts/*.sh plugins/devin/scripts/*.sh .githooks/*

@@ -859,15 +859,10 @@ Retain the old executable until the PATH check passes. Leave foreign paths,
 unknown binaries and other package managers alone. Successful external
 updates are independent of the rollback journal for Biff-owned files.
 
-## INS-024: Separate Devin source from its installation URL
+## INS-024: Install Devin directly from its source directory
 
-Maintain Devin alongside Pi and OpenCode in `plugins/devin/`. Keep
-`punt-labs/biff#devin-plugin` as the registered source. Switching that URL
-would make existing receipts disagree with the installer. A symlink to the
-new directory would require files outside the installed subdirectory.
-
-`make sync-devin` stages a self-contained `devin-plugin/` from the staged
-source. The two Git trees must match, including executable bits and hidden
-manifests. Lint and release preparation reject drift. Release preparation
-updates both manifests together and includes both in its rollback checks.
-The installer, upgrade checks and account ownership rules remain unchanged.
+Devin supports nested Git subdirectories. The catalog, installer, release
+script and tests use `plugins/devin/`. The registered source is
+`punt-labs/biff#plugins/devin`. A second copy would require synchronization
+and duplicate release checks. Existing users reinstall from the new source;
+the installer never assumes ownership of another registration.

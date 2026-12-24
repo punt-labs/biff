@@ -132,7 +132,7 @@ first:
 
 | | Python adapter | Shipped plugin |
 |--|----------------|----------------|
-| Where | `src/biff/plugins/<tool>/`, inside the `punt-biff` Python package | A directory at the repo root, e.g. `plugin/` for Claude Code today, `devin-plugin/` later; or a separate package (the opencode and pi plugins are TypeScript) |
+| Where | `src/biff/plugins/<tool>/`, inside the `punt-biff` Python package | `plugin/` for Claude Code, `plugins/devin/` for Devin, and TypeScript packages in `plugins/opencode/` and `plugins/pi/` |
 | What | Python code biff runs for that tool: installing its files, delivering arrivals to it, its session-start text | What the tool loads: manifest, hook scripts, slash commands, extension code |
 | Ships through | PyPI (`punt-biff`) | The tool's own marketplace or package registry |
 

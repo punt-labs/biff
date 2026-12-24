@@ -76,7 +76,7 @@ def test_devin_offline_needs_bridge(private: Path) -> None:
 
 def test_devin_profile_matches_launcher() -> None:
     source = Path(bridge_policy.__file__).with_name("devin.toml")
-    plugin = Path(__file__).parents[1] / "devin-plugin/profile/devin.toml"
+    plugin = Path(__file__).parents[1] / "plugins/devin/profile/devin.toml"
     assert source.read_bytes() == plugin.read_bytes()
 
 
