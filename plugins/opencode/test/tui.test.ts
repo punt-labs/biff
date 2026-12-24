@@ -200,7 +200,7 @@ void test('slash-only registration and immediate actions including write and rea
       .filter((entry: KeymapCommand) => entry.slash?.arguments)
       .map((entry: KeymapCommand) => entry.id)
       .sort(),
-    ['biff.finger', 'biff.mesg', 'biff.plan', 'biff.talk', 'biff.write'],
+    ['biff.finger', 'biff.mesg', 'biff.plan', 'biff.talk', 'biff.wake', 'biff.write'],
   )
   await run('read')
   await run('who')

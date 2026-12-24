@@ -58,6 +58,12 @@ export default Plugin.define({
         if (!sessionID) return ''
         const action = request.parse({ sessionID, verb: 'snapshot' })
         const location = ctx.location ?? ctx.data.location.default()
+        // Upgrade an already paired terminal. The server checks the matching
+        // owner before accepting the older per-session credential.
+        if (tokens[sessionID] && !profile.id)
+          await saveProfile((draft: { id?: string }): void => {
+            draft.id ??= crypto.randomUUID()
+          })
         if (
           !tokens[sessionID] &&
           (!profile.id ||

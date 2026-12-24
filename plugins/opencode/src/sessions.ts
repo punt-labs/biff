@@ -9,13 +9,21 @@ const record = z.strictObject({
   run: z.uuidv4(),
   user: z.string(),
   owner: z.string().optional(),
+  profile: z.string().optional(),
 })
+const choices = z.strictObject({
+  owner: z.string(),
+  wake: z.boolean().optional(),
+  mesg: z.enum(['y', 'n']).optional(),
+  disconnected: z.boolean().optional(),
+})
+type Choices = z.infer<typeof choices>
 type Record = z.infer<typeof record>
 type Host = {
   cwd: string
   user: string
   get(id: string): Promise<unknown>
-  set(id: string, value: Record | null): Promise<void>
+  set(id: string, value: Record | Choices | null): Promise<void>
   preference?(profile: string, value?: boolean): Promise<boolean>
   authorize(id: string, verb: string, to: string | undefined, signal: AbortSignal): Promise<void>
   record?(action: Action, text: string, columns?: number, id?: string, signal?: AbortSignal): Promise<void>
@@ -82,8 +90,15 @@ export function sessions(host: Host): Sessions {
   const live = new Map<string, { identity: Identity; client: Attachment }>()
   const generations = new Map<string, string>()
   const retries = new Map<string, { owner: string; generation: string; cancel: AbortController }>()
-  // Consent belongs to one paired session run and never survives server reload.
+  // The controller cancels active work. The saved choice survives independently.
   const waking = new Map<string, AbortController>()
+  const settingsKey = (id: string): string => `preferences:${id}`
+  async function settings(id: string): Promise<Choices | undefined> {
+    return choices.optional().parse((await host.get(settingsKey(id))) ?? undefined)
+  }
+  function activate(id: string): void {
+    if (!waking.has(id)) waking.set(id, new AbortController())
+  }
   function revoke(id: string): boolean {
     waking.get(id)?.abort()
     return waking.delete(id)
@@ -122,6 +137,23 @@ export function sessions(host: Host): Sessions {
     if (signal.aborted || host.stop.aborted) {
       client.close()
       throw Error('Attachment cancelled')
+    }
+    try {
+      const preference = await settings(id)
+      if (preference && preference.owner === saved.owner) {
+        if (preference.disconnected) throw Error('Disconnected')
+        if (preference.mesg) {
+          await host.authorize(id, 'snapshot', 'mesg', signal)
+          const restored = await client.command('mesg', { value: preference.mesg }, signal)
+          if (restored.error) throw Error('Notification setting unavailable')
+        }
+        if (preference.wake) activate(id)
+      }
+      signal.throwIfAborted()
+      host.stop.throwIfAborted()
+    } catch (error) {
+      client.close()
+      throw error
     }
     const current = { identity, client }
     live.set(id, current)
@@ -207,20 +239,32 @@ export function sessions(host: Host): Sessions {
       return 'Automatic connection off. No paired mailbox to end.'
     }
     if (prior?.owner && prior.owner !== owner) return 'Access denied. Use the original terminal profile.'
+    const stored = await settings(id)
+    const desired: Choices = stored?.owner === owner ? stored : { owner }
+    if (stored?.disconnected && verb !== 'connect' && verb !== 'detach' && verb !== 'wake')
+      return 'Biff disconnected. Run /biff/connect.'
     // A profile preference can never pair with an existing agent mailbox.
     if (prior && !prior.owner && verb !== 'connect') return 'Run /biff/connect first.'
+    const legacy =
+      verb === 'snapshot' && profile && prior?.owner === owner && !prior.profile && !stored?.disconnected
     const resume =
       verb === 'snapshot' &&
       !live.has(id) &&
       !generations.has(id) &&
       (!prior || prior.owner === owner) &&
       profile &&
-      (await host.preference?.(profile))
+      (legacy || (await host.preference?.(profile)))
     if (!prior?.owner && verb !== 'connect' && !resume) return 'Run /biff/connect first.'
     signal.throwIfAborted()
     delivery.paired = !!prior?.owner
-    if (verb === 'wake' && revoke(id)) {
+    if (verb === 'wake' && (action.message === 'off' || (!action.message && desired.wake))) {
+      revoke(id)
       delivery.dispatched = true
+      try {
+        await host.set(settingsKey(id), { ...desired, wake: false })
+      } catch {
+        return 'Automatic wake paused. Could not save off. Retry /biff/wake off.'
+      }
       return 'Automatic wake off.'
     }
     try {
@@ -235,9 +279,25 @@ export function sessions(host: Host): Sessions {
       return 'Access denied. Check session, Biff activation and permissions.'
     }
     signal.throwIfAborted()
-    const saved = prior ?? { id: randomUUID(), run: randomUUID(), user: host.user }
+    const saved = {
+      ...(prior ?? { id: randomUUID(), run: randomUUID(), user: host.user }),
+      owner,
+      ...(profile ? { profile } : {}),
+    }
+    let warning = ''
+    if (verb === 'connect' || (resume && legacy)) {
+      if (profile) {
+        try {
+          await host.preference?.(profile, true)
+        } catch {
+          warning = '\nBiff could not remember this checkout. Retry /biff/connect.'
+        }
+      }
+      if (stored?.disconnected) await host.set(settingsKey(id), { ...desired, disconnected: false })
+      await host.set(id, saved)
+    }
     if (verb === 'snapshot') {
-      if (resume && !prior) await host.set(id, { ...saved, owner })
+      if (resume && !prior) await host.set(id, saved)
       signal.throwIfAborted()
       const current = resume ? await join(id, saved, signal) : live.get(id)
       if (!current && generations.has(id)) return 'Biff unavailable. Reconnecting…'
@@ -262,6 +322,7 @@ export function sessions(host: Host): Sessions {
     if (verb === 'detach') {
       signal.throwIfAborted()
       delivery.dispatched = true
+      await host.set(settingsKey(id), { ...desired, disconnected: true })
       if (profile) {
         try {
           await host.preference?.(profile, false)
@@ -275,25 +336,29 @@ export function sessions(host: Host): Sessions {
         return 'Detach uncertain. Notifications are paused. Check biff who before reconnecting or retrying detach.'
       }
     }
-    if (!prior?.owner) await host.set(id, { ...saved, owner })
     delivery.paired = true
-    const current = verb === 'connect' ? await join(id, saved, signal) : await open(id, saved, signal)
+    if (verb === 'wake') {
+      try {
+        await host.set(settingsKey(id), { ...desired, wake: true })
+      } catch {
+        return 'Could not save automatic wake. Retry /biff/wake on.'
+      }
+      delivery.dispatched = true
+      if (desired.disconnected) return 'Automatic wake on. Paused until you connect.'
+      activate(id)
+      const active = await join(id, saved, signal)
+      return (
+        'Automatic wake on. Any relay sender can spend model turns. Run /biff/wake off to stop.' +
+        (active ? '' : ' Biff unavailable. Reconnecting…')
+      )
+    }
+    if (verb === 'mesg') await host.set(settingsKey(id), { ...desired, mesg: action.message })
+    const current =
+      verb === 'connect' || verb === 'mesg' ? await join(id, saved, signal) : await open(id, saved, signal)
     signal.throwIfAborted()
     delivery.dispatched = true
-    let warning = ''
-    if (profile && verb === 'connect') {
-      try {
-        await host.preference?.(profile, true)
-      } catch {
-        warning = '\nBiff could not remember this checkout. Retry /biff/connect.'
-      }
-    }
     if (!current) return `Biff unavailable. Reconnecting…${warning}`
     const { client } = current
-    if (verb === 'wake') {
-      waking.set(id, new AbortController())
-      return 'Automatic wake on. Any relay sender can spend model turns until detach or plugin restart. Run /biff/wake to stop.'
-    }
     const method = verb === 'connect' ? 'status' : verb === 'inbox' ? 'read' : verb
     const { sessionID: _, verb: __, ...args } = action
     const params =
@@ -447,6 +512,7 @@ export function sessions(host: Host): Sessions {
         )
         signal.throwIfAborted()
         let saved = await lookup(id)
+        if ((await settings(id))?.disconnected) throw Error('Biff disconnected. Run /biff/connect.')
         if (!saved) {
           saved = { id: randomUUID(), run: randomUUID(), user: host.user }
           await host.set(id, saved)
