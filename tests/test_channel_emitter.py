@@ -1149,6 +1149,25 @@ class TestFailedReads:
 
         assert rig.sink.metas == [{"kind": "mail", "count": "1"}]
 
+    async def test_unreadable_gate_pokes_keep_the_owed_read_deadline(
+        self, rig: _Rig
+    ) -> None:
+        rig.open()
+        rig.mail()
+        rig.gate.unreadable = True
+        await rig.emitter.check()
+        rig.clock.advance(1)
+        await rig.emitter.deferred_send()  # gate still down; next try at t=3
+        rig.clock.advance(0.5)
+        await rig.emitter.check()  # unrelated feed poke during the two-second wait
+        rig.gate.unreadable = False
+        rig.clock.advance(1)
+        await rig.emitter.deferred_send()
+        assert rig.sink.frames == []
+        rig.clock.advance(0.5)
+        await rig.emitter.deferred_send()
+        assert rig.sink.metas == [{"kind": "mail", "count": "1"}]
+
     async def test_a_mesg_read_failure_at_firing_holds_the_kind_again(
         self, rig: _Rig
     ) -> None:

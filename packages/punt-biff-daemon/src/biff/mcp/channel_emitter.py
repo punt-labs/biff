@@ -370,10 +370,12 @@ class ChannelEmitter:
                 await self._consider(reading)
 
     async def _retry_owed(self) -> None:
-        """Retry what is owed or held, nothing else; the gate could not be read."""
+        """Schedule newly owed reads; the timer owns each existing deadline."""
         for kind in EventKind:
+            if kind in self._held:
+                continue
             reading = await self._read(kind)
-            if reading is None or reading.is_owed or kind in self._held:
+            if reading is None or reading.is_owed:
                 self._held.read_failed(kind)
 
     async def close(self) -> None:
