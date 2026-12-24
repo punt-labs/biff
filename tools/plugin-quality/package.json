@@ -21,7 +21,7 @@
     "prettier": "3.10.3",
     "typescript": "5.9.3",
     "typescript-eslint": "8.77.0",
-    "zod": "4.3.6"
+    "zod": "4.6.7"
   },
   "overrides": {
     "glob": "^14.0.6",
