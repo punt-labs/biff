@@ -331,7 +331,7 @@ export function sessions(host: Host): Sessions {
         )
           return false
         try {
-          await host.authorize(id, 'snapshot', 'read', signal)
+          await host.authorize(id, 'read', undefined, signal)
           if (
             pending.get(id) !== held ||
             held.client.signal.aborted ||

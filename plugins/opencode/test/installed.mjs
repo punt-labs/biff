@@ -633,7 +633,19 @@ try {
   assert.equal((await snapshot(b)).unread, 1)
   assert.equal(await rpc.displayed({ sessionID: b, token: tokenA, receipt }, { location }), false)
   assert.equal((await snapshot(b)).unread, 1)
+  await client.session.update({
+    sessionID: b,
+    permissions: [
+      { action: 'biff', resource: '*', effect: 'allow' },
+      { action: 'biff', resource: 'snapshot', effect: 'deny' },
+      { action: 'biff', resource: 'status', effect: 'deny' },
+    ],
+  })
   assert.equal(await rpc.displayed({ sessionID: b, token: tokenB, receipt }, { location }), true)
+  await client.session.update({
+    sessionID: b,
+    permissions: [{ action: 'biff', resource: '*', effect: 'allow' }],
+  })
   assert.equal(await rpc.displayed({ sessionID: b, token: tokenB, receipt }, { location }), false)
   assert.equal((await snapshot(b)).unread, 0)
   await run(b, 'write', { to: `opencode:${tty(first)}`, message: 'private reply' })
