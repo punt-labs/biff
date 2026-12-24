@@ -651,7 +651,7 @@ its own Biff address. Type `/biff/` to browse commands or `/biff` to open
 the picker. Join the agent's mailbox with `/biff/connect`, run `/biff/who`,
 then send a message with `/biff/write kai:tty2 Ready for review?`.
 OpenCode remembers `/biff/connect` for this checkout and terminal profile.
-It retries when the daemon is offline. `/biff/detach` clears the preference
+It retries until connected. `/biff/detach` or `/biff/disconnect` stops retries
 and ends the current mailbox. Automatic wake requires separate consent.
 Commands run immediately. The manager and agent share the command and
 result in the OpenCode session, including mail and Talk. `/biff/panel`
@@ -670,7 +670,13 @@ use `/biff/toggle` to collapse the section to its unread count.
 By default, unread mail is announced on the next model request. Use
 `/biff/wake` to let new mail, Talk invitations, Talk lines and wall posts
 start a turn in this idle session. Any relay sender can spend model turns.
-Run it again to switch off. Detaching or restarting the plugin clears consent.
+Use `/biff/wake-on` or `/biff/wake-off` to set the choice explicitly.
+Your paired session remembers it across restarts. Disconnect pauses wake;
+reconnecting restores your choice. New sessions start with wake off.
+Use `/biff/mesg off` or `/biff/mesg on` to control notifications separately.
+
+Pi remembers `/biff connect` and `/biff disconnect` for each saved session
+and working directory. See [Pi recovery](plugins/pi/README.md).
 
 ### Other clients
 

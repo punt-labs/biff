@@ -27,7 +27,14 @@
 - OpenCode remembers `/biff/connect` per checkout and terminal profile.
   Reopening a session restores its mailbox. New sessions get separate
   mailboxes. Connection retries now cover daemon startup and restarts.
-  `/biff/detach` clears the preference. Wake stays off after plugin reload.
+  `/biff/detach` stops reconnection. The paired session remembers wake and
+  notification choices independently. `/biff/wake-on` and `/biff/wake-off`
+  set wake explicitly. Disconnection pauses wake until you reconnect.
+- Pi remembers connect and disconnect across session restarts. A failed
+  command starts connection recovery without resending the command.
+- Relay connections and notification subscriptions keep retrying with
+  increasing delays during outages. Biff refuses offline sends and checks
+  the current notification preference again after recovery.
 - Biff refuses a Devin hook that expects a different mailbox before
   creating a presence entry, replacing a run or closing the session.
   Prompt checks cannot start a session. Reconnecting proxies must

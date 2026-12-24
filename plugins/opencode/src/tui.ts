@@ -11,6 +11,9 @@ const panelName = 'biff.mail'
 const menu = [
   ['', 'panel', 'Open keyboard panel'],
   ['', 'toggle', 'Toggle Biff sidebar section'],
+  ['', 'wake-on', 'Turn on automatic wake'],
+  ['', 'wake-off', 'Turn off automatic wake'],
+  ['', 'disconnect', 'Disconnect Biff and stop reconnecting'],
   ...actions,
 ] as const
 
@@ -58,6 +61,12 @@ export default Plugin.define({
         if (!sessionID) return ''
         const action = request.parse({ sessionID, verb: 'snapshot' })
         const location = ctx.location ?? ctx.data.location.default()
+        // Upgrade an already paired terminal. The server checks the matching
+        // owner before accepting the older per-session credential.
+        if (tokens[sessionID] && !profile.id)
+          await saveProfile((draft: { id?: string }): void => {
+            draft.id ??= crypto.randomUUID()
+          })
         if (
           !tokens[sessionID] &&
           (!profile.id ||
@@ -87,6 +96,8 @@ export default Plugin.define({
       show?: (text: string) => boolean,
       cancel?: AbortSignal,
     ): Promise<void> {
+      if (verb === 'wake-on' || verb === 'wake-off') return run('wake', verb.slice(5), show, cancel)
+      if (verb === 'disconnect') return run('detach', '', show, cancel)
       const sessionID = current()
       if (!sessionID) return notice('Open an existing session first.')
       if (verb === 'toggle') {
@@ -206,7 +217,7 @@ export default Plugin.define({
           title,
           group: 'Biff',
           palette: true,
-          slash: { name: `biff/${verb}`, ...(usage.has(verb) ? { arguments: true } : {}) },
+          slash: { name: `biff/${verb}`, ...(usage.has(verb) && verb !== 'wake' ? { arguments: true } : {}) },
           run: (input?: string): Promise<void> => run(verb, input ?? ''),
         })),
       ],

@@ -15,23 +15,29 @@ import json
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, cast
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from biff.client.connection_port import DaemonConnection
 from biff.mcp import channel
 from biff.mcp.arrivals_snapshot import ArrivalsSnapshot
 from biff.mcp.channel import ChannelLink
 from biff.mcp.channel_check import ChannelCheck
 from biff.mcp.channel_content import EventKind
-from biff.mcp.channel_emitter import MAX_READ_RETRIES, RETRY_SECONDS, ChannelEmitter
+from biff.mcp.channel_emitter import RETRY_SECONDS, ChannelEmitter
 from biff.mcp.channel_gate import Gate
 from biff.mcp.channel_instructions import INSTRUCTIONS
-from biff.mcp.channel_rate import RateLimit
+from biff.mcp.channel_rate import RateLimit, RateWindow
 from biff.mcp.channel_reading import Reading
+from biff.mcp.channel_receipts import ChannelReceipts
 from biff.mcp.daemon_arrivals import DaemonArrivals, DaemonGate
+from biff.mcp.daemon_channel import DaemonChannelFeed
 from biff.mcp.handshake_delivery import HandshakeDelivery
+from biff.mcp.mcp_link import McpLink
 from biff.wire.frames import Event
 from biff.wire.models import WallPost
+from biff.wire.session_routing import SessionRouting
 from tests._trust_phrases import assert_no_trust_phrase
 
 if TYPE_CHECKING:
@@ -90,12 +96,15 @@ class _Arrivals:
     def __init__(self, inner: DaemonArrivals) -> None:
         self.inner = inner
         self.reads = 0
+        self.mail_reads = 0
         self.fails_with: Exception | None = None
 
     async def reading(self, kind: EventKind) -> Reading:
         self.reads += 1
-        if self.fails_with is not None and kind is EventKind.MAIL:
-            raise self.fails_with
+        if kind is EventKind.MAIL:
+            self.mail_reads += 1
+            if self.fails_with is not None:
+                raise self.fails_with
         return await self.inner.reading(kind)
 
 
@@ -133,22 +142,23 @@ class _Biffd:
     walls_posted: int = 0
 
     def push(self) -> None:
-        self.arrivals.refresh(
-            ArrivalsSnapshot(
-                mark=self.mark,
-                unread=self.unread,
-                wall=self.wall,
-                invites=tuple(self.invites),
-                talk_pending=0,
-                talk_lines=self.lines,
-                mesg_on=self.mesg_on,
-                plan="",
-                phase="idle",
-                partner="",
-                partner_tty="",
-                tty_name="",
-                user="kai",
-            )
+        self.arrivals.refresh(self.snapshot())
+
+    def snapshot(self) -> ArrivalsSnapshot:
+        return ArrivalsSnapshot(
+            mark=self.mark,
+            unread=self.unread,
+            wall=self.wall,
+            invites=tuple(self.invites),
+            talk_pending=0,
+            talk_lines=self.lines,
+            mesg_on=self.mesg_on,
+            plan="",
+            phase="idle",
+            partner="",
+            partner_tty="",
+            tty_name="",
+            user="kai",
         )
 
 
@@ -1044,6 +1054,47 @@ class TestFailureLogging:
 
 
 class TestFailedReads:
+    async def test_short_wall_receipts_respect_the_mail_read_deadline(
+        self, rig: _Rig
+    ) -> None:
+        rig.open()
+        rig.mail()
+        rig.wall()
+        rig.arrivals.fails_with = TimeoutError()
+        receipts = ChannelReceipts(_rate=RateWindow(RateLimit(per_kind=0.5), rig.clock))
+
+        async def check() -> float | None:
+            return await rig.emitter.check_numbered(receipts, rig.biffd.snapshot())
+
+        # Mail should be attempted at 0, 1 and 3 seconds; wall every half second.
+        for count in (1, 1, 2, 2, 2):
+            assert await check() == 0.5
+            assert rig.arrivals.mail_reads == count
+            rig.clock.advance(0.5)
+        assert rig.sink.metas == [{"kind": "wall", "seq": "1"}] * 5
+        assert receipts.confirm(1)
+        rig.arrivals.fails_with = None
+        assert await check() == 0.5  # the remaining mail delay, no receipt due
+        assert rig.arrivals.mail_reads == 2
+        rig.clock.advance(0.5)
+        assert await check() == 0.5
+        assert rig.arrivals.mail_reads == 3
+        assert rig.sink.metas[-1] == {"kind": "mail", "seq": "2"}
+        assert not rig.emitter.is_timer_armed()
+
+    async def test_numbered_reconnect_rechecks_mail_before_the_old_deadline(
+        self, rig: _Rig
+    ) -> None:
+        rig.open()
+        rig.mail()
+        receipts = ChannelReceipts()
+        rig.arrivals.fails_with = TimeoutError()
+        assert await rig.emitter.check_numbered(receipts, rig.biffd.snapshot()) == 1
+        rig.arrivals.fails_with = None
+        rig.emitter.reconnected()
+        await rig.emitter.check_numbered(receipts, rig.biffd.snapshot())
+        assert rig.sink.metas == [{"kind": "mail", "seq": "1"}]
+
     async def test_a_read_that_fails_once_is_retried_by_the_deferred_send(
         self, rig: _Rig
     ) -> None:
@@ -1061,21 +1112,29 @@ class TestFailedReads:
 
         assert rig.sink.metas == [{"kind": "mail", "count": "1"}]
 
-    async def test_a_read_that_keeps_failing_gives_up_and_logs_it(
-        self, rig: _Rig, caplog: pytest.LogCaptureFixture
+    async def test_failed_reads_back_off_and_recover_without_another_arrival(
+        self, rig: _Rig
     ) -> None:
-        """The retry is capped, so persistent failure is not a cadence."""
+        """Only the delay is capped. The next read sends the current count."""
         rig.open()
         rig.mail()
         rig.arrivals.fails_with = TimeoutError()
-        with caplog.at_level("WARNING", logger="biff.mcp.channel_emitter"):
-            await rig.emitter.check()
-            for _ in range(10):
-                rig.clock.advance(2)
-                await rig.emitter.deferred_send()
-        assert rig.emitter.held == frozenset()
+        await rig.emitter.check()
+        for wait in (1, 2, 4, 8, 16, 30, 30, 30):
+            before = rig.arrivals.reads
+            rig.clock.advance(wait - 0.5)
+            await rig.emitter.deferred_send()
+            assert rig.arrivals.reads == before
+            rig.clock.advance(0.5)
+            await rig.emitter.deferred_send()
+            assert rig.arrivals.reads == before + 1
+            assert rig.emitter.is_timer_armed()
+        rig.arrivals.fails_with = None
+        rig.mail(2)
+        rig.clock.advance(30)
+        await rig.emitter.deferred_send()
+        assert rig.sink.metas == [{"kind": "mail", "count": "3"}]
         assert not rig.emitter.is_timer_armed()
-        assert any("gave up" in r.getMessage() for r in caplog.records)
 
     async def test_a_gate_read_that_fails_is_retried(self, rig: _Rig) -> None:
         rig.open()
@@ -1088,6 +1147,25 @@ class TestFailedReads:
         rig.clock.advance(2)
         await rig.emitter.deferred_send()
 
+        assert rig.sink.metas == [{"kind": "mail", "count": "1"}]
+
+    async def test_unreadable_gate_pokes_keep_the_owed_read_deadline(
+        self, rig: _Rig
+    ) -> None:
+        rig.open()
+        rig.mail()
+        rig.gate.unreadable = True
+        await rig.emitter.check()
+        rig.clock.advance(1)
+        await rig.emitter.deferred_send()  # gate still down; next try at t=3
+        rig.clock.advance(0.5)
+        await rig.emitter.check()  # unrelated feed poke during the two-second wait
+        rig.gate.unreadable = False
+        rig.clock.advance(1)
+        await rig.emitter.deferred_send()
+        assert rig.sink.frames == []
+        rig.clock.advance(0.5)
+        await rig.emitter.deferred_send()
         assert rig.sink.metas == [{"kind": "mail", "count": "1"}]
 
     async def test_a_mesg_read_failure_at_firing_holds_the_kind_again(
@@ -1486,8 +1564,145 @@ class TestFiredHandle:
         assert len(rig.sink.frames) == 2
 
 
+@pytest.mark.parametrize("cancel_replacement", [True, False])
+async def test_unbind_waits_for_cleanup_even_without_a_running_replacement(
+    rig: _Rig, *, cancel_replacement: bool
+) -> None:
+    link = MagicMock(spec=McpLink)
+    opening = asyncio.Event()
+    retiring = asyncio.Event()
+    release = asyncio.Event()
+    cleaned = asyncio.Event()
+
+    async def open_session(_session: str) -> None:
+        opening.set()
+        try:
+            await asyncio.Event().wait()
+        finally:
+            retiring.set()
+            await release.wait()
+            cleaned.set()
+
+    link.open = AsyncMock(side_effect=open_session)
+    feed = DaemonChannelFeed(link=link, check=rig.check)
+    feed.bind(SessionRouting("first"))
+    await asyncio.wait_for(opening.wait(), timeout=1)
+    if cancel_replacement:
+        feed.bind(SessionRouting("second"))
+        await asyncio.wait_for(retiring.wait(), timeout=1)
+        replacement = feed._task
+        assert replacement is not None
+        replacement.cancel()
+        await asyncio.gather(replacement, return_exceptions=True)
+        assert replacement.cancelled()
+        unbinding = asyncio.create_task(feed.unbind())
+        closing = asyncio.create_task(feed.close())
+    else:
+        closing = asyncio.create_task(feed.close())
+        await asyncio.wait_for(retiring.wait(), timeout=1)
+        unbinding = asyncio.create_task(feed.unbind())
+    try:
+        await asyncio.sleep(0)  # let unbind reach its first blocking await
+        link.close.assert_not_awaited()
+        assert not closing.done()
+        assert not unbinding.done()
+    finally:
+        release.set()
+        await asyncio.wait_for(asyncio.gather(closing, unbinding), timeout=1)
+    assert cleaned.is_set()
+    link.close.assert_awaited_once_with(settle_reads=True)
+    link.open.assert_awaited_once_with("first")
+
+
+async def test_unbind_cancels_a_retry_even_before_rebind_starts(rig: _Rig) -> None:
+    link = MagicMock(spec=McpLink)
+    attempted = asyncio.Event()
+
+    async def offline(_session: str) -> None:
+        attempted.set()
+        raise ConnectionError
+
+    link.open = AsyncMock(side_effect=offline)
+    feed = DaemonChannelFeed(link=link, check=rig.check)
+    feed.bind(SessionRouting("first"))
+    await asyncio.wait_for(attempted.wait(), timeout=1)
+    original = feed._task
+    assert original is not None
+    feed.bind(SessionRouting("second"))
+    await feed.unbind()
+    try:
+        assert original.done()
+        link.open.assert_awaited_once_with("first")
+    finally:
+        original.cancel()
+        await asyncio.gather(original, return_exceptions=True)
+
+
+@pytest.mark.parametrize("initial_gap", [False, True])
+async def test_feed_recovers_unreadable_preferences_without_an_event(
+    rig: _Rig, *, initial_gap: bool
+) -> None:
+    """Require fresh mesg permission and recover talk waiting at subscription."""
+    client = MagicMock(spec=DaemonConnection)
+    link = MagicMock(spec=McpLink)
+    link.open.return_value = client
+    feed = DaemonChannelFeed(
+        link=link, check=rig.check, pacing=DaemonChannelFeed.Pacing(retry=0.01)
+    )
+    data: dict[str, object] = {
+        "mark": 1,
+        "unread": 1,
+        "wall": None,
+        "invites": [],
+        "talk_pending": 0,
+        "talk_lines": 0,
+        "mesg": True,
+        "plan": "",
+        "phase": "idle",
+        "partner": "",
+        "partner_tty": "",
+        "tty_name": "tty1",
+        "user": "kai",
+    }
+    restored = asyncio.Event()
+    waiting = asyncio.Event()
+    attempts = 0
+
+    async def request(method: str) -> object:
+        nonlocal attempts
+        if method == "status":
+            return {"data": {"session_key": "kai:tty1", "tty_name": "tty1"}}
+        assert method == "arrivals"
+        attempts += 1
+        if attempts == 1 and not initial_gap:
+            return {"data": data}
+        if attempts <= 5:
+            return {"data": {**data, "mesg": "invalid"}}
+        restored.set()
+        return {"data": {**data, "mesg": initial_gap, "talk_lines": 1, "unread": 0}}
+
+    client.request = AsyncMock(side_effect=request)
+    client.next_event = AsyncMock(side_effect=waiting.wait)
+    feed.emitter.serve(rig.link)
+    feed.emitter.initialized()
+    feed.bind(SessionRouting("test-session"))
+    try:
+        await asyncio.wait_for(restored.wait(), timeout=1)
+        if initial_gap:
+            async with asyncio.timeout(1):
+                while not rig.sink.frames:
+                    await asyncio.sleep(0.01)
+            assert rig.sink.metas == [{"kind": "talk_message"}]
+        else:
+            assert rig.sink.frames == []
+        client.subscribe.assert_awaited_once()
+    finally:
+        await feed.unbind()
+    client.close.assert_awaited_once()
+
+
 class TestSustainedOutage:
-    async def test_giving_up_is_logged_once_per_episode_and_recovery_is_logged(
+    async def test_outage_is_logged_once_per_episode_and_recovery_is_logged(
         self, rig: _Rig, caplog: pytest.LogCaptureFixture
     ) -> None:
         rig.open()
@@ -1496,20 +1711,15 @@ class TestSustainedOutage:
         with caplog.at_level("WARNING", logger="biff"):
             await rig.emitter.check()
             for _ in range(12):
-                rig.clock.advance(2)
+                rig.clock.advance(30)
                 await rig.emitter.deferred_send()
-            for _ in range(3):  # later arrivals fail the same way
-                await rig.emitter.check()
-                for _ in range(MAX_READ_RETRIES + 2):
-                    rig.clock.advance(2)
-                    await rig.emitter.deferred_send()
-            gave_up = [r for r in caplog.records if "retry (mail)" in r.getMessage()]
-            assert len(gave_up) == 1
+            failures = [r for r in caplog.records if "read (mail)" in r.getMessage()]
+            assert len(failures) == 1
             rig.arrivals.fails_with = None
-            rig.emitter.tool_called()
-            await rig.emitter.check()
+            rig.clock.advance(30)
+            await rig.emitter.deferred_send()
 
-        assert any("retry (mail) recovered" in r.getMessage() for r in caplog.records)
+        assert any("read (mail) recovered" in r.getMessage() for r in caplog.records)
 
     async def test_an_unreadable_gate_still_retries_a_kind_that_is_owed(
         self, rig: _Rig
@@ -1536,14 +1746,10 @@ class TestFreshEpisode:
         rig.mesg(enabled=True)
 
         await rig.emitter.check()  # a new episode: miss 1
-        for _ in range(MAX_READ_RETRIES - 1):
-            rig.clock.advance(2)
-            await rig.emitter.deferred_send()
-        assert rig.emitter.held == {EventKind.MAIL}  # still retrying
-
-        rig.clock.advance(2)
+        rig.arrivals.fails_with = None
+        rig.clock.advance(1)
         await rig.emitter.deferred_send()
-        assert rig.emitter.held == frozenset()  # now it gives up
+        assert rig.sink.metas == [{"kind": "mail", "count": "1"}]
 
     async def test_close_forgets_the_misses(self, rig: _Rig) -> None:
         rig.open()

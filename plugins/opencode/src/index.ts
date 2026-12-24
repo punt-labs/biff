@@ -191,8 +191,7 @@ export default Plugin.define({
       ): Promise<boolean> => agent.displayed(sessionID, token, receipt, context.signal),
       // This hint prevents unused credentials. The snapshot checks consent,
       // ownership and permissions again inside the session lock.
-      canResume: async ({ profile }: { profile: string }): Promise<boolean> =>
-        (await ctx.storage.get(preferenceKey(profile))) === true,
+      canResume: async ({ profile }: { profile: string }): Promise<boolean> => agent.canResume(profile),
       run: async (
         {
           action,
