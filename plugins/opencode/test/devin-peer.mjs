@@ -19,7 +19,7 @@ const response = z.object({
 const textResult = z.object({ content: z.tuple([z.object({ text: z.string() })]).rest(z.unknown()) })
 
 /**
- * Simulate a host that has already attached the account. Check both proxy paths.
+ * Simulate the host. Only the packaged plugin may open the session.
  * @param {{root: string, repo: string, directory: string, env: NodeJS.ProcessEnv & {HOME: string}}} config
  * @param {Exercise} exercise
  * @returns {Promise<void>}
@@ -50,10 +50,8 @@ export async function withDevin({ root, repo, directory, env }, exercise) {
   const record = join(env.HOME, '.punt-labs/biff/devin', span)
   assert.equal(process.env.HOME, env.HOME)
   const ctrl = new AbortController()
-  const owner = await attach({ id: session_id, user: 'devin', run: '', cwd: repo }, ctrl.signal)
   try {
-    assert.match((await owner.snapshot()).address, /^devin:/)
-    hook('SessionStart', start)
+    assert.match(hook('SessionStart', start).toString(), /Check \/biff:status/)
     const handle = join(env.HOME, '.punt-labs/biff/sessions', session_id, 'handle')
     const hooks = z
       .object({ PreToolUse: z.array(z.object({ hooks: z.array(z.object({ command: z.string() })) })) })
@@ -103,10 +101,12 @@ export async function withDevin({ root, repo, directory, env }, exercise) {
             const reply = response.parse(JSON.parse(line.value))
             if (reply.id === undefined) continue // asynchronous channel notice
             assert.equal(reply.id, id)
-            assert.ok(
-              !reply.error && !z.object({ isError: z.boolean().optional() }).parse(reply.result).isError,
-              `Devin MCP failed: ${method}`,
-            )
+            assert.ok(!reply.error, `Devin MCP failed: ${method}`)
+            if (z.object({ isError: z.boolean().optional() }).parse(reply.result).isError) {
+              const tool = z.object({ name: z.string() }).parse(params).name
+              const text = textResult.parse(reply.result).content[0].text
+              assert.fail(`Devin MCP ${tool}: ${text}`)
+            }
             return reply.result
           }
         } finally {
@@ -123,6 +123,19 @@ export async function withDevin({ root, repo, directory, env }, exercise) {
       const peer = async (name, args = {}) =>
         textResult.parse(await request('tools/call', { name, arguments: args })).content[0].text
       const status = await peer('status')
+      const mailbox = /^Biff mailbox: (devin:(tty\d+))$/m.exec(status)
+      assert.ok(mailbox?.[1] && mailbox[2], status)
+      const finger = await peer('finger', { user: mailbox[1] })
+      assert.match(finger, /Login: devin \[agent\]/)
+      // Finger reports the OS launcher. The human manager is in the roster.
+      assert.match(finger, /Launched by: \S+/)
+      assert.ok(finger.includes(`on ${mailbox[2]},`))
+      assert.match(await peer('who'), new RegExp(`${mailbox[1]}\\s+\\[A\\]\\s+manager\\s+repo`))
+      // Join only after the launcher has proved its address without an observer.
+      const owner = await attach(
+        { id: session_id, user: 'devin', run: BigInt(`0x${span}`).toString(), cwd: repo },
+        ctrl.signal,
+      )
       const address = (await owner.snapshot()).address
       assert.ok(
         status.split('\n').includes(`Biff mailbox: ${address}`),

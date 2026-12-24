@@ -16,6 +16,7 @@ import pytest
 import yaml
 
 from biff.wire.session_routing import SessionRouting
+from tests.test_devin_plugin import stub_attachment
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -452,6 +453,7 @@ def _devin(root: Path, version: str) -> None:
             "profile/devin.toml",
             "rules/biff-mail-poll.md",
             "scripts/biff_session.py",
+            "scripts/biff_attach.py",
             "scripts/biff-tool-output.sh",
             "scripts/biff-wake.ts",
             *(f"skills/{name}/SKILL.md" for name in skills),
@@ -525,9 +527,13 @@ def _devin(root: Path, version: str) -> None:
         assert "verbatim" in notice["additionalContext"]
     home = root.parent / "home"
     home.mkdir(mode=0o700)
+    stub_attachment(home)
     proxy = home / "mcp-proxy"
     proxy.write_text(
         "#!/bin/sh\n"
+        'if [ "$1 $2 $3 $4" = "--config devin --hook session-end" ]; then\n'
+        '  cat >"$HOME/cleanup.json"; exit\n'
+        "fi\n"
         '[ "$1 $2 $3 $4" = "--config devin --hook session-start" ] || exit 1\n'
         'cat >"$HOME/startup.json"\necho "private wall text"\n'
     )
@@ -559,6 +565,7 @@ def _devin(root: Path, version: str) -> None:
         text=True,
     )
     assert not result.stderr
+    assert (home / "cleanup.json").read_bytes() == (home / "startup.json").read_bytes()
     assert "private wall text" not in result.stdout
     assert "biff doctor" in result.stdout and "unavailable" in result.stdout
     assert json.loads((home / "startup.json").read_text()) == {

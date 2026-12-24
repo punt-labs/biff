@@ -352,6 +352,46 @@ def check_prompt(home: Path, root: Path, path: Path, sid: str) -> None:
         unavailable("session changing")
 
 
+def installed_python(root: Path) -> Path:
+    biff = shutil.which("biff")
+    if not biff or not Path(biff).is_absolute():
+        raise RefusedError("install Biff on PATH and restart Devin")
+    launcher = Path(biff).resolve(strict=True)
+    if launcher.is_relative_to(root):
+        raise RefusedError("use a Biff installation outside this checkout")
+    python = launcher.with_name("python")
+    if not python.is_file():
+        # A scripts-only directory may have an absolute interpreter in
+        # the console script. Never execute a shell or parse options here.
+        with launcher.open("rb") as stream:
+            line = stream.readline(4096).rstrip()
+        if not re.fullmatch(rb"#!/[^\s]+/python(?:3(?:\.\d+)?)?", line):
+            raise RefusedError("install Biff with uv tool or a virtual environment")
+        python = Path(os.fsdecode(line[2:]))
+    if python.is_relative_to(root) or python.resolve().is_relative_to(root):
+        raise RefusedError("use a Biff installation outside this checkout")
+    return python
+
+
+def attach(root: Path, sid: str, run: str) -> None:
+    python = installed_python(root)
+    helper = Path(__file__).resolve().with_name("biff_attach.py")
+    result = subprocess.run(  # noqa: S603
+        [python, "-I", helper, sid, run],
+        cwd=root,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        timeout=15,
+        check=False,
+    )
+    if result.returncode == 2:
+        raise RefusedError("check .punt-labs/ethos/identities/devin.yaml (kind: agent)")
+    if result.returncode == 3:
+        raise RefusedError("Biff refused the requested session or relay")
+    result.check_returncode()
+
+
 def send_hook(event: str, root: Path, path: Path, sid: str) -> None:
     # Never forward prompt text, tool arguments or client-supplied account fields.
     body = {
@@ -366,11 +406,45 @@ def send_hook(event: str, root: Path, path: Path, sid: str) -> None:
     # A resume keeps the session ID but has a new validated trace segment.
     env = proxy_env(sid)
     env["CLAUDE_PID"] = str(int(path.name, 16))
+    if event == "session-start":
+        register(root, path, env, body)
+        return
     try:
-        reply = forward(event, root, env, body)
-        if event != "session-start":
-            sys.stdout.buffer.write(reply)
-            return
+        sys.stdout.buffer.write(forward(event, root, env, body))
+    except (RefusedError, OSError, subprocess.SubprocessError, ValueError) as exc:
+        if event == "session-end":
+            raise
+        unavailable(type(exc).__name__)
+
+
+def check_destinations(home: Path, sid: str) -> None:
+    # The daemon writes handle before run. Check both destinations before
+    # requesting either write, including on a resumed session.
+    try:
+        folder = private_dir(home, ".punt-labs", "biff", "sessions", sid)
+    except FileNotFoundError:
+        return
+    for name in ("handle", "run"):
+        try:
+            read_private(folder / name)
+        except FileNotFoundError:
+            continue
+
+
+def register(root: Path, path: Path, env: dict[str, str], body: dict[str, str]) -> None:
+    sid = body["session_id"]
+    cleanup = False
+    try:
+        check_destinations(Path.home(), sid)
+        try:
+            attach(root, sid, env["CLAUDE_PID"])
+        except subprocess.SubprocessError:
+            # A timeout or interrupted helper can lose an accepted hello.
+            cleanup = True
+            raise
+        else:
+            cleanup = True
+        reply = forward("session-start", root, env, body, timeout=8)
         # Older daemons return Claude instructions and wall text here.
         result = json.loads(reply, object_pairs_hook=unique)
         if not isinstance(result, dict) or result.get("registered") is not True:
@@ -379,6 +453,8 @@ def send_hook(event: str, root: Path, path: Path, sid: str) -> None:
         if not isinstance(reference, str) or not REGISTRATION.fullmatch(reference):
             raise RefusedError("missing MCP registration")
         verify_handle(Path.home(), path, sid)
+        record = confirmation(path, sid) + b"\n" + reference.encode("ascii")
+        publish(path.with_suffix(".registration"), record)
     except (
         RefusedError,
         OSError,
@@ -386,16 +462,17 @@ def send_hook(event: str, root: Path, path: Path, sid: str) -> None:
         ValueError,
         RecursionError,
     ) as exc:
-        if event == "session-end":
-            raise
-        if event == "unread-nudge":
-            unavailable(type(exc).__name__)
-            return
+        if cleanup:
+            try:
+                forward("session-end", root, env, body, timeout=4)
+            except (OSError, RefusedError, subprocess.SubprocessError):
+                sys.stderr.write("biff: could not confirm failed startup cleanup\n")
         publish(path.with_suffix(".registration"), b"")
-        startup_notice("Biff mailbox unavailable. Check biff doctor and restart Devin.")
+        detail = f" {exc}." if isinstance(exc, RefusedError) else ""
+        startup_notice(
+            f"Biff mailbox unavailable.{detail} Check biff doctor and restart Devin."
+        )
     else:
-        record = confirmation(path, sid) + b"\n" + reference.encode("ascii")
-        publish(path.with_suffix(".registration"), record)
         startup_notice("Check /biff:status before using the Devin mailbox.")
 
 
@@ -408,7 +485,14 @@ def startup_notice(message: str) -> None:
     sys.stdout.write(json.dumps({"hookSpecificOutput": notice}) + "\n")
 
 
-def forward(event: str, root: Path, env: dict[str, str], body: dict[str, str]) -> bytes:
+def forward(
+    event: str,
+    root: Path,
+    env: dict[str, str],
+    body: dict[str, str],
+    *,
+    timeout: int = 12,
+) -> bytes:
     return subprocess.run(  # noqa: S603
         [proxy_command(), "--config", "devin", "--hook", event],
         input=json.dumps(body).encode(),
@@ -417,7 +501,7 @@ def forward(event: str, root: Path, env: dict[str, str], body: dict[str, str]) -
         stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL,
         check=True,
-        timeout=12,
+        timeout=timeout,
     ).stdout
 
 
