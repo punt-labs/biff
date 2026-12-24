@@ -1,7 +1,7 @@
 /** One inventory for local checks and CI. All paths below are repository relative. */
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
 import { ESLint } from 'eslint'
@@ -79,6 +79,19 @@ async function format(): Promise<void> {
   assert.deepEqual(bad, [], `Run Prettier on: ${bad.join(', ')}`)
 }
 
+function releaseDependencies(dest: string): void {
+  for (const name of ['package.json', 'package-lock.json']) copyFileSync(join(cwd, name), join(dest, name))
+  node([npm, '--prefix', dest, '--offline', 'run', 'deps:release'])
+  const present = (dependency: string): boolean =>
+    existsSync(join(dest, 'node_modules', dependency, 'package.json'))
+  for (const dependency of ['solid-js', '@opencode/plugin', 'ws', 'zod']) {
+    assert.ok(present(dependency), `Missing runtime dependency: ${dependency}`)
+  }
+  for (const dependency of ['@opentui/core', '@opentui/solid', 'typescript', 'eslint']) {
+    assert.ok(!present(dependency), `Development or host dependency in release: ${dependency}`)
+  }
+}
+
 function pack(name: Exclude<Host, 'devin'>): void {
   const pkg = manifest.parse(read(join(cwd, 'package.json')))
   const paths = entries(name, pkg)
@@ -111,6 +124,7 @@ function pack(name: Exclude<Host, 'devin'>): void {
       const bytes = execFileSync('/usr/bin/tar', ['-xOf', join(dest, packed.filename), 'package/' + file])
       assert.ok(bytes.equals(readFileSync(join(cwd, file))), `Packaged bytes differ: ${file}`)
     }
+    if (name === 'opencode') releaseDependencies(dest)
   } finally {
     rmSync(dest, { recursive: true, force: true })
   }
