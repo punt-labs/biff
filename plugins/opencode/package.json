@@ -17,10 +17,10 @@
     "check": "npm run typecheck",
     "typecheck": "tsc --noEmit && npm run typecheck:sdk",
     "typecheck:sdk": "tsc --noEmit --strict --module nodenext --target es2023 --allowImportingTsExtensions src/index.ts src/tui.ts src/rpc.ts",
-    "format:check": "node --experimental-strip-types ../../tools/plugin-quality/gate.mts opencode format",
-    "lint": "node --experimental-strip-types ../../tools/plugin-quality/gate.mts opencode lint",
-    "coverage": "node --experimental-strip-types ../../tools/plugin-quality/gate.mts opencode coverage",
-    "conformance": "node --experimental-strip-types ../../tools/plugin-quality/gate.mts opencode conformance"
+    "format:check": "node --experimental-strip-types test/quality.mts opencode format",
+    "lint": "node --experimental-strip-types test/quality.mts opencode lint",
+    "coverage": "node --experimental-strip-types test/quality.mts opencode coverage",
+    "conformance": "node --experimental-strip-types test/quality.mts opencode conformance"
   },
   "dependencies": {
     "@opencode/plugin": "2.6.4",
@@ -29,10 +29,14 @@
     "zod": "^4.3.6"
   },
   "peerDependencies": {
+    "@opentui/core": ">=0.8.0",
     "@opentui/solid": ">=0.8.0",
     "solid-js": ">=1.9.21"
   },
   "peerDependenciesMeta": {
+    "@opentui/core": {
+      "optional": true
+    },
     "@opentui/solid": {
       "optional": true
     },

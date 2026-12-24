@@ -38,7 +38,9 @@ export function runtime(file: string): boolean {
     !file.endsWith('.d.ts') &&
     (file.startsWith('plugins/opencode/src/') ||
       file.startsWith('devin-plugin/scripts/') ||
-      (file.startsWith('plugins/pi/') && !['plugins/pi/test.mts', 'plugins/pi/smoke.mts'].includes(file)))
+      (file.startsWith('plugins/pi/') &&
+        !file.startsWith('plugins/pi/test/') &&
+        !['plugins/pi/test.mts', 'plugins/pi/smoke.mts'].includes(file)))
   )
 }
 
