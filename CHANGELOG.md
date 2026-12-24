@@ -4,11 +4,17 @@
 
 ### Changed
 
+- Talk queues up to 100 unsent lines per conversation during a relay outage.
+  Biff reports when a line cannot be queued and keeps earlier lines in order.
 - Devin installs directly from `punt-labs/biff#plugins/devin`. Reinstall
   existing Devin registrations from the new source.
 
 ### Fixed
 
+- OpenCode waits for the originating terminal to confirm mail and Talk
+  results. Retry an interrupted read in the same session to recover the
+  pending batch. Large Talk results arrive in pages. Unconfirmed Talk
+  lines remain in memory until the session run ends or the daemon stops.
 - Devin requests its own Biff session in Claude-default checkouts.
   Startup requires a local `devin` agent declaration and the installed
   Biff client. A failed registration cannot launch the mailbox tools.
