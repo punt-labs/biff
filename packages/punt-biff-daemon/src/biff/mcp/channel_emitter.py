@@ -107,13 +107,22 @@ class _HeldKinds:
         """Forget the failed reads of *kind*: the relay answered."""
         self._delays.pop(kind, None)
 
-    def read_failed(self, kind: EventKind, *, numbered: bool = False) -> float:
+    def read_failed(self, kind: EventKind) -> None:
         """Back off failed reads independently until each kind recovers."""
         delay = self._delays.get(kind, RETRY_SECONDS)
         self._delays[kind] = min(2 * delay, MAX_READ_DELAY)
-        if not numbered:  # the numbered feed schedules its own fresh snapshot
-            self._due[kind] = self._clock() + delay
-        return delay
+        self.hold_for(kind, delay)
+
+    def readable(self) -> list[EventKind]:
+        """Skip only the kinds whose read deadline is still in the future."""
+        now = self._clock()
+        return [kind for kind in EventKind if self._due.get(kind, now) <= now]
+
+    def next_wake(self, delays: list[float]) -> float | None:
+        """Return the earliest read or receipt delay, or None if none is due."""
+        if self._due:
+            return min([self.next_delay(), *delays])
+        return min(delays, default=None)
 
     def send_timed_out(self, kind: EventKind, fingerprint: Hashable) -> None:
         """Hold *kind* for one more try; a second timeout puts it to sleep."""
@@ -173,6 +182,7 @@ class ChannelEmitter:
     _lock: asyncio.Lock
     _gate: ReadinessGate
     _held: _HeldKinds
+    _numbered: _HeldKinds
     _frees_dormant: bool
     _timer: OneShotTimer
 
@@ -204,6 +214,7 @@ class ChannelEmitter:
         self._lock = asyncio.Lock()
         self._gate = gate
         self._held = _HeldKinds(clock)
+        self._numbered = _HeldKinds(clock)
         self._frees_dormant = False
         self._timer = OneShotTimer(
             self.deferred_send,
@@ -279,6 +290,7 @@ class ChannelEmitter:
         again.
         """
         if self.is_enabled:
+            self._numbered.clear()
             self._frees_dormant = True
         self._wake()
 
@@ -300,6 +312,7 @@ class ChannelEmitter:
         """Hosted MCP: an enqueue leaves the notice due until a matching read.
 
         The feed refreshes mesg and arrivals before each scheduled attempt.
+        A receipt can wake it early; each failed read keeps its own deadline.
         Doctor tokens stay outside both the receipt and the arrival budget.
         """
         async with self._lock:
@@ -310,15 +323,16 @@ class ChannelEmitter:
                 return None
             await self._check.send_owed(link)
             delays: list[float] = []
-            for kind in EventKind:
+            for kind in self._numbered.readable():
                 reading = await self._read(kind)
                 if reading is None:
-                    delays.append(self._held.read_failed(kind, numbered=True))
+                    self._numbered.read_failed(kind)
                     continue
+                self._numbered.release(kind)
                 delay = await self._deliver_numbered(receipts, reading, snapshot, link)
                 if delay is not None:
                     delays.append(delay)
-            return min(delays, default=None)
+            return self._numbered.next_wake(delays)
 
     @staticmethod
     async def _deliver_numbered(
@@ -379,6 +393,7 @@ class ChannelEmitter:
         """
         await self._timer.stop()
         self._held.clear()
+        self._numbered.clear()
 
     async def deferred_send(self) -> None:
         """Handle the one-shot timer: send, drop or release each kind that is due.
