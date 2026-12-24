@@ -244,6 +244,16 @@ async function exercise(peer, owner, prompt) {
     for (const name of ['primary', 'secondary']) {
       assert.match(roster, new RegExp(`devin:${name}\\s+\\[A\\]\\s+manager`))
     }
+    const plan = 'review "blue" build \u2603'
+    assert.match(await peer('plan', { source: 'manual', message: plan }), /review/)
+    // Finger quotes untrusted plan text and normalizes embedded double quotes.
+    const displayed = /review 'blue' build \u2603/
+    assert.match(await second('finger', { user: 'devin:primary' }), displayed)
+    assert.doesNotMatch(await peer('finger', { user: 'devin:secondary' }), displayed)
+    await peer('plan', { source: 'manual', message: '' })
+    assert.match(await second('finger', { user: 'devin:primary' }), /No Plan/)
+    const history = await second('last', { user: 'devin', count: 5 })
+    assert.match(history, talk ? /devin/ : /No session history/)
     assert.match((await opencode.snapshot()).address, /^opencode:/)
     assert.match((await claude.snapshot()).address, /^claude:/)
     await checkOtherAccounts()
@@ -283,6 +293,11 @@ async function exercise(peer, owner, prompt) {
 
     observer.unwatch('observer')
     await send('devin:primary', 'directed-two')
+    await peer('mesg', { enabled: false })
+    assert.match(await second('finger', { user: 'devin:primary' }), /Messages: off/)
+    assert.equal(prompt(), '')
+    assert.equal((await owner.snapshot()).unread, 1)
+    await peer('mesg', { enabled: true })
     assert.match(prompt(), /1 unread biff message/)
     assert.equal((await owner.snapshot()).unread, 1)
     assert.match(await peer('read_messages'), /directed-two/)
@@ -291,6 +306,12 @@ async function exercise(peer, owner, prompt) {
     await send('devin', 'shared-three')
     await until('shared delivery', async () => (await sibling.snapshot()).unread === 1)
     await until('shared visibility', async () => (await owner.snapshot()).unread === 1)
+    for (const check of [prompt, otherPrompt]) {
+      const notice = check()
+      assert.match(notice, /1 unread biff message/)
+      assert.doesNotMatch(notice, /shared-three/)
+      assert.equal(check(), '')
+    }
     await checkOtherAccounts()
     // A concurrent pull on a consuming NATS inbox can refuse one reader.
     // Never count a refusal as an empty inbox or retry an uncertain read.
@@ -318,11 +339,20 @@ async function exercise(peer, owner, prompt) {
     assert.match(await second('read_messages'), /No new messages/)
     await send('devin:secondary', 'returned-four')
     await until('directed delivery before exit', async () => (await sibling.snapshot()).unread === 1)
+    // Stop before a second call can acknowledge the read on this connection.
+    assert.match(await second('read_messages'), /returned-four/)
+    await send('devin:secondary', 'unopened-five')
+    await until('pending and unopened', async () => (await sibling.snapshot()).unread === 2)
+    assert.equal((await owner.snapshot()).unread, 0)
   })
-  await until('mail returned after exit', async () => (await owner.snapshot()).unread === 1)
+  await until('mail returned after exit', async () => (await owner.snapshot()).unread === 2)
   await checkOtherAccounts()
-  assert.match(await peer('read_messages'), /returned-four/)
-  assert.doesNotMatch(await peer('read_messages'), /returned-four/)
+  assert.match(prompt(), /2 unread biff messages/)
+  const returned = await peer('read_messages')
+  for (const item of ['returned-four', 'unopened-five']) {
+    assert.equal(returned.split(item).length, 2, returned)
+  }
+  assert.match(await peer('read_messages'), /No new messages/)
   observer.unwatch('observer')
   await claude.command('end')
   await opencode.command('end')

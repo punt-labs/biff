@@ -12367,6 +12367,12 @@ presentation never calls the daemon or adds another model message.
 **Status:** SETTLED
 **Topic:** The Devin plugin's transport and session attribution.
 
+**Wall and Talk scope (PL-2270).** Pass the confirmed repository slug
+to the existing wall tool for posts and clears. Omitting the slug on
+retry would turn a refused single-repository action into a wider one.
+Leave a declined invitation unanswered. `talk_end` withdraws the caller's
+invitation or ends a conversation; it does not reject an incoming invite.
+
 **Account selection (PL-2362).** A Claude-default checkout refused startup
 unless a test first opened the Devin session. The plugin now uses the
 installed Biff client's authenticated `Hello.user` request, as OpenCode

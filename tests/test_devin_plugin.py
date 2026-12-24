@@ -1206,6 +1206,21 @@ def test_read_rejects_unknown_arguments_without_consuming_mail() -> None:
     assert "tool `status`" in text
 
 
+def test_wall_requires_an_explicit_audience() -> None:
+    text = (_SURFACE / "skills/wall/SKILL.md").read_text()
+    assert "repo=" in text
+    assert "never retry" in text.lower()
+    assert "all visible repositories" in text
+
+
+def test_decline_is_not_an_outgoing_invitation_or_hangup() -> None:
+    text = (_SURFACE / "skills/talk/SKILL.md").read_text()
+    decline = text.split("- `decline`:", 1)[1].split("\n- ", 1)[0]
+    assert "no remote decline" in decline
+    assert "do not call" in decline.lower()
+    assert "talk_end" in decline
+
+
 def test_wake_status_does_not_request_mail_or_a_turn() -> None:
     text = (_SURFACE / "skills/wake/SKILL.md").read_text()
     metadata = yaml.safe_load(text.split("---", 2)[1])

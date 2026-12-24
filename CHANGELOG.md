@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Added
+
+- Devin's `/biff:wall --repo SLUG` requests confirmation for a post or
+  clear in one repository without widening the audience on refusal.
+
 ### Changed
 
 - Devin installs directly from `punt-labs/biff#plugins/devin`. Reinstall
