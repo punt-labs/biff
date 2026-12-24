@@ -9219,7 +9219,7 @@ agent.
 
 **Delivery.** The org blueprint exports `BIFF_USER=devin` and
 `BIFF_OWNER=jmf-pobox` and provisions the gitignored `devin.yaml`
-(`kind: agent`) per repo, as `devin-plugin/hooks.json` already does.
+(`kind: agent`) per repo, as `plugins/devin/hooks.json` already does.
 
 **Alternatives:** where the owner and kind come from.
 

@@ -43,7 +43,7 @@ def test_lint_includes_plugin_docs_only(host: str) -> None:
 
 ROOTS = {
     "claude": "plugin",
-    "devin": "devin-plugin",
+    "devin": "plugins/devin",
     "pi": "plugins/pi",
     "opencode": "plugins/opencode",
 }
@@ -129,8 +129,7 @@ def test_catalog(host: str) -> None:
     }
     assert catalog["harnesses"].keys() == ROOTS.keys()
     entry = catalog["harnesses"][host]
-    assert entry["published_root"] == ROOTS[host]
-    assert entry["source"] == ("plugin" if host == "claude" else f"plugins/{host}")
+    assert entry["source"] == entry["published_root"] == ROOTS[host]
     native = host in {"pi", "opencode"}
     assert set(entry) == {
         *(["host_target", "node_minimum"] if native else []),
@@ -209,8 +208,8 @@ def test_product_profile() -> None:
             "minimum_proxy_version": "0.7.0",
         },
         "devin": {
-            "distribution": "devin-plugin",
-            "resource": "devin-plugin/profile/devin.toml",
+            "distribution": "plugins/devin",
+            "resource": "plugins/devin/profile/devin.toml",
             "schema_versions": [1],
             "minimum_proxy_version": "0.7.0",
         },
@@ -289,10 +288,8 @@ def release(tmp_path_factory: pytest.TempPathFactory) -> Path:
     repo = tmp_path_factory.mktemp("staging") / "repo"
     inputs = [
         "plugin",
-        "devin-plugin",
         "plugins",
         "scripts/release-plugin.sh",
-        "scripts/sync-devin.sh",
         "scripts/restore-dev-plugin.sh",
         "pyproject.toml",
     ]
@@ -421,10 +418,10 @@ def test_devin_wake_runtime() -> None:
     runtime = entry["optional_runtimes"]["experimental-wake"]
     _version(runtime["node_minimum"])
     assert runtime["flags"] == ["--experimental-strip-types"]
-    assert "biff-wake" not in _text(ROOT / "devin-plugin/hooks.json")
-    assert "biff-wake" not in _text(ROOT / "devin-plugin/scripts/biff_session.py")
+    assert "biff-wake" not in _text(ROOT / "plugins/devin/hooks.json")
+    assert "biff-wake" not in _text(ROOT / "plugins/devin/scripts/biff_session.py")
     if shutil.which("node"):
-        _run(ROOT, "node", *runtime["flags"], "devin-plugin/scripts/biff-wake.ts")
+        _run(ROOT, "node", *runtime["flags"], "plugins/devin/scripts/biff-wake.ts")
 
 
 def _devin(root: Path, version: str) -> None:
@@ -691,9 +688,9 @@ def bumped_repo(release: Path, tmp_path: Path) -> Path:
     [
         "plugin/commands/local-dev.md",
         "plugin/commands/ignored [local]-dev.md",
+        "plugins/devin/scripts/new-hook.sh",
         "pyproject.toml",
         "plugin/.claude-plugin/plugin.json",
-        "devin-plugin/.devin-plugin/plugin.json",
         "plugins/devin/.devin-plugin/plugin.json",
         "plugins/pi/package.json",
         "plugins/pi/package-lock.json",
@@ -725,6 +722,18 @@ def test_untracked_release_input_fails_before_mutation(
     _run(repo, "git", "commit", "-qm", "track release input")
     _run(repo, "scripts/release-plugin.sh")
     assert not _run(repo, "git", "status", "--porcelain")
+
+
+def test_release_rejects_a_link_in_the_devin_package(bumped_repo: Path) -> None:
+    link = bumped_repo / "plugins/devin/scripts/linked"
+    link.symlink_to("../../../pyproject.toml")
+    _run(bumped_repo, "git", "add", "plugins/devin")
+    _run(bumped_repo, "git", "commit", "-qm", "link to an external file")
+    before = _run(bumped_repo, "git", "rev-parse", "HEAD")
+    with pytest.raises(subprocess.CalledProcessError):
+        _run(bumped_repo, "scripts/release-plugin.sh")
+    assert _run(bumped_repo, "git", "rev-parse", "HEAD") == before
+    assert not _run(bumped_repo, "git", "status", "--porcelain")
 
 
 def _reject(repo: Path, edits: str = "") -> Path:
@@ -776,69 +785,18 @@ echo untouched > scratch
         "plugins/pi/package-lock.json",
         "plugins/opencode/package.json",
         "plugin/.claude-plugin/plugin.json",
-        "devin-plugin/.devin-plugin/plugin.json",
         "plugins/devin/.devin-plugin/plugin.json",
     )
-
-
-def test_devin_distribution_matches_source(release: Path) -> None:
-    """Git tree equality covers hidden files, contents and executable modes."""
-    for tree in ("HEAD", _run(release, "git", "write-tree").decode().strip()):
-        assert _run(release, "git", "rev-parse", f"{tree}:plugins/devin") == _run(
-            release, "git", "rev-parse", f"{tree}:devin-plugin"
-        )
-
-
-def test_sync_devin_stages_only_the_source_tree(bumped_repo: Path) -> None:
-    repo = bumped_repo
-    script = "scripts/sync-devin.sh"
-    source = repo / "plugins/devin"
-    (source / "scripts/new.sh").write_text("#!/bin/sh\nexit 0\n")
-    (source / "scripts/new.sh").chmod(0o755)
-    (source / "rules/biff-mail-poll.md").unlink()
-    _run(repo, "git", "add", "plugins/devin")
-    with pytest.raises(subprocess.CalledProcessError):
-        _run(repo, script, "--check")
-    _run(repo, script, "--write")
-    _run(repo, script, "--check")
-    assert (repo / "devin-plugin/scripts/new.sh").stat().st_mode & 0o111
-    assert not (repo / "devin-plugin/rules/biff-mail-poll.md").exists()
-    assert not _run(repo, "git", "diff", "HEAD", "--", "plugin")
-
-
-def test_release_refuses_devin_drift_before_mutation(bumped_repo: Path) -> None:
-    source = bumped_repo / "plugins/devin/hooks.json"
-    source.write_text("{}\n")
-    _run(bumped_repo, "git", "commit", "-qam", "change only the source")
-    before = _run(bumped_repo, "git", "rev-parse", "HEAD")
-    with pytest.raises(subprocess.CalledProcessError):
-        _run(bumped_repo, "scripts/release-plugin.sh")
-    assert _run(bumped_repo, "git", "rev-parse", "HEAD") == before
-    assert not _run(bumped_repo, "git", "status", "--porcelain")
-
-
-def test_sync_devin_preserves_local_distribution_edits(bumped_repo: Path) -> None:
-    path = bumped_repo / "devin-plugin/hooks.json"
-    path.write_text("local\n")
-    for staged in (False, True):
-        if staged:
-            _run(bumped_repo, "git", "add", "devin-plugin/hooks.json")
-        with pytest.raises(subprocess.CalledProcessError):
-            _run(bumped_repo, "scripts/sync-devin.sh", "--write")
-        assert path.read_text() == "local\n"
 
 
 def test_release_updates_native_versions(release: Path, bumped_repo: Path) -> None:
     repo = bumped_repo
     future = tomllib.loads((repo / "pyproject.toml").read_text())["project"]["version"]
     _run(repo, "scripts/release-plugin.sh")
-    path = "devin-plugin/.devin-plugin/plugin.json"
+    path = "plugins/devin/.devin-plugin/plugin.json"
     previous_plugin = json.loads(_text(release / path))
     previous_plugin["version"] = future
     assert json.loads(_run(repo, "git", "show", f"HEAD:{path}")) == previous_plugin
-    assert _run(repo, "git", "rev-parse", "HEAD:plugins/devin") == _run(
-        repo, "git", "rev-parse", "HEAD:devin-plugin"
-    )
     for host in ("pi", "opencode"):
         directory = ROOTS[host]
         manifest = json.loads(
@@ -862,7 +820,7 @@ def test_release_updates_native_versions(release: Path, bumped_repo: Path) -> No
 def test_invalid_devin_version_stops_release(
     bumped_repo: Path, bad: str | None
 ) -> None:
-    path = bumped_repo / "devin-plugin/.devin-plugin/plugin.json"
+    path = bumped_repo / "plugins/devin/.devin-plugin/plugin.json"
     plugin = json.loads(_text(path))
     if bad is None:
         plugin.pop("version", None)
@@ -911,7 +869,7 @@ def test_invalid_artifact(
     release: Path, tmp_path: Path, file: str, replacement: str | None
 ) -> None:
     root = tmp_path / "broken"
-    _extract(_run(release, "git", "archive", "HEAD:devin-plugin"), root)
+    _extract(_run(release, "git", "archive", "HEAD:plugins/devin"), root)
     if replacement is None:
         (root / file).unlink()
     else:
@@ -926,7 +884,7 @@ def test_devin_archive_requires_project_version(
     release: Path, tmp_path: Path, wrong: str | None
 ) -> None:
     root = tmp_path / "broken"
-    _extract(_run(release, "git", "archive", "HEAD:devin-plugin"), root)
+    _extract(_run(release, "git", "archive", "HEAD:plugins/devin"), root)
     path = root / ".devin-plugin/plugin.json"
     plugin = json.loads(_text(path))
     if wrong is None:

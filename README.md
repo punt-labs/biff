@@ -509,7 +509,11 @@ Run `biff status` or `biff doctor` to see which marker decided activation.
 
 ### Devin
 
-The [Devin plugin](https://github.com/punt-labs/biff/tree/main/devin-plugin)
+Install directly with `devin plugins install punt-labs/biff#plugins/devin --local`.
+If you installed the previous local source, remove it first with
+`devin plugins remove biff --local`. Updating alone keeps the original URL.
+
+The [Devin plugin](https://github.com/punt-labs/biff/tree/main/plugins/devin)
 connects to biffd through `mcp-proxy` over WebSocket, the same transport
 Claude Code uses; the Devin CLI does not run HTTP header scripts, so the
 plugin declares a stdio server instead. Run biffd on the session machine.

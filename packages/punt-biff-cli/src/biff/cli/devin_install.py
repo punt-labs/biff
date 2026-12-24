@@ -16,7 +16,7 @@ from biff.cli.harness_receipt import HarnessReceipt
 class DevinRegistration:
     """Keep the host's scope in the receipt as well as the install command."""
 
-    SOURCE: ClassVar[str] = "punt-labs/biff#devin-plugin"
+    SOURCE: ClassVar[str] = "punt-labs/biff#plugins/devin"
     _INACTIVE: ClassVar[re.Pattern[str]] = re.compile(r"(?i)\b(disabled|inactive)\b")
     target: str
     installed_local: bool = False

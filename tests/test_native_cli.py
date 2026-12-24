@@ -66,7 +66,7 @@ elif args == ["auth", "status"]:
 elif args == ["update"]:
     assert value.startswith("Installed plugins")
     (home / "new-manager").touch()
-    installed.write_text("biff v1.0.0 https://github.com/punt-labs/biff#devin-plugin")
+    installed.write_text("biff v1.0.0 https://github.com/punt-labs/biff#plugins/devin")
 elif args == ["plugins", "update", "biff"]:
     installed.write_text(value.replace("1.0.0", release))
 elif args == ["plugins", "install", "--help"]:
@@ -91,7 +91,7 @@ elif name == "claude":
         registry.write_text(json.dumps(row))
 elif name == "devin":
     state = " inactive" if (home / "inactive").exists() else ""
-    installed.write_text("biff (local) punt-labs/biff#devin-plugin" + state)
+    installed.write_text("biff (local) punt-labs/biff#plugins/devin" + state)
 elif name == "pi":
     installed.write_text(args[1])
     pkg.parent.mkdir(parents=True, exist_ok=True)
@@ -182,7 +182,7 @@ def test_devin_only_preserves_claude_and_verifies_profile(native: Path) -> None:
     folder.mkdir(mode=0o700)
     claude = folder / "biff.toml"
     claude.write_text("manual\n")
-    plugin = Path(__file__).parents[1] / "devin-plugin/profile/devin.toml"
+    plugin = Path(__file__).parents[1] / "plugins/devin/profile/devin.toml"
     devin = folder / "devin.toml"
     for _ in range(2):
         result = cli("install", "--plugins", "devin", "--non-interactive")
@@ -196,7 +196,7 @@ def test_devin_only_preserves_claude_and_verifies_profile(native: Path) -> None:
 
 
 def test_inactive_devin_is_installed_but_not_active(native: Path) -> None:
-    (native / "devin").write_text("biff (local) punt-labs/biff#devin-plugin disabled")
+    (native / "devin").write_text("biff (local) punt-labs/biff#plugins/devin disabled")
     text = cli("install", "--plugins", "devin", "--dry-run")
     assert "present=true installable=true installed=true" in text
     assert "active=false authenticated=true" in text
@@ -216,7 +216,9 @@ def test_noninteractive_disables_git_prompts(native: Path) -> None:
 
 
 def test_current_external_devin_gets_a_bridge_without_adoption(native: Path) -> None:
-    row = f"biff v{version('punt-biff')} https://github.com/punt-labs/biff#devin-plugin"
+    row = (
+        f"biff v{version('punt-biff')} https://github.com/punt-labs/biff#plugins/devin"
+    )
     registration = native / "devin"
     registration.write_text(row)
     for _ in range(2):
@@ -299,7 +301,7 @@ def test_piped_install_confirms_native_updates_in_one_run(native: Path) -> None:
 @pytest.mark.parametrize("command", ["install", "doctor"])
 def test_disabled_devin_fails_checks(native: Path, command: str) -> None:
     cli("install", "--plugins", "devin")
-    row = "biff (local) punt-labs/biff#devin-plugin disabled"
+    row = "biff (local) punt-labs/biff#plugins/devin disabled"
     (native / "devin").write_text(row)
     args = ("--plugins", "devin") if command == "install" else ()
     assert "disabled" in cli(command, *args, code=1).lower()
@@ -324,13 +326,13 @@ def test_devin_cloud_receipt(native: Path, command: str) -> None:
     data["target"] = "cloud:" + data["target"]
     receipt.write_text(json.dumps(data))
     installed = native / "devin"
-    installed.write_text("biff (cloud) punt-labs/biff#devin-plugin active")
+    installed.write_text("biff (cloud) punt-labs/biff#plugins/devin active")
     if command == "doctor":
         report = cli("doctor")
         assert "All required checks passed" in report
         assert "Devin Cloud: delivery unverified" in report
         assert "Devin CLI " not in report
-        installed.write_text("biff (local) punt-labs/biff#devin-plugin active")
+        installed.write_text("biff (local) punt-labs/biff#plugins/devin active")
         assert "cloud" in cli("doctor", code=1)
         assert "cloud" in cli("uninstall", "--plugins", "devin", code=1)
         assert installed.exists() and receipt.exists()
@@ -357,7 +359,7 @@ def test_misrouted_second_session_prevents_commit(native: Path) -> None:
 
 
 def test_automatic_install_preserves_devin_checkout(native: Path) -> None:
-    registration = "  biff   unversioned  /home/example/biff/devin-plugin"
+    registration = "  biff   unversioned  /home/example/biff/plugins/devin"
     (native / "devin").write_text(registration)
     output = cli("install")
     assert "Selected plugins: claude,pi,opencode" in output
@@ -505,7 +507,7 @@ def test_selective_uninstall_leaves_unmanaged_files(native: Path) -> None:
 
 def test_refuse_replaced_devin_source(native: Path) -> None:
     cli("install", "--plugins", "devin")
-    replacement = "biff (local) example/other#devin-plugin"
+    replacement = "biff (local) example/other#plugins/devin"
     (native / "devin").write_text(replacement)
     assert "source" in cli("uninstall", "--plugins", "devin", code=1)
     assert (native / "devin").read_text() == replacement
