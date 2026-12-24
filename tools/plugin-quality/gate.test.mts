@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { fileURLToPath } from 'node:url'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { ESLint } from 'eslint'
 import * as prettier from 'prettier'
 import ts from 'typescript'
@@ -19,11 +20,12 @@ import {
 } from './contracts.mts'
 
 void test('the standalone Devin helper exercises authorized wake and revocation', (): void => {
-  execFileSync(
+  const output = execFileSync(
     process.execPath,
     ['--experimental-strip-types', join(root, 'tests/fixtures/devin_wake.mjs'), '/usr/bin/true'],
-    { stdio: 'inherit' },
+    { encoding: 'utf8' },
   )
+  assert.equal(output, '', 'The wake helper must not print message data')
 })
 
 void test('formatting rejects a malformed layout without writing it', async (): Promise<void> => {
@@ -32,12 +34,24 @@ void test('formatting rejects a malformed layout without writing it', async (): 
   assert.equal(await prettier.check('const   n=1;', { ...options, filepath: 'fixture.ts' }), false)
 })
 
-void test('type-aware lint catches an unhandled promise, unsafe JSON, empty catch and unsupported import', async (): Promise<void> => {
-  const engine = new ESLint()
-  const [result] = await engine.lintText(
+void test('type-aware lint catches an unhandled promise, unsafe JSON, empty catch and unsupported import', async (t: import('node:test').TestContext): Promise<void> => {
+  // CI single-run inference reads the TypeScript program from disk. Use a
+  // separate real project rather than overlaying text on the running test.
+  const cwd = mkdtempSync(join(tmpdir(), 'biff-lint-'))
+  t.after(() => rmSync(cwd, { recursive: true, force: true }))
+  writeFileSync(join(cwd, 'tsconfig.json'), '{"compilerOptions":{"strict":true,"target":"ES2023"}}')
+  writeFileSync(
+    join(cwd, 'fixture.ts'),
     `import 'bun:ffi'; Promise.resolve(1); const x = JSON.parse('[]'); try { x() } catch {}`,
-    { filePath: fileURLToPath(import.meta.url) },
   )
+  const engine = new ESLint({
+    cwd,
+    overrideConfigFile: join(root, 'tools/plugin-quality/eslint.config.mjs'),
+    overrideConfig: {
+      languageOptions: { parserOptions: { tsconfigRootDir: cwd, project: join(cwd, 'tsconfig.json') } },
+    },
+  })
+  const [result] = await engine.lintFiles(['fixture.ts'])
   assert.ok(result)
   const rules = result.messages.map((message) => message.ruleId)
   for (const id of [

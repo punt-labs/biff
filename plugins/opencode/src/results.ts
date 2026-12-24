@@ -58,7 +58,7 @@ const tool = z.object({
 
 function brief(verb: string, text: string): string {
   if (verb === 'who' || verb === 'last') {
-    const count = text.split('\n').filter((line) => /^   \S+:[^ ]+ /.test(line)).length
+    const count = text.split('\n').filter((line) => /^   [^\s:]+:[^\s:]+ /.test(line)).length
     if (count) return `${count} ${verb === 'who' ? 'online' : 'sessions'}`
   }
   if (verb === 'read_messages') return text.match(/^▶\s+(\d+ new messages?)/m)?.[1] ?? 'mail checked'

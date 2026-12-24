@@ -116,11 +116,14 @@ class Connection {
       }
       return 'Disconnected'
     }
-    const write = /^write\s+([\w.-]+(?::[\w.-]+)?)\s+(.+)$/s.exec(input)
-    const plan = /^plan\s+(.+)$/s.exec(input)
+    const [verb, recipient] = input.split(/\s+/, 2)
+    const tail = input.slice(verb?.length).trimStart()
     let args: string[]
-    if (write?.[1] && write[2] && !write[1].startsWith('-')) args = ['write', '--', write[1], write[2]]
-    else if (plan?.[1]) args = ['plan', '--', plan[1]]
+    if (verb === 'write' && recipient && /^[\w.][\w.-]*(?::[\w.-]+)?$/.test(recipient)) {
+      const body = tail.slice(recipient.length).trimStart()
+      if (!body) throw new Error(usage)
+      args = ['write', '--', recipient, body]
+    } else if (verb === 'plan' && tail) args = ['plan', '--', tail]
     else if (['who', 'status', 'read'].includes(input)) args = [input]
     else throw new Error(usage)
     if (!this.id) throw new Error("Run /biff connect first. It sets this repository's default CLI session.")

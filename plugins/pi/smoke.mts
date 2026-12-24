@@ -8,6 +8,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 
 import { Type, type TSchema, type Static } from 'typebox'
 import { Value } from 'typebox/value'
+import { executable } from '../../tools/plugin-quality/fixture-tools.mts'
 
 function checked<T extends TSchema>(schema: T, value: unknown): Static<T> {
   assert.ok(Value.Check(schema, value), 'Unexpected CLI or Pi reply')
@@ -45,8 +46,11 @@ await test(
       GIT_CONFIG_KEY_0: 'user.name',
       GIT_CONFIG_VALUE_0: 'tester',
     }
-    const call = (file: string, ...args: string[]): string =>
-      execFileSync(file, args, { cwd, env, encoding: 'utf8', timeout: 20000 }).trim()
+    const cli = executable('biff')
+    const piBin = executable('pi')
+    const tools = { biff: cli, pi: piBin, git: '/usr/bin/git', tar: '/usr/bin/tar' }
+    const call = (file: keyof typeof tools, ...args: string[]): string =>
+      execFileSync(tools[file], args, { cwd, env, encoding: 'utf8', timeout: 20000 }).trim()
     const biff = (...args: string[]): unknown => JSON.parse(call('biff', '--no-telemetry', '--json', ...args))
     const list = (): Static<typeof session>[] => checked(Type.Array(session), biff('session', 'ls'))
     const children: ChildProcess[] = []
@@ -59,20 +63,26 @@ await test(
       }
       rmSync(home, { recursive: true })
     })
-    const tar = call('npm', 'pack', process.cwd(), '--silent', '--ignore-scripts')
-    const files = call('tar', 'tzf', tar).split('\n').sort()
-    assert.deepEqual(files, [
-      'package/LICENSE',
-      'package/README.md',
-      'package/index.ts',
-      'package/package.json',
-    ])
+    const npm = process.env.npm_execpath
+    assert.ok(npm)
+    const tar = execFileSync(process.execPath, [npm, 'pack', process.cwd(), '--silent', '--ignore-scripts'], {
+      cwd,
+      env,
+      encoding: 'utf8',
+      timeout: 20000,
+    }).trim()
+    const files = call('tar', 'tzf', tar).split('\n')
+    assert.equal(files.length, 4)
+    assert.deepEqual(
+      new Set(files),
+      new Set(['package/LICENSE', 'package/README.md', 'package/index.ts', 'package/package.json']),
+    )
     call('tar', 'xzf', tar, '-C', home)
     call('git', 'init', '-q')
     t.diagnostic(`Pi ${call('pi', '--version')}, ${call('biff', '--version')}, ${tar}`)
     call('pi', 'install', pkg)
     assert.ok(call('pi', 'list').includes('package'))
-    const daemon = spawn('biff', ['--no-telemetry', 'daemon', 'serve', '--port', '0'], {
+    const daemon = spawn(cli, ['--no-telemetry', 'daemon', 'serve', '--port', '0'], {
       cwd,
       env,
       stdio: 'inherit',
@@ -100,7 +110,7 @@ process.exit(result.status || 1);
     )
     writeFileSync(`${bin}/package.json`, '{"type":"commonjs"}')
     const piEnv = { ...env, PATH: `${bin}:${env.PATH}` }
-    const pi = spawn('pi', ['--mode', 'rpc', '--no-session'], {
+    const pi = spawn(piBin, ['--mode', 'rpc', '--no-session'], {
       cwd,
       env: piEnv,
       stdio: ['pipe', 'pipe', 'inherit'],
@@ -140,8 +150,8 @@ process.exit(result.status || 1);
     assert.deepEqual(
       list()
         .map((s) => s.id)
-        .sort(),
-      [peer.id, orphan.id].sort(),
+        .sort((a, b) => a.localeCompare(b)),
+      [peer.id, orphan.id].sort((a, b) => a.localeCompare(b)),
     )
     biff('--session', peer.id, 'session', 'end', orphan.id)
     const connected = await command('retry')

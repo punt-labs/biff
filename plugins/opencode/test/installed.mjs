@@ -13,6 +13,7 @@ import { OpenCode } from '@opencode/client'
 import { attach } from '../src/daemon.ts'
 import { Biff } from '../src/rpc.ts'
 import { withDevin } from './devin-peer.mjs'
+import { executable } from '../../../tools/plugin-quality/fixture-tools.mts'
 
 const root = mkdtempSync(join(tmpdir(), 'biff-opencode-'))
 const repo = join(root, 'repo')
@@ -126,7 +127,7 @@ async function checkTerminal(sessionID, historyID, freshID, detachedID, daemon) 
   let socket = `biff-${randomUUID()}`
   /** @type {(...args: string[]) => string} */
   const tmux = (...args) =>
-    execFileSync('tmux', ['-L', socket, ...args], {
+    execFileSync(executable('tmux'), ['-L', socket, ...args], {
       env: { ...env, TERM: 'xterm-256color' },
       cwd: directory,
       encoding: 'utf8',
@@ -257,7 +258,7 @@ async function checkTerminal(sessionID, historyID, freshID, detachedID, daemon) 
     console.log('Inline commands, direct send and single-step wake toggle')
     const wall = 'Release freeze until 5pm. '.padEnd(510, '界') + '終止'
     assert.equal(wall.length, 512)
-    execFileSync('biff', ['wall', wall], { cwd: directory, env: { ...env, BIFF_USER: 'kai' } })
+    execFileSync(executable('biff'), ['wall', wall], { cwd: directory, env: { ...env, BIFF_USER: 'kai' } })
     for (const width of [135, 80, 60, 160]) {
       tmux('resize-window', '-x', String(width))
       const wide = width >= 135
@@ -372,13 +373,27 @@ async function checkTerminal(sessionID, historyID, freshID, detachedID, daemon) 
 try {
   const metadata = z.object({ name: z.string(), version: z.string() })
   const source = metadata.parse(JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')))
-  const packed = execFileSync('npm', ['pack', '--json', '--pack-destination', root], { encoding: 'utf8' })
+  const npm = required(process.env.npm_execpath)
+  const packed = execFileSync(
+    process.execPath,
+    [npm, 'pack', '--ignore-scripts', '--json', '--pack-destination', root],
+    { encoding: 'utf8' },
+  )
   const [pack] = z.tuple([metadata.extend({ filename: z.string() })]).parse(JSON.parse(packed))
   assert.equal(pack.name, source.name)
   assert.equal(pack.version, source.version)
   execFileSync(
-    'npm',
-    ['install', '--ignore-scripts', '--no-audit', '--no-fund', '--prefix', root, join(root, pack.filename)],
+    process.execPath,
+    [
+      npm,
+      'install',
+      '--ignore-scripts',
+      '--no-audit',
+      '--no-fund',
+      '--prefix',
+      root,
+      join(root, pack.filename),
+    ],
     { cwd: root },
   )
   const plugin = join(root, 'node_modules', pack.name)
@@ -795,7 +810,7 @@ try {
   await expectWake(
     'wall',
     () =>
-      execFileSync('biff', ['wall', 'private broadcast test'], {
+      execFileSync(executable('biff'), ['wall', 'private broadcast test'], {
         cwd: directory,
         env: { ...env, BIFF_USER: 'kai' },
       }),

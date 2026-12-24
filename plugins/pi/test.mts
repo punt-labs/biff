@@ -165,6 +165,8 @@ await test('two Pi sessions share a process but never a Biff identity', async (t
   assert.equal(required((await a.who()).content[0]).text, 'data')
   await b.command('read')
   await a.command('write kai:tty2 --help ; $(touch bad)')
+  await a.command('write\t kai:tty2   hello\nworld')
+  await a.command('plan\t  line one\nline two')
   await a.shutdown()
   await assert.rejects(a.who(), /matching/)
   await b.command('status')
@@ -180,6 +182,8 @@ await test('two Pi sessions share a process but never a Biff identity', async (t
     ['--session', one, 'who'],
     ['--session', two, 'read'],
     ['--session', one, 'write', '--', 'kai:tty2', '--help ; $(touch bad)'],
+    ['--session', one, 'write', '--', 'kai:tty2', 'hello\nworld'],
+    ['--session', one, 'plan', '--', 'line one\nline two'],
     ['--session', one, 'session', 'end', one],
     ['--session', two, 'status'],
     ['--session', two, 'session', 'end', two],
@@ -199,7 +203,15 @@ await test('reject invalid bindings and unsafe verbs, redact errors, cancel and 
   await a.command('retry')
   assert.deepEqual(calls()[0], calls()[1])
   assert.match(required(notices.at(-1)).message, /Connected/)
-  for (const input of ['enable', 'session end tty1', 'write --user x', 'who --help']) {
+  for (const input of [
+    'enable',
+    'session end tty1',
+    'write --user x',
+    'who --help',
+    'write kai',
+    'plan',
+    'write kai::tty2 x',
+  ]) {
     await a.command(input)
     assert.equal(required(notices.at(-1)).severity, 'error')
   }

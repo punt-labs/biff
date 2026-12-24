@@ -46,7 +46,8 @@ export function runtime(file: string): boolean {
 
 export function exact(label: string, actual: string[], expected: string[]): void {
   assert.ok(expected.length, `Empty ${label} inventory`)
-  assert.deepEqual([...actual].sort(), [...expected].sort(), `${label} inventory mismatch`)
+  const compare = (a: string, b: string): number => a.localeCompare(b)
+  assert.deepEqual([...actual].sort(compare), [...expected].sort(compare), `${label} inventory mismatch`)
 }
 
 export function checkTests(output: string): void {

@@ -1,11 +1,21 @@
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { once } from 'node:events'
 import { createInterface } from 'node:readline'
 import { test, type TestContext } from 'node:test'
 import { createRoot } from 'solid-js'
 import { z } from 'zod'
 import plugin from '../src/index.ts'
+import { fileURLToPath } from 'node:url'
+
+void test('stdio refuses a socket outside the server private directory before reading input', (): void => {
+  const entry = fileURLToPath(new URL('../src/stdio.mjs', import.meta.url))
+  for (const path of ['4040', '/tmp/foreign/rpc', 'rpc', 'http://127.0.0.1/']) {
+    const child = spawnSync(process.execPath, [entry, path], { input: '', encoding: 'utf8', timeout: 5000 })
+    assert.equal(child.status, 1)
+    assert.match(child.stderr, /Invalid Biff socket/)
+  }
+})
 
 void test(
   'server registers a private stdio bridge that answers an MCP ping',
