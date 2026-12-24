@@ -13,6 +13,45 @@ Every tier above unit/integration has its own pytest marker, and no
 marker is shared between two different tiers — `pytest -m <marker>`
 always selects exactly one tier, never a superset.
 
+## TypeScript and JavaScript adapters
+
+Run `make check-plugins` from the checkout. `make check` runs it too.
+It installs the locked development tools and adapters with `npm ci
+--ignore-scripts`. CI runs the same three targets on the minimum versions
+in `plugins/catalog.json`. The required `test` job checks the entire matrix.
+
+| Target | Node | Inputs and runtime evidence |
+| --- | --- | --- |
+| `check-plugin-opencode` | 22.23.0 | OpenCode 2.6.4 server, terminal, RPC, stdio bridge, renderer and test fixtures |
+| `check-plugin-pi` | 22.19.0 | Pi 1.9.0 extension, CLI fixtures and installed test |
+| `check-plugin-devin` | 22.23.2 | Standalone wake helper, its host fixture and the shared gate tooling |
+
+Each target enumerates the checkout independently of the compiler. A new
+JavaScript or TypeScript file needs an owner, compiler input and lint result.
+No generated source is excluded. The package check compares the tarball with
+the runtime inventory, checks every declared entry and compares shipped bytes.
+Python catalog tests also check the version, archive layout and host metadata.
+
+The tools are pinned in `tools/plugin-quality`. Run its Prettier binary with
+`--config tools/plugin-quality/prettier.json --write` and the changed paths
+to format. CI only checks formatting. Type-aware ESLint rejects warnings.
+The SDK checks use real declarations. Pi uses bundler resolution for its SDK's
+JSON imports. OpenCode uses the host's OpenTUI at runtime; Node tests use its
+declarations and a renderer fixture. The installed terminal uses the real peer.
+
+Coverage runs `npm test` under c8. Each runtime file must execute. Statements,
+branches and functions must meet the per-adapter floors in
+`tools/plugin-quality/coverage.json`. Review changes to those floors with the
+reports in `tools/plugin-quality/coverage`. Negative tests exercise each gate.
+
+Run the installed suites before shipping and when changing an entry point,
+host SDK, packaging or transport. Use `npm run test:installed` in each native
+package after `make check-plugins`. Pi uses the local CLI without a model.
+OpenCode uses a scripted provider. For terminal and peer changes enable the
+[OpenCode terminal and private relay tests](plugins/opencode/README.md).
+The Devin wake fixture uses a simulated host. Signed-in host tests remain
+separate from package checks.
+
 ## Devin host probe
 
 Use a signed-in disposable account home, a short data directory for the

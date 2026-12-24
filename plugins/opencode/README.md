@@ -180,7 +180,8 @@ Child sessions and remote workspaces are refused. The local transport uses
 daemon proof and one-use tickets. Client certificates, signed sender grants,
 and live cross-host delivery remain separate checks.
 
-With Node 22.23 or newer, `npm run check` checks types and `npm test` runs
+Use `make check-plugin-opencode` in the Biff repository for the complete
+adapter checks. With Node 22.23 or newer, `npm run check` checks types and `npm test` runs
 unit tests. `npm run test:installed` packs and installs in a temporary home,
 starts isolated `opencode serve` and `biffd` processes, then checks activation,
 permission prompts, two mailboxes, delivery, detach and session execution.
