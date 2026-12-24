@@ -58,6 +58,36 @@ test-subprocess: ## Run real biff subprocesses over stdio
 test-nats-local: ## Run MCP and relay tests over a local nats-server
 	uv run pytest -m 'nats_local and not quarantine'
 
+.PHONY: test-devin test-devin-hooks test-devin-mail test-devin-talk test-devin-opencode prob-devin prob-devin-controls
+
+test-devin: test-devin-hooks test-devin-mail test-devin-talk test-devin-opencode ## Run the Devin checks in disposable homes, without signing in
+
+test-devin-hooks: ## Check Devin installation, packaged hooks, account admission and resume
+	uv run pytest tests/test_devin_*.py tests/test_plugins/test_devin_*.py \
+		tests/test_daemon/test_session_admission.py tests/test_plugins/test_daemon_hooks.py \
+		tests/test_daemon/test_hook_session_open.py tests/test_daemon/test_claude_end_review.py \
+		'tests/test_harness_catalog.py::test_isolated_release[devin]'
+
+test-devin-mail: ## Check four accounts, returned mail and consent cancellation
+	uv run node --experimental-strip-types plugins/opencode/test/devin-mail.mjs
+
+test-devin-talk: ## Check two Devin launchers, Talk and wall notices over private NATS
+	uv run node --experimental-strip-types plugins/opencode/test/devin-mail.mjs --talk
+
+test-devin-opencode: ## Check types, unit tests and the installed OpenCode peer with a local model
+	npm --prefix plugins/opencode run check
+	npm --prefix plugins/opencode test
+	BIFF_TEST_PEER=1 BIFF_TEST_NATS=1 uv run npm --prefix plugins/opencode run test:installed
+
+prob-devin: ## Check account admission, proxy registration and session models
+	$(MAKE) fuzz prob SPEC=docs/specs/account-admission.tex
+	$(MAKE) fuzz prob SPEC=docs/specs/proxy-registration.tex
+	$(MAKE) prob-session
+	$(MAKE) prob-devin-controls
+
+prob-devin-controls: ## Require counterexamples for four weakened models and exercise recycled aliases
+	uv run python tests/fixtures/devin_models.py "$(PROBCLI)" "$(PROB_LOG_DIR)"
+
 test-docker: ## Build the relay image and run tests against it
 	uv run pytest -m 'nats_docker and not quarantine'
 

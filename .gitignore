@@ -220,6 +220,7 @@ docs/*.tfm
 docs/*.aux
 docs/*.log
 docs/*.fuzz
+docs/specs/*.fuzz
 docs/*.toc
 docs/*.out
 docs/*.pdf

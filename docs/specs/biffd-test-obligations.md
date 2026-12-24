@@ -61,18 +61,12 @@ credentials correctly. It does not model key distribution or a host login.
 
 Run `make fuzz prob SPEC=docs/specs/account-admission.tex`. ProB analysed
 35 states and fired 80 transitions. Both negative controls violate
-`unsafe = 0`. Reproduce each independently from the repository root:
-
-```sh
-sed '/{ReadMail}/,/{RefuseRead}/{/  evidence = proxyProof /d;}' docs/specs/account-admission.tex > .tmp/unsafe-read.tex
-make fuzz prob SPEC=.tmp/unsafe-read.tex
-sed '/{FinishEnd}/,/{RefuseEnd}/{/  active = original /d;}' docs/specs/account-admission.tex > .tmp/unsafe-end.tex
-make fuzz prob SPEC=.tmp/unsafe-end.tex
-```
+`unsafe = 0`. Run `make prob-devin-controls` to remove one guard at a
+time in scratch copies and require a counterexample for each operation.
+The transcripts are in `.tmp/prob/*-control.log`.
 
 The first admits `Init(claim) -> ReadMail` without a proxy proof. The
-second admits `Init -> Resume -> FinishEnd` for the original exit. ProB
-may detect the violation during animation before exhaustive checking.
+second admits `Init -> Resume -> FinishEnd` for the original exit.
 
 ## Proxy registration during shutdown
 
@@ -91,10 +85,9 @@ The following partitions map to `tests/test_plugins/test_devin_reconnect.py`:
 
 Run `make fuzz prob SPEC=docs/specs/proxy-registration.tex`. ProB visited
 all 14 states and fired 29 transitions with no invariant violation.
-To reproduce the two negative controls, change only the indicated guard
-in a scratch copy and run the same checks against that copy:
+`make prob-devin-controls` also checks two shutdown cases:
 
-- In `Confirm`, replace `phase = running` with `phase \neq gone`.
+- In `Confirm`, remove the `phase = running` line.
   ProB finds `BeginEnd; Confirm` with `reply = issued` and `unsafe = 1`.
 - In `Attach`, remove the `phase = running` line.
   ProB finds `Confirm; Resolve; BeginEnd; Attach` with `link = joined`

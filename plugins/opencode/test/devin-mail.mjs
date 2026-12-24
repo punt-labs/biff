@@ -12,6 +12,8 @@ import { WakeSession } from '../../../devin-plugin/scripts/biff-wake.ts'
 import { attach } from '../src/daemon.ts'
 import { setupNotices } from '../src/notices.ts'
 import { daemonEnv, withDevin } from './devin-peer.mjs'
+import { checkTalk } from './devin-talk.mjs'
+import { privateNats } from './private-nats.mjs'
 
 const bin = fileURLToPath(new URL('../../../.venv/bin/', import.meta.url))
 const root = mkdtempSync(join(tmpdir(), 'biff-devin-'))
@@ -22,7 +24,8 @@ const ctrl = new AbortController()
 
 async function until(label, check) {
   for (let i = 0; i < 200; i++) {
-    if (await check()) return
+    const result = await check()
+    if (result) return result
     await delay(100)
   }
   throw Error(`Timed out: ${label}`)
@@ -180,7 +183,8 @@ async function exercise(peer, owner, prompt) {
   await opencode.command('end')
 }
 
-let daemon
+const talk = process.argv.includes('--talk')
+const services = []
 try {
   process.env.HOME = env.HOME
   mkdirSync(env.HOME, { mode: 0o700 })
@@ -195,17 +199,26 @@ try {
   const options = { cwd: repo, env }
   execFileSync('/usr/bin/git', ['init', '-q'], options)
   execFileSync('/usr/bin/git', ['config', 'user.name', 'manager'], options)
-  daemon = spawn(join(bin, 'biffd'), ['--port', '0'], { ...options, env: daemonEnv(env), stdio: 'ignore' })
+  if (talk) await privateNats(config, services, probe => until('private NATS', probe))
+  const daemon = spawn(join(bin, 'biffd'), ['--port', '0'], { ...options, env: daemonEnv(env), stdio: 'ignore' })
   await once(daemon, 'spawn')
+  services.push(daemon)
   await until('private daemon', () => existsSync(join(env.HOME, '.punt-labs/biff/run/serve.port')))
-  await withDevin(config, exercise)
-  console.log('Claude-default checkout: two independent Devin launches, directed, shared and returned mail passed')
+  if (talk) {
+    await checkTalk(config, until)
+  } else {
+    await withDevin(config, exercise)
+    console.log('Claude-default checkout: two independent Devin launches, directed, shared and returned mail passed')
+  }
 } finally {
   ctrl.abort()
-  if (daemon?.pid && daemon.exitCode === null && daemon.signalCode === null) {
-    const closed = once(daemon, 'close')
-    daemon.kill()
+  for (const child of services.reverse()) {
+    if (child.exitCode !== null || child.signalCode !== null) continue
+    const closed = once(child, 'close')
+    child.kill()
+    const timeout = setTimeout(() => child.kill('SIGKILL'), 3000)
     await closed
+    clearTimeout(timeout)
   }
   rmSync(root, { recursive: true, force: true })
 }

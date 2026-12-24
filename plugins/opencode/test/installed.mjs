@@ -11,6 +11,7 @@ import { OpenCode } from '@opencode/client'
 import { attach } from '../src/daemon.ts'
 import { Biff } from '../src/rpc.ts'
 import { daemonEnv, withDevin } from './devin-peer.mjs'
+import { privateNats } from './private-nats.mjs'
 
 const root = mkdtempSync(join(tmpdir(), 'biff-opencode-'))
 const repo = join(root, 'repo')
@@ -281,15 +282,7 @@ try {
   writeFileSync(join(repo, '.punt-labs/ethos/identities/claude.yaml'), 'kind: agent\nname: Claude\nhandle: claude\n')
   writeFileSync(join(repo, '.punt-labs/ethos.yaml'), 'agent: claude\n')
   delete env.BIFF_USER
-  if (process.env.BIFF_TEST_NATS) {
-    const secret = randomUUID()
-    const config = join(root, 'nats.conf')
-    writeFileSync(config, `listen: "127.0.0.1:-1"\nauthorization { token: "${secret}" }\njetstream { store_dir: ${JSON.stringify(join(root, 'store'))} }\n`, { mode: 0o600 })
-    const relay = start('nats-server', ['-c', config])
-    const port = await until(() => relay().match(/Listening for client connections on 127\.0\.0\.1:(\d+)/)?.[1])
-    mkdirSync(join(repo, '.punt-labs/biff'), { recursive: true })
-    writeFileSync(join(repo, '.punt-labs/biff/config.local.yaml'), `relay:\n  type: nats\n  url: nats://127.0.0.1:${port}\n  auth:\n    token: "${secret}"\n`, { mode: 0o600 })
-  }
+  if (process.env.BIFF_TEST_NATS) await privateNats({ root, repo, directory, env }, services, until)
   start('biffd', ['--port', '0'])
   const daemon = services.at(-1)
   await until(() => {

@@ -13,6 +13,29 @@ Every tier above unit/integration has its own pytest marker, and no
 marker is shared between two different tiers — `pytest -m <marker>`
 always selects exactly one tier, never a superset.
 
+## Devin checks
+
+Run `make test-devin` from the repository root for all four checks.
+They use disposable homes and test accounts. They do not sign in, read
+team mail, change your installed plugin or start a Devin turn.
+
+| Run separately | What it checks |
+| --- | --- |
+| `make test-devin-hooks` | Installation fixtures, release archive, hooks, account admission, resume and cleanup |
+| `make test-devin-mail` | Four accounts, directed and shared mail, returned mail and consent cancellation |
+| `make test-devin-talk` | Two packaged launchers, Talk in both directions and wall notices over private NATS |
+| `make test-devin-opencode` | Type checks, unit tests and installed OpenCode interoperability with a local model |
+
+Use `uv`, Git, Node 22.23 or newer, Python 3 and MCP Proxy 0.7.0 or
+newer. Install the OpenCode test dependencies with `npm ci` in
+`plugins/opencode`. The archive check tests the Git index, so stage
+plugin edits first. Talk and OpenCode need `nats-server` on PATH.
+The OpenCode check also needs `opencode` on PATH and npm registry access.
+Run `make prob-devin` separately with fuzz and ProB for the account,
+registration and session models. It also runs `make prob-devin-controls`,
+which checks four deliberately weakened copies and requires coverage of
+stale alias routing with two aliases.
+
 ## Devin host probe
 
 Use a signed-in disposable account home, a short data directory for the
@@ -111,8 +134,8 @@ after launch and cannot read mail. It is not a Devin event subscription.
 This test does not provision a key in a signed-in host or test simultaneous
 reads before confirmation.
 
-For the installed peer check, run `BIFF_TEST_PEER=1 BIFF_TEST_NATS=1 npm run test:installed`
-in `plugins/opencode` with the [test prerequisites](plugins/opencode/README.md).
+For the installed peer check, run `make test-devin-opencode`
+with the [test prerequisites](plugins/opencode/README.md).
 The private OpenCode server uses a local model fixture. Only OpenCode
 tests an automatic turn. Devin reports the reply once at the next prompt
 and leaves it unread until the explicit read.
@@ -120,7 +143,7 @@ and leaves it unread until the explicit read.
 With two packaged launchers on the same `devin` account, wait
 for the receiving session to report a pending Talk line before submitting
 a prompt. The sender's return does not establish receipt. In a private
-NATS run with the adapter from `2739d9d3`, both directions produced a body-free notice,
+NATS run, `make test-devin-talk` checks both directions for a body-free notice,
 an empty repeat prompt and one explicit read. The invitation and wall
 post also produced one notice each. This tests the packaged hook,
 not live operator display or idle delivery.
