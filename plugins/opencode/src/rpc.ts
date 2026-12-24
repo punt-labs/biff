@@ -5,6 +5,14 @@ import { request } from './mail.ts'
 export const Biff = Rpc.define({
   id: 'biff',
   methods: {
+    displayed: {
+      input: z.strictObject({
+        sessionID: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/),
+        token: z.uuidv4(),
+        receipt: z.uuidv4(),
+      }),
+      output: z.boolean(),
+    },
     canResume: {
       input: z.strictObject({ profile: z.uuidv4() }),
       output: z.boolean(),
@@ -16,7 +24,11 @@ export const Biff = Rpc.define({
         profile: z.uuidv4().optional(),
         columns: z.int().min(16).max(1024).optional(),
       }),
-      output: z.strictObject({ text: z.string(), unsaved: z.boolean().optional() }),
+      output: z.strictObject({
+        text: z.string(),
+        unsaved: z.boolean().optional(),
+        display: z.strictObject({ receipt: z.uuidv4(), messageID: z.string() }).optional(),
+      }),
     },
   },
   events: { changed: { schema: z.strictObject({ sessionID: z.string() }) } },

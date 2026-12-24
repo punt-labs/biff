@@ -107,6 +107,40 @@ function fixture(): Fixture {
 
 const connect = { sessionID: 'a', verb: 'connect' } as const
 const snapshot = z.object({ wake: z.boolean() })
+void test('saving history alone does not acknowledge a read before terminal confirmation', async () => {
+  const { run, host, state, service, key } = fixture()
+  await run(connect)
+  host.record = async (): Promise<void> => {
+    /* History saved; no terminal reply yet. */
+  }
+  const { receipt } = required((await run({ ...connect, verb: 'read' })).display)
+  assert.equal(await service.displayed('a', randomUUID(), receipt, host.stop), false)
+  assert.equal(await service.displayed('b', key, receipt, host.stop), false)
+  assert.equal(await service.displayed('a', key, randomUUID(), host.stop), false)
+  assert.equal(state.confirmed, 0)
+  assert.equal(await service.displayed('a', key, receipt, host.stop), true)
+  assert.equal(await service.displayed('a', key, receipt, host.stop), false)
+  assert.equal(state.confirmed, 1)
+})
+void test('replaced, revoked and retired reads never confirm a pending batch', async () => {
+  const { run, host, state, service, key } = fixture()
+  await run(connect)
+  host.record = async (): Promise<void> => {
+    /* Session history is available. */
+  }
+  const read = async (): Promise<string> =>
+    required((await run({ ...connect, verb: 'read' })).display).receipt
+  const first = await read()
+  const second = await read()
+  assert.equal(await service.displayed('a', key, first, host.stop), false)
+  host.authorize = async (): Promise<void> => {
+    throw Error('denied')
+  }
+  assert.equal(await service.displayed('a', key, second, host.stop), false)
+  await service.remove('a')
+  assert.equal(await service.displayed('a', key, second, host.stop), false)
+  assert.equal(state.confirmed, 0)
+})
 void test('retiring a session while saving a read withholds the acknowledgement and private reply', async () => {
   const { run, host, service, state } = fixture()
   await run(connect)
@@ -122,7 +156,7 @@ void test('retiring a session while saving a read withholds the acknowledgement 
 })
 
 void test('retirement cancels queued reads and does not affect another mailbox', async () => {
-  const { run, host, service, commands, state } = fixture()
+  const { run, host, service, commands, state, key } = fixture()
   await run(connect)
   await run({ ...connect, sessionID: 'b' })
   let retired: Promise<void> | undefined
@@ -138,6 +172,7 @@ void test('retirement cancels queued reads and does not affect another mailbox',
   assert.match(first.text, /interrupted/)
   assert.match(queued.text, /interrupted/)
   assert.equal(other.text, 'result')
+  assert.equal(await service.displayed('b', key, required(other.display).receipt, host.stop), true)
   assert.equal(state.confirmed, 1)
   assert.equal(commands.filter(([method]: [string, object]) => method === 'read').length, 2)
 })
@@ -270,18 +305,17 @@ void test('wake cannot be enabled if background permission checks would fail', a
   assert.match((await run({ ...connect, verb: 'wake' })).text, /denied/i)
 })
 void test('a failed acknowledgement displays the batch with a warning without rereading', async () => {
-  const { state, run, commands, host } = fixture()
+  const { state, run, commands, host, service, key } = fixture()
   await run(connect)
   state.failAck = true
   const recorded: string[] = []
   host.record = async (_: Action, text: string) => {
     recorded.push(text)
   }
-  const { text } = await run({ ...connect, verb: 'read' })
-  assert.equal(recorded.length, 2)
-  assert.match(required(recorded[1]), /unconfirmed/i)
+  const { text, display } = await run({ ...connect, verb: 'read' })
+  assert.equal(await service.displayed('a', key, required(display).receipt, host.stop), false)
+  assert.deepEqual(recorded, ['result'])
   assert.match(text, /result/)
-  assert.match(text, /unconfirmed/i)
   assert.doesNotMatch(text, /private detail/)
   assert.equal(commands.filter(([verb]: [string, object]) => verb === 'read').length, 1)
 })

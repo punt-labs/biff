@@ -185,6 +185,10 @@ export default Plugin.define({
         })
     })
     const rpc = await ctx.rpc.register(Biff, {
+      displayed: async (
+        { sessionID, token, receipt }: { sessionID: string; token: string; receipt: string },
+        context: { signal: AbortSignal },
+      ): Promise<boolean> => agent.displayed(sessionID, token, receipt, context.signal),
       // This hint prevents unused credentials. The snapshot checks consent,
       // ownership and permissions again inside the session lock.
       canResume: async ({ profile }: { profile: string }): Promise<boolean> =>
