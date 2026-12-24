@@ -183,6 +183,21 @@ async def test_oversized_talk_batch_advances_only_after_each_display(
     assert _data(await pair.eric.request("talk_read", hold=True))["lines"] == []
 
 
+async def test_an_ordinary_reader_cannot_overtake_a_held_batch(
+    pair: _Pair, harness: Harness
+) -> None:
+    await pair.connect()
+    sibling = await harness.connect("s-eric", "eric")
+    await pair.say(pair.kai, pair.eric_at, "earlier")
+    first = await pair.eric.request_held("talk_read", hold=True)
+    await pair.say(pair.kai, pair.eric_at, "later")
+    with pytest.raises(DaemonError, match="awaits display"):
+        await sibling.request("talk_read")
+    assert "earlier" in str(first.result)
+    await first.confirm()
+    assert "later" in str(await sibling.request("talk_read"))
+
+
 async def test_old_talk_confirmation_cannot_clear_a_new_batch(pair: _Pair) -> None:
     await pair.connect()
     await pair.say(pair.kai, pair.eric_at, "first line")

@@ -161,22 +161,38 @@ class ReadMethod:
             """Shield an opt-in Talk drain from caller cancellation."""
             hold = params.flag("hold", default=False)
             params.done()
-            prior = self._pending.get(reader.session)
-            if prior is not None and prior[0] != reader.session.run:
-                del self._pending[reader.session]
             if not hold:
-                return Outcome(await self._fetch(reader, params))
+                async with reader.session.hold.exclusive():
+                    if self._current(reader.session):
+                        raise RefusalError.of(
+                            ErrorCode.SESSION_CONFLICT,
+                            "An earlier Talk read awaits display in the terminal.",
+                        )
+                    if not reader.session.holds_read(reader):
+                        raise RefusalError.of(
+                            ErrorCode.SESSION_REPLACED, "Inactive Talk reader"
+                        )
+                    return Outcome(await self._fetch(reader, params))
             return await Uncancellable.holding(
                 reader.session, partial(self._take, reader, params), "talk_read"
             )
+
+        def _current(self, session: Session) -> deque[dict[str, JsonValue]] | None:
+            prior = self._pending.get(session)
+            if prior is None:
+                return None
+            if prior[0] == session.run:
+                return prior[1]
+            del self._pending[session]
+            return None
 
         async def _take(
             self, reader: Attachment, params: Params, session: Session
         ) -> Outcome:
             _require_run(reader)
-            held = self._pending.get(session)
-            if held is not None and held[0] == session.run:
-                payload = held[1][0]
+            held = self._current(session)
+            if held:
+                payload = held[0]
             else:
                 payload = await self._capture(reader, params)
                 _require_run(reader)

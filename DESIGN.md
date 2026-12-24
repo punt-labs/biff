@@ -12855,7 +12855,9 @@ a held reply. Reading Talk retries the queued sends.
 
 We rejected replaying a drain because it can also send queued lines or
 accept an invitation. Keeping the result avoids repeating those effects.
-Callers that omit `hold` retain their current behavior. An older daemon
+Ordinary reads still drain immediately unless the same session has an
+unconfirmed terminal batch. In that case, the daemon reports a conflict
+so a later read cannot overtake the held lines. An older daemon
 rejects the unknown parameter before draining. The client never falls back
 to a consuming read. A replacement run cannot recover the previous run's
 batch. A daemon restart or session expiry ends this in-memory guarantee.
