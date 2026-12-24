@@ -46,6 +46,14 @@ def test_linked_source_and_effective_server(tmp_path: Path) -> None:
     current = Inventory(listing, info, mcp)
     assert current.scope() == "linked local"
     assert current.matches()
+    placeholder = (
+        "Command  python3 -I -S ${CLAUDE_PLUGIN_ROOT}/scripts/biff_session.py mcp"
+    )
+    assert Inventory(listing, info, f"Source  plugin {path}\n{placeholder}").matches()
+    bad_placeholder = placeholder.replace("CLAUDE_PLUGIN_ROOT", "OTHER_ROOT")
+    assert not Inventory(
+        listing, info, f"Source  plugin {path}\n{bad_placeholder}"
+    ).matches()
     assert not Inventory(listing, info + "-unexpected", mcp).matches()
     assert not Inventory(listing, info + "\nStatus disabled", mcp).matches()
     executable = path / "scripts/biff-tool-output.sh"

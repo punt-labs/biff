@@ -127,7 +127,11 @@ class Inventory:
         command = field(self.server, "Command")
         if command.startswith("sh "):
             return "legacy shell"
-        if command != f"python3 -I -S {folder}/scripts/biff_session.py mcp":
+        expected_commands = {
+            f"python3 -I -S {folder}/scripts/biff_session.py mcp",
+            "python3 -I -S ${CLAUDE_PLUGIN_ROOT}/scripts/biff_session.py mcp",
+        }
+        if command not in expected_commands:
             return "command mismatch"
         start = (
             'python3 -I -S "$DEVIN_PLUGIN_ROOT/scripts/biff_session.py" session-start'
