@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { launcher } from './devin-launcher.ts'
 
 void test('the peer uses the shipped stdio command and both lifecycle hooks', () => {
-  const root = fileURLToPath(new URL('../../../devin-plugin', import.meta.url))
+  const root = fileURLToPath(new URL('../../devin', import.meta.url))
   const { command, args, start, end } = launcher(root)
   assert.equal(command, 'python3')
   assert.deepEqual(args, ['-I', '-S', `${root}/scripts/biff_session.py`, 'mcp'])

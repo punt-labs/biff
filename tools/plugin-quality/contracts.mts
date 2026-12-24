@@ -25,6 +25,7 @@ export function owner(file: string): Host {
   if (file.startsWith('plugins/opencode/')) return 'opencode'
   if (file.startsWith('plugins/pi/')) return 'pi'
   if (
+    file.startsWith('plugins/devin/scripts/') ||
     file.startsWith('devin-plugin/scripts/') ||
     file === 'tests/fixtures/devin_wake.mjs' ||
     file.startsWith('tools/plugin-quality/')
@@ -37,7 +38,7 @@ export function runtime(file: string): boolean {
   return (
     !file.endsWith('.d.ts') &&
     (file.startsWith('plugins/opencode/src/') ||
-      file.startsWith('devin-plugin/scripts/') ||
+      file.startsWith('plugins/devin/scripts/') ||
       (file.startsWith('plugins/pi/') &&
         !file.startsWith('plugins/pi/test/') &&
         !['plugins/pi/test.mts', 'plugins/pi/smoke.mts'].includes(file)))

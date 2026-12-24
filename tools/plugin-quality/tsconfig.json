@@ -13,5 +13,5 @@
     "types": ["node"],
     "typeRoots": ["./node_modules/@types"]
   },
-  "include": ["*.mts", "*.mjs", "../../devin-plugin/scripts/**/*", "../../tests/fixtures/devin_wake.mjs"]
+  "include": ["*.mts", "*.mjs", "../../plugins/devin/scripts/**/*", "../../devin-plugin/scripts/**/*", "../../tests/fixtures/devin_wake.mjs"]
 }

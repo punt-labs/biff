@@ -134,11 +134,18 @@ coverage-ci: ## Test line and branch coverage with a CI XML report
 # the scan instead of dropping out of a glob.
 PACKAGE_SRC := packages/punt-biff-claude-code/src packages/punt-biff-cli/src packages/punt-biff-client/src packages/punt-biff-daemon/src packages/punt-biff-harness/src packages/punt-biff-testing/src packages/punt-biff-wire/src
 
-lint: check-comments check-docstrings check-dead ## Lint and format check (ruff + shellcheck)
+.PHONY: sync-devin check-devin
+sync-devin: ## Stage the published Devin tree from staged plugins/devin changes
+	scripts/sync-devin.sh --write
+
+check-devin: ## Verify the direct-install tree matches the Devin source
+	scripts/sync-devin.sh --check
+
+lint: check-comments check-docstrings check-dead check-devin ## Lint and format check (ruff + shellcheck)
 	uv run ruff check .
 	uv run ruff format --check .
-	shellcheck plugin/hooks/*.sh install.sh scripts/*.sh devin-plugin/scripts/*.sh .githooks/*
-	uv run python -c 'import json, subprocess; hook = json.load(open("devin-plugin/hooks.json"))["SessionStart"][0]["hooks"][0]["command"]; subprocess.run(["shellcheck", "--shell=sh", "-"], input=hook, text=True, check=True)'
+	shellcheck plugin/hooks/*.sh install.sh scripts/*.sh plugins/devin/scripts/*.sh .githooks/*
+	uv run python -c 'import json, subprocess; hook = json.load(open("plugins/devin/hooks.json"))["SessionStart"][0]["hooks"][0]["command"]; subprocess.run(["shellcheck", "--shell=sh", "-"], input=hook, text=True, check=True)'
 
 check-comments: ## Reject commented-out code and tracker references in Python prose
 	uv run ruff check --select ERA001 src tests tools packages

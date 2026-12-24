@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "biff": {
+      "command": "python3",
+      "args": [
+        "-I",
+        "-S",
+        "${CLAUDE_PLUGIN_ROOT}/scripts/biff_session.py",
+        "mcp"
+      ]
+    }
+  }
+}
