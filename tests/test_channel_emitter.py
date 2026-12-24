@@ -23,7 +23,7 @@ from biff.mcp.arrivals_snapshot import ArrivalsSnapshot
 from biff.mcp.channel import ChannelLink
 from biff.mcp.channel_check import ChannelCheck
 from biff.mcp.channel_content import EventKind
-from biff.mcp.channel_emitter import MAX_READ_RETRIES, RETRY_SECONDS, ChannelEmitter
+from biff.mcp.channel_emitter import RETRY_SECONDS, ChannelEmitter
 from biff.mcp.channel_gate import Gate
 from biff.mcp.channel_instructions import INSTRUCTIONS
 from biff.mcp.channel_rate import RateLimit
@@ -1061,21 +1061,29 @@ class TestFailedReads:
 
         assert rig.sink.metas == [{"kind": "mail", "count": "1"}]
 
-    async def test_a_read_that_keeps_failing_gives_up_and_logs_it(
-        self, rig: _Rig, caplog: pytest.LogCaptureFixture
+    async def test_failed_reads_back_off_and_recover_without_another_arrival(
+        self, rig: _Rig
     ) -> None:
-        """The retry is capped, so persistent failure is not a cadence."""
+        """Only the delay is capped. The next read sends the current count."""
         rig.open()
         rig.mail()
         rig.arrivals.fails_with = TimeoutError()
-        with caplog.at_level("WARNING", logger="biff.mcp.channel_emitter"):
-            await rig.emitter.check()
-            for _ in range(10):
-                rig.clock.advance(2)
-                await rig.emitter.deferred_send()
-        assert rig.emitter.held == frozenset()
+        await rig.emitter.check()
+        for wait in (1, 2, 4, 8, 16, 30, 30, 30):
+            before = rig.arrivals.reads
+            rig.clock.advance(wait - 0.5)
+            await rig.emitter.deferred_send()
+            assert rig.arrivals.reads == before
+            rig.clock.advance(0.5)
+            await rig.emitter.deferred_send()
+            assert rig.arrivals.reads == before + 1
+            assert rig.emitter.is_timer_armed()
+        rig.arrivals.fails_with = None
+        rig.mail(2)
+        rig.clock.advance(30)
+        await rig.emitter.deferred_send()
+        assert rig.sink.metas == [{"kind": "mail", "count": "3"}]
         assert not rig.emitter.is_timer_armed()
-        assert any("gave up" in r.getMessage() for r in caplog.records)
 
     async def test_a_gate_read_that_fails_is_retried(self, rig: _Rig) -> None:
         rig.open()
@@ -1487,7 +1495,7 @@ class TestFiredHandle:
 
 
 class TestSustainedOutage:
-    async def test_giving_up_is_logged_once_per_episode_and_recovery_is_logged(
+    async def test_outage_is_logged_once_per_episode_and_recovery_is_logged(
         self, rig: _Rig, caplog: pytest.LogCaptureFixture
     ) -> None:
         rig.open()
@@ -1496,20 +1504,15 @@ class TestSustainedOutage:
         with caplog.at_level("WARNING", logger="biff"):
             await rig.emitter.check()
             for _ in range(12):
-                rig.clock.advance(2)
+                rig.clock.advance(30)
                 await rig.emitter.deferred_send()
-            for _ in range(3):  # later arrivals fail the same way
-                await rig.emitter.check()
-                for _ in range(MAX_READ_RETRIES + 2):
-                    rig.clock.advance(2)
-                    await rig.emitter.deferred_send()
-            gave_up = [r for r in caplog.records if "retry (mail)" in r.getMessage()]
-            assert len(gave_up) == 1
+            failures = [r for r in caplog.records if "read (mail)" in r.getMessage()]
+            assert len(failures) == 1
             rig.arrivals.fails_with = None
-            rig.emitter.tool_called()
-            await rig.emitter.check()
+            rig.clock.advance(30)
+            await rig.emitter.deferred_send()
 
-        assert any("retry (mail) recovered" in r.getMessage() for r in caplog.records)
+        assert any("read (mail) recovered" in r.getMessage() for r in caplog.records)
 
     async def test_an_unreadable_gate_still_retries_a_kind_that_is_owed(
         self, rig: _Rig
@@ -1536,14 +1539,10 @@ class TestFreshEpisode:
         rig.mesg(enabled=True)
 
         await rig.emitter.check()  # a new episode: miss 1
-        for _ in range(MAX_READ_RETRIES - 1):
-            rig.clock.advance(2)
-            await rig.emitter.deferred_send()
-        assert rig.emitter.held == {EventKind.MAIL}  # still retrying
-
-        rig.clock.advance(2)
+        rig.arrivals.fails_with = None
+        rig.clock.advance(1)
         await rig.emitter.deferred_send()
-        assert rig.emitter.held == frozenset()  # now it gives up
+        assert rig.sink.metas == [{"kind": "mail", "count": "1"}]
 
     async def test_close_forgets_the_misses(self, rig: _Rig) -> None:
         rig.open()

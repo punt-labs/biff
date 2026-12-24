@@ -39,12 +39,8 @@ logger = logging.getLogger(__name__)
 RETRY_SECONDS = 1.0
 """How long after a timed-out send the deferred send tries that kind again."""
 
-MAX_READ_RETRIES = 3
-"""Failed reads of one kind in a row before the deferred retry gives up."""
-
-
-class RetriesExhaustedError(TimeoutError):
-    """The relay did not answer within the deferred retries."""
+MAX_READ_DELAY = 30.0
+"""Maximum wait between reads while the channel remains enabled."""
 
 
 @final
@@ -56,28 +52,18 @@ class _HeldKinds:
     """
 
     _clock: Callable[[], float]
-    _give_up: Callable[[EventKind, RetriesExhaustedError], None]
     _due: dict[EventKind, float]
     _retried: set[EventKind]
-    _misses: dict[EventKind, int]
+    _delays: dict[EventKind, float]
     _dormant: dict[EventKind, Hashable]
 
-    def __new__(
-        cls,
-        clock: Callable[[], float],
-        give_up: Callable[[EventKind, RetriesExhaustedError], None],
-    ) -> Self:
-        """Create an empty set of held kinds that reads time from *clock*.
-
-        *give_up* is told when a kind's failed reads reach the cap, so the owner
-        decides how that is reported.
-        """
+    def __new__(cls, clock: Callable[[], float]) -> Self:
+        """Create an empty set of held kinds that reads time from *clock*."""
         self = super().__new__(cls)
         self._clock = clock
-        self._give_up = give_up
         self._due = {}
         self._retried = set()
-        self._misses = {}
+        self._delays = {}
         self._dormant = {}
         return self
 
@@ -115,28 +101,21 @@ class _HeldKinds:
         """Stop holding *kind* and forget its retries; its record is unchanged."""
         self._due.pop(kind, None)
         self._retried.discard(kind)
-        self._misses.pop(kind, None)
+        self.read_succeeded(kind)
 
     def read_succeeded(self, kind: EventKind) -> None:
         """Forget the failed reads of *kind*: the relay answered."""
-        self._misses.pop(kind, None)
+        self._delays.pop(kind, None)
+
+    def next_retry(self, kind: EventKind) -> float:
+        """Back off failed reads independently until each kind recovers."""
+        delay = self._delays.get(kind, RETRY_SECONDS)
+        self._delays[kind] = min(2 * delay, MAX_READ_DELAY)
+        return delay
 
     def read_failed(self, kind: EventKind) -> None:
-        """Hold *kind* for one more try after a failed read; then give up.
-
-        The cap keeps a persistent failure from becoming a cadence; the next
-        arrival, tool call or reconnect tries again.
-        """
-        misses = self._misses.get(kind, 0) + 1
-        if misses > MAX_READ_RETRIES:
-            self.release(kind)  # forgets the misses: the next episode starts afresh
-            self._give_up(
-                kind,
-                RetriesExhaustedError(f"gave up after {MAX_READ_RETRIES} failed reads"),
-            )
-            return
-        self._misses[kind] = misses
-        self.hold_for(kind, RETRY_SECONDS)
+        """Keep a fresh read due even if no further arrival wakes the feed."""
+        self.hold_for(kind, self.next_retry(kind))
 
     def send_timed_out(self, kind: EventKind, fingerprint: Hashable) -> None:
         """Hold *kind* for one more try; a second timeout puts it to sleep."""
@@ -161,11 +140,11 @@ class _HeldKinds:
         """Drop what is held and retried; the connection ended."""
         self._due.clear()
         self._retried.clear()
+        self._delays.clear()
 
     def clear(self) -> None:
         """Forget everything: the session this serves has changed."""
         self.forget_schedule()
-        self._misses.clear()
         self._dormant.clear()
 
 
@@ -226,10 +205,7 @@ class ChannelEmitter:
         self._log = EpisodeLog(logger, TRANSPORT_ERRORS)
         self._lock = asyncio.Lock()
         self._gate = gate
-        self._held = _HeldKinds(
-            clock,
-            lambda kind, exc: self._log.failed(f"channel retry ({kind.value})", exc),
-        )
+        self._held = _HeldKinds(clock)
         self._frees_dormant = False
         self._timer = OneShotTimer(
             self.deferred_send,
@@ -339,7 +315,7 @@ class ChannelEmitter:
             for kind in EventKind:
                 reading = await self._read(kind)
                 if reading is None:
-                    delays.append(RETRY_SECONDS)
+                    delays.append(self._held.next_retry(kind))
                     continue
                 delay = await self._deliver_numbered(receipts, reading, snapshot, link)
                 if delay is not None:
@@ -507,6 +483,5 @@ class ChannelEmitter:
             self._log.failed(label, exc)
             return None
         self._log.recovered(label)
-        self._log.recovered(f"channel retry ({kind.value})")
         self._held.read_succeeded(kind)
         return reading
