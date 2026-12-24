@@ -142,8 +142,8 @@ proves which mailbox a signed-in agent owns.
 | Personal sync, managed policy, Desktop and Cloud | No installation or delivery result. | Each needs independent evidence. Keep Cloud installation blocked. |
 
 For a clean Linux checkout use Python 3.13, `uv sync --locked --extra dev`,
-Node 22.23.2 with type stripping and `npm ci --prefix plugins/opencode
---ignore-scripts`. Put Git, MCP Proxy 0.7.0 or newer, `nats-server` and
+Node 22.23.2 with type stripping and npm. The peer targets install their
+locked OpenCode dependencies. Put Git, MCP Proxy 0.7.0 or newer, `nats-server` and
 OpenCode on PATH. Use an approved package cache for offline installs.
 
 - `make test-devin` runs `test-devin-hooks`, `test-devin-mail`,
@@ -165,13 +165,23 @@ joins only after `status`, `who` and `finger` identify the agent. It is
 not a Devin event subscription. The manager in `who` is separate from
 the OS user in `finger`.
 
+On both relays the sibling sees a manual plan, its removal, and the
+mute state through `finger`. Only NATS records `last` history. A muted
+prompt leaves mail unread. Both sessions can see a shared notice, but
+only one retrieves the message. Exit without confirming a directed read:
+the surviving session must recover that message and an unopened one,
+then see an empty inbox after confirmation.
+
 With two sessions on the same `devin` account, wait
 for the receiving session to report a pending Talk line before submitting
 a prompt. The sender's return does not establish receipt. In a private
 NATS run at `4fcaf906`, both directions produced a body-free notice,
 an empty repeat prompt and one explicit read. The invitation and wall
-post also produced one notice each. This tests the packaged hook,
-not live operator display or idle delivery.
+post also produced one notice each. The private test checks that a caller
+can withdraw an unanswered invite. It checks team broadcasts, clearing
+and wall notices after unmute. The packaged skill must decline a request
+for one repository without sending anything. The text check does not
+prove that a signed-in host follows the instruction.
 
 `test_lost_worker_returns_only_its_mail_at_retention` disconnects one
 client without an end hook. It checks a pending read and another message

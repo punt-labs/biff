@@ -12367,6 +12367,13 @@ presentation never calls the daemon or adds another model message.
 **Status:** SETTLED
 **Topic:** The Devin plugin's transport and session attribution.
 
+**Wall and Talk scope (PL-2270).** Match the Claude Code wall command:
+view, broadcast or clear. The local relay can acknowledge a peer post
+while changing the current repository's wall. Do not offer a repository
+selector or interpret one as broadcast text. Routing belongs to Biff.
+Leave a declined invitation unanswered. `talk_end` withdraws the caller's
+invitation or ends a conversation; it does not reject an incoming invite.
+
 **Account selection (PL-2362).** A Claude-default checkout refused startup
 unless a test first opened the Devin session. The plugin now uses the
 installed Biff client's authenticated `Hello.user` request, as OpenCode

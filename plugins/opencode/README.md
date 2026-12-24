@@ -222,7 +222,9 @@ and unread mail returned at session end. A recording host revokes a
 test grant during an authenticated lookup. It checks that a sibling
 cannot grant permission and that a fresh grant permits one body-free
 reminder. The message must remain unread. This does not start Devin,
-verify a real operator grant or test concurrent reads before confirmation.
+or verify a real operator grant. Concurrent shared reads must return one
+copy. A NATS refusal is reported separately from an empty inbox. The
+test checks both inboxes again after confirmation.
 
 Run `node test/probe.mjs` for per-call routing and
 `node test/notice-host.mjs` for controlled wake and interruption cases.

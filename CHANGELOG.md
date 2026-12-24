@@ -11,6 +11,9 @@
 
 ### Fixed
 
+- Devin's `/biff:talk decline` leaves the invitation unanswered without
+  sending a reply. `/biff:wall` treats a request for one repository as
+  unsupported, not as text to broadcast to the team.
 - OpenCode waits for the originating terminal to confirm mail and Talk
   results. Retry an interrupted read in the same session to recover the
   pending batch. Large Talk results arrive in pages. Unconfirmed Talk
