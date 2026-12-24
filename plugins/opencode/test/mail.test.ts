@@ -487,6 +487,27 @@ void test('an older paired session migrates without granting access to another t
   assert.deepEqual(attached[0], attached[1])
 })
 
+void test('offline wake on replaces a prior mute on reconnect', async (): Promise<void> => {
+  const { run, service, attached } = fixture()
+  await run(connect)
+  await run({ ...connect, verb: 'wake', message: 'off' })
+  await run({ ...connect, verb: 'detach' })
+  assert.match((await run({ ...connect, verb: 'wake', message: 'on' })).text, /Paused/)
+  await run(connect)
+  assert.ok(service.consent('a', required(attached.at(-1)).id))
+})
+
+void test('offline wake warns about failed storage without reconnecting', async (): Promise<void> => {
+  const { run, host, attached } = fixture()
+  await run(connect)
+  await run({ ...connect, verb: 'detach' })
+  host.set = async (): Promise<void> => {
+    throw Error('disk full')
+  }
+  assert.match((await run({ ...connect, verb: 'wake', message: 'off' })).text, /wake off.*retrying.*restart/i)
+  assert.equal(attached.length, 1)
+})
+
 void test('a disconnected mailbox stays disconnected for agent calls and remembers offline notification changes', async (): Promise<void> => {
   const { run, host, state, key, attached, commands } = fixture()
   await run(connect)

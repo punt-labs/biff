@@ -285,6 +285,21 @@ void test('an explicit recovery after denial can retry a dropped snapshot', asyn
   view.dispose()
 })
 
+void test('an event during a denied snapshot cannot skip the retry delay', async (): Promise<void> => {
+  let count = 0
+  const watch = observe(
+    () => 'a',
+    async (): Promise<string> => {
+      count++
+      return 'Access denied.'
+    },
+  )
+  await Promise.all([watch.refresh(), watch.refresh()])
+  assert.equal(count, 1)
+  assert.equal(watch.text(), deniedHint)
+  watch.dispose()
+})
+
 void test('a denial while viewing another tab revokes the old preview', async () => {
   let key = 'a'
   let deny: (reply: string) => void = () => assert.fail('No pending snapshot')

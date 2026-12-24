@@ -347,17 +347,26 @@ export function sessions(host: Host): Sessions {
     if (prior?.owner && prior.owner !== owner) return 'Access denied. Use the original terminal profile.'
     const stored = await settings(id)
     const desired: Choices = stored?.owner === owner ? stored : { owner }
+    let warning = ''
     if (stored?.disconnected && desired.owner === stored.owner && (verb === 'wake' || verb === 'mesg')) {
       const change =
         verb === 'wake'
           ? { wake: action.message ? action.message === 'on' : !desired.wake }
           : { mesg: action.message }
-      await preferences.save(id, { ...desired, ...change })
+      if ('wake' in change) {
+        if (change.wake) mutedWake.delete(id)
+        else mutedWake.add(id)
+      }
+      try {
+        await preferences.save(id, { ...desired, ...change })
+      } catch {
+        warning = ` Could not save. ${saveWarning}`
+      }
       const state =
         'wake' in change
           ? `Automatic wake ${change.wake ? 'on' : 'off'}`
           : `Notifications ${change.mesg === 'y' ? 'on' : 'off'}`
-      return `${state}. Paused until you connect.`
+      return `${state}. Paused until you connect.${warning}`
     }
     if ((paused.has(id) || stored?.disconnected) && verb !== 'connect' && verb !== 'detach')
       return 'Biff disconnected. Run /biff/connect.'
@@ -403,7 +412,6 @@ export function sessions(host: Host): Sessions {
       owner,
       ...(profile ? { profile } : {}),
     }
-    let warning = ''
     if (verb === 'connect' || (resume && legacy)) {
       if (profile) {
         try {
