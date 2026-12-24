@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { join } from 'node:path'
+import { createRequire } from 'node:module'
 import { test } from 'node:test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -18,6 +19,18 @@ import {
   read,
   root,
 } from './contracts.mts'
+
+void test('ESLint validates rule schemas without the vulnerable uri-js parser', async (): Promise<void> => {
+  const eslint = createRequire(import.meta.resolve('eslint'))
+  const ajv = createRequire(eslint.resolve('ajv'))
+  const parser = manifest.pick({ name: true }).parse(read(ajv.resolve('uri-js/package.json')))
+  assert.equal(parser.name, 'fast-uri')
+  const engine = new ESLint({
+    overrideConfigFile: true,
+    overrideConfig: { rules: { eqeqeq: ['error', 'invalid'] } },
+  })
+  await assert.rejects(engine.lintText('a == b'), /Value "invalid"/)
+})
 
 void test('the standalone Devin helper exercises authorized wake and revocation', (): void => {
   const output = execFileSync(
