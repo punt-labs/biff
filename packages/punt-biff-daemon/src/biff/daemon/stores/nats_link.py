@@ -280,7 +280,7 @@ class NatsLink(NatsConnector):
         """
         if self._closed:
             raise self._closed_error()
-        nc = self._available_client()
+        nc = self._available_client(self._nc)
         if nc is None:
             async with asyncio.timeout(_NOTIFY_RECONNECT_TIMEOUT):
                 return await self.get_nc()

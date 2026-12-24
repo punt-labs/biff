@@ -101,21 +101,19 @@ class _HeldKinds:
         """Stop holding *kind* and forget its retries; its record is unchanged."""
         self._due.pop(kind, None)
         self._retried.discard(kind)
-        self.read_succeeded(kind)
+        self._delays.pop(kind, None)
 
     def read_succeeded(self, kind: EventKind) -> None:
         """Forget the failed reads of *kind*: the relay answered."""
         self._delays.pop(kind, None)
 
-    def next_retry(self, kind: EventKind) -> float:
+    def read_failed(self, kind: EventKind, *, numbered: bool = False) -> float:
         """Back off failed reads independently until each kind recovers."""
         delay = self._delays.get(kind, RETRY_SECONDS)
         self._delays[kind] = min(2 * delay, MAX_READ_DELAY)
+        if not numbered:  # the numbered feed schedules its own fresh snapshot
+            self._due[kind] = self._clock() + delay
         return delay
-
-    def read_failed(self, kind: EventKind) -> None:
-        """Keep a fresh read due even if no further arrival wakes the feed."""
-        self.hold_for(kind, self.next_retry(kind))
 
     def send_timed_out(self, kind: EventKind, fingerprint: Hashable) -> None:
         """Hold *kind* for one more try; a second timeout puts it to sleep."""
@@ -315,7 +313,7 @@ class ChannelEmitter:
             for kind in EventKind:
                 reading = await self._read(kind)
                 if reading is None:
-                    delays.append(self._held.next_retry(kind))
+                    delays.append(self._held.read_failed(kind, numbered=True))
                     continue
                 delay = await self._deliver_numbered(receipts, reading, snapshot, link)
                 if delay is not None:

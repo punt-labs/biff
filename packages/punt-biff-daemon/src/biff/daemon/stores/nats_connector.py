@@ -185,7 +185,7 @@ class NatsConnector:
         """Return cached handles if connection is alive, else None."""
         js, kv = self._js, self._kv
         if (
-            self._available_client() is not None
+            self._available_client(self._nc) is not None
             and js is not None
             and kv is not None
             and self._names_kv is not None
@@ -193,9 +193,9 @@ class NatsConnector:
             return js, kv
         return None
 
-    def _available_client(self) -> NatsClient | None:
+    @staticmethod
+    def _available_client(nc: NatsClient | None) -> NatsClient | None:
         """Fail a request promptly while nats-py restores its subscriptions."""
-        nc = self._nc
         if nc is None or nc.is_closed:
             return None
         if not nc.is_connected:
@@ -366,7 +366,7 @@ class NatsConnector:
 
         Must be called while holding ``_connect_lock``.
         """
-        nc = self._available_client()
+        nc = self._available_client(self._nc)
         is_new_connection = nc is None
         if nc is None:
             # Capture this dial's generation.  A callback belongs to the

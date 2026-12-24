@@ -6,7 +6,7 @@ import asyncio
 import secrets
 import shutil
 from contextlib import asynccontextmanager
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -17,8 +17,18 @@ from biff.nats_relay import NatsRelay
 from biff.wire.models import RelayAuth, RelayConnectError
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator
+    from collections.abc import AsyncGenerator
     from pathlib import Path
+
+    from nats.aio.subscription import Subscription
+
+
+class _Subscriber(Protocol):
+    async def subscribe(self, subject: str) -> Subscription: ...
+
+
+async def _subscribe(client: _Subscriber) -> Subscription:
+    return await client.subscribe("test.recovery")
 
 
 async def test_reconnect_wait_doubles_caps_and_resets() -> None:
@@ -79,7 +89,7 @@ async def test_disconnect_during_provision_preserves_subscriptions(
 
 
 @asynccontextmanager
-async def _server(port: int, store: Path, token: str) -> AsyncIterator[None]:
+async def _server(port: int, store: Path, token: str) -> AsyncGenerator[None]:
     exe = shutil.which("nats-server")
     if exe is None:
         pytest.skip("requires local nats-server")
@@ -127,7 +137,7 @@ async def test_restart_restores_subscription_without_buffering_writes(
             with pytest.raises(RelayConnectError):
                 await NatsRelay(url=url).get_nc()
             nc = await relay.get_nc()
-            sub = await nc.subscribe("test.recovery")
+            sub = await _subscribe(nc)
             await nc.flush()
         async with asyncio.timeout(3):
             while not nc.is_reconnecting:

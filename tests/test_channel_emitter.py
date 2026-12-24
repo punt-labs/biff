@@ -15,9 +15,11 @@ import json
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, cast
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from biff.client.connection_port import DaemonConnection
 from biff.mcp import channel
 from biff.mcp.arrivals_snapshot import ArrivalsSnapshot
 from biff.mcp.channel import ChannelLink
@@ -29,9 +31,12 @@ from biff.mcp.channel_instructions import INSTRUCTIONS
 from biff.mcp.channel_rate import RateLimit
 from biff.mcp.channel_reading import Reading
 from biff.mcp.daemon_arrivals import DaemonArrivals, DaemonGate
+from biff.mcp.daemon_channel import DaemonChannelFeed
 from biff.mcp.handshake_delivery import HandshakeDelivery
+from biff.mcp.mcp_link import McpLink
 from biff.wire.frames import Event
 from biff.wire.models import WallPost
+from biff.wire.session_routing import SessionRouting
 from tests._trust_phrases import assert_no_trust_phrase
 
 if TYPE_CHECKING:
@@ -1492,6 +1497,93 @@ class TestFiredHandle:
         assert armed_during_send == [False]
         assert not rig.emitter.is_timer_armed()
         assert len(rig.sink.frames) == 2
+
+
+async def test_unbind_cancels_a_retry_even_before_rebind_starts(rig: _Rig) -> None:
+    link = MagicMock(spec=McpLink)
+    attempted = asyncio.Event()
+
+    async def offline(_session: str) -> None:
+        attempted.set()
+        raise ConnectionError
+
+    link.open = AsyncMock(side_effect=offline)
+    feed = DaemonChannelFeed(link=link, check=rig.check)
+    feed.bind(SessionRouting("first"))
+    await asyncio.wait_for(attempted.wait(), timeout=1)
+    original = feed._task
+    assert original is not None
+    feed.bind(SessionRouting("second"))
+    await feed.unbind()
+    try:
+        assert original.done()
+        link.open.assert_awaited_once_with("first")
+    finally:
+        original.cancel()
+        await asyncio.gather(original, return_exceptions=True)
+
+
+@pytest.mark.parametrize("initial_gap", [False, True])
+async def test_feed_recovers_unreadable_preferences_without_an_event(
+    rig: _Rig, *, initial_gap: bool
+) -> None:
+    """Require fresh mesg permission and recover talk waiting at subscription."""
+    client = MagicMock(spec=DaemonConnection)
+    link = MagicMock(spec=McpLink)
+    link.open.return_value = client
+    feed = DaemonChannelFeed(
+        link=link, check=rig.check, pacing=DaemonChannelFeed.Pacing(retry=0.01)
+    )
+    data: dict[str, object] = {
+        "mark": 1,
+        "unread": 1,
+        "wall": None,
+        "invites": [],
+        "talk_pending": 0,
+        "talk_lines": 0,
+        "mesg": True,
+        "plan": "",
+        "phase": "idle",
+        "partner": "",
+        "partner_tty": "",
+        "tty_name": "tty1",
+        "user": "kai",
+    }
+    restored = asyncio.Event()
+    waiting = asyncio.Event()
+    attempts = 0
+
+    async def request(method: str) -> object:
+        nonlocal attempts
+        if method == "status":
+            return {"data": {"session_key": "kai:tty1", "tty_name": "tty1"}}
+        assert method == "arrivals"
+        attempts += 1
+        if attempts == 1 and not initial_gap:
+            return {"data": data}
+        if attempts <= 5:
+            return {"data": {**data, "mesg": "invalid"}}
+        restored.set()
+        return {"data": {**data, "mesg": initial_gap, "talk_lines": 1, "unread": 0}}
+
+    client.request = AsyncMock(side_effect=request)
+    client.next_event = AsyncMock(side_effect=waiting.wait)
+    feed.emitter.serve(rig.link)
+    feed.emitter.initialized()
+    feed.bind(SessionRouting("test-session"))
+    try:
+        await asyncio.wait_for(restored.wait(), timeout=1)
+        if initial_gap:
+            async with asyncio.timeout(1):
+                while not rig.sink.frames:
+                    await asyncio.sleep(0.01)
+            assert rig.sink.metas == [{"kind": "talk_message"}]
+        else:
+            assert rig.sink.frames == []
+        client.subscribe.assert_awaited_once()
+    finally:
+        await feed.unbind()
+    client.close.assert_awaited_once()
 
 
 class TestSustainedOutage:
