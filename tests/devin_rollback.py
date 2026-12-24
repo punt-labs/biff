@@ -18,6 +18,21 @@ from tools.installer_acceptance.sandbox import Case, Sandbox
 INSTALL = ["biff", "install", "--plugins", "devin", "--devin-scope", "local"]
 UNINSTALL = ["biff", "uninstall", "--plugins", "devin"]
 REMOVE = ["devin", "plugins", "remove", "biff", "--local"]
+BIFF_RUNTIME = {
+    "home/.punt-labs/biff",
+    "home/.punt-labs/biff/active",
+    "home/.punt-labs/biff/current",
+    "home/.punt-labs/biff/sessions",
+    "home/.punt-labs/biff/unread",
+}
+FINAL_EXTRA = BIFF_RUNTIME | {
+    "home/.punt-labs/biff/excluded-plugins",
+    "home/.punt-labs/biff/plugins",
+    "home/.punt-labs/biff/run",
+    "home/.punt-labs/biff/run/relay-seed",
+    "home/.punt-labs/biff/run/serve.token",
+    "home/.punt-labs/mcp-proxy/devin.toml",
+}
 
 
 def rehearse(box: Sandbox) -> None:
@@ -42,10 +57,16 @@ def rehearse(box: Sandbox) -> None:
     sys.stdout.write("Before: preview preserved manual link and user files\n")
 
     operator(REMOVE)
+    pre_fail = snapshot(box.home)
     (box.root / "fail-after-add").touch()
     failure = box.run(INSTALL)
     assert failure.returncode and (box.root / "failed-add").is_file(), failure.stdout
     assert not box.catalog.rows("devin")
+    post_fail = snapshot(box.home)
+    assert set(post_fail) - set(pre_fail) <= BIFF_RUNTIME
+    for key, value in pre_fail.items():
+        assert post_fail[key] == value, key
+    assert not (box.home / ".punt-labs/mcp-proxy/devin.toml").exists()
     operator(link)
     assert box.catalog.rows("devin")[0]["source"] == str(prior)
     daemon_health(box)
@@ -65,6 +86,7 @@ def rehearse(box: Sandbox) -> None:
     assert profile.read_text() == "# customized\n"
     operator(link)
     after = snapshot(box.home)
+    assert set(after) - set(before) == FINAL_EXTRA
     for key, value in before.items():
         assert after[key] == value, key
     assert not (box.repo / ".punt-labs").exists()
