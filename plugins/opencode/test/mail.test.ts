@@ -507,6 +507,29 @@ void test('a disconnected mailbox stays disconnected for agent calls and remembe
   ])
 })
 
+void test('denying background notification restoration leaves the mailbox usable and retries separately', async (t: import('node:test').TestContext): Promise<void> => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const { run, host, key, commands } = fixture()
+  await run(connect)
+  await run({ ...connect, verb: 'mesg', message: 'n' })
+  const server = sessions(host)
+  host.authorize = async (_id: string, verb: string): Promise<void> => {
+    if (verb === 'snapshot') throw Error('permission')
+  }
+  const result = await server.run(connect, host.stop, key)
+  assert.match(result.text, /result/)
+  assert.match(result.text, /notification.*retry/i)
+  assert.equal((await server.run({ ...connect, verb: 'who' }, host.stop, key)).text, 'result')
+  host.authorize = async (): Promise<void> => {
+    /* Restored. */
+  }
+  t.mock.timers.tick(500)
+  await new Promise<void>((resolve: () => void): void => {
+    setImmediate(resolve)
+  })
+  assert.deepEqual(commands.at(-1), ['mesg', { value: 'n' }])
+})
+
 void test('a tool notification change replaces the terminal setting on reconnect', async (): Promise<void> => {
   const { host, run, service, key, commands } = fixture()
   await run(connect)

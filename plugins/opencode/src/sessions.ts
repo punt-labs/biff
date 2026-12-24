@@ -89,7 +89,7 @@ type Host = {
   attach?: typeof attach
 }
 
-type Live = { identity: Identity; client: Attachment }
+type Live = { identity: Identity; client: Attachment; notificationRetry?: ReturnType<typeof setTimeout> }
 type PendingRead = { verb: 'read' | 'talk_read'; client: Attachment; confirm: () => Promise<void> }
 type HeldRead = PendingRead & { messageID: string; expires: number }
 type Receipts = Map<string, HeldRead>
@@ -145,7 +145,7 @@ export interface Sessions {
 }
 
 export function sessions(host: Host): Sessions {
-  const live = new Map<string, { identity: Identity; client: Attachment }>()
+  const live = new Map<string, Live>()
   const generations = new Map<string, string>()
   const retries = new Map<string, { owner: string; generation: string; cancel: AbortController }>()
   // The controller cancels active work. The saved choice survives independently.
@@ -186,7 +186,39 @@ export function sessions(host: Host): Sessions {
       if (locks.get(id) === result) locks.delete(id)
     }
   }
-  async function open(id: string, saved: Record, signal: AbortSignal): Promise<Live> {
+  async function restoreNotifications(
+    id: string,
+    current: Live,
+    owner: string,
+    delay: number,
+  ): Promise<void> {
+    const signal = AbortSignal.any([host.stop, current.client.signal, AbortSignal.timeout(5000)])
+    try {
+      const preference = await settings(id)
+      if (preference?.owner !== owner || !preference.mesg || preference.disconnected) return
+      await host.authorize(id, 'snapshot', 'mesg', signal)
+      signal.throwIfAborted()
+      const result = await current.client.command('mesg', { value: preference.mesg }, signal)
+      if (result.error) throw Error('Notification setting unavailable')
+      current.notificationRetry = undefined
+    } catch {
+      if (current.client.signal.aborted || host.stop.aborted || paused.has(id)) return
+      const timer = setTimeout((): void => {
+        void serialized(id, async (): Promise<void> => {
+          if (live.get(id) === current && current.notificationRetry === timer && !paused.has(id))
+            await restoreNotifications(id, current, owner, Math.min(delay * 2, 30000))
+        })
+      }, delay)
+      current.notificationRetry = timer
+      timer.unref?.()
+    }
+  }
+  async function open(
+    id: string,
+    saved: Record,
+    signal: AbortSignal,
+    restore: boolean = true,
+  ): Promise<Live> {
     if (paused.has(id)) throw Error('Biff disconnected. Run /biff/connect.')
     host.stop.throwIfAborted()
     signal.throwIfAborted()
@@ -210,15 +242,12 @@ export function sessions(host: Host): Sessions {
       client.close()
       throw Error('Attachment cancelled')
     }
+    const current: Live = { identity, client }
     try {
       const preference = await settings(id)
       if (preference && preference.owner === saved.owner) {
         if (preference.disconnected) throw Error('Disconnected')
-        if (preference.mesg) {
-          await host.authorize(id, 'snapshot', 'mesg', signal)
-          const restored = await client.command('mesg', { value: preference.mesg }, signal)
-          if (restored.error) throw Error('Notification setting unavailable')
-        }
+        if (restore && preference.mesg) await restoreNotifications(id, current, preference.owner, 500)
         if (preference.wake) activate(id)
       }
       signal.throwIfAborted()
@@ -227,13 +256,13 @@ export function sessions(host: Host): Sessions {
       client.close()
       throw error
     }
-    const current = { identity, client }
     live.set(id, current)
     generations.set(id, saved.id)
     host.notices.watch(id, saved.id)
     client.signal.addEventListener(
       'abort',
       () => {
+        clearTimeout(current.notificationRetry)
         if (live.get(id) === current) live.delete(id)
       },
       { once: true },
@@ -270,9 +299,14 @@ export function sessions(host: Host): Sessions {
       client?.close()
     }
   }
-  async function join(id: string, saved: Record, signal: AbortSignal): Promise<Live | undefined> {
+  async function join(
+    id: string,
+    saved: Record,
+    signal: AbortSignal,
+    restore: boolean = true,
+  ): Promise<Live | undefined> {
     try {
-      return await open(id, saved, signal)
+      return await open(id, saved, signal, restore)
     } catch {
       // A first failure has no subscription yet. Use the same bounded backoff
       // as a dropped subscription, without ever replaying a user command.
@@ -459,11 +493,20 @@ export function sessions(host: Host): Sessions {
       }
     }
     const current =
-      verb === 'connect' || verb === 'mesg' ? await join(id, saved, signal) : await open(id, saved, signal)
+      verb === 'connect' || verb === 'mesg'
+        ? await join(id, saved, signal, verb !== 'mesg')
+        : await open(id, saved, signal)
     signal.throwIfAborted()
     delivery.dispatched = true
     if (!current) return `Biff unavailable. Reconnecting…${warning}`
     const { client } = current
+    if (verb === 'mesg') {
+      clearTimeout(current.notificationRetry)
+      current.notificationRetry = undefined
+    } else if (current.notificationRetry && (verb === 'connect' || verb === 'status')) {
+      warning +=
+        '\nNotification setting pending. Retrying automatically; check mesg and snapshot permissions.'
+    }
     const method = verb === 'connect' ? 'status' : verb === 'inbox' ? 'read' : verb
     const { sessionID: _, verb: __, ...args } = action
     const params =
@@ -624,9 +667,11 @@ export function sessions(host: Host): Sessions {
           saved = { id: randomUUID(), run: randomUUID(), user: host.user }
           await host.set(id, saved)
         }
-        const { client } = await open(id, saved, signal)
-        const result = await client.call(name, args, signal)
+        const active = await open(id, saved, signal, name !== 'mesg')
+        const result = await active.client.call(name, args, signal)
         if (name === 'mesg' && !result.isError && typeof args.enabled === 'boolean' && saved.owner) {
+          clearTimeout(active.notificationRetry)
+          active.notificationRetry = undefined
           const prior = await settings(id)
           try {
             await preferences.save(id, {
