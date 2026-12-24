@@ -606,6 +606,28 @@ async def _read_text(who: DaemonClient) -> str:
     )
 
 
+async def test_full_outgoing_queue_refuses_new_lines_without_losing_older_ones(
+    pair: _Pair, bus: TalkBus
+) -> None:
+    await pair.connect()
+    bus.refused_types = {"message"}
+    for i in range(100):
+        await pair.kai.request("talk", to=pair.eric_at, message=f"queued {i}")
+    refused = cast(
+        "dict[str, object]",
+        await pair.kai.request("talk", to=pair.eric_at, message="overflow"),
+    )
+    assert refused["error"] is True
+    assert "not queued" in str(refused["text"])
+    held = await pair.kai.request_held("talk_read", hold=True)
+    assert _data(held.result)["waiting"] == [f"queued {i}" for i in range(100)]
+    await held.confirm()
+    bus.refused_types = set()
+    await pair.read(pair.kai)
+    received = cast("list[str]", (await pair.read(pair.eric))["lines"])
+    assert received == [f"{HEADER_PREFIX}{pair.kai_at}: queued {i}" for i in range(100)]
+
+
 async def test_oversized_waiting_line_can_be_confirmed(
     pair: _Pair, bus: TalkBus, monkeypatch: pytest.MonkeyPatch
 ) -> None:

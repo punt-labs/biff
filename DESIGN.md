@@ -12848,6 +12848,11 @@ index order reconstructs the original JSON, including invites and reports.
 An unconfirmed invitation can still be displayed after it expires; the
 receipt never extends the time allowed to accept it.
 
+Each conversation accepts up to 100 unsent lines, including a line in flight.
+If the relay stays unavailable, Biff refuses the next send explicitly and
+preserves the queue in order. This bounds the outgoing backlog copied into
+a held reply. Reading Talk retries the queued sends.
+
 We rejected replaying a drain because it can also send queued lines or
 accept an invitation. Keeping the result avoids repeating those effects.
 Callers that omit `hold` retain their current behavior. An older daemon

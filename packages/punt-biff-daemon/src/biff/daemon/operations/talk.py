@@ -39,6 +39,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 _NOTES = LineNotes.for_agent()
+_MAX_OUTSTANDING = 100
 
 
 class TalkContext(Protocol):
@@ -168,6 +169,13 @@ async def send_line(
     if not message:
         return CommandResult(
             text=f"Already connected to {display}. Provide a message to send.",
+            error=True,
+        )
+    outbox = talk_state.lines.outbox
+    if len(outbox.waiting) + int(outbox.in_flight is not None) >= _MAX_OUTSTANDING:
+        return CommandResult(
+            text="Talk outbox full. This line was not queued. "
+            "Use talk_read to retry earlier lines before sending this one.",
             error=True,
         )
     entry = talk_state.queue_line(message)
