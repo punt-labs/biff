@@ -23,8 +23,8 @@
         "platforms": {
           "darwin-arm64": {
             "bundle": "biff-handoff-darwin-arm64.tar.gz",
-            "sha256": "e3bd1917430976c22da3175aedd5192c25eb5b028ea56601f53af9b3cb96092b",
-            "url": "https://github.com/punt-labs/biff/releases/download/handoff-runtime-v3/biff-handoff-darwin-arm64.tar.gz",
+            "sha256": "72b1cf22f69b823f70aeec6ecd8c0411279857f69caf8cc8c6861df4897f056a",
+            "url": "https://github.com/punt-labs/biff/releases/download/handoff-runtime-v4/biff-handoff-darwin-arm64.tar.gz",
             "path": [
               "{runtime}/bin",
               "{runtime}/node/bin"
@@ -32,8 +32,8 @@
           },
           "linux-amd64": {
             "bundle": "biff-handoff-linux-amd64.tar.gz",
-            "sha256": "2bcca99b14f34590bb3b2eaf22a245d4da284da1d5fd518b416554d55d7d542a",
-            "url": "https://github.com/punt-labs/biff/releases/download/handoff-runtime-v3/biff-handoff-linux-amd64.tar.gz",
+            "sha256": "0c2a931b200208cea7f41fd6970acebc06b9b2cbcfb0527106398f84ce71d8fb",
+            "url": "https://github.com/punt-labs/biff/releases/download/handoff-runtime-v4/biff-handoff-linux-amd64.tar.gz",
             "path": [
               "{runtime}/bin",
               "{runtime}/node/bin"
