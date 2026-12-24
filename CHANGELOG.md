@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Added
+
+- `make check-devin-install` compares a manual Devin link with the
+  candidate checkout and reports mismatched launchers and Biff builds.
+
 ### Changed
 
 - Devin installs directly from `punt-labs/biff#plugins/devin`. Reinstall

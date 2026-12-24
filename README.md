@@ -532,6 +532,12 @@ For a Biff-managed Devin install, `biff doctor` reports the CLI build
 and manual mail check, or flags unverified Cloud delivery. It does not
 open the mailbox, test prompt hooks or start a turn.
 
+For a linked folder on Linux, use `make check-devin-install` from the
+candidate source checkout after `uv sync --locked --extra dev`. Set
+`DEVIN_CHECKOUT` to the enabled repository you open in Devin if different.
+The [installation check](TESTING.md#checking-a-linked-devin-installation)
+does not switch plugins or restart the shared daemon.
+
 Open Devin in an enabled Git checkout. To opt in privately, run
 `biff enable --scope local` there and restart Devin. The plugin needs
 `git`, `python3` (3.9 or later), `mcp-proxy` and an installed `biff` on

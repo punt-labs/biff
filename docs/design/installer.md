@@ -866,3 +866,13 @@ script and tests use `plugins/devin/`. The registered source is
 `punt-labs/biff#plugins/devin`. A second copy would require synchronization
 and duplicate release checks. Existing users reinstall from the new source;
 the installer never assumes ownership of another registration.
+
+## INS-025: Inspect a manual Devin link without taking ownership (PL-2460)
+
+The CLI and daemon can report the same version while Devin still uses a
+different checkout. Compare the effective server and startup command,
+plugin files, installed Python sources and running service separately.
+Report an unknown source as unverified. Do not replace a link from the
+installer or edit the plugin cache. Neither a version nor a successful
+probe establishes ownership. The operator retains the original folder
+and restores it with the native manager if the replacement fails.
