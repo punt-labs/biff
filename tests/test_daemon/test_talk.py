@@ -139,6 +139,30 @@ async def test_unbound_talk_reader_cannot_claim_a_held_line(
     assert not _data(await pair.eric.request("talk_read", hold=False))["lines"]
 
 
+async def test_oversized_talk_batch_advances_only_after_each_display(
+    pair: _Pair, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await pair.connect()
+    lines = [f"line {i} " + '界"\\' * 60 for i in range(8)]
+    for line in lines:
+        await pair.say(pair.kai, pair.eric_at, line)
+    monkeypatch.setattr("biff.daemon.operations.read_method.READ_BUDGET_BYTES", 2048)
+    monkeypatch.setattr("biff.daemon.operations.request_answerer.MAX_FRAME_BYTES", 4096)
+    received: list[str] = []
+    for _ in range(20):
+        held = await pair.eric.request_held("talk_read", hold=True)
+        assert await pair.eric.request("talk_read", hold=True) == held.result
+        frame = cast("dict[str, object]", held.result)
+        received.append(str(frame["text"]))
+        if not frame.get("more"):
+            break
+    assert len(received) > 1
+    assert "".join(received) == "\n".join(
+        f"{HEADER_PREFIX}{pair.kai_at}: {line}" for line in lines
+    )
+    assert _data(await pair.eric.request("talk_read", hold=True))["lines"] == []
+
+
 async def test_old_talk_confirmation_cannot_clear_a_new_batch(pair: _Pair) -> None:
     await pair.connect()
     await pair.say(pair.kai, pair.eric_at, "first line")

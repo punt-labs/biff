@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+from collections import deque
 from dataclasses import dataclass
 from functools import partial
 from typing import TYPE_CHECKING, Self, final
 from uuid import uuid4
 from weakref import WeakKeyDictionary, WeakValueDictionary
+
+from pydantic_core import to_json
 
 from biff.daemon.domain.read_batch import ReadBatcher
 from biff.daemon.domain.refusal import RefusalError
@@ -142,7 +145,7 @@ class ReadMethod:
         """Hold a consuming Talk reply until the same run confirms its display."""
 
         __slots__ = ("_fetch", "_pending")
-        _pending: WeakKeyDictionary[Session, tuple[str, dict[str, JsonValue]]]
+        _pending: WeakKeyDictionary[Session, tuple[str, deque[dict[str, JsonValue]]]]
         _fetch: Callable[[Attachment, Params], Awaitable[dict[str, JsonValue]]]
 
         def __new__(
@@ -173,7 +176,7 @@ class ReadMethod:
             _require_run(reader)
             held = self._pending.get(session)
             if held is not None and held[0] == session.run:
-                payload = held[1]
+                payload = held[1][0]
             else:
                 payload = await self._capture(reader, params)
                 _require_run(reader)
@@ -192,15 +195,50 @@ class ReadMethod:
             if isinstance(data, dict) and any(
                 data.get(k) for k in ("messages", "reports", "dropped")
             ):
-                payload["batch_id"] = str(uuid4())
-                self._pending[session] = (run, payload)
+                pages = _talk_pages(payload)
+                self._pending[session] = (run, pages)
+                return pages[0]
             return payload
 
         async def _confirm(self, reader: Attachment, batch: str) -> None:
             _require_run(reader)
             held = self._pending.get(reader.session)
-            if held is not None and held[1].get("batch_id") == batch:
-                del self._pending[reader.session]
+            if held is not None and held[1][0].get("batch_id") == batch:
+                held[1].popleft()
+                if not held[1]:
+                    del self._pending[reader.session]
+
+
+def _talk_pages(payload: dict[str, JsonValue]) -> deque[dict[str, JsonValue]]:
+    """Keep ordinary replies intact and page oversized terminal text without loss."""
+    if len(to_json(payload)) <= READ_BUDGET_BYTES:
+        return deque([{**payload, "batch_id": str(uuid4())}])
+    # The terminal consumes text. Repeating the structured copy of every line
+    # in every page could itself exceed the frame limit. JSON escapes a control
+    # character in at most six bytes; leave the other half for the envelope.
+    parts = _talk_chunks(str(payload["text"]), max(1, READ_BUDGET_BYTES // 6))
+    return deque(
+        {
+            "text": part,
+            "data": None,
+            "error": payload["error"],
+            "batch_id": str(uuid4()),
+            "more": len(parts) - index,
+        }
+        for index, part in enumerate(parts, 1)
+    )
+
+
+def _talk_chunks(text: str, limit: int) -> list[str]:
+    """Prefer a line boundary unless one line exceeds the page budget."""
+    parts: list[str] = []
+    start = 0
+    while start + limit < len(text):
+        end = text.rfind("\n", start, start + limit) + 1 or start + limit
+        parts.append(text[start:end])
+        start = end
+    parts.append(text[start:])
+    return parts
 
 
 def _require_run(reader: Attachment) -> None:

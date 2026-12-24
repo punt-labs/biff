@@ -298,7 +298,11 @@ export function sessions(host: Host): Sessions {
             .digest('hex')
       }
     }
-    const more = result.more ? `\n${result.more} more unread. Read again for the next batch.` : ''
+    const more = result.more
+      ? verb === 'talk_read'
+        ? `\n${result.more} more Talk pages. Read Talk again to continue.`
+        : `\n${result.more} more unread. Read again for the next batch.`
+      : ''
     const text = clean(result.text) + more + warning
     if (verb !== 'status') return text
     const status = host.notices.status(id)
