@@ -7,6 +7,58 @@ import { footer, observe, listen, rows } from '../src/footer.ts'
 
 const mailbox = { address: 'kai:tty3', unread: 4, talk: true, wall: true, enabled: false, manager: 'jane' }
 const status = JSON.stringify(mailbox)
+const deniedHint = 'Biff access denied. Check permissions.'
+
+void test('failed snapshots back off through the cap, recover and reset without events', async (t: TestContext) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const delays = [500, 1000, 2000, 4000, 8000, 16000, 30000, 30000, 30000]
+  for (const failure of [
+    'Biff unavailable. Reconnecting…',
+    'Biff disconnected. Run /biff/connect.',
+    'Access denied. Private detail',
+    'Biff unavailable.',
+  ]) {
+    let calls = 0
+    const watch = observe(
+      () => 'bound',
+      async () => (++calls === delays.length + 1 ? status : failure),
+    )
+    await watch.refresh()
+    for (const [index, delay] of delays.entries()) {
+      assert.doesNotMatch(watch.text(), /Private detail|kai/)
+      t.mock.timers.tick(delay - 1)
+      assert.equal(calls, index + 1)
+      t.mock.timers.tick(1)
+      await new Promise<void>((resolve: () => void): void => {
+        setImmediate(resolve)
+      })
+      assert.equal(calls, index + 2, failure)
+    }
+    assert.match(watch.text(), /4 unread/)
+    t.mock.timers.tick(60000)
+    assert.equal(calls, delays.length + 1)
+    await watch.refresh()
+    t.mock.timers.tick(500)
+    assert.equal(calls, delays.length + 3)
+    watch.dispose()
+  }
+})
+
+void test('explicit detach cancels a scheduled snapshot retry', async (t: TestContext) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  let calls = 0
+  const watch = observe(
+    () => 'bound',
+    async () => (++calls === 1 ? 'Biff unavailable. Reconnecting…' : 'Run /biff/connect first.'),
+  )
+  await watch.refresh()
+  assert.equal(watch.text(), 'Biff unavailable. Reconnecting…')
+  await watch.refresh(true)
+  assert.equal(watch.text(), '/biff/connect')
+  t.mock.timers.tick(60000)
+  assert.equal(calls, 2)
+  watch.dispose()
+})
 
 void test('change events refresh only the active session and unsubscribe on disposal', () => {
   let notify: (event: { data: { sessionID: string } }) => void = () => assert.fail('No change listener')
@@ -61,7 +113,7 @@ void test('a change event recovers an unavailable footer after either transport 
       watch.refresh,
     )
     await watch.refresh()
-    assert.equal(watch.text(), 'Biff unavailable')
+    assert.equal(watch.text(), 'Biff unavailable. Reconnecting…')
     notify({ data: { sessionID: 's1' } })
     await new Promise((resolve: (value: unknown) => void) => setImmediate(resolve))
     assert.match(watch.text(), /4 unread/)
@@ -145,7 +197,8 @@ void test('footer shows mailbox metadata only, and clears denied or malformed re
   for (const delivery of ['offline', 'stale', 'push']) {
     assert.ok(footer(JSON.stringify({ ...mailbox, delivery })).includes(delivery))
   }
-  assert.equal(footer('Access denied'), 'Biff access denied')
+  assert.equal(footer('Access denied'), deniedHint)
+  assert.equal(footer('Biff disconnected. Run /biff/connect.'), 'Biff disconnected. Run /biff/connect.')
   assert.equal(footer('Run /biff/connect first.'), '/biff/connect')
   for (const text of ['{}', status.replace('jane', 'bad\\u001b'), status.replace('4', '-2')]) {
     assert.equal(footer(text), 'Biff unavailable')
@@ -172,7 +225,8 @@ void test('returning to a session never lets an older refresh overwrite its new 
   assert.match(watch.text(), /4 unread/)
 })
 
-void test('denied snapshots stop background requests until another explicit action', async () => {
+void test('events cannot bypass permission backoff but explicit actions can', async (t: TestContext) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
   let count = 0
   const watch = observe(
     () => 'bound',
@@ -181,9 +235,18 @@ void test('denied snapshots stop background requests until another explicit acti
   await watch.refresh()
   await watch.refresh()
   assert.equal(count, 1)
-  assert.equal(watch.text(), 'Biff access denied')
-  await watch.refresh(true)
+  assert.equal(watch.text(), deniedHint)
+  const hints = watch
+    .rows('sidebar', 32)
+    .flat()
+    .map((part: Segment) => part.text.trim())
+  assert.match(hints.join(' '), /Check permissions/)
+  const recovery = watch.refresh(true)
+  void watch.refresh()
+  await recovery
   assert.match(watch.text(), /4 unread/)
+  t.mock.timers.tick(60000)
+  assert.equal(count, 2)
 })
 
 void test('an explicit recovery after denial can retry a dropped snapshot', async (t: TestContext): Promise<void> => {
@@ -230,8 +293,9 @@ void test('a denial while viewing another tab revokes the old preview', async ()
   await pending
   key = 'a'
   await watch.refresh()
-  assert.equal(watch.text(), 'Biff access denied')
+  assert.equal(watch.text(), deniedHint)
   assert.doesNotMatch(JSON.stringify(watch.rows('sidebar', 32)), /Old preview|online/)
+  watch.dispose()
 })
 
 void test('sidebar shows only session totals, with a single compact fallback', () => {
