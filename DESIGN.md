@@ -12853,6 +12853,31 @@ If the relay stays unavailable, Biff refuses the next send explicitly and
 preserves the queue in order. This bounds the outgoing backlog copied into
 a held reply. Reading Talk retries the queued sends.
 
+## DES-156: Keep user choices independent of live connections
+
+OpenCode saves an authorized connection request before dialing. A matching
+terminal credential can migrate a paired mailbox from an older installation.
+The checkout preference can create a separate mailbox for a new session;
+it cannot claim a different owner's mailbox. Wake and notification choices
+belong to the paired session. A new run rechecks authorization, and a
+disconnect pauses those effects without changing the choices.
+
+Pi associates the choice with the session and working directory. It stores
+the confirmed mailbox ID separately from the process that owns it. The
+next process checks for a live owner before recovery. A failed write cannot
+serve as a connectivity probe: only connection setup and safe reads retry.
+
+The relay keeps one subscription owner through reconnection. Biff rechecks
+notification state and pending work after a failure. Backoff caps the wait
+between attempts. A failed preference write retries the latest value, never
+the toggle that produced it. An explicit off stops the effect immediately.
+
+We rejected clearing preferences on disconnect or reload. Those events
+carry no evidence that the user changed their mind. We also rejected
+replaying an uncertain notification submission, which could spend another
+model turn. The installed restart test checks both wake choices and confirms
+that a detached terminal stays disconnected.
+
 We rejected replaying a drain because it can also send queued lines or
 accept an invitation. Keeping the result avoids repeating those effects.
 Ordinary reads still drain immediately unless the same session has an

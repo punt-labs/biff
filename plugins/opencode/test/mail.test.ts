@@ -507,6 +507,41 @@ void test('a disconnected mailbox stays disconnected for agent calls and remembe
   ])
 })
 
+void test('a tool notification change replaces the terminal setting on reconnect', async (): Promise<void> => {
+  const { host, run, service, key, commands } = fixture()
+  await run(connect)
+  await run({ ...connect, verb: 'mesg', message: 'n' })
+  await service.call('a', 'mesg', { enabled: true }, host.stop)
+  await sessions(host).run(connect, host.stop, key)
+  assert.deepEqual(commands.at(-2), ['mesg', { value: 'y' }])
+})
+
+void test('wake off cancels immediately and retries a failed save until it sticks', async (t: import('node:test').TestContext): Promise<void> => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const { host, run, service, key, attached } = fixture()
+  await run(connect)
+  await run({ ...connect, verb: 'wake', message: 'on' })
+  const save = host.set
+  let attempts = 0
+  host.set = async (id: string, value: Parameters<SessionHost['set']>[1]): Promise<void> => {
+    if (++attempts < 3) throw Error('disk full')
+    await save(id, value)
+  }
+  const result = await run({ ...connect, verb: 'wake', message: 'off' })
+  assert.match(result.text, /retrying/i)
+  assert.equal(service.consent('a', required(attached[0]).id), undefined)
+  for (const delay of [500, 1000]) {
+    t.mock.timers.tick(delay)
+    await new Promise<void>((resolve: () => void): void => {
+      setImmediate(resolve)
+    })
+  }
+  assert.equal(attempts, 3)
+  const restarted = sessions(host)
+  await restarted.run(connect, host.stop, key)
+  assert.equal(restarted.consent('a', required(attached[0]).id), undefined)
+})
+
 void test('a preference write failure cannot leave wake and retries active after detach', async (): Promise<void> => {
   const { service, run, host, key, attached } = fixture()
   await run(connect)

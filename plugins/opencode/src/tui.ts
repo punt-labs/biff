@@ -11,6 +11,9 @@ const panelName = 'biff.mail'
 const menu = [
   ['', 'panel', 'Open keyboard panel'],
   ['', 'toggle', 'Toggle Biff sidebar section'],
+  ['', 'wake-on', 'Turn on automatic wake'],
+  ['', 'wake-off', 'Turn off automatic wake'],
+  ['', 'disconnect', 'Disconnect Biff and stop reconnecting'],
   ...actions,
 ] as const
 
@@ -93,6 +96,8 @@ export default Plugin.define({
       show?: (text: string) => boolean,
       cancel?: AbortSignal,
     ): Promise<void> {
+      if (verb === 'wake-on' || verb === 'wake-off') return run('wake', verb.slice(5), show, cancel)
+      if (verb === 'disconnect') return run('detach', '', show, cancel)
       const sessionID = current()
       if (!sessionID) return notice('Open an existing session first.')
       if (verb === 'toggle') {

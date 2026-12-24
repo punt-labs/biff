@@ -18,6 +18,63 @@ const choices = z.strictObject({
   disconnected: z.boolean().optional(),
 })
 type Choices = z.infer<typeof choices>
+const saveWarning = 'Retrying automatically. A restart before saving may restore the old setting.'
+
+// Retry only assignments, never an action such as a toggle, send or model turn.
+class Preferences<T> {
+  private readonly writes = new Map<string, { value: T; timer?: ReturnType<typeof setTimeout> }>()
+  private readonly tails = new Map<string, Promise<void>>()
+  private readonly persist: (key: string, value: T) => Promise<unknown>
+  private readonly lifetime: AbortSignal
+
+  constructor(stop: AbortSignal, persist: (key: string, value: T) => Promise<unknown>) {
+    this.persist = persist
+    this.lifetime = stop
+    stop.addEventListener(
+      'abort',
+      (): void => {
+        for (const write of this.writes.values()) clearTimeout(write.timer)
+        this.writes.clear()
+      },
+      { once: true },
+    )
+  }
+
+  pending(key: string): T | undefined {
+    return this.writes.get(key)?.value
+  }
+
+  save(key: string, value: T): Promise<void> {
+    clearTimeout(this.writes.get(key)?.timer)
+    const write: { value: T; timer?: ReturnType<typeof setTimeout> } = { value }
+    this.writes.set(key, write)
+    const attempt = async (delay: number): Promise<void> => {
+      const apply = async (): Promise<void> => {
+        if (this.writes.get(key) !== write || this.lifetime.aborted) return
+        await this.persist(key, value)
+        if (this.writes.get(key) === write) this.writes.delete(key)
+      }
+      const tail = (this.tails.get(key) ?? Promise.resolve()).then(apply, apply)
+      this.tails.set(key, tail)
+      try {
+        await tail
+      } catch (error) {
+        if (this.writes.get(key) === write && !this.lifetime.aborted) {
+          write.timer = setTimeout((): void => {
+            void attempt(Math.min(30000, delay * 2)).catch((): void => {
+              /* attempt scheduled the next retry. */
+            })
+          }, delay)
+          write.timer.unref?.()
+        }
+        throw error
+      } finally {
+        if (this.tails.get(key) === tail) this.tails.delete(key)
+      }
+    }
+    return attempt(500)
+  }
+}
 type Record = z.infer<typeof record>
 type Host = {
   cwd: string
@@ -62,6 +119,7 @@ type Delivery = {
 const batch = z.array(z.object({ id: z.uuid() })).min(1)
 type TerminalReply = { text: string; unsaved?: boolean; display?: { receipt: string; messageID: string } }
 export interface Sessions {
+  canResume(profile: string): Promise<boolean>
   displayed(id: string, token: string, receipt: string, signal: AbortSignal): Promise<boolean>
   connection(id: string, generation: string, signal: AbortSignal): Promise<{ port: number; binding: string }>
   current(id: string, generation: string): boolean
@@ -95,8 +153,19 @@ export function sessions(host: Host): Sessions {
   const paused = new Set<string>()
   const mutedWake = new Set<string>()
   const settingsKey = (id: string): string => `preferences:${id}`
+  const preferences = new Preferences<Choices>(host.stop, async (id: string, value: Choices): Promise<void> =>
+    host.set(settingsKey(id), value),
+  )
+  const profiles = new Preferences<boolean>(
+    host.stop,
+    async (profile: string, value: boolean): Promise<boolean | undefined> =>
+      host.preference?.(profile, value),
+  )
+  async function canResume(profile: string): Promise<boolean> {
+    return profiles.pending(profile) ?? (await host.preference?.(profile)) ?? false
+  }
   async function settings(id: string): Promise<Choices | undefined> {
-    return choices.optional().parse((await host.get(settingsKey(id))) ?? undefined)
+    return preferences.pending(id) ?? choices.optional().parse((await host.get(settingsKey(id))) ?? undefined)
   }
   function activate(id: string): void {
     if (!mutedWake.has(id) && !paused.has(id) && !waking.has(id)) waking.set(id, new AbortController())
@@ -235,9 +304,9 @@ export function sessions(host: Host): Sessions {
       }
       signal.throwIfAborted()
       try {
-        await host.preference(profile, false)
+        await profiles.save(profile, false)
       } catch {
-        return 'Could not clear automatic connection. Retry /biff/detach.'
+        return `Automatic connection off. Could not save. ${saveWarning}`
       }
       return 'Automatic connection off. No paired mailbox to end.'
     }
@@ -249,7 +318,7 @@ export function sessions(host: Host): Sessions {
         verb === 'wake'
           ? { wake: action.message ? action.message === 'on' : !desired.wake }
           : { mesg: action.message }
-      await host.set(settingsKey(id), { ...desired, ...change })
+      await preferences.save(id, { ...desired, ...change })
       const state =
         'wake' in change
           ? `Automatic wake ${change.wake ? 'on' : 'off'}`
@@ -268,7 +337,7 @@ export function sessions(host: Host): Sessions {
       !generations.has(id) &&
       (!prior || prior.owner === owner) &&
       profile &&
-      (legacy || (await host.preference?.(profile)))
+      (legacy || (await canResume(profile)))
     if (!prior?.owner && verb !== 'connect' && !resume) return 'Run /biff/connect first.'
     signal.throwIfAborted()
     delivery.paired = !!prior?.owner
@@ -277,9 +346,9 @@ export function sessions(host: Host): Sessions {
       revoke(id)
       delivery.dispatched = true
       try {
-        await host.set(settingsKey(id), { ...desired, wake: false })
+        await preferences.save(id, { ...desired, wake: false })
       } catch {
-        return 'Automatic wake paused. Could not save off. Retry /biff/wake off.'
+        return `Automatic wake off. Could not save. ${saveWarning}`
       }
       return 'Automatic wake off.'
     }
@@ -304,12 +373,12 @@ export function sessions(host: Host): Sessions {
     if (verb === 'connect' || (resume && legacy)) {
       if (profile) {
         try {
-          await host.preference?.(profile, true)
+          await profiles.save(profile, true)
         } catch {
-          warning = '\nBiff could not remember this checkout. Retry /biff/connect.'
+          warning = `\nBiff could not remember this checkout. ${saveWarning}`
         }
       }
-      if (stored?.disconnected) await host.set(settingsKey(id), { ...desired, disconnected: false })
+      if (stored?.disconnected) await preferences.save(id, { ...desired, disconnected: false })
       await host.set(id, saved)
       paused.delete(id)
     }
@@ -345,15 +414,15 @@ export function sessions(host: Host): Sessions {
       generations.delete(id)
       let problem = ''
       try {
-        await host.set(settingsKey(id), { ...desired, disconnected: true })
+        await preferences.save(id, { ...desired, disconnected: true })
       } catch {
-        problem = ' Could not save the disconnect. Retry /biff/detach.'
+        problem = ` Could not save the disconnect. ${saveWarning}`
       }
       if (profile) {
         try {
-          await host.preference?.(profile, false)
+          await profiles.save(profile, false)
         } catch {
-          problem = ' Could not clear automatic connection. Retry /biff/detach.'
+          problem = ` Could not clear automatic connection. ${saveWarning}`
         }
       }
       try {
@@ -368,9 +437,9 @@ export function sessions(host: Host): Sessions {
     delivery.paired = true
     if (verb === 'wake') {
       try {
-        await host.set(settingsKey(id), { ...desired, wake: true })
+        await preferences.save(id, { ...desired, wake: true })
       } catch {
-        return 'Could not save automatic wake. Retry /biff/wake on.'
+        warning = ` Could not save automatic wake. ${saveWarning}`
       }
       delivery.dispatched = true
       mutedWake.delete(id)
@@ -378,10 +447,17 @@ export function sessions(host: Host): Sessions {
       const active = await join(id, saved, signal)
       return (
         'Automatic wake on. Any relay sender can spend model turns. Run /biff/wake off to stop.' +
-        (active ? '' : ' Biff unavailable. Reconnecting…')
+        (active ? '' : ' Biff unavailable. Reconnecting…') +
+        warning
       )
     }
-    if (verb === 'mesg') await host.set(settingsKey(id), { ...desired, mesg: action.message })
+    if (verb === 'mesg') {
+      try {
+        await preferences.save(id, { ...desired, mesg: action.message })
+      } catch {
+        warning = ` Could not save notifications. ${saveWarning}`
+      }
+    }
     const current =
       verb === 'connect' || verb === 'mesg' ? await join(id, saved, signal) : await open(id, saved, signal)
     signal.throwIfAborted()
@@ -430,6 +506,7 @@ export function sessions(host: Host): Sessions {
       .join('\n')
   }
   return {
+    canResume,
     async displayed(id: string, token: string, receipt: string, signal: AbortSignal): Promise<boolean> {
       return serialized(id, async (): Promise<boolean> => {
         const batches = pending.get(id)
@@ -548,7 +625,20 @@ export function sessions(host: Host): Sessions {
           await host.set(id, saved)
         }
         const { client } = await open(id, saved, signal)
-        return client.call(name, args, signal)
+        const result = await client.call(name, args, signal)
+        if (name === 'mesg' && !result.isError && typeof args.enabled === 'boolean' && saved.owner) {
+          const prior = await settings(id)
+          try {
+            await preferences.save(id, {
+              ...(prior?.owner === saved.owner ? prior : {}),
+              owner: saved.owner,
+              mesg: args.enabled ? 'y' : 'n',
+            })
+          } catch {
+            result.content.push({ type: 'text', text: `Could not save notifications. ${saveWarning}` })
+          }
+        }
+        return result
       })
     },
     async run(
