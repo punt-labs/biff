@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
+import json
 from collections import deque
 from dataclasses import dataclass
 from functools import partial
 from typing import TYPE_CHECKING, Self, final
 from uuid import uuid4
 from weakref import WeakKeyDictionary, WeakValueDictionary
-
-from pydantic_core import to_json
 
 from biff.daemon.domain.read_batch import ReadBatcher
 from biff.daemon.domain.refusal import RefusalError
@@ -234,14 +233,19 @@ class ReadMethod:
                     del self._pending[reader.session]
 
 
+def _encode(value: JsonValue) -> str:
+    """Encode validated wire data without converting unknown objects to text."""
+    return json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+
+
 def _talk_pages(payload: dict[str, JsonValue]) -> deque[dict[str, JsonValue]]:
     """Keep ordinary replies intact and page oversized terminal text without loss."""
-    if len(to_json(payload)) <= READ_BUDGET_BYTES:
+    if len(_encode(payload).encode("utf-8")) <= READ_BUDGET_BYTES:
         return deque([{**payload, "batch_id": str(uuid4())}])
     # Reserve half the payload for each stream. Raw controls can expand to
     # six bytes. Already encoded JSON has no raw controls (four bytes at most).
     text = str(payload["text"])
-    encoded = to_json(payload["data"]).decode()
+    encoded = _encode(payload["data"])
     total = max(_page_count(text, 6), _page_count(encoded, 4))
     pages: deque[dict[str, JsonValue]] = deque()
     for index in range(total):

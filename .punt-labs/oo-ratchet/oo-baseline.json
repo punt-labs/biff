@@ -2361,10 +2361,10 @@
   },
   "packages/punt-biff-daemon/src/biff/daemon/operations/read_method.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 2.0,
+    "avg_params": 1.93,
     "max_complexity": 4.0,
-    "avg_complexity": 2.71,
-    "module_size": 202.0,
+    "avg_complexity": 2.6,
+    "module_size": 204.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
