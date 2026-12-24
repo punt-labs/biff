@@ -15,7 +15,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
-      - uses: DavidAnson/markdownlint-cli2-action@899776199ce462dca5349b1d4892059c56d45d3a # v22
+      - uses: DavidAnson/markdownlint-cli2-action@9686803eeb59c960492a8941c3ce8b1f26b48ea5 # v22
         with:
           globs: "**/*.md"
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
