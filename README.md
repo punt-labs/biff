@@ -509,9 +509,15 @@ Run `biff status` or `biff doctor` to see which marker decided activation.
 
 ### Devin
 
-Install directly with `devin plugins install punt-labs/biff#plugins/devin --local`.
-If you installed the previous local source, remove it first with
-`devin plugins remove biff --local`. Updating alone keeps the original URL.
+Run `biff install --plugins devin` for a local installation. If you used the
+previous source, reinstall with the tool that installed it. Updating alone
+keeps the original URL.
+
+- **Biff-managed:** Before upgrading Biff, run `biff uninstall --plugins devin`
+  with the old CLI to clear the registration and its receipt. Then upgrade
+  Biff, run `biff install --plugins devin` and verify with `biff doctor`.
+- **Installed directly with Devin locally:** Run `devin plugins remove biff --local`,
+  then `devin plugins install punt-labs/biff#plugins/devin --local`.
 
 The [Devin plugin](https://github.com/punt-labs/biff/tree/main/plugins/devin)
 connects to biffd through `mcp-proxy` over WebSocket, the same transport
