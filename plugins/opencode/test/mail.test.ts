@@ -134,6 +134,23 @@ void test('Talk holds a stable batch across interruption and rechecks Talk permi
   assert.deepEqual(checked, ['talk_read', 'read'])
   assert.equal(state.confirmed, 2)
 })
+void test('a failed Talk receipt leaves another displayed copy eligible to confirm', async () => {
+  const { run, host, state, service, key } = fixture()
+  await run(connect)
+  host.record = async (): Promise<void> => {
+    /* Both views accepted the batch. */
+  }
+  const talk = { ...connect, verb: 'talk_read' } as const
+  const first = required((await run(talk)).display)
+  const second = required((await run(talk)).display)
+  state.failAck = true
+  assert.equal(await service.displayed('a', key, first.receipt, host.stop), false)
+  state.failAck = false
+  assert.equal(await service.displayed('a', key, second.receipt, host.stop), true)
+  assert.equal(await service.displayed('a', key, first.receipt, host.stop), false)
+  assert.equal(state.confirmed, 2)
+})
+
 void test('saving history alone does not acknowledge a read before terminal confirmation', async () => {
   const { run, host, state, service, key } = fixture()
   await run(connect)

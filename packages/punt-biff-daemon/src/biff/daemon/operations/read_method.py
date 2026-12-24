@@ -194,7 +194,15 @@ class ReadMethod:
             data = payload["data"]
             if isinstance(data, dict) and any(
                 data.get(k)
-                for k in ("messages", "invites", "reports", "dropped", "ended")
+                for k in (
+                    "messages",
+                    "invites",
+                    "reports",
+                    "dropped",
+                    "ended",
+                    "waiting",
+                    "lines",
+                )
             ):
                 pages = _talk_pages(payload)
                 self._pending[session] = (run, pages)

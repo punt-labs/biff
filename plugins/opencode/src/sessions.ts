@@ -361,9 +361,10 @@ export function sessions(host: Host): Sessions {
             held.expires <= Date.now()
           )
             return false
+          batches.delete(receipt)
+          await held.confirm()
           for (const [key, item] of batches)
             if (item.verb === held.verb && item.messageID === held.messageID) batches.delete(key)
-          await held.confirm()
           return true
         } catch {
           return false

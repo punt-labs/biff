@@ -606,6 +606,22 @@ async def _read_text(who: DaemonClient) -> str:
     )
 
 
+async def test_oversized_waiting_line_can_be_confirmed(
+    pair: _Pair, bus: TalkBus, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await pair.connect()
+    bus.refused_types = {"message"}
+    for i in range(4):
+        await pair.kai.request("talk", to=pair.eric_at, message=f"{i}" + "界" * 500)
+    assert bus.refusals
+    monkeypatch.setattr("biff.daemon.operations.read_method.READ_BUDGET_BYTES", 2048)
+    monkeypatch.setattr("biff.daemon.operations.request_answerer.MAX_FRAME_BYTES", 4096)
+    held = await pair.kai.request_held("talk_read", hold=True)
+    assert _data(held.result)["index"] == 1
+    assert await pair.kai.request("talk_read", hold=True) == held.result
+    assert _data(await pair.kai.request("talk_read", hold=True))["index"] == 2
+
+
 async def test_an_opening_line_the_accept_could_not_send_goes_with_the_next_read(
     pair: _Pair, bus: TalkBus
 ) -> None:
