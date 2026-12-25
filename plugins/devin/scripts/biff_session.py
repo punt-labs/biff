@@ -149,6 +149,7 @@ def check_record(path: Path, root: Path, *, prompt_session: str = "") -> str:
     private_dir(Path.home(), ".punt-labs", "biff", "devin")
     sid = record_id(path, root)
     if not 0 <= time.time() - path.lstat().st_mtime < MAX_AGE:
+        revoke_wake(path)
         if prompt_session == sid:
             prompt_notice(
                 "Biff session expired. Ask the operator to restart Devin and "
@@ -279,6 +280,10 @@ def wake_path(path: Path) -> Path:
     return path.with_suffix(".wake")
 
 
+def run_id(path: Path) -> str:
+    return str(int(path.name, 16))
+
+
 def revoke_wake(path: Path) -> None:
     try:
         wake_path(path).unlink()
@@ -292,15 +297,20 @@ def wake_granted(path: Path, root: Path, sid: str) -> bool:
         record = json.loads(raw, object_pairs_hook=unique)
     except (OSError, RefusedError, ValueError, RecursionError):
         return False
+    if not isinstance(record, dict):
+        return False
+    expires_at = record.get("expires_at")
     return (
-        isinstance(record, dict)
-        and record.get("version") == 1
+        record.get("version") == 1
         and record.get("granted") is True
         and record.get("confirmation") == confirmation(path, sid).decode("ascii")
         and record.get("session_id") == sid
-        and record.get("run") == path.name
+        and record.get("run") == run_id(path)
         and record.get("mailbox") == expected_mailbox(sid)
         and record.get("root") == str(root)
+        and isinstance(expires_at, int)
+        and not isinstance(expires_at, bool)
+        and time.time() < expires_at
     )
 
 
@@ -326,9 +336,10 @@ def handle_wake(action: str, root: Path, path: Path, sid: str) -> None:
             "version": 1,
             "confirmation": confirmation(path, sid).decode("ascii"),
             "session_id": sid,
-            "run": path.name,
+            "run": run_id(path),
             "mailbox": mailbox,
             "root": str(root),
+            "expires_at": int(path.lstat().st_mtime) + MAX_AGE,
             "granted": True,
         }
         publish(wake_path(path), json.dumps(record).encode("utf-8"))
@@ -427,17 +438,10 @@ def relay(event: str, home: Path, root: Path, path: Path) -> None:
         if check_record(path, root, prompt_session=prompt_session) != sid:
             raise RefusedError("session id mismatch; restart Devin")
         enabled(root)
-    try:
-        check_profile(home / ".punt-labs/mcp-proxy/devin.toml")
-    except FileNotFoundError as exc:
-        if event != "unread-nudge":
-            raise
-        source = "bundled" if exc.filename == str(PROFILE) else "installed"
-        unavailable(f"missing {source} devin.toml")
-        return
     if event == "unread-nudge":
         check_prompt(home, root, path, sid, wake_command(data.get("prompt")))
         return
+    check_profile(home / ".punt-labs/mcp-proxy/devin.toml")
     send_hook(event, root, path, sid)
 
 
@@ -448,6 +452,20 @@ def check_prompt(
     sid: str,
     wake_cmd: str | None = None,
 ) -> None:
+    if wake_cmd == "off":
+        try:
+            with locked_record(path, root, sid, wait=False):
+                handle_wake("off", root, path, sid)
+        except (BlockingIOError, FileNotFoundError):
+            revoke_wake(path)
+            unavailable("session changing")
+        return
+    try:
+        check_profile(home / ".punt-labs/mcp-proxy/devin.toml")
+    except FileNotFoundError as exc:
+        source = "bundled" if exc.filename == str(PROFILE) else "installed"
+        unavailable(f"missing {source} devin.toml")
+        return
     # SessionEnd must not retire this record while the check is in flight.
     try:
         with locked_record(path, root, sid, wait=False) as age:
@@ -456,6 +474,7 @@ def check_prompt(
                 unavailable("expired session")
             elif prompt_ready(home, path, sid):
                 if wake_cmd is not None:
+                    # /biff:wake never checks or reads mail.
                     handle_wake(wake_cmd, root, path, sid)
                 else:
                     send_hook("unread-nudge", root, path, sid)

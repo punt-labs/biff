@@ -4,7 +4,8 @@ import { closeSync, constants, fstatSync, openSync, readFileSync } from 'node:fs
 
 type Session = Readonly<{ id: string; run: string; mailbox: string }>
 
-export type GrantBinding = Session & Readonly<{ root: string; confirmation?: string; uid?: number }>
+export type GrantBinding = Session &
+  Readonly<{ root: string; confirmation?: string; uid?: number; now?: number }>
 
 export type Snapshot = Session & {
   mark: number
@@ -37,6 +38,8 @@ export function readWakeGrant(grantPath: string, expected: GrantBinding): boolea
       const parsed: unknown = JSON.parse(readFileSync(fd, 'utf8'))
       if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return false
       const record = parsed as Record<string, unknown>
+      const expiresAt = record['expires_at']
+      const now = expected.now ?? Date.now() / 1000
       return (
         record['version'] === 1 &&
         record['granted'] === true &&
@@ -44,6 +47,9 @@ export function readWakeGrant(grantPath: string, expected: GrantBinding): boolea
         record['run'] === expected.run &&
         record['mailbox'] === expected.mailbox &&
         record['root'] === expected.root &&
+        typeof expiresAt === 'number' &&
+        Number.isFinite(expiresAt) &&
+        now < expiresAt &&
         (expected.confirmation === undefined || record['confirmation'] === expected.confirmation)
       )
     } finally {
@@ -68,7 +74,11 @@ export class WakeSession {
     if (!target.id || !target.run || !target.mailbox) throw new Error('Missing binding')
     // Keep the host's private handle separate from the public routing facts.
     this.#owner = target
-    this.#target = Object.freeze({ id: target.id, run: target.run, mailbox: target.mailbox })
+    this.#target = Object.freeze({
+      id: target.id,
+      run: target.run,
+      mailbox: target.mailbox,
+    })
     this.#host = host
   }
 

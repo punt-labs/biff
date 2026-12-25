@@ -1484,18 +1484,21 @@ def test_wake_consent_grant_status_and_immediate_revocation(proxy: Path) -> None
     grant = json.loads(wake_one.read_text())
     assert grant["granted"] is True
     assert grant["session_id"] == "s1"
-    assert grant["run"] == _SEGMENT
+    assert grant["run"] == str(int(_SEGMENT, 16))
     assert grant["root"] == str(root)
 
     # Sibling session remains OFF.
     assert "Wake consent: OFF" in prompt("s2", "/biff:wake", trace_two)
     assert not wake_two.exists()
 
-    # Immediate revocation without restarting Devin.
+    # Immediate revocation works even when mailbox registration is missing.
+    (proxy / _SESSIONS / f"{_SEGMENT}.registration").unlink()
     off_one = prompt("s1", "/biff:wake off")
     assert "Wake consent: OFF" in off_one
     assert "/biff:read" in off_one
     assert not wake_one.exists()
+    _register(proxy, "s1", _SEGMENT)
+    assert _run_hook(proxy, root, session_id="s1").returncode == 0
 
     # Re-grant then SessionEnd clears consent.
     assert "Wake consent: ON" in prompt("s1", "/biff:wake on")
@@ -1567,15 +1570,16 @@ const wakeTwo = {json.dumps(str(wake_two))}
 const root = {json.dumps(str(root))}
 const owner1 = Object.freeze({{
   id: "s1",
-  run: {json.dumps(_SEGMENT)},
+  run: {json.dumps(str(int(_SEGMENT, 16)))},
   mailbox: {json.dumps(grant_one["mailbox"])},
 }})
 const owner2 = Object.freeze({{
   id: "s2",
-  run: {json.dumps(seg_two)},
+  run: {json.dumps(str(int(seg_two, 16)))},
   mailbox: "devin:sibling",
 }})
 const conf1 = {json.dumps(grant_one["confirmation"])}
+const exp1 = {json.dumps(grant_one["expires_at"])}
 
 let now = 1000
 Date.now = () => now
@@ -1611,6 +1615,13 @@ assert.match(s2.status, /^Wake off/)
 assert.equal(
   readWakeGrant(wakeOne, {{ ...owner1, root, confirmation: conf1 }}),
   true,
+)
+assert.equal(
+  readWakeGrant(
+    wakeOne,
+    {{ ...owner1, root, confirmation: conf1, now: exp1 + 1 }},
+  ),
+  false,
 )
 const s1 = new WakeSession(owner1, makeHost(owner1, wakeOne, conf1))
 s1.enable(owner1, new AbortController().signal)

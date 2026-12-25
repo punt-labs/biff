@@ -60,7 +60,9 @@ const cancelled = new WakeSession(owner, {
   ...host,
   pending(signal) {
     return new Promise((_, reject) => {
-      signal.addEventListener('abort', () => reject(signal.reason), { once: true })
+      signal.addEventListener('abort', () => reject(signal.reason), {
+        once: true,
+      })
     })
   },
 })
@@ -157,11 +159,17 @@ try {
     mailbox: owner.mailbox,
     root: dir,
     confirmation: 'one:1:2',
+    expires_at: Math.floor(Date.now() / 1000) + 3600,
   }
   assert.equal(readWakeGrant(grantFile, binding), false, 'missing file fails closed')
   writeFileSync(grantFile, JSON.stringify(validPayload), { mode: 0o600 })
   assert.equal(readWakeGrant(grantFile, binding), true, 'valid 0600 grant accepted')
   assert.equal(readWakeGrant(grantFile, { ...binding, uid: -1 }), false, 'wrong owner rejected')
+  assert.equal(
+    readWakeGrant(grantFile, { ...binding, now: validPayload.expires_at + 1 }),
+    false,
+    'expired grant rejected',
+  )
   assert.equal(
     readWakeGrant(grantFile, { ...owner, root: dir }),
     true,
