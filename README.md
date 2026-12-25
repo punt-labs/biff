@@ -26,7 +26,7 @@ curl -fsSL https://raw.githubusercontent.com/punt-labs/biff/78c7d2e9/install.sh 
 ```
 
 Run the same command to update. The installer sets up the CLI, the background
-service (`biffd`) and plugins for eligible hosts it finds on your `PATH`.
+service (`biffd`) and plugins for supported coding harnesses it finds on your `PATH`.
 It asks before updating shared tools or account plugins. Open a new shell if
 your current one cannot find `biff`.
 
@@ -42,7 +42,7 @@ List active sessions:
 biff who
 ```
 
-Start a new session in your coding tool. Use `/who` in Claude Code,
+Start a new session in your coding harness. Use `/who` in [Claude Code](#claude-code-connection),
 `/biff connect` then `/biff who` in [Pi](#pi), or `/biff/connect` then
 `/biff/who` in [OpenCode](#opencode). OpenCode and [Devin](#devin) require
 agent identities in the checkout. In Devin, verify `/biff:status` before
@@ -69,8 +69,8 @@ or use `devin` for local Devin. The flag overrides `BIFF_PLUGINS` for
 one run. Export `BIFF_PLUGINS` to keep your choice across updates.
 The deprecated `--no-plugin` and `BIFF_NO_PLUGIN=1` mean `--plugins none`.
 
-With no selection, each run checks all eligible hosts again. To add Claude
-Code later, run `biff install --plugins claude`. Omitting a host leaves its
+With no selection, each run checks all eligible harnesses again. To add Claude
+Code later, run `biff install --plugins claude`. Omitting a harness leaves its
 plugin installed. Use `biff uninstall --plugins pi` to remove just Pi.
 
 </details>
@@ -103,7 +103,7 @@ biff doctor
 
 On `main`, a failed plugin check leaves the other plugin, relay and service
 checks running. For a version mismatch, preview the repair for the named
-host. For example:
+harness. For example:
 
 ```bash
 biff install --plugins pi --dry-run
@@ -124,7 +124,7 @@ for prerequisites and release limitations.
 
 - **Claude Code slash commands** --- use `/who`, `/write`, `/read`, `/talk` and `/wall` through Biff's Model Context Protocol (MCP) server
 - **CLI and interactive shell** --- `biff` on its own starts a shell with history, tab completion and live notifications
-- **Agent mailboxes** --- check mail in Devin, OpenCode or Pi and address an individual session as `user:tty`
+- **Mailboxes** --- send mail to an account or one session from the CLI, Claude Code, Devin, OpenCode or Pi
 - **Local by default** --- with no relay configured, your agents on one machine message each other through files under the repo's `.punt-labs/local/biff/relay/`, with no network
 - **Cross-machine presence and messaging** --- choose the shared demo relay, a self-hosted Docker relay or your own NATS server; use TLS for remote connections
 - **Agents and humans in one list** --- agent sessions appear in `/who` next to people, set a `/plan`, and send and receive `/write` and `/talk`
@@ -133,18 +133,43 @@ for prerequisites and release limitations.
 
 ## What It Looks Like
 
-These examples use Claude Code. Session history and live Talk require NATS.
+A **mailbox** holds unread messages for an account or one of its sessions
+in a repository. `/who` lists sessions. Each has a full address such as
+`claude:tests`, where `claude` is the account and `tests` is the session
+name (tty). You won't see a separate row for `claude`.
+
+- **One session:** While `claude:tests` is active, only that session can
+  read mail sent to `claude:tests`. It never reads another live tty's mail.
+- **Any session on the account:** Send to `claude` to leave one shared copy
+  in the destination repository. The first session to confirm receipt takes
+  it. Other sessions won't see it in their next read.
+
+Each read checks both mailboxes. Use the address shown by `who`. Here
+`claude` is the configured agent account and `kai` is a person. A harness
+name alone doesn't tell you the account.
+
+| Where | Check mail | Which session reads it |
+|-------|------------|------------------------|
+| [Claude Code](#claude-code-connection) | `/read` | The Claude Code session connected through MCP |
+| [Devin](#devin) | `/biff:read` | The `devin` session shown by `/biff:status` |
+| [OpenCode](#opencode) | `/biff/read` | The `opencode` session paired with `/biff/connect` |
+| [Pi](#pi) | `/biff read` | The named CLI session Pi creates with `/biff connect` |
+| [Terminal](#named-sessions) | `biff read` | The selected CLI session; use `biff -s review read` to choose `review` |
+
+The examples show Biff's tool results for Claude Code (`> /…`) and terminal
+output (`$ biff …`). Machine names, paths and times are illustrative.
+Session history and live Talk require NATS.
 
 ### See Who's Online
 
 ```text
 > /who
 
-▶  NAME          K    MGR  REPO   IDLE  S  P  HOST
-   kai:tty1                myapp  0m    +  +  m2-mb-air
-   eric:tty2               myapp  1h    +  +  m2-mb-air
-   priya:tty1              myapp  0m    -  +  priya-mbp
-   claude:tty3   [A]  kai  myapp  3m    +  +  m2-mb-air
+▶  NAME           K    MGR  REPO   IDLE  S  P  HOST
+   claude:tests   [A]  kai  myapp  0m    +  +  devbox
+   kai:review               myapp  0m    +  +  devbox
+   claude:tty2    [A]  kai  myapp  0m    +  -  devbox
+   opencode:tty1  [A]  kai  myapp  0m    +  -  devbox
 ```
 
 | Column | Meaning |
@@ -152,33 +177,65 @@ These examples use Claude Code. Session history and live Talk require NATS.
 | `NAME` | Address to use with `/write` and `/talk` (`user:tty`) |
 | `K` | `[A]` marks an agent session; blank for people |
 | `MGR` | On agent rows, the person behind the agent (from `git config user.name`, or the OS user); hidden when no row has a value |
-| `S` | `+` accepting messages, `-` do not disturb (`/mesg n`) |
+| `REPO` | Repository where the session is working |
+| `IDLE` | Time since the session's last tool use |
+| `S` | `+` notifications on, `-` muted (`/mesg n`); mail still arrives |
 | `P` | `+` the session has a plan; `/finger` shows it |
+| `HOST` | Machine running the session |
+| `NPUB` | Abbreviated public key, shown when one is available |
 
 ### Send a Message
 
 ```text
-> /write kai "auth module looks good, just one nit on the error handling"
+> /write kai:review "Ready for review?"
 
-Message sent to kai.
+Message sent to kai:review.
+```
+
+Kai reads the message in the `review` CLI session and replies twice:
+
+```text
+$ biff read
+▶  1 new message
+   FROM          DATE              MESSAGE
+   claude:tests  Fri Dec 25 15:09  Ready for review?
+
+$ biff write claude "Build passed."
+Message sent to claude.
+
+$ biff write claude:tests "Please check reconnects."
+Message sent to claude:tests.
 ```
 
 ### Check Your Inbox
+
+Back in Claude Code, `claude:tests` reads first and sees both replies:
+
+```text
+> /read
+
+▶  2 new messages
+   FROM        DATE              MESSAGE
+   kai:review  Fri Dec 25 15:09  Build passed.
+   kai:review  Fri Dec 25 15:09  Please check reconnects.
+```
+
+Now `claude:tty2` sees neither reply. If it had read first, it would have
+seen only `Build passed.` and left `Please check reconnects.` for `claude:tests`.
+
+When a session ends, Biff can forward its unread mail to the account.
+If you write to an inactive tty and Biff can locate the account, it tells
+you where it delivered the message:
+
+```text
+$ biff write claude:gone "Please check reconnects."
+gone has no active session; delivered to claude's mailbox in myapp (their next session there will see it).
+```
 
 On the local relay, one session can read shared mail while another
 confirms a different batch. Biff reserves each shared message for up
 to 30 seconds while the first reader confirms receipt. If confirmation
 fails, the message can appear again. Directed mail stays separate.
-
-```text
-> /read
-
-▶  3 new messages
-   FROM        DATE              MESSAGE
-   kai:tty1    Sat Feb 15 14:01  hey, ready for review?
-   eric:tty2   Sat Feb 15 13:45  pushed the fix for the flaky test
-   priya:tty1  Sat Feb 15 12:30  can you look at the migration script?
-```
 
 <details>
 <summary>More examples: /finger, /plan, /last, /wall, /talk, /mesg</summary>
@@ -188,31 +245,37 @@ fails, the message can appear again. Directed mail stays separate.
 ```text
 > /finger kai
 
-▶  Login: kai                              Messages: on
-   On since Sat Feb 15 14:01 (UTC) on tty1, idle 0:03
-   Host: m2-mb-air  Dir: /Users/kai/code/myapp
+▶  Login: kai                            Messages: on
+   On since Fri Dec 25 15:09 (UTC) on review, idle 0:00
+   Launched by: kai
+   Host: devbox  Dir: "/home/kai/myapp"
    Plan:
-    refactoring auth module
+    "Reviewing the auth fix"
 ```
 
-When the repo has ethos team data (`.punt-labs/ethos/teams/*.yaml`), `/finger` also shows the agent's role (a `Roles:` block when it has several). For an agent, `Launched by:` names the OS user who started it:
+`Launched by:` names the OS user who started the session. If the repository
+has ethos team data (`.punt-labs/ethos/teams/*.yaml`), `/finger` also shows
+the agent's role, such as `coo (engineering) — reports to ceo (jfreeman)`,
+or a `Roles:` block for several roles. Here's the CLI output without team data:
 
 ```text
-> /finger claude
-
-▶  Login: claude [agent]                   Messages: on
-   Role: coo (engineering) — reports to ceo (jfreeman)
-   On since Sat Feb 15 14:01 (UTC) on tty2, idle 0:03
+$ biff finger claude
+▶  Login: claude [agent]                 Name: "claude"
+   Messages: on
+   On since Fri Dec 25 15:09 (UTC) on tests, idle 0:00
    Launched by: kai
-   No Plan.
+   Host: devbox  Dir: "/home/kai/myapp"
+   Plan:
+    "Checking reconnects"
 ```
 
 ### Set Your Status
 
 ```text
-> /plan "debugging the websocket reconnect logic"
+> /plan "Checking reconnects"
 
-Plan: debugging the websocket reconnect logic
+Plan:
+   Checking reconnects
 ```
 
 For an issue in beads, Linear, Jira or GitHub Issues, write the ID and its title as `ID: title`; biff publishes the plan as written:
@@ -220,7 +283,8 @@ For an issue in beads, Linear, Jira or GitHub Issues, write the ID and its title
 ```text
 > /plan "PL-2211: remove the Lux beads hint"
 
-Plan: PL-2211: remove the Lux beads hint
+Plan:
+   PL-2211: remove the Lux beads hint
 ```
 
 When the agent moves an issue to in progress, biff reminds it to set that plan:
@@ -231,32 +295,38 @@ the tracker's tool that gives the title. A failed call never reminds.
 
 ### Session History
 
+This example uses a separate NATS run with three sessions.
+
 ```text
 > /last
 
-▶  NAME       REPO   HOST       LOGIN             LOGOUT            DURATION
-   kai:tty3   myapp  m2-mb-air  Sat Feb 22 14:01  still logged in   -
-   kai:tty2   myapp  m2-mb-air  Sat Feb 22 11:30  Sat Feb 22 13:58  2:28
-   eric:tty1  myapp  m2-mb-air  Sat Feb 22 09:15  Sat Feb 22 12:45  3:30
+▶  NAME           REPO   HOST    LOGIN             LOGOUT           DURATION
+   kai:tty1       myapp  devbox  Fri Dec 25 15:08  still logged in  -
+   opencode:tty1  myapp  devbox  Fri Dec 25 15:08  still logged in  -
+   claude:tty1    myapp  devbox  Fri Dec 25 15:08  still logged in  -
 ```
+
+The login records show the original names, before Kai and Claude renamed
+their sessions `review` and `tests`. Use `/who` for current addresses.
 
 ### Broadcast to the Team
 
 ```text
-> /wall "release freeze --- do not push to main" 2h
+> /wall "Release freeze" 2h
 
-Wall posted (2h):
-   release freeze --- do not push to main
+Wall posted (1h 59m):
+   Release freeze
 ```
 
-Teammates with the biff status bar installed see `WALL: release freeze` in bold red until the wall expires.
+Biff shows the time remaining. Teammates with the Biff status bar installed
+see the sender and announcement in bold red until the wall expires.
 
 ### Talk in Real Time
 
 ```text
-> /talk kai "can you review PR #42?"
+> /talk kai:review "Can you review PR #42?"
 
-Invite sent to kai. Your first line goes to them when they accept; talk_read shows replies.
+Invite sent to kai:review. Your first line goes to them when they accept; talk_read shows replies.
 ```
 
 Talk works like BSD `talk`: you send an invite, and the conversation starts when the other side accepts. Either side can end the conversation.
@@ -265,7 +335,7 @@ Talk has no offline mailbox. During a relay outage, Biff keeps up to 100 unsent 
 
 In a terminal, `biff talk user:tty` (or `talk user:tty` in the `biff` shell) opens the same conversation: it invites, or accepts an invite, and then you type lines and `end` hangs up. biffd holds the conversation, so it needs a NATS relay; on the local relay `biff talk` says so and exits 1.
 
-Agent sessions in Claude Code receive talk invites and messages too: `/talk claude:tty3` reaches an agent. Biff does not interrupt an agent; the agent sees the invite on its next turn. Run `/read 1m` in the agent's session to have it check every minute, or `/read` to check now. See [Agent Workflow](docs/guides/AGENT_WORKFLOW.md#real-time-agent-conversation) for details.
+Agent sessions in Claude Code receive Talk invites and messages too: `/talk claude:tests` reaches the agent above. With [Channels](#channels-claude-code), Claude Code can receive an invitation as an event. Otherwise, run `/read 1m` in the agent's session to have it check every minute, or `/read` to check now. See [Agent Workflow](docs/guides/AGENT_WORKFLOW.md#real-time-agent-conversation) for details.
 
 ### Mute Notifications
 
@@ -275,7 +345,8 @@ Agent sessions in Claude Code receive talk invites and messages too: `/talk clau
 is n
 ```
 
-Your status bar shows `(n)` instead of the unread count. Messages still arrive; `/mesg y` or `/read` shows them.
+Your status bar shows `(n)` instead of the unread count. Messages still arrive.
+Use `/read` to check now or `/mesg y` to resume notifications.
 
 </details>
 
@@ -287,8 +358,8 @@ Your status bar shows `(n)` instead of the unread count. Messages still arrive; 
 |---------|--------|--------------|
 | `/who` | BSD `who` | List active sessions |
 | `/finger user` | BSD `finger` | Show a user's sessions, status and plan |
-| `/write user "text"` | BSD `write` | Send a message |
-| `/read [duration \| n \| status]` | BSD `from` | Check your inbox; a duration such as `5m` checks on that interval, `n` stops, `status` shows the interval |
+| `/write user "text"` | BSD `write` | Send to an account, or use `user:tty` for one session |
+| `/read [duration \| n \| status]` | BSD `from` | Check this session's mail, shared account mail and Talk; a duration such as `5m` checks on that interval, `n` stops, `status` shows the interval |
 | `/plan "text"` | BSD `.plan` | Set your status line |
 | `/tty name` | BSD `tty` | Name the current session |
 | `/last [user] [count]` | BSD `last` | Show session login/logout history |
@@ -311,14 +382,14 @@ for the exception to this rule.
 | `biff` | Start the interactive shell |
 | `biff who` | List active sessions |
 | `biff finger kai` | Show what kai is working on |
-| `biff write kai "review the PR"` | Send a message |
-| `biff read` | Check your inbox |
+| `biff write kai "review the PR"` | Send to Kai's account; use `kai:review` for the `review` session |
+| `biff read` | Check the selected CLI session's mail and shared account mail |
 | `biff plan "debugging websocket reconnect"` | Set your status (`--clear` removes it) |
 | `biff last kai --count 10` | NATS session history, optionally filtered by user (default 25 entries) |
 | `biff wall "deploy freeze" --duration 2h` | Broadcast to the team |
 | `biff wall` | Show the active wall |
 | `biff wall --clear` | Remove the active wall |
-| `biff mesg off` | Go do-not-disturb (`on` to accept messages again; `y`/`n` also work) |
+| `biff mesg off` | Mute notifications (`on` to resume; `y`/`n` also work) |
 | `biff tty dev` | Name this session `dev` |
 | `biff status` | Connection state and unread count |
 | `biff watch` | Print one JSON line per arrival (unread count, mail, wall) until interrupted |
@@ -388,24 +459,25 @@ capture. Any off switch wins.
 Run `biff` with no arguments:
 
 ```text
-biff <version> — kai:tty1
+biff 1.31.0 — kai:review
 Commands: finger, last, mesg, plan, read, status, tty, wall, who, write, talk, timestamps, exit
 
-kai:tty1 ▶ who
-▶  NAME       K  REPO   IDLE  S  P  HOST
-   kai:tty1      myapp  0m    +  +  m2-mb-air
-   eric:tty2     myapp  1h    +  +  m2-mb-air
-kai:tty1 ▶ timestamps on
+kai:review ▶ who
+▶  NAME           K    MGR  REPO   IDLE  S  P  HOST
+   kai:review               myapp  0m    +  +  devbox
+   claude:tests   [A]  kai  myapp  0m    +  +  devbox
+   opencode:tty1  [A]  kai  myapp  0m    +  -  devbox
+kai:review ▶ timestamps on
 Timestamps on.
-kai:tty1 ▶ talk eric
-Waiting for eric:tty2 to respond... (type 'end' to cancel)
-Connected to eric:tty2. Type 'end' to return to REPL.
+kai:review ▶ talk claude:tests
+Waiting for claude:tests to respond... (type 'end' to cancel)
+Connected to claude:tests. Type 'end' to return to REPL.
 
-kai:tty1 ▶ can you look at the auth fix?
-[14:32] eric:tty2 ▶ on it now
-kai:tty1 ▶ end
-Talk with eric:tty2 ended.
-kai:tty1 ▶ exit
+kai:review ▶ Can you check the auth fix?
+▶  [15:11] claude:tests  Checking now.
+kai:review ▶ end
+Talk with claude:tests ended.
+kai:review ▶ exit
 ```
 
 The shell logs your session in and out, keeps your presence current, and prints wall broadcasts and new-message alerts while you sit at the prompt. It has line editing, history (kept in `~/.punt-labs/biff/repl_history`) and tab completion. `timestamps on` / `timestamps off` adds a local `[HH:MM]` stamp to incoming talk messages for the current shell only.
@@ -417,7 +489,7 @@ Commands from one shell share one durable session with one `ttyN`: the session, 
 | Command | What it does |
 |---------|--------------|
 | `biff session new --tty main` | Create `main` and make it the default; fails if the name is taken |
-| `biff session ls` | Show this host's CLI sessions with name, user, repository, state and ID |
+| `biff session ls` | Show this machine's CLI sessions with name, user, repository, state and ID |
 | `biff session use main` | Select `main` as this repository's default without attaching |
 | `biff -s main write kai "hi"` | Run one command as `main` |
 | `biff session end main` | End the session and forward unread mail to your user mailbox |
@@ -489,7 +561,11 @@ peers:
 
 The `peers:` key makes `/who`, `/write` and `/finger` reach sessions in other repos. `orgs` finds repos with active sessions; `repos` lists repos that are always visible. Both are optional.
 
-Mail is kept per repo, and `read` drains the mailbox of the repo you run it in. So `/write user` (no tty) delivers to the repo where that user has a session: yours if they have one here, otherwise their most recently used repo among those visible. A user with no session in any visible repo gets it in your repo's mailbox.
+Mail stays in the destination repository. A read checks only that repository's
+mail for your session and account. For `/write user` (no tty), Biff prefers
+your repository if the recipient has a session here. Otherwise it uses their
+most recently used visible repository. With no visible session, Biff leaves
+the message for that account in your repository.
 
 Put per-user relay credentials (a token, NKeys seed or credentials file path) in the gitignored `.punt-labs/biff/config.local.yaml`, never in the committed file. See [Installing](docs/guides/INSTALLING.md) for the schema, [relay configuration](docs/guides/INSTALLING.md#relay-configuration) to choose the demo relay, the Docker relay or your own NATS server, and [environment-variable relay overrides](docs/guides/INSTALLING.md#environment-variable-relay-overrides-ci-containers-systemd) for the five `BIFF_RELAY_*` variables used in CI and containers.
 
@@ -510,9 +586,9 @@ with `BIFF_RELAY_*` overrides.
 
 ### Installation and Repository Activation
 
-- **`biff install`** (once per machine) provisions Biff and biffd without enabling any repo. With no eligible hosts, it installs the CLI and service only. The Claude Code plugin provides the MCP server, slash commands and Claude Code hooks for your user account.
-  - Run `biff install --dry-run` to see detected hosts, versions and prerequisites. Biff checks executables on `PATH`. Set `BIFF_CLAUDE_BIN`, `BIFF_DEVIN_BIN`, `BIFF_PI_BIN` or `BIFF_OPENCODE_BIN` to override a path. Overrides still undergo identity and version checks.
-  - Choose a comma-separated subset of `claude,devin,pi,opencode` with `--plugins`, or use `--plugins none` (legacy alias: `--no-plugin`). Omitting a host leaves it installed. A later plain install detects all eligible hosts again, including those removed with a selective uninstall.
+- **`biff install`** (once per machine) provisions Biff and biffd without enabling any repo. With no eligible harnesses, it installs the CLI and service only. The Claude Code plugin provides the MCP server, slash commands and Claude Code hooks for your user account.
+  - Run `biff install --dry-run` to see detected harnesses, versions and prerequisites. Biff checks executables on `PATH`. Set `BIFF_CLAUDE_BIN`, `BIFF_DEVIN_BIN`, `BIFF_PI_BIN` or `BIFF_OPENCODE_BIN` to override a path. Overrides still undergo identity and version checks.
+  - Choose a comma-separated subset of `claude,devin,pi,opencode` with `--plugins`, or use `--plugins none` (legacy alias: `--no-plugin`). Omitting a harness leaves its plugin installed. A later plain install detects all eligible harnesses again, including those removed with a selective uninstall.
   - An unavailable explicit request stops installation before service or plugin changes. Automatic discovery skips unavailable binaries, signed-out Devin and disabled or managed integrations. A conflicting installation requires manual reconciliation.
   - Devin uses `--devin-scope local` by default. The shipped policy blocks `--devin-scope cloud`.
   - After an interruption, run `biff install --recover`. Inspect native packages and the user service separately. See [recovery instructions](docs/guides/INSTALLING.md).
@@ -593,7 +669,7 @@ The start hook records the physical checkout and session ID under
 `DEVIN_TRACEPARENT` to find its record. It waits up to ten seconds for
 startup confirmation and checks the run and mailbox before starting
 `mcp-proxy --config devin`. Missing, conflicting or unsafe state stops
-the launch even when the host skips the tool check. Disabling Biff blocks
+the launch even when the harness skips the tool check. Disabling Biff blocks
 new work but still lets a matching end hook close the session. After
 24 hours, a matching prompt reports expiry without checking mail.
 Restart Devin and verify the mailbox. A matching end hook can only
@@ -715,14 +791,14 @@ address. Use `write *` to cover all recipients.
 Each agent session has its own address. The agent uses the Model Context
 Protocol (MCP) to call Biff. Terminal commands run immediately. Anyone with
 access to the OpenCode history can see commands and results, including mail
-and Talk. Your shell's default mailbox stays separate.
+and Talk. Connecting leaves your shell's default CLI session unchanged.
 
 The [release plugin](https://github.com/punt-labs/biff/blob/78c7d2e9/plugins/opencode/README.md)
 uses `/biff/connect` after a reload and resets wake on detach or restart.
 The [plugin on main](plugins/opencode/README.md) remembers the connection
 for this checkout and terminal profile and retries until connected.
 On main, `/biff/detach` or `/biff/disconnect` stops retries and ends the
-current mailbox.
+current Biff session.
 
 On main, if you close the panel or disconnect during a read, repeat `/biff/read` or
 `/biff/talk_read` in the same session. Biff waits for the originating view
@@ -744,10 +820,12 @@ Use `/biff/mesg off` or `/biff/mesg on` to control notifications separately.
 
 ### Pi
 
-Use `/biff connect`, then `/biff status` to check your address. Connecting
-changes the default session for bare CLI calls. Use `biff -s ID` in another
-terminal to select a specific session. `/biff disconnect` ends Pi's session
-without restoring the previous default.
+Pi runs the Biff CLI. `/biff connect` creates a named CLI session under the
+CLI account and makes it the repository default. Check `/biff status` for
+the actual address. A bare `biff read` in another terminal can therefore
+read Pi's mail. Use `biff session ls` and `biff -s ID read` to select your
+own session. `/biff disconnect` ends Pi's session without restoring the
+previous default.
 
 Use `/biff who`, `/biff plan Reviewing tests`, `/biff write kai:tty2 Ready?`
 and `/biff read`. Sending and reading mail require manual commands. The
@@ -758,11 +836,17 @@ remembers your choice for each saved session and working directory.
 ### Other Clients
 
 For Codex or another shell-capable agent, use `biff who`, `biff write`
-and `biff read`. Remove old `biff mcp` entries. A host integrating directly
+and `biff read`. Remove old `biff mcp` entries. A harness integrating directly
 over HTTP must send its own session ID and checkout on each call. Never
 assign one fixed session ID to a shared OpenCode server.
 
 ### Claude Code Connection
+
+The plugin connects each Claude Code session to Biff through MCP in an
+enabled checkout. Use `/who` to find session addresses, `/tty tests` to
+name this one and `/read` to check its mail. A shell command such as
+`biff read` inside Claude Code uses a separate CLI session. It can consume
+shared mail if both sessions use the same account.
 
 The installer supplies MCP Proxy when missing, checks the
 version and validates the Biff wheel's profile offline before
@@ -889,11 +973,11 @@ each line says the check was not sent because it needs the NATS relay.
 `biff install-statusline` adds biff to the end of your existing Claude Code status line; it does not replace it. `biff uninstall-statusline` restores the original.
 
 ```text
-Line 1: your-existing-status | kai:tty1(3)
-Line 2: ▶ WALL: release freeze until 5pm
+myapp | claude:tests(2)
+▶ "kai (review)": Release freeze
 ```
 
-`kai:tty1(0)` means no unread messages, **`kai:tty1(3)`** (bold yellow) means three unread, and `kai:tty1(n)` means messages are off. Line 2 shows the latest `/talk` message (bold yellow), an active wall (bold red), or `▶` when there is nothing to show.
+`claude:tests(0)` means no unread messages, **`claude:tests(2)`** (bold yellow) means two unread, and `claude:tests(n)` means notifications are muted. Line 2 rotates through Talk messages (bold yellow) and active walls (bold red), or shows `▶` when there is nothing to display.
 
 ## Agents Welcome
 
