@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import subprocess
+from collections.abc import Iterator
 from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+from typer.testing import CliRunner
 
-from biff.__main__ import enable
+from biff.__main__ import app, enable
+from biff.cli.daemon_doctor import DaemonDiagnostics
 from biff.cli.runtime import CliInvocation
 from biff.commands.checkout_deployments import GitCheckoutDeployments
 from biff.commands.doctor import _check_ci_workflow  # pyright: ignore[reportPrivateUsage]
@@ -16,6 +19,7 @@ from biff.commands.enablement import RepoEnablement
 from biff.commands.relay_check import LocalRelayCheck
 from biff.daemon.operations.cli_context import CliContext
 from biff.daemon.operations.wall import wall
+from biff.harness.contract import CheckResult
 from biff.relay import LocalRelay
 from biff.wire.marker_paths import Scope
 from biff.wire.models import BiffConfig
@@ -46,13 +50,13 @@ def _install_workflow(repo: Path) -> None:
 
 
 class TestNotifyWarning:
-    def test_installed_workflow_on_the_local_relay_warns(self, tmp_path: Path) -> None:
+    def test_no_config_is_unverified(self, tmp_path: Path) -> None:
         repo = _repo(tmp_path)
         _install_workflow(repo)
         warning = LocalRelayCheck.notify_warning(repo)
         assert warning is not None
         assert "BIFF_RELAY_URL" in warning
-        assert "local relay" in warning
+        assert "unverified" in warning
 
     def test_no_workflow_no_warning(self, tmp_path: Path) -> None:
         assert LocalRelayCheck.notify_warning(_repo(tmp_path)) is None
@@ -161,11 +165,31 @@ class TestNotifyWarningWording:
         assert warning is not None
         assert "allow_env_override" in warning
 
-    def test_the_warning_does_not_claim_to_know_the_repository_variables(
-        self, tmp_path: Path
+    @pytest.mark.parametrize("args", [["doctor"], ["doctor", "--verbose"]])
+    @pytest.mark.parametrize(
+        "config", ["{}", "relay:\n  type: local\n  allow_env_override: true\n"]
+    )
+    def test_doctor_cannot_verify_actions_variables(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        args: list[str],
+        config: str,
     ) -> None:
-        repo = _repo(tmp_path)
+        repo = _repo(tmp_path, config)
         _install_workflow(repo)
-        warning = LocalRelayCheck.notify_warning(repo)
-        assert warning is not None
-        assert "unless" in warning
+        monkeypatch.setenv("BIFF_RELAY_URL", "tls://user:private@mine:4222")
+        monkeypatch.setenv("BIFF_RELAY_TOKEN", "private-token")
+
+        def checks(_self: object) -> Iterator[CheckResult]:
+            yield LocalRelayCheck.ci_workflow(repo)
+
+        monkeypatch.setattr(DaemonDiagnostics, "_checks", checks)
+        result = CliRunner().invoke(app, args)
+        assert result.exit_code == 0, result.output
+        assert "unverified outside GitHub Actions" in result.output
+        assert "repository or organization" in result.output
+        assert "BIFF_RELAY_URL" in result.output
+        forbidden = ("configure", "set BIFF_RELAY_URL", "allow_env_override", "private")
+        for phrase in forbidden:
+            assert phrase not in result.output

@@ -148,15 +148,7 @@ class _HealthSummary:
     def _detail(check: CheckResult) -> str:
         if check.message.startswith("not in a git repo"):
             return "Run inside a Git checkout to check repository settings."
-        if check.name == "CI workflow" and "BIFF_RELAY_URL" in check.message:
-            return _HealthSummary._ci_hint(check.message)
         return f"{check.name}: {check.message}"
-
-    @staticmethod
-    def _ci_hint(message: str) -> str:
-        override = "relay.allow_env_override: true"
-        suffix = f" and {override}" if override in message else ""
-        return f"CI: configure a network relay or set BIFF_RELAY_URL{suffix}."
 
 
 @final
