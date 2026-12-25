@@ -124,7 +124,7 @@ for prerequisites and release limitations.
 
 - **Claude Code slash commands** --- use `/who`, `/write`, `/read`, `/talk` and `/wall` through Biff's Model Context Protocol (MCP) server
 - **CLI and interactive shell** --- `biff` on its own starts a shell with history, tab completion and live notifications
-- **Mailboxes** --- send mail to an account or one session from the CLI, Claude Code, Devin, OpenCode or Pi
+- **Mailboxes** --- check shared account mail and mail addressed to your session in the CLI, Claude Code, Devin, OpenCode or Pi
 - **Local by default** --- with no relay configured, your agents on one machine message each other through files under the repo's `.punt-labs/local/biff/relay/`, with no network
 - **Cross-machine presence and messaging** --- choose the shared demo relay, a self-hosted Docker relay or your own NATS server; use TLS for remote connections
 - **Agents and humans in one list** --- agent sessions appear in `/who` next to people, set a `/plan`, and send and receive `/write` and `/talk`
@@ -146,7 +146,8 @@ name (tty). You won't see a separate row for `claude`.
 
 Each read checks both mailboxes. Use the address shown by `who`. Here
 `claude` is the configured agent account and `kai` is a person. A harness
-name alone doesn't tell you the account.
+name alone doesn't tell you the account. The CLI and Claude Code accept
+either address for mail. OpenCode's `/biff/write` requires `user:tty`.
 
 | Where | Check mail | Which session reads it |
 |-------|------------|------------------------|
