@@ -46,7 +46,9 @@ function initCheckout(cwd) {
   execFileSync('/usr/bin/git', ['init', '-q'], options)
   execFileSync('/usr/bin/git', ['config', 'user.name', 'manager'], options)
 }
+let modelRequests = 0
 const model = jsonServer((body, _req, res) => {
+  modelRequests++
   const { messages, tools } = completion.parse(body)
   const at = messages.findLastIndex((m) => m.role === 'user')
   const key = messages[at]?.content
@@ -260,7 +262,7 @@ async function checkTerminal(sessionID, historyID, freshID, detachedID, daemon) 
     const wall = 'Release freeze until 5pm. '.padEnd(510, '界') + '終止'
     assert.equal(wall.length, 512)
     execFileSync(executable('biff'), ['wall', wall], { cwd: directory, env: { ...env, BIFF_USER: 'kai' } })
-    for (const width of [135, 80, 60, 160]) {
+    for (const width of [135, 100, 80, 60, 160]) {
       tmux('resize-window', '-x', String(width))
       const wide = width >= 135
       await until(() => {
@@ -568,6 +570,7 @@ try {
         { action: 'biff', resource: '*', effect: 'allow' },
         { action: 'biff', resource: 'who', effect: 'ask' },
         { action: 'biff', resource: 'write', effect: 'deny' },
+        { action: 'biff', resource: 'write *', effect: 'deny' },
         {
           action: 'biff',
           resource: `write opencode:${sessionID === a ? tty(second) : tty(first)}`,
@@ -593,6 +596,11 @@ try {
     }
   }
   const roster = required(approvedRoster)
+  assert.match(
+    await run(a, 'write', { to: `opencode:${tty(first)}`, message: 'forbidden self-send' }),
+    /denied/i,
+  )
+  assert.equal((await snapshot(a)).unread, 0)
   /** @type {{sessionID: string}[]} */
   const received = []
   const stop = new AbortController()
@@ -662,6 +670,7 @@ try {
     assert.equal(session.time.busy, undefined)
     assert.deepEqual((await client.message.list({ sessionID })).data, [])
   }
+  assert.equal(modelRequests, 0, 'Manager RPCs contacted the model')
   /**
    * @param {string} key
    * @param {string[]} commands
@@ -790,21 +799,41 @@ try {
   tasks.set('wake', task)
   const sibling = (await client.session.get({ sessionID: other })).time.busy
   const directed = { to: 'opencode:beta', message: 'private wake test' }
+  const sender = process.env.BIFF_TEST_PEER ? 'devin:sender' : 'opencode:alpha'
+  task.commands.push(`return await tools.biff.write({to: '${sender}', message: 'idle agent reply'})`)
   if (process.env.BIFF_TEST_PEER) {
     await withDevin({ root, repo, directory, env }, async (peer) => {
+      await peer('tty', { name: 'sender' })
       assert.match(await peer('write', directed), /sent|delivered/i)
+      await until(() => task.results)
+      assert.match(await peer('read_messages'), /idle agent reply/)
+      assert.equal((await snapshot(other)).unread, 0)
     })
   } else {
     assert.match(await run(other, 'write', directed), /sent|delivered/i)
+    await until(() => task.results)
+    assert.match(await run(other, 'inbox'), /idle agent reply/)
+    assert.equal((await snapshot(other)).unread, 1)
   }
   const results = await until(() => task.results)
   assert.match(required(results[0]), /private wake test/)
+  assert.match(required(results[2]), /sent|delivered/i)
   assert.equal(wakes.length, 1)
   assert.doesNotMatch(required(wakes[0]), /private wake test|alpha/)
   assert.equal((await client.session.get({ sessionID: other })).time.busy, sibling)
+  if (!process.env.BIFF_TEST_PEER) {
+    const read = await exercise(
+      'collect reply',
+      ['return await tools.biff.read_messages({})', 'return await tools.biff.status({})'],
+      other,
+    )
+    assert.match(required(read.results[0]), /idle agent reply/)
+    await until(async () => (await snapshot(other)).unread === 0)
+  }
   await client.experimental.session.wait({ sessionID: target }, { signal: AbortSignal.timeout(10000) })
   await until(async () => (await snapshot(target)).unread === 0)
-  console.log('Directed mail woke only the opted-in agent; the next MCP call confirmed its read')
+  assert.doesNotMatch(await run(target, 'inbox'), /private wake test|idle agent reply/)
+  console.log('Directed mail woke only the opted-in agent; the sender received its MCP reply')
   /** @param {string} tool @param {() => Promise<string> | Buffer} trigger @param {RegExp} expected @returns {Promise<void>} */
   async function expectWake(tool, trigger, expected) {
     /** @type {Task} */
@@ -896,7 +925,10 @@ try {
     const exited = once(server, 'exit')
     server.kill()
     await exited
+    const before = modelRequests
     await checkTerminal(terminal.id, history.id, fresh, detached, daemon)
+    assert.equal(modelRequests - before, 0, 'Terminal actions contacted the model')
+    console.log('Terminal actions: zero model requests')
   }
   console.log(
     'Installed package: disabled checkout, two addresses, reject/allow once, private mail, detach, no execution passed',
