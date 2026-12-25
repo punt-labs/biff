@@ -56,8 +56,10 @@ export default Plugin.define({
     async function verify(sessionID: string): Promise<void> {
       const session = await ctx.session.get({ sessionID })
       if (
+        session.id !== sessionID ||
         session.parentID ||
-        session.time.archived ||
+        session.time.archived != null ||
+        ('workspaceID' in session.location && session.location.workspaceID != null) ||
         session.location.directory !== directory ||
         session.projectID !== ctx.location.project.id ||
         workspaceID != null ||
@@ -163,7 +165,8 @@ export default Plugin.define({
         const abort = (): void => {
           void cancel().catch(() => console.warn('Biff: permission cancellation failed'))
         }
-        signal.addEventListener('abort', abort, { once: true })
+        // Snapshot requests cannot prompt, so there is no approval to cancel.
+        if (verb !== 'snapshot') signal.addEventListener('abort', abort, { once: true })
         try {
           await ctx.permission.assert({ sessionID, action: 'biff', resources, metadata: { operation } })
         } finally {
@@ -185,6 +188,10 @@ export default Plugin.define({
         })
     })
     const rpc = await ctx.rpc.register(Biff, {
+      diagnostic: (
+        { sessionID }: { sessionID: string },
+        context: { signal: AbortSignal },
+      ): ReturnType<typeof agent.diagnostic> => agent.diagnostic(sessionID, context.signal),
       displayed: async (
         { sessionID, token, receipt }: { sessionID: string; token: string; receipt: string },
         context: { signal: AbortSignal },

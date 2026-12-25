@@ -1,8 +1,10 @@
 import { createHash, randomUUID } from 'node:crypto'
+import { once } from 'node:events'
 import { z } from 'zod'
 import { AlreadyEnded, attach, type Attachment, type Identity, type ToolResult } from './daemon.ts'
 import { clean, cleanPage, type Action } from './mail.ts'
 import type { setupNotices, WakeKind } from './notices.ts'
+import type { Diagnostic } from './rpc.ts'
 
 const record = z.strictObject({
   id: z.uuidv4(),
@@ -119,6 +121,7 @@ type Delivery = {
 const batch = z.array(z.object({ id: z.uuid() })).min(1)
 type TerminalReply = { text: string; unsaved?: boolean; display?: { receipt: string; messageID: string } }
 export interface Sessions {
+  diagnostic(id: string, signal: AbortSignal): Promise<Diagnostic>
   canResume(profile: string): Promise<boolean>
   displayed(id: string, token: string, receipt: string, signal: AbortSignal): Promise<boolean>
   connection(id: string, generation: string, signal: AbortSignal): Promise<{ port: number; binding: string }>
@@ -573,6 +576,41 @@ export function sessions(host: Host): Sessions {
   }
   return {
     canResume,
+    async diagnostic(id: string, signal: AbortSignal): Promise<Diagnostic> {
+      const request = AbortSignal.any([signal, host.stop])
+      try {
+        await host.authorize(id, 'snapshot', undefined, request)
+        request.throwIfAborted()
+      } catch {
+        throw Error('Diagnostic unavailable')
+      }
+      // Observe without joining the command queue: a pending connect or approval
+      // must neither delay the probe nor count as a live binding.
+      const attached = (): Live | undefined => {
+        const current = live.get(id)
+        if (current && !current.client.signal.aborted && generations.get(id) === current.identity.id)
+          return current
+      }
+      const initial = attached()
+      let fresh = false
+      if (initial) {
+        const deadline = AbortSignal.any([request, initial.client.signal, AbortSignal.timeout(2000)])
+        try {
+          await Promise.race([once(deadline, 'abort'), initial.client.snapshot(deadline)])
+          fresh = !deadline.aborted
+        } catch {
+          // A failed read does not close the attachment or revoke consent.
+        }
+      }
+      if (request.aborted) throw Error('Diagnostic unavailable')
+      const current = attached()
+      return {
+        bound: !!current,
+        fresh: fresh && current === initial,
+        wake: generations.has(id) && waking.has(id),
+        delivery: host.notices.status(id).mode,
+      }
+    },
     async displayed(id: string, token: string, receipt: string, signal: AbortSignal): Promise<boolean> {
       return serialized(id, async (): Promise<boolean> => {
         const batches = pending.get(id)
