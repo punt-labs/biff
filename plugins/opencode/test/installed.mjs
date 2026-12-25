@@ -418,6 +418,8 @@ try {
   for (const part of ['.', './tui', './rpc']) readFileSync(join(plugin, required(manifest.exports[part])))
   readFileSync(join(plugin, 'LICENSE'))
   mkdirSync(env.HOME, { recursive: true, mode: 0o700 })
+  // The CLI and Devin share this directory. Keep it private even under umask 0002.
+  mkdirSync(join(env.HOME, '.punt-labs/biff/sessions'), { recursive: true, mode: 0o700 })
   mkdirSync(join(env.HOME, '.config/opencode'), { recursive: true })
   model.listen(0, '127.0.0.1')
   await once(model, 'listening')
@@ -732,6 +734,15 @@ try {
   }
   const other = required(peers[0]).id
   const target = required(peers[1]).id
+  const cliRoster = execFileSync(executable('biff'), ['who'], {
+    cwd: directory,
+    env: { ...env, BIFF_USER: 'kai', NO_COLOR: '1', COLUMNS: '160' },
+    encoding: 'utf8',
+  })
+  for (const name of ['alpha', 'beta']) {
+    assert.match(cliRoster, new RegExp(`opencode:${name}\\s+\\[A\\]\\s+manager`))
+  }
+  console.log('biff who lists both agents with their manager')
   if (process.env.BIFF_TEST_PEER) {
     // In-process attachments discover the daemon through the test runner's home.
     process.env.HOME = env.HOME
