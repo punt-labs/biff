@@ -101,6 +101,14 @@ After installation, check the service and plugins:
 biff doctor
 ```
 
+On `main`, a failed plugin check leaves the other plugin, relay and service
+checks running. For a version mismatch, preview the repair for the named
+host. For example:
+
+```bash
+biff install --plugins pi --dry-run
+```
+
 Check which activation setting applies in your checkout:
 
 ```bash
@@ -687,6 +695,13 @@ Use a private, single-user OpenCode server and an enabled Git checkout with
 The installer checks the release archive and links the plugin without
 editing your JSONC files. To add it later, run `biff install --plugins opencode`.
 Verify registration with `opencode plugin list` and `biff doctor`.
+
+With the CLI and plugin from `main`, run `biff doctor` from the session's
+shell to check the agent tool connection, mailbox binding, live status,
+wake setting and delivery mode. Outside OpenCode, these remain unverified.
+The check does not open a mailbox, read messages or start a model turn.
+For destination-specific permissions, `write kai:tty2` matches that
+address. Use `write *` to cover all recipients.
 
 1. In a top-level session, run `/biff/connect`. Approve pairing only if
    you requested access to that mailbox. Check your address with `/biff/status`.

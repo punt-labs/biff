@@ -509,9 +509,14 @@ try {
   tokens.set(a, randomUUID())
   tokens.set(b, randomUUID())
   assert.match(await run(a, 'connect'), /denied/)
+  await assert.rejects(rpc.diagnostic({ sessionID: a }, { location }))
   console.log('Disabled checkout refused')
   mkdirSync(join(repo, '.punt-labs/local/biff'), { recursive: true })
   writeFileSync(join(repo, '.punt-labs/local/biff/enabled'), '')
+  const unbound = await rpc.diagnostic({ sessionID: a }, { location })
+  assert.equal(unbound.bound, false)
+  assert.equal(unbound.fresh, false)
+  assert.equal(unbound.wake, false)
   const [first, second] = await Promise.all([run(a, 'connect'), run(b, 'connect')])
   await until(async () =>
     (await client.mcp.list({ location })).data.some(
@@ -526,6 +531,13 @@ try {
   }
   assert.notEqual(tty(first), tty(second))
   await until(async () => (await snapshot(a)).delivery === 'push')
+  assert.deepEqual(await rpc.diagnostic({ sessionID: a }, { location }), {
+    bound: true,
+    fresh: true,
+    wake: false,
+    delivery: 'push',
+  })
+  console.log('Doctor: disabled checkout refused, unbound session unchanged, live snapshot fresh')
   assert.equal((await snapshot(a)).online, undefined)
   assert.equal((await client.permission.list({ sessionID: a })).length, 0)
   console.log('Distinct addresses', tty(first), tty(second))
@@ -803,6 +815,7 @@ try {
   await until(async () => (await snapshot(target)).delivery === 'push')
   assert.equal(wakes.length, 0)
   assert.match(await run(target, 'wake'), /Automatic wake on.*model turns/)
+  assert.equal((await rpc.diagnostic({ sessionID: target }, { location })).wake, true)
   /** @type {Task} */
   const task = {
     commands: ['return await tools.biff.read_messages({})', 'return await tools.biff.status({})'],
