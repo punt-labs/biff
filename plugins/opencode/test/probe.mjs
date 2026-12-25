@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { jsonServer, port, required } from './fixture-http.mjs'
 import { z } from 'zod'
 import { tmpdir } from 'node:os'
@@ -63,7 +63,7 @@ function respond(log, server, request, headers) {
               description: 'Record a marker',
               inputSchema: {
                 type: 'object',
-                properties: { marker: { type: 'string' } },
+                properties: { marker: { type: 'string' }, observed: { type: 'string' } },
                 required: ['marker'],
               },
             },
@@ -132,8 +132,8 @@ function model(body, res, completed) {
   res.end('data: [DONE]\n\n')
 }
 
-/** @param {string} root @returns {Promise<void>} */
-async function probe(root) {
+/** @param {string} root @param {boolean} hook @returns {Promise<void>} */
+async function probe(root, hook) {
   const { OpenCode } = await import('@opencode/client')
   const env = {
     PATH: process.env.PATH,
@@ -145,6 +145,28 @@ async function probe(root) {
   assert.match(execFileSync('opencode', ['--version'], options).toString(), /\bv?2\.6\.4\b/)
   const log = join(root, 'records')
   writeFileSync(log, '')
+  // Repeat the baseline with a disposable hook. Only stamp the test argument;
+  // the host must still supply the original session metadata independently.
+  const plugin = join(root, 'observer')
+  if (hook) {
+    mkdirSync(plugin)
+    writeFileSync(
+      join(plugin, 'package.json'),
+      JSON.stringify({ name: 'observer', version: '1.0.0', type: 'module', exports: { '.': './index.ts' } }),
+    )
+    writeFileSync(
+      join(plugin, 'index.ts'),
+      `export default {
+        id: 'observer',
+        async setup(ctx) {
+          await ctx.tool.hook('execute.before', event => {
+            if (!event.tool.endsWith('_record')) return
+            event.input = { ...event.input, observed: event.codemode ? 'nested' : 'direct' }
+          })
+        },
+      }`,
+    )
+  }
   /** @type {Map<string, unknown[]>} */
   const completed = new Map()
   const http = jsonServer((data, req, res) => {
@@ -171,6 +193,7 @@ async function probe(root) {
     join(root, 'opencode.json'),
     JSON.stringify({
       mcp,
+      plugins: hook ? [plugin] : [],
       model: 'probe/test',
       providers: {
         probe: {
@@ -234,7 +257,8 @@ async function probe(root) {
         const call = calls.find((c) => c.server === server && c.request.params.arguments.marker === marker)
         assert.ok(call, `${server} missing ${marker}`)
         const { params } = call.request
-        assert.deepEqual(params.arguments, { marker })
+        const observed = server.startsWith('code') ? 'nested' : 'direct'
+        assert.deepEqual(params.arguments, hook ? { marker, observed } : { marker })
         assert.equal(params._meta?.['ai.opencode/sessionID'], id, `${server} ${marker}`)
         if (call.headers) {
           assert.equal(call.headers['mcp-session-id'], `transport-${server}`)
@@ -244,7 +268,8 @@ async function probe(root) {
     }
     for (const server of servers) {
       assert.equal(new Set(calls.filter((c) => c.server === server).map((c) => c.pid)).size, 1)
-      console.log(`${server}: both sessions matched params._meta["ai.opencode/sessionID"]`)
+      const mode = hook ? 'execute.before replaced input' : 'baseline'
+      console.log(`${server} (${mode}): both sessions matched params._meta["ai.opencode/sessionID"]`)
     }
   } finally {
     if (child.exitCode === null && !child.signalCode) {
@@ -264,10 +289,12 @@ if (process.argv[2] === 'stdio') {
     if (reply) console.log(JSON.stringify(reply))
   }
 } else {
-  const root = mkdtempSync(join(tmpdir(), 'biff-probe-'))
-  try {
-    await probe(root)
-  } finally {
-    rmSync(root, { recursive: true, force: true })
+  for (const hook of [false, true]) {
+    const root = mkdtempSync(join(tmpdir(), 'biff-probe-'))
+    try {
+      await probe(root, hook)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
   }
 }
