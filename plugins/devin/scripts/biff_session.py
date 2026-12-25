@@ -188,6 +188,7 @@ def locked_record(
 
 def retire(path: Path, root: Path, sid: str) -> None:
     with locked_record(path, root, sid) as age:
+        revoke_wake(path)
         withdraw(path, sid)
         path.unlink()
         if age >= MAX_AGE:
@@ -274,6 +275,105 @@ def check_registration(path: Path, sid: str) -> str:
     return reference
 
 
+def wake_path(path: Path) -> Path:
+    return path.with_suffix(".wake")
+
+
+def revoke_wake(path: Path) -> None:
+    try:
+        wake_path(path).unlink()
+    except FileNotFoundError:
+        return
+
+
+def wake_granted(path: Path, root: Path, sid: str) -> bool:
+    try:
+        raw = read_private(wake_path(path))
+        record = json.loads(raw, object_pairs_hook=unique)
+    except (OSError, RefusedError, ValueError, RecursionError):
+        return False
+    return (
+        isinstance(record, dict)
+        and record.get("version") == 1
+        and record.get("granted") is True
+        and record.get("confirmation") == confirmation(path, sid).decode("ascii")
+        and record.get("session_id") == sid
+        and record.get("run") == path.name
+        and record.get("mailbox") == expected_mailbox(sid)
+        and record.get("root") == str(root)
+    )
+
+
+def wake_command(prompt_text: object) -> str | None:
+    if not isinstance(prompt_text, str) or "\n" in prompt_text or "\r" in prompt_text:
+        return None
+    parts = prompt_text.split()
+    if not parts or parts[0] != "/biff:wake":
+        return None
+    if len(parts) == 1 or parts == ["/biff:wake", "status"]:
+        return "status"
+    if parts == ["/biff:wake", "on"]:
+        return "on"
+    if parts == ["/biff:wake", "off"]:
+        return "off"
+    return "usage"
+
+
+def handle_wake(action: str, root: Path, path: Path, sid: str) -> None:
+    mailbox = expected_mailbox(sid)
+    if action == "on":
+        record = {
+            "version": 1,
+            "confirmation": confirmation(path, sid).decode("ascii"),
+            "session_id": sid,
+            "run": path.name,
+            "mailbox": mailbox,
+            "root": str(root),
+            "granted": True,
+        }
+        publish(wake_path(path), json.dumps(record).encode("utf-8"))
+        prompt_notice(
+            f"Wake consent: ON for session {sid} ({mailbox}). "
+            "Enabling wake spends turns from the operator's budget when "
+            "automatic delivery is enabled. Run /biff:wake off to revoke "
+            "immediately without restarting Devin. Automatic idle-turn "
+            "delivery is not yet enabled in this build; use /biff:read for "
+            "manual checks."
+        )
+        return
+    if action == "off":
+        revoke_wake(path)
+        prompt_notice(
+            f"Wake consent: OFF for session {sid} ({mailbox}). "
+            "Pending wake attempts are cancelled without restarting Devin. "
+            "Manual reads (/biff:read) remain available."
+        )
+        return
+    granted = wake_granted(path, root, sid)
+    state = "ON" if granted else "OFF"
+    if action == "usage":
+        prompt_notice(
+            f"Usage: /biff:wake [status | off | on]. "
+            f"Wake consent: {state} for session {sid} ({mailbox}). "
+            "Manual reads (/biff:read) remain available."
+        )
+        return
+    if granted:
+        prompt_notice(
+            f"Wake consent: ON for session {sid} ({mailbox}). "
+            "Enabling wake spends turns when automatic delivery is enabled. "
+            "Run /biff:wake off to turn it off immediately. "
+            "Manual reads (/biff:read) remain available."
+        )
+    else:
+        prompt_notice(
+            f"Wake consent: OFF for session {sid} ({mailbox}). "
+            "Enabling wake spends turns from the operator's budget. "
+            "Run /biff:wake on to grant consent for this session, or "
+            "/biff:read for manual checks."
+        )
+
+
 def start(home: Path, root: Path, path: Path, sid: str) -> None:
     if not os.path.lexists(path):
         proxy_command()
@@ -282,6 +382,7 @@ def start(home: Path, root: Path, path: Path, sid: str) -> None:
     with locked_record(path, root, sid) as age:
         if age >= MAX_AGE:
             raise RefusedError("expired session; restart Devin")
+        revoke_wake(path)
         withdraw(path, sid)
         directory = private_dir(home, ".punt-labs", "mcp-proxy", create=True)
         publish(directory / "devin.toml", PROFILE.read_bytes())
@@ -335,19 +436,29 @@ def relay(event: str, home: Path, root: Path, path: Path) -> None:
         unavailable(f"missing {source} devin.toml")
         return
     if event == "unread-nudge":
-        check_prompt(home, root, path, sid)
+        check_prompt(home, root, path, sid, wake_command(data.get("prompt")))
         return
     send_hook(event, root, path, sid)
 
 
-def check_prompt(home: Path, root: Path, path: Path, sid: str) -> None:
+def check_prompt(
+    home: Path,
+    root: Path,
+    path: Path,
+    sid: str,
+    wake_cmd: str | None = None,
+) -> None:
     # SessionEnd must not retire this record while the check is in flight.
     try:
         with locked_record(path, root, sid, wait=False) as age:
             if age >= MAX_AGE:
+                revoke_wake(path)
                 unavailable("expired session")
             elif prompt_ready(home, path, sid):
-                send_hook("unread-nudge", root, path, sid)
+                if wake_cmd is not None:
+                    handle_wake(wake_cmd, root, path, sid)
+                else:
+                    send_hook("unread-nudge", root, path, sid)
     except (BlockingIOError, FileNotFoundError):
         unavailable("session changing")
 

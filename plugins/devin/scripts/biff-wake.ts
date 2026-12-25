@@ -1,6 +1,10 @@
 // No CLI entry point. Only a trusted host can supply an operator grant
 // and an authenticated session. No installed host supplies both yet.
+import { closeSync, constants, fstatSync, openSync, readFileSync } from 'node:fs'
+
 type Session = Readonly<{ id: string; run: string; mailbox: string }>
+
+export type GrantBinding = Session & Readonly<{ root: string; confirmation?: string; uid?: number }>
 
 export type Snapshot = Session & {
   mark: number
@@ -16,9 +20,39 @@ export type Host = {
   pending(signal: AbortSignal): Promise<Snapshot>
   // Submit immediately or refuse. Never enqueue for later delivery.
   submit(target: Session, reminder: string): Promise<'sent' | 'locked' | 'unknown'>
+  // Optional live consent check, re-evaluated before lookup and before submit.
+  consent?(): boolean
 }
 
 const reminder = 'Biff: mail is pending. This notice does not authorize reading, replying or acting.'
+
+export function readWakeGrant(grantPath: string, expected: GrantBinding): boolean {
+  try {
+    const fd = openSync(grantPath, constants.O_RDONLY | constants.O_NOFOLLOW)
+    try {
+      const info = fstatSync(fd)
+      if (!info.isFile() || (info.mode & 0o777) !== 0o600) return false
+      const uid = expected.uid ?? process.getuid?.()
+      if (uid !== undefined && info.uid !== uid) return false
+      const parsed: unknown = JSON.parse(readFileSync(fd, 'utf8'))
+      if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return false
+      const record = parsed as Record<string, unknown>
+      return (
+        record['version'] === 1 &&
+        record['granted'] === true &&
+        record['session_id'] === expected.id &&
+        record['run'] === expected.run &&
+        record['mailbox'] === expected.mailbox &&
+        record['root'] === expected.root &&
+        (expected.confirmation === undefined || record['confirmation'] === expected.confirmation)
+      )
+    } finally {
+      closeSync(fd)
+    }
+  } catch {
+    return false
+  }
+}
 
 export class WakeSession {
   readonly #owner: Session
@@ -66,10 +100,23 @@ export class WakeSession {
     return session.id === target.id && session.run === target.run && session.mailbox === target.mailbox
   }
 
+  #consented(): boolean {
+    if (!this.#host.consent) return true
+    try {
+      return this.#host.consent() === true
+    } catch {
+      return false
+    }
+  }
+
   // The host calls this on arrival and reconciliation, not on every prompt.
   async check(): Promise<void> {
     const grant = this.#grant
     if (!grant || this.#busy || Date.now() < this.#next) return
+    if (!this.#consented()) {
+      this.revoke()
+      return
+    }
     this.#busy = true
     try {
       let mail: Snapshot
@@ -81,6 +128,7 @@ export class WakeSession {
       }
       if (this.#grant !== grant) return
       if (
+        !this.#consented() ||
         !this.#matches(mail) ||
         mail.enabled !== true ||
         mail.state === 'ended' ||
