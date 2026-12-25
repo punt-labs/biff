@@ -26,7 +26,7 @@ void test(
       location: { directory: process.cwd(), project: { directory: process.cwd() } },
       tool: { hook: t.mock.fn() },
       permission: { hook: t.mock.fn() },
-      session: { hook: t.mock.fn() },
+      session: { hook: t.mock.fn(), list: () => ({ data: [], cursor: {} }) },
       event: { subscribe: (): never[] => [] },
       rpc: { register: t.mock.fn() },
       mcp: { transform: (edit: (editor: Map<string, unknown>) => void): void => edit(entries) },

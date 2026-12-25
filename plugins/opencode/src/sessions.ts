@@ -121,6 +121,7 @@ type Delivery = {
 const batch = z.array(z.object({ id: z.uuid() })).min(1)
 type TerminalReply = { text: string; unsaved?: boolean; display?: { receipt: string; messageID: string } }
 export interface Sessions {
+  restore(id: string): Promise<void>
   diagnostic(id: string, signal: AbortSignal): Promise<Diagnostic>
   canResume(profile: string): Promise<boolean>
   displayed(id: string, token: string, receipt: string, signal: AbortSignal): Promise<boolean>
@@ -576,6 +577,20 @@ export function sessions(host: Host): Sessions {
   }
   return {
     canResume,
+    async restore(id: string): Promise<void> {
+      await serialized(id, async (): Promise<void> => {
+        if (host.stop.aborted || paused.has(id) || generations.has(id)) return
+        const saved = await lookup(id)
+        if (!saved?.owner || !saved.profile || !(await canResume(saved.profile))) return
+        const desired = await settings(id)
+        if (desired && (desired.owner !== saved.owner || desired.disconnected)) return
+        if (host.stop.aborted || paused.has(id)) return
+        // Reuse the subscription's permission checks, cancellation and backoff.
+        // Never synthesize a terminal action or create a new pairing on startup.
+        generations.set(id, saved.id)
+        host.notices.watch(id, saved.id)
+      })
+    },
     async diagnostic(id: string, signal: AbortSignal): Promise<Diagnostic> {
       const request = AbortSignal.any([signal, host.stop])
       try {
@@ -823,6 +838,7 @@ export function sessions(host: Host): Sessions {
       }
     },
     async remove(id: string): Promise<void> {
+      paused.add(id)
       pending.delete(id)
       for (const [read, sessionID] of reads) if (sessionID === id) read.abort()
       revoke(id)

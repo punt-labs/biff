@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
+import timers from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { Plugin } from '@opencode/plugin'
 import { sessions } from './sessions.ts'
@@ -9,6 +10,55 @@ import { setupNotices, type WakeKind } from './notices.ts'
 import { Biff } from './rpc.ts'
 import type { Action } from './mail.ts'
 import { managerEntry } from './results.ts'
+
+async function retryStartup(signal: AbortSignal, work: () => Promise<void>): Promise<void> {
+  let wait = 500
+  while (!signal.aborted) {
+    try {
+      await work()
+      return
+    } catch {
+      if (signal.aborted) return
+      if (wait === 500) console.warn('Biff: session recovery unavailable. Retrying automatically.')
+      await timers.setTimeout(wait, undefined, { signal, ref: false }).catch((): void => {
+        /* Plugin disposal cancels the wait. */
+      })
+      wait = Math.min(30000, wait * 2)
+    }
+  }
+}
+
+export function restoreSessions(
+  ctx: Plugin.Context,
+  agent: Pick<ReturnType<typeof sessions>, 'restore'>,
+  signal: AbortSignal,
+): void {
+  const { directory, project, workspaceID } = ctx.location
+  if (workspaceID != null) return
+  // The storage keys are scoped hashes. Enumerate OpenCode's surviving sessions,
+  // never terminal tokens or arbitrary records from a different location.
+  let cursor: string | undefined
+  void retryStartup(signal, async (): Promise<void> => {
+    do {
+      const page = await ctx.session.list(
+        { directory, archived: false, parentID: null, cursor, limit: 100 },
+        { signal },
+      )
+      for (const session of page.data) {
+        if (signal.aborted) return
+        if (
+          session.parentID ||
+          session.time.archived != null ||
+          session.projectID !== project.id ||
+          session.location.directory !== directory
+        )
+          continue
+        void retryStartup(signal, () => agent.restore(session.id))
+      }
+      cursor = page.cursor.next ?? undefined
+    } while (cursor && !signal.aborted)
+  })
+}
 
 async function enabled(root: string): Promise<boolean> {
   const file = async (name: string): Promise<boolean> => {
@@ -265,6 +315,7 @@ export default Plugin.define({
     })().catch(() => {
       if (!stop.signal.aborted) console.warn('Biff: session lifecycle unavailable')
     })
+    restoreSessions(ctx, agent, stop.signal)
     return () => stop.abort()
   },
 })

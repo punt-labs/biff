@@ -434,6 +434,47 @@ void test('reloading never reopens a session from a passive snapshot', async () 
   assert.deepEqual(attached[1], attached[0])
 })
 
+void test('startup restores only paired opt-ins through the authorized subscription without a terminal', async (): Promise<void> => {
+  const { host, service, key, attached, commands, store } = fixture()
+  const profile = randomUUID()
+  let enabled = false
+  host.preference = async (_: string, value?: boolean): Promise<boolean> => (enabled = value ?? enabled)
+  await service.run(connect, host.stop, key, undefined, profile)
+  await service.run({ ...connect, verb: 'wake', message: 'on' }, host.stop, key)
+  const original = required(attached[0])
+  const watched: string[] = []
+  host.notices.watch = (id: string, generation: string): void => {
+    watched.push(`${id}:${generation}`)
+  }
+  const next = sessions(host)
+  await next.restore('missing')
+  enabled = false
+  await next.restore('a')
+  enabled = true
+  const settings = store.get('preferences:a')
+  store.set('preferences:a', { owner: 'other', wake: true })
+  await next.restore('a')
+  store.set('preferences:a', settings)
+  assert.deepEqual(watched, [])
+  await Promise.all([next.restore('a'), next.restore('a')])
+  assert.deepEqual(watched, [`a:${original.id}`])
+  const authorize = host.authorize
+  host.authorize = async (): Promise<void> => {
+    throw Error('access denied')
+  }
+  await assert.rejects(next.connection('a', original.id, host.stop), /access denied/)
+  assert.equal(attached.length, 1)
+  host.authorize = authorize
+  await next.connection('a', original.id, host.stop)
+  assert.deepEqual(attached[1], original)
+  assert.ok(next.consent('a', original.id))
+  assert.deepEqual(commands, [['status', {}]])
+  await next.run({ ...connect, verb: 'detach' }, host.stop, key, undefined, profile)
+  watched.length = 0
+  await sessions(host).restore('a')
+  assert.deepEqual(watched, [])
+})
+
 void test('checkout opt-in restores an owned session and gives a new session a distinct mailbox', async (): Promise<void> => {
   const { host, attached, key, service, store } = fixture()
   const profile = randomUUID()
