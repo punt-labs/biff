@@ -59,7 +59,7 @@ def test_piped_minimal_shell(
     local = home / ".local/bin"
     local.mkdir(parents=True)
     (local / "env").write_text("exit 88\n")
-    (local / "git").symlink_to("/bin/false")
+    (local / "git").symlink_to("/usr/bin/false")
     for name in ("sh", "grep", "mkdir", "tail", "cp"):
         (tools / name).symlink_to(f"/bin/{name}")
     monkeypatch.setenv("PATH", str(tools))
@@ -137,7 +137,7 @@ def test_proxy_path_independent_of_uv_tools(
     monkeypatch.setenv("SHELL", "/bin/zsh")
     local = home / ".local/bin"
     local.mkdir(parents=True)
-    (local / "mcp-proxy").symlink_to("/bin/true")
+    (local / "mcp-proxy").symlink_to("/usr/bin/true")
     cli = home / "tools/biff"
     cli.write_text(cli.read_text() + "command -v mcp-proxy || exit 91\n")
     status, output = bootstrap("--plugins", "claude")
@@ -162,7 +162,7 @@ def test_shadowed_biff_does_not_report_success(
 ) -> None:
     old = home / "older"
     old.mkdir()
-    (old / "biff").symlink_to("/bin/false")
+    (old / "biff").symlink_to("/usr/bin/false")
     monkeypatch.setenv("PATH", f"{old}:{os.environ['PATH']}")
     status, output = bootstrap()
     assert status == 1, output
