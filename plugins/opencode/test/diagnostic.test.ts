@@ -137,7 +137,7 @@ void test('registered diagnostic verifies checkout and rejects interactive snaps
     session: {
       hook: t.mock.fn(),
       get: (): typeof session => session,
-      list: () => ({ data: [], cursor: {} }),
+      list: (): { data: never[]; cursor: object } => ({ data: [], cursor: {} }),
     },
     event: { subscribe: (): never[] => [] },
     mcp: { transform: t.mock.fn() },

@@ -43,7 +43,7 @@ async function terminal(connected: boolean = true): Promise<{
   const context = {
     data: {
       session: {
-        get: () => ({ location: { directory: '/conversation' } }),
+        get: (): { location: { directory: string } } => ({ location: { directory: '/conversation' } }),
         pending: {
           list: (): never[] => [],
           sync: async (): Promise<void> => {

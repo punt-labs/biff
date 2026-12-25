@@ -455,10 +455,15 @@ void test('startup restores only paired opt-ins through the authorized subscript
   store.set('preferences:a', { owner: 'other', wake: true })
   await next.restore('a')
   store.set('preferences:a', settings)
+  const authorize = host.authorize
+  host.authorize = async (): Promise<void> => {
+    throw Error('checkout disabled')
+  }
+  await assert.rejects(next.restore('a'), /checkout disabled/)
+  host.authorize = authorize
   assert.deepEqual(watched, [])
   await Promise.all([next.restore('a'), next.restore('a')])
   assert.deepEqual(watched, [`a:${original.id}`])
-  const authorize = host.authorize
   host.authorize = async (): Promise<void> => {
     throw Error('access denied')
   }

@@ -21,6 +21,7 @@ from biff.daemon.operations.cli_context import CliContext
 from biff.daemon.operations.wall import wall
 from biff.harness.contract import CheckResult
 from biff.relay import LocalRelay
+from biff.wire.config import resolve_relay_config
 from biff.wire.marker_paths import Scope
 from biff.wire.models import BiffConfig
 
@@ -157,10 +158,12 @@ class TestNotifyWarningReadsWhatCiReads:
 
 class TestNotifyWarningWording:
     def test_a_null_url_is_a_declaration_that_blocks_the_variable(
-        self, tmp_path: Path
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         repo = _repo(tmp_path, "relay:\n  url: null\n")
         _install_workflow(repo)
+        monkeypatch.setenv("BIFF_RELAY_URL", "tls://example.test:4222")
+        assert resolve_relay_config(repo)[0] is None
         warning = LocalRelayCheck.notify_warning(repo)
         assert warning is not None
         assert "allow_env_override" in warning

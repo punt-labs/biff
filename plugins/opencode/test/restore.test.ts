@@ -27,6 +27,7 @@ void test('startup retries listing and storage separately, pages through only th
             { ...session, id: 'archived', time: { archived: 0 } },
             { ...session, id: 'other', projectID: 'another' },
             { ...session, id: 'moved', location: { directory: '/there' } },
+            { ...session, id: 'remote', location: { directory: '/repo', workspaceID: 'remote' } },
           ],
           cursor: { next: 'page2' },
         }

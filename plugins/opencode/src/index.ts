@@ -49,6 +49,7 @@ export function restoreSessions(
         if (
           session.parentID ||
           session.time.archived != null ||
+          ('workspaceID' in session.location && session.location.workspaceID != null) ||
           session.projectID !== project.id ||
           session.location.directory !== directory
         )

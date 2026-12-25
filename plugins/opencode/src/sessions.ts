@@ -584,6 +584,7 @@ export function sessions(host: Host): Sessions {
         if (!saved?.owner || !saved.profile || !(await canResume(saved.profile))) return
         const desired = await settings(id)
         if (desired && (desired.owner !== saved.owner || desired.disconnected)) return
+        await host.authorize(id, 'snapshot', 'connect', host.stop)
         if (host.stop.aborted || paused.has(id)) return
         // Reuse the subscription's permission checks, cancellation and backoff.
         // Never synthesize a terminal action or create a new pairing on startup.
