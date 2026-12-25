@@ -16,6 +16,8 @@ from rich.console import Console
 from rich.table import Table
 from rich.text import Text
 
+from biff.cli.native_package import NativePackage
+
 if TYPE_CHECKING:
     from collections.abc import Generator
 
@@ -124,6 +126,9 @@ class InstallOutput:
         """List only the integrations verified against installation receipts."""
         if names := self._names():
             typer.echo(f"  ✓ Managed plugins: {names}")
+        if executable := self.plan.executables().get("opencode"):
+            report = NativePackage.session_report(executable)
+            typer.echo(f"  OpenCode: registration verified; {report}")
 
     def devin_delivery(self, *, cloud: bool) -> None:
         """Distinguish a verified installation from a live delivery check."""

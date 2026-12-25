@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import shutil
@@ -10,10 +11,11 @@ from dataclasses import dataclass
 from hashlib import file_digest, sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import ClassVar, Self, final
+from typing import ClassVar, Literal, Self, final
+from urllib.parse import urlencode
 from zipfile import BadZipFile, ZipFile
 
-from pydantic import JsonValue, TypeAdapter
+from pydantic import BaseModel, ConfigDict, JsonValue, TypeAdapter
 
 from biff.wire.process_run import ProcessRun
 
@@ -34,6 +36,11 @@ class NativePackage:
     tree: str
     link: Path
     store: Path
+
+    @staticmethod
+    def session_report(executable: str) -> str:
+        """Report runtime status separately from package verification."""
+        return _OpenCodeDoctor(executable).report()
 
     @staticmethod
     def metadata(path: Path) -> dict[str, JsonValue]:
@@ -323,3 +330,97 @@ class NativePackage:
             msg = "OpenCode registration changed; refusing removal"
             raise RuntimeError(msg)
         self.link.unlink()
+
+
+class _SessionState(BaseModel):
+    """Only display validated fields; API errors can contain private material."""
+
+    model_config = ConfigDict(strict=True, extra="forbid")
+    bound: bool
+    fresh: bool
+    wake: bool
+    delivery: Literal["push", "stale", "offline"]
+
+    def describe(self) -> str:
+        """Separate an active grant from current reachability."""
+        binding = "live" if self.bound else "inactive"
+        status = "fresh" if self.bound and self.fresh else "unavailable"
+        wake = "on" if self.wake else "off"
+        return (
+            f"binding: {binding}; status: {status}; wake: {wake}; "
+            f"delivery: {self.delivery}"
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class _OpenCodeDoctor:
+    """Probe only the calling OpenCode session, independently of install checks."""
+
+    executable: str
+
+    def report(self) -> str:
+        """Do not claim tool delivery from a successful package inspection."""
+        session = os.getenv("OPENCODE_SESSION_ID", "")
+        if not re.fullmatch(r"ses_[A-Za-z0-9_-]{1,124}", session):
+            return (
+                "agent tools, binding, status freshness and wake unverified. "
+                "Run biff doctor inside an OpenCode session."
+            )
+        directory = self._directory(session)
+        if not directory:
+            return (
+                "agent tools, binding, status freshness and wake unverified. "
+                "Check the current OpenCode session and service."
+            )
+        query = "?" + urlencode({"location[directory]": directory})
+        tools = self._tools(query)
+        state = self._session(query, session)
+        return f"agent tools: MCP {tools}; {state}"
+
+    def _directory(self, session: str) -> str | None:
+        """Use the owning conversation's location even in a subdirectory."""
+        data = self._request("get", f"/api/session/{session}").get("data")
+        location = data.get("location") if isinstance(data, dict) else None
+        directory = location.get("directory") if isinstance(location, dict) else None
+        if isinstance(directory, str) and Path(directory).is_absolute():
+            return directory
+        return None
+
+    def _request(self, *args: str) -> dict[str, JsonValue]:
+        try:
+            response = ProcessRun(
+                (self.executable, "api", *args), timeout=6, cwd=Path.home(), stdin=""
+            ).require_text()
+            return TypeAdapter(dict[str, JsonValue]).validate_json(response)
+        except (OSError, ValueError, subprocess.SubprocessError):
+            return {}
+
+    def _tools(self, query: str) -> str:
+        data = self._request("get", "/api/mcp" + query).get("data")
+        if not isinstance(data, list):
+            return "unverified (check opencode mcp list)"
+        for item in data:
+            if isinstance(item, dict) and item.get("name") == "biff":
+                return self._connection(item.get("status"))
+        return "unavailable (check opencode mcp list)"
+
+    @staticmethod
+    def _connection(status: JsonValue) -> str:
+        if isinstance(status, dict) and status.get("status") == "connected":
+            return "connected (permissions apply per call)"
+        return "unavailable (check opencode mcp list)"
+
+    def _session(self, query: str, session: str) -> str:
+        reply = self._request(
+            "post",
+            "/api/rpc/biff/diagnostic" + query,
+            "--data",
+            json.dumps({"input": {"sessionID": session}}),
+        )
+        try:
+            return _SessionState.model_validate(reply.get("output")).describe()
+        except ValueError:
+            return (
+                "binding, status freshness and wake unverified. "
+                "Check /biff/status, checkout activation and snapshot permissions."
+            )

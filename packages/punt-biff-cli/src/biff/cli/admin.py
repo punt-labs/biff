@@ -102,11 +102,6 @@ class _BiffInstall:
         one = replace(self, plan=InstallPlan((host,), explicit=True))
         cloud = one._verify(one._native(recorded=True), managed=True)
         one.plan.output().devin_delivery(cloud=cloud)
-        if host.name == "opencode":
-            typer.echo(
-                "  OpenCode: registration verified; agent tools, binding, status "
-                "freshness and wake unverified. Check /biff/status in this session."
-            )
 
     @staticmethod
     def _legacy_checks(excluded: set[str]) -> bool:

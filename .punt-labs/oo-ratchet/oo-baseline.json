@@ -483,8 +483,8 @@
     "encapsulation_ratio": 1.0,
     "avg_params": 1.38,
     "max_complexity": 4.0,
-    "avg_complexity": 2.59,
-    "module_size": 377.0,
+    "avg_complexity": 2.56,
+    "module_size": 372.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -623,8 +623,8 @@
     "encapsulation_ratio": 1.0,
     "avg_params": 0.69,
     "max_complexity": 4.0,
-    "avg_complexity": 3.0,
-    "module_size": 128.0,
+    "avg_complexity": 3.08,
+    "module_size": 132.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -671,10 +671,10 @@
   },
   "packages/punt-biff-cli/src/biff/cli/native_package.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.29,
+    "avg_params": 1.14,
     "max_complexity": 7.0,
-    "avg_complexity": 4.33,
-    "module_size": 279.0,
+    "avg_complexity": 4.03,
+    "module_size": 360.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
