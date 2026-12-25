@@ -105,6 +105,27 @@ class HarnessReceipt:
             raise RuntimeError(f"{self._name}: invalid receipt for this configuration")
         return target
 
+    def require_target(self, expected: str) -> None:
+        """Explain a mismatch without exposing arbitrary receipt data."""
+        owned = self.owned()
+        if owned == expected:
+            return
+        current, wanted = self._version(owned), self._version(expected)
+        detail = (
+            "different package source or contents"
+            if current == wanted
+            else f"recorded {current}, expected {wanted}"
+        )
+        raise RuntimeError(
+            f"{self._name}: receipt differs from this release ({detail}). "
+            f"Preview repair: biff install --plugins {self._name} --dry-run"
+        )
+
+    @staticmethod
+    def _version(target: str) -> str:
+        match = re.search(r"(?:^|@|/|github-)(\d+\.\d+\.\d+)(?:$|[-+])", target)
+        return match[1] if match else "different source"
+
     def _entry(self, target: str) -> dict[str, str]:
         return {"host": self._name, "target": target, "configuration": self._scope}
 

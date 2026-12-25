@@ -122,7 +122,8 @@ class InstallOutput:
 
     def managed(self) -> None:
         """List only the integrations verified against installation receipts."""
-        typer.echo(f"  ✓ Managed plugins: {self._names()}")
+        if names := self._names():
+            typer.echo(f"  ✓ Managed plugins: {names}")
 
     def devin_delivery(self, *, cloud: bool) -> None:
         """Distinguish a verified installation from a live delivery check."""

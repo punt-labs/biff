@@ -375,6 +375,36 @@ def test_github_marketplace(native: Path) -> None:
     assert (native / "claude").is_file()
 
 
+@pytest.mark.parametrize("args", [(), ("--verbose",)])
+def test_doctor_isolates_a_stale_pi_receipt(
+    native: Path, args: tuple[str, ...]
+) -> None:
+    cli("install", "--plugins", "pi,opencode")
+    receipt = native / ".punt-labs/biff/plugins/pi.json"
+    data = json.loads(receipt.read_text())
+    data["target"] = "npm:@punt-labs/biff-pi@0.9.1"
+    receipt.write_text(json.dumps(data))
+    before = receipt.read_bytes()
+    text = cli("doctor", *args, code=1)
+    assert "0.9.1" in text and version("punt-biff") in text
+    assert "biff install --plugins pi --dry-run" in text
+    assert "Managed plugins: OpenCode" in text
+    assert "agent tools" in text and "binding" in text and "wake" in text
+    assert ("biffd token:" if args else "Daemon service") in text
+    assert "All required checks passed" not in text
+    assert receipt.read_bytes() == before
+
+
+def test_doctor_reports_both_broken_hosts_and_daemon(native: Path) -> None:
+    cli("install", "--plugins", "pi,opencode")
+    (native / "pi").unlink()
+    (native / "bad-config").touch()
+    text = cli("doctor", "--verbose", code=1)
+    assert "pi: expected" in text and "Invalid OpenCode configuration" in text
+    assert "PRIVATE_VALUE" not in text
+    assert "biffd token:" in text and "2 required check(s) failed" in text
+
+
 def test_doctor_names_verified_hosts_without_an_install_plan(native: Path) -> None:
     cli("install", "--plugins", "pi,opencode")
     text = cli("doctor")

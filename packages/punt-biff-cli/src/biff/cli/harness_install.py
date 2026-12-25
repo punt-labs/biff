@@ -282,10 +282,8 @@ class _Native:
 
     def verify(self, *, managed: bool = False) -> str:
         """Return the verified target after checking any claimed ownership."""
-        if managed and self._receipt.owned() != self._package.target:
-            raise RuntimeError(
-                f"{self._package.name}: receipt differs from this release"
-            )
+        if managed:
+            self._receipt.require_target(self._package.target)
         self.check(self._package.target)
         if self._package.missing():
             raise RuntimeError(f"pi: missing or stale {self._package.target}")
@@ -377,10 +375,7 @@ class HarnessInstall:
             "pi": f"npm:@punt-labs/biff-pi@{version}",
             "opencode": f"@punt-labs/biff-opencode@{version}",
         }
-        if set(selected).difference(targets):
-            raise RuntimeError(f"Unknown plugin selection: {selected}")
-        if len(set(selected)) != len(selected):
-            raise RuntimeError(f"Duplicate plugin selection: {selected}")
+        cls._validate(selected, targets)
         if not all(
             re.fullmatch(NativeUpgrade.VERSION, v) for v in (version, claude_version)
         ):
@@ -391,6 +386,13 @@ class HarnessInstall:
         self._release = version
         self._undo = []
         return self
+
+    @staticmethod
+    def _validate(selected: tuple[str, ...], targets: Mapping[str, str]) -> None:
+        if set(selected).difference(targets):
+            raise RuntimeError(f"Unknown plugin selection: {selected}")
+        if len(set(selected)) != len(selected):
+            raise RuntimeError(f"Duplicate plugin selection: {selected}")
 
     @staticmethod
     def remove_legacy_claude(executable: str) -> bool:
