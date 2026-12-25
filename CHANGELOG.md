@@ -6,6 +6,11 @@
 
 - `make check-devin-install` compares a manual Devin link with the
   candidate checkout and reports mismatched launchers and Biff builds.
+- Devin's `/biff:wake on` and `/biff:wake off` record wake consent for the
+  current session only. Consent is off by default, even when the checkout
+  has a wake marker, and ends with the session. `/biff:wake off` revokes it
+  at once without restarting Devin. Automatic idle-turn delivery is not yet
+  enabled (PL-2380).
 
 ### Changed
 
