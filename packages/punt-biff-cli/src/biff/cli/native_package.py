@@ -335,7 +335,7 @@ class NativePackage:
 class _SessionState(BaseModel):
     """Only display validated fields; API errors can contain private material."""
 
-    model_config = ConfigDict(strict=True, extra="forbid")
+    model_config = ConfigDict(strict=True, extra="forbid", frozen=True)
     bound: bool
     fresh: bool
     wake: bool
