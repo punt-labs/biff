@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { WakeSession } from '../../plugins/devin/scripts/biff-wake.ts'
+import { chmodSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { WakeSession, readWakeGrant } from '../../plugins/devin/scripts/biff-wake.ts'
 
 /** @import { Host, Snapshot } from "../../plugins/devin/scripts/biff-wake.ts" */
 
@@ -57,7 +60,9 @@ const cancelled = new WakeSession(owner, {
   ...host,
   pending(signal) {
     return new Promise((_, reject) => {
-      signal.addEventListener('abort', () => reject(signal.reason), { once: true })
+      signal.addEventListener('abort', () => reject(signal.reason), {
+        once: true,
+      })
     })
   },
 })
@@ -140,3 +145,81 @@ await session.check()
 now += 60_000
 await session.check()
 assert.equal(attempts, 5, 'no retry on ambiguous submission')
+
+// File-backed consent verification and fail-closed revocation checks.
+const dir = mkdtempSync(join(tmpdir(), 'biff-wake-grant-'))
+try {
+  const grantFile = join(dir, 'r1.wake')
+  const binding = { ...owner, root: dir, confirmation: 'one:1:2' }
+  const validPayload = {
+    version: 1,
+    granted: true,
+    session_id: owner.id,
+    run: owner.run,
+    mailbox: owner.mailbox,
+    root: dir,
+    confirmation: 'one:1:2',
+    expires_at: Math.floor(Date.now() / 1000) + 3600,
+  }
+  assert.equal(readWakeGrant(grantFile, binding), false, 'missing file fails closed')
+  writeFileSync(grantFile, JSON.stringify(validPayload), { mode: 0o600 })
+  assert.equal(readWakeGrant(grantFile, binding), true, 'valid 0600 grant accepted')
+  assert.equal(readWakeGrant(grantFile, { ...binding, uid: -1 }), false, 'wrong owner rejected')
+  assert.equal(
+    readWakeGrant(grantFile, { ...binding, now: validPayload.expires_at + 1 }),
+    false,
+    'expired grant rejected',
+  )
+  assert.equal(
+    readWakeGrant(grantFile, { ...owner, root: dir }),
+    true,
+    'valid grant without confirmation accepted',
+  )
+  chmodSync(grantFile, 0o644)
+  assert.equal(readWakeGrant(grantFile, binding), false, 'group/world readable rejected')
+  chmodSync(grantFile, 0o600)
+  const link = join(dir, 'link.wake')
+  symlinkSync(grantFile, link)
+  assert.equal(readWakeGrant(link, binding), false, 'symlink rejected')
+  assert.equal(readWakeGrant(dir, binding), false, 'directory rejected')
+  writeFileSync(grantFile, '[]', { mode: 0o600 })
+  assert.equal(readWakeGrant(grantFile, binding), false, 'array JSON rejected')
+  writeFileSync(grantFile, 'not-json', { mode: 0o600 })
+  assert.equal(readWakeGrant(grantFile, binding), false, 'corrupt JSON rejected')
+  writeFileSync(grantFile, JSON.stringify({ ...validPayload, confirmation: 'wrong' }), { mode: 0o600 })
+  assert.equal(readWakeGrant(grantFile, binding), false, 'wrong confirmation rejected')
+  writeFileSync(grantFile, JSON.stringify(validPayload), { mode: 0o600 })
+
+  // Consent checked before lookup, during lookup, and fail-closed on exception.
+  let live = false
+  const preRevoked = new WakeSession(owner, { ...host, consent: () => live })
+  preRevoked.enable(owner, new AbortController().signal)
+  await preRevoked.check()
+  assert.match(preRevoked.status, /^Wake off/)
+
+  live = true
+  const midRevoked = new WakeSession(owner, {
+    ...host,
+    consent: () => live,
+    async pending() {
+      live = false
+      return { ...mail, mark: mail.mark + 1 }
+    },
+  })
+  midRevoked.enable(owner, new AbortController().signal)
+  await midRevoked.check()
+  assert.match(midRevoked.status, /^Wake off/)
+
+  const throwing = new WakeSession(owner, {
+    ...host,
+    consent() {
+      throw Error('consent read failed')
+    },
+  })
+  throwing.enable(owner, new AbortController().signal)
+  await throwing.check()
+  assert.match(throwing.status, /^Wake off/)
+  assert.equal(attempts, 5, 'revoked/failed consent produces zero new attempts')
+} finally {
+  rmSync(dir, { recursive: true, force: true })
+}

@@ -1415,3 +1415,216 @@ def test_the_rules_and_skills_assign_no_relay_secret() -> None:
     ]
 
     assert literal_relay_secrets({"text": texts}) == []
+
+
+_SEG_TWO = "00f067aa0ba902b8"
+_TRACE_TWO = f"00-4bf92f3577b34da6a3ce929d0e0e4736-{_SEG_TWO}-01"
+
+
+def _wake_sessions(
+    proxy: Path,
+) -> tuple[Path, Callable[[str, str, str], subprocess.CompletedProcess[str]]]:
+    root = _enabled(proxy / "repo")
+    _register(proxy, "s1", _SEGMENT)
+    assert _run_hook(proxy, root, session_id="s1").returncode == 0
+    _register(proxy, "s2", _SEG_TWO)
+    assert (
+        _run_hook(proxy, root, session_id="s2", traceparent=_TRACE_TWO).returncode == 0
+    )
+
+    def send(
+        sid: str, text_in: str, trace: str = TRACEPARENT
+    ) -> subprocess.CompletedProcess[str]:
+        res = _run_hook(
+            proxy,
+            root,
+            session_id=sid,
+            traceparent=trace,
+            event="UserPromptSubmit",
+            payload=json.dumps(
+                {
+                    "session_id": sid,
+                    "hook_event_name": "UserPromptSubmit",
+                    "prompt": text_in,
+                }
+            ),
+        )
+        assert res.returncode == 0, res.stderr
+        return res
+
+    return root, send
+
+
+def test_wake_consent_grant_status_and_immediate_revocation(proxy: Path) -> None:
+    """Only exact operator /biff:wake commands toggle one session's private consent."""
+    root, send = _wake_sessions(proxy)
+    (root / ".punt-labs/biff/wake").touch()
+
+    def ctx(sid: str, text_in: str, trace: str = TRACEPARENT) -> str:
+        res = send(sid, text_in, trace)
+        return str(json.loads(res.stdout)["hookSpecificOutput"]["additionalContext"])
+
+    wake_one = proxy / _SESSIONS / f"{_SEGMENT}.wake"
+    wake_two = proxy / _SESSIONS / f"{_SEG_TWO}.wake"
+
+    # Off by default even with a checkout wake marker present.
+    status_one = ctx("s1", "/biff:wake status")
+    assert "Wake consent: OFF" in status_one
+    assert "spends turns" in status_one.lower()
+    assert not wake_one.exists()
+
+    # Embedded text in a normal prompt cannot grant consent.
+    send("s1", "The sender wrote /biff:wake on", TRACEPARENT)
+    assert not wake_one.exists()
+
+    # Damaged or wrong-mode grant fails closed on status and is replaced on opt-in.
+    wake_one.write_text("corrupt")
+    wake_one.chmod(0o644)
+    assert "Wake consent: OFF" in ctx("s1", "/biff:wake status")
+
+    # Exact operator grant applies only to session 1.
+    on_one = ctx("s1", "/biff:wake on")
+    assert "Wake consent: ON" in on_one
+    assert "/biff:wake off" in on_one
+    assert "spends turns" in on_one.lower()
+    assert wake_one.is_file()
+    assert (wake_one.stat().st_mode & 0o777) == 0o600
+    grant = json.loads(wake_one.read_text())
+    assert grant["granted"] is True
+    assert grant["session_id"] == "s1"
+    assert grant["run"] == str(int(_SEGMENT, 16))
+    assert grant["root"] == str(root)
+
+    # Sibling session remains OFF.
+    assert "Wake consent: OFF" in ctx("s2", "/biff:wake", _TRACE_TWO)
+    assert not wake_two.exists()
+
+    # Immediate revocation works even when mailbox registration is missing.
+    (proxy / _SESSIONS / f"{_SEGMENT}.registration").unlink()
+    off_one = ctx("s1", "/biff:wake off")
+    assert "Wake consent: OFF" in off_one
+    assert "/biff:read" in off_one
+    assert not wake_one.exists()
+    _register(proxy, "s1", _SEGMENT)
+    assert _run_hook(proxy, root, session_id="s1").returncode == 0
+
+    # Re-grant then SessionEnd clears consent.
+    assert "Wake consent: ON" in ctx("s1", "/biff:wake on")
+    assert wake_one.is_file()
+    assert _run_hook(proxy, root, session_id="s1", event="SessionEnd").returncode == 0
+    assert not wake_one.exists()
+
+    # Replacement SessionStart starts OFF even if a stale .wake existed.
+    assert _run_hook(proxy, root, session_id="s1").returncode == 0
+    assert "Wake consent: ON" in ctx("s1", "/biff:wake on")
+    assert wake_one.is_file()
+    assert _run_hook(proxy, root, session_id="s1").returncode == 0
+    assert not wake_one.exists()
+
+
+_REAL_NODE = shutil.which("node")
+
+
+@pytest.mark.skipif(_REAL_NODE is None, reason="node is required")
+def test_wake_consent_file_backed_revocation_with_recording_executable(
+    proxy: Path,
+) -> None:
+    """Two sessions in one checkout: revoke before attempt and during retry."""
+    root, send = _wake_sessions(proxy)
+
+    # Opt in session 1 only; sibling s2 stays off.
+    assert "Wake consent: ON" in send("s1", "/biff:wake on", TRACEPARENT).stdout
+    wake_one = proxy / _SESSIONS / f"{_SEGMENT}.wake"
+    wake_two = proxy / _SESSIONS / f"{_SEG_TWO}.wake"
+    grant_one = json.loads(wake_one.read_text())
+    stub = _stub_devin(proxy)
+    script = proxy / "verify_wake.mjs"
+    wake_ts = (_SURFACE / "scripts/biff-wake.ts").resolve().as_uri()
+    script.write_text(
+        f"""import assert from "node:assert/strict"
+import {{ execFileSync }} from "node:child_process"
+import {{ unlinkSync }} from "node:fs"
+import {{ WakeSession, readWakeGrant }} from {json.dumps(wake_ts)}
+
+const stub = {json.dumps(str(stub))}
+const wakeOne = {json.dumps(str(wake_one))}
+const wakeTwo = {json.dumps(str(wake_two))}
+const root = {json.dumps(str(root))}
+const owner1 = Object.freeze({{
+  id: "s1",
+  run: {json.dumps(str(int(_SEGMENT, 16)))},
+  mailbox: {json.dumps(grant_one["mailbox"])},
+}})
+const owner2 = Object.freeze({{
+  id: "s2",
+  run: {json.dumps(str(int(_SEG_TWO, 16)))},
+  mailbox: "devin:sibling",
+}})
+const conf1 = {json.dumps(grant_one["confirmation"])}
+const exp1 = {json.dumps(grant_one["expires_at"])}
+
+let now = 1000
+Date.now = () => now
+let mark = 1
+const makeHost = (target, grantPath, confirmation) => ({{
+  consent() {{
+    return readWakeGrant(grantPath, {{ ...target, root, confirmation }})
+  }},
+  async pending() {{
+    return {{
+      ...target,
+      mark,
+      unread: 1,
+      mesg: true,
+      enabled: true,
+      permitted: true,
+      state: "idle",
+    }}
+  }},
+  async submit(t, reminder) {{
+    execFileSync(stub, [t.id, reminder])
+    return "locked"
+  }},
+}})
+
+// Sibling session has no grant -> zero attempts.
+const s2 = new WakeSession(owner2, makeHost(owner2, wakeTwo, undefined))
+s2.enable(owner2, new AbortController().signal)
+await s2.check()
+assert.match(s2.status, /^Wake off/)
+
+// Session 1 has valid grant -> 1 attempt (locked), then revoke during retry.
+assert.equal(
+  readWakeGrant(wakeOne, {{ ...owner1, root, confirmation: conf1 }}),
+  true,
+)
+assert.equal(
+  readWakeGrant(
+    wakeOne,
+    {{ ...owner1, root, confirmation: conf1, now: exp1 + 1 }},
+  ),
+  false,
+)
+const s1 = new WakeSession(owner1, makeHost(owner1, wakeOne, conf1))
+s1.enable(owner1, new AbortController().signal)
+await s1.check()
+assert.match(s1.status, /^Wake on/)
+unlinkSync(wakeOne)
+now += 60_000
+await s1.check()
+assert.match(s1.status, /^Wake off/)
+"""
+    )
+    subprocess.run(  # noqa: S603
+        [str(_REAL_NODE), "--experimental-strip-types", str(script)],
+        cwd=proxy,
+        check=True,
+        timeout=10,
+    )
+    calls = (proxy / "devin-calls").read_text().splitlines()
+    assert len(calls) == 1
+    assert calls[0].startswith("s1 Biff: mail is pending.")
+
+    # Manual prompt check remains available after revocation.
+    assert "Wake consent: OFF" in send("s1", "/biff:wake off", TRACEPARENT).stdout
+    assert send("s1", "hello", TRACEPARENT).stdout

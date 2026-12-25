@@ -591,8 +591,11 @@ reading. A polling rule does not schedule a turn.
   publishes a one-line status. `/biff:mesg off` blocks incoming messages.
 - `/biff:read` marks mail read. `/biff:read status` checks the polling
   setting without reading messages. Unknown arguments show usage.
-- `/biff:wake status` explains why this build cannot start a turn.
-  It cannot enable wake or stop an older watcher.
+- `/biff:wake [status | on | off]` manages per-session wake consent
+  (off by default). Enabling wake authorizes spending turns when
+  automatic delivery is available; `/biff:wake off` revokes consent
+  immediately without restarting Devin. Automatic idle-turn delivery is
+  not yet enabled in this build, and it cannot stop an older watcher.
 - `/biff:write kai:review Ready?` targets one session. `/biff:wall`
   shows the current post. `/biff:wall ready 30m` and `/biff:wall clear`
   ask before changing the team announcement. The skill does not support
@@ -635,8 +638,12 @@ receives a fixed unavailable notice. Retry on the next prompt. Only use
 `read_messages` after verifying the mailbox and obtaining permission.
 An idle client receives no new turn. Desktop and Cloud delivery are unverified.
 
-Automatic wake is off. Neither `.punt-labs/biff/wake` nor a local count
-can authorize a turn. The bundled TypeScript module has no command-line
+Automatic wake is off by default for every session, and automatic
+idle-turn delivery is not yet enabled in this build. Explicit
+per-session consent is stored in a private `0600` session file via
+`/biff:wake on` and revoked immediately via `/biff:wake off` or session
+exit. Neither `.punt-labs/biff/wake` nor a local count can authorize a
+turn. The bundled TypeScript module has no command-line
 launcher. Its consent checks have been tested with a simulated host only.
 The experimental Node helper in [v1.29.1](https://github.com/punt-labs/biff/tree/v1.29.1/devin-plugin)
 and [v1.30.0](https://github.com/punt-labs/biff/tree/v1.30.0/devin-plugin)
