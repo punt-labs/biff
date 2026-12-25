@@ -38,11 +38,7 @@ export default Plugin.define({
       recipients.delete(data.sessionID)
       for (const call of inFlight) if (call.id === data.sessionID) inFlight.delete(call)
     }
-    const listeners = [
-      ctx.data.on('session.deleted', forget),
-      ctx.data.on('session.moved', forget),
-      ctx.data.on('session.archived', forget),
-    ]
+    const listeners = [ctx.data.on('session.deleted', forget), ctx.data.on('session.archived', forget)]
     const current = (): string | undefined => {
       const route = router.current()
       return route.type === 'session' ? route.sessionID : undefined
@@ -54,7 +50,14 @@ export default Plugin.define({
       (): string | undefined => {
         const id = current()
         const key = profile.id ?? (id && tokens[id])
-        return id && key ? `${id}:${key}` : undefined
+        if (!id || !key) return undefined
+        const location = ctx.data.session.get(id)?.location ?? ctx.location ?? ctx.data.location.default()
+        return JSON.stringify([
+          id,
+          key,
+          location.directory,
+          'workspaceID' in location ? location.workspaceID : null,
+        ])
       },
       async (): Promise<string> => {
         const sessionID = current()
@@ -87,6 +90,10 @@ export default Plugin.define({
       },
     )
     listeners.push(
+      ctx.data.on('session.moved', (event: { data: { sessionID: string } }): void => {
+        forget(event)
+        if (current() === event.data.sessionID) void status.refresh(true)
+      }),
       ctx.data.on('server.connected', (): void => {
         void status.refresh()
       }),

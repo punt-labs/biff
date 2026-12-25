@@ -46,7 +46,7 @@ void test('startup retries listing and storage separately, pages through only th
       setImmediate(resolve)
     })
   }
-  restoreSessions(ctx as unknown as Context, agent, stop.signal)
+  const retire = restoreSessions(ctx as unknown as Context, agent, stop.signal)
   await advance(0)
   assert.deepEqual(seen, [])
   await advance(500)
@@ -54,6 +54,9 @@ void test('startup retries listing and storage separately, pages through only th
   assert.deepEqual(seen, ['a', 'b'])
   await advance(500)
   assert.deepEqual(seen, ['a', 'b', 'a'])
+  retire('a')
+  await advance(1000)
+  assert.equal(seen.length, 3)
   stop.abort()
   await advance(30000)
   assert.equal(seen.length, 3)

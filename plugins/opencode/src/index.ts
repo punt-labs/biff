@@ -32,9 +32,16 @@ export function restoreSessions(
   ctx: Plugin.Context,
   agent: Pick<ReturnType<typeof sessions>, 'restore'>,
   signal: AbortSignal,
-): void {
+): (id: string) => void {
   const { directory, project, workspaceID } = ctx.location
-  if (workspaceID != null) return
+  const pending = new Map<string, AbortController>()
+  const retired = new Set<string>()
+  let listing = workspaceID == null
+  const cancel = (id: string): void => {
+    if (listing) retired.add(id)
+    pending.get(id)?.abort()
+  }
+  if (!listing) return cancel
   // The storage keys are scoped hashes. Enumerate OpenCode's surviving sessions,
   // never terminal tokens or arbitrary records from a different location.
   let cursor: string | undefined
@@ -47,6 +54,8 @@ export function restoreSessions(
       for (const session of page.data) {
         if (signal.aborted) return
         if (
+          retired.has(session.id) ||
+          pending.has(session.id) ||
           session.parentID ||
           session.time.archived != null ||
           ('workspaceID' in session.location && session.location.workspaceID != null) ||
@@ -54,11 +63,18 @@ export function restoreSessions(
           session.location.directory !== directory
         )
           continue
-        void retryStartup(signal, () => agent.restore(session.id))
+        const controller = new AbortController()
+        pending.set(session.id, controller)
+        const lifetime = AbortSignal.any([signal, controller.signal])
+        void retryStartup(lifetime, () => agent.restore(session.id)).finally(() => pending.delete(session.id))
       }
       cursor = page.cursor.next ?? undefined
     } while (cursor && !signal.aborted)
+  }).finally((): void => {
+    listing = false
+    retired.clear()
   })
+  return cancel
 }
 
 async function enabled(root: string): Promise<boolean> {
@@ -296,6 +312,7 @@ export default Plugin.define({
         }
       },
     )
+    const cancelRestore = restoreSessions(ctx, agent, stop.signal)
     void (async () => {
       for await (const event of ctx.event.subscribe({
         signal: stop.signal,
@@ -310,13 +327,13 @@ export default Plugin.define({
       })) {
         clearActivity(event.data.sessionID)
         if (event.type.startsWith('session.execution.')) continue
+        cancelRestore(event.data.sessionID)
         dirty.delete(event.data.sessionID)
         await agent.remove(event.data.sessionID).catch(() => console.warn('Biff: unable to end session'))
       }
     })().catch(() => {
       if (!stop.signal.aborted) console.warn('Biff: session lifecycle unavailable')
     })
-    restoreSessions(ctx, agent, stop.signal)
     return () => stop.abort()
   },
 })

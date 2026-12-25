@@ -22,6 +22,7 @@ async function terminal(connected: boolean = true): Promise<{
   entries: readonly KeymapCommand[]
   listeners: Set<string>
   reconnect(): void
+  move(): void
   dispose(): Promise<void>
 }> {
   const calls: { action: object; token: string }[] = []
@@ -39,11 +40,13 @@ async function terminal(connected: boolean = true): Promise<{
   let entries: readonly KeymapCommand[] = []
   const listeners = new Set<string>()
   let reconnect = (): void => assert.fail('No reconnect listener registered')
+  let move = (): void => assert.fail('No move listener registered')
+  let directory = '/conversation'
   const tokens = connected ? { session1: 'client-key' } : {}
   const context = {
     data: {
       session: {
-        get: (): { location: { directory: string } } => ({ location: { directory: '/conversation' } }),
+        get: (): { location: { directory: string } } => ({ location: { directory } }),
         pending: {
           list: (): never[] => [],
           sync: async (): Promise<void> => {
@@ -58,8 +61,14 @@ async function terminal(connected: boolean = true): Promise<{
           },
         },
       },
-      on: (name: string, handler: () => void): (() => void) => {
-        if (name === 'server.connected') reconnect = handler
+      on: (name: string, handler: (event: { data: { sessionID: string } }) => void): (() => void) => {
+        const emit = (): void => handler({ data: { sessionID: state.id } })
+        if (name === 'server.connected') reconnect = emit
+        if (name === 'session.moved')
+          move = (): void => {
+            directory = '/moved'
+            emit()
+          }
         listeners.add(name)
         return (): void => {
           listeners.delete(name)
@@ -137,6 +146,7 @@ async function terminal(connected: boolean = true): Promise<{
     entries,
     listeners,
     reconnect,
+    move,
     dispose: async (): Promise<void> => {
       if (typeof cleanup === 'function') await cleanup()
     },
@@ -150,8 +160,12 @@ void test('a terminal opened in another checkout routes refresh and commands to 
     setImmediate(resolve)
   })
   await ui.run('who')
+  ui.move()
+  await new Promise<void>((resolve: () => void): void => {
+    setImmediate(resolve)
+  })
   await ui.dispose()
-  assert.deepEqual(ui.locations, ['/conversation', '/conversation'])
+  assert.deepEqual(ui.locations, ['/conversation', '/conversation', '/moved'])
 })
 
 void test('only the originating terminal confirms visible mail and warns on failed confirmation', async (): Promise<void> => {

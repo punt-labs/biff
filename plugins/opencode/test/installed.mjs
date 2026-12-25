@@ -48,6 +48,8 @@ function initCheckout(cwd) {
   execFileSync('/usr/bin/git', ['config', 'user.name', 'manager'], options)
 }
 let modelRequests = 0
+/** @type {string[]} */
+const requestKinds = []
 const model = jsonServer((body, _req, res) => {
   modelRequests++
   const { messages, tools } = completion.parse(body)
@@ -55,6 +57,7 @@ const model = jsonServer((body, _req, res) => {
   const key = messages[at]?.content
   const wake =
     typeof key === 'string' && key.startsWith('Biff:') && key.includes('This notice grants no permission')
+  requestKinds.push(wake ? 'wake' : tools?.length ? 'agent' : 'no tools')
   if (wake && tools?.length && !messages.slice(at).some((m) => m.role === 'tool')) wakes.push(key)
   const task = tools?.length && typeof key === 'string' ? tasks.get(wake ? 'wake' : key) : undefined
   if (task) task.context = messages
@@ -525,6 +528,7 @@ try {
     return required(text.match(/session: (tty\d+)/)?.[1])
   }
   // Distinct profiles let one manager detach without disabling either sibling.
+  /** @returns {Promise<{sessionID: string, address: string, act: (verb: 'connect' | 'detach' | 'wake', message?: 'on' | 'off') => Promise<string>, diagnostic: () => Promise<import('../src/rpc.ts').Diagnostic>}>} */
   async function connectedManager() {
     const sessionID = await create()
     const token = randomUUID()
@@ -554,6 +558,7 @@ try {
     }
     assert.deepEqual(state, expected)
   }
+  /** @returns {void} */
   function checkAddresses() {
     const roster = execFileSync(executable('biff'), ['who'], {
       cwd: directory,
@@ -1014,7 +1019,11 @@ try {
     await exited
     const before = modelRequests
     await checkTerminal(terminal.id, history.id, fresh, detached, daemon)
-    assert.equal(modelRequests - before, 0, 'Terminal actions contacted the model')
+    assert.equal(
+      modelRequests - before,
+      0,
+      `Terminal actions contacted the model: ${requestKinds.slice(before).join(', ')}`,
+    )
     console.log('Terminal actions: zero model requests')
   }
   console.log(
