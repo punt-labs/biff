@@ -8,6 +8,7 @@ Decisions are recorded as ADRs in [`DESIGN.md`](../DESIGN.md) (runtime) and
 
 | Concern | Owner | ADR |
 |---|---|---|
+| Commands, addressing, output examples and coding harnesses | [guides/REFERENCE.md](guides/REFERENCE.md) | — |
 | Message trust: keys, owner attestation, the rwx address book, the floor, the wire format over NATS | [design/trust-model.md](design/trust-model.md) | DES-094 |
 | biffd, the per-user daemon, and its thin clients | [design/biffd.md](design/biffd.md) | DES-095 |
 | Channel delivery to Claude Code | [design/design-channels.md](design/design-channels.md) | DES-087 |
