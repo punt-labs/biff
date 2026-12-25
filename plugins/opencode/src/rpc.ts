@@ -2,9 +2,21 @@ import { Rpc } from '@opencode/plugin/rpc'
 import { z } from 'zod'
 import { request } from './mail.ts'
 
+const diagnostic = z.strictObject({
+  bound: z.boolean(),
+  fresh: z.boolean(),
+  wake: z.boolean(),
+  delivery: z.enum(['push', 'stale', 'offline']),
+})
+export type Diagnostic = z.infer<typeof diagnostic>
+
 export const Biff = Rpc.define({
   id: 'biff',
   methods: {
+    diagnostic: {
+      input: z.strictObject({ sessionID: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/) }),
+      output: diagnostic,
+    },
     displayed: {
       input: z.strictObject({
         sessionID: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/),
