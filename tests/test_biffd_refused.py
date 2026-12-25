@@ -62,7 +62,6 @@ def _refusal_then_local() -> ToolError:
             raise ToolError(msg) from OSError("disk")
     except ToolError as exc:
         return exc
-    raise AssertionError
 
 
 def test_a_refusal_in_the_context_of_a_tool_error_is_still_a_refusal() -> None:
