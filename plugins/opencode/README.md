@@ -21,6 +21,13 @@ It leaves your JSONC files untouched. If you have a manually configured
 copy, remove its entry before switching to the managed installation.
 
 Run `biff doctor` and `opencode plugin list` to check registration.
+When OpenCode supplies `OPENCODE_SESSION_ID`, `biff doctor` also checks the
+MCP connection and requests a fresh snapshot of the current attachment.
+It reports binding, freshness, wake and delivery separately. An unavailable
+or denied probe leaves session state unverified. It never grants permission,
+opens a mailbox or consumes a message. A connected MCP server can still
+deny a tool call. Match `write *` for all destinations or `write kai:tty2`
+for a single address.
 `biff uninstall --plugins opencode` removes the owned link and receipt.
 Cached versions remain under `~/.local/share/punt-labs/biff-opencode`
 for rollback. Repository activation is a separate `biff enable` step.

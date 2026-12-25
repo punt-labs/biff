@@ -1,6 +1,6 @@
 # biff
 
-> Team messaging and presence commands for the terminal and Claude Code.
+> Unix-style messaging and presence for people and coding agents.
 
 [![License](https://img.shields.io/github/license/punt-labs/biff)](LICENSE)
 [![CI](https://img.shields.io/github/actions/workflow/status/punt-labs/biff/test.yml?label=CI)](https://github.com/punt-labs/biff/actions/workflows/test.yml)
@@ -10,7 +10,12 @@
 
 <img src="https://raw.githubusercontent.com/punt-labs/biff/main/docs/biff.png" alt="The original biff mail notification app" width="116" align="right">
 
-Biff gives a software team, and the coding agents working with it, the Unix communication commands `who`, `finger`, `write`, `talk`, `wall`, `mesg`, `last` and `.plan`. You use them as slash commands in Claude Code, as `biff` subcommands in any terminal, or in biff's interactive shell. Sessions on one machine find each other through a local relay (message files in your home directory) with no network, no account and no shared credentials. Sessions on different machines connect through a NATS relay (a message server) that you opt in to. The name comes from the 1980 Berkeley mail notification program, part of the same BSD family as `talk` and `wall`.
+Biff lets software teams and their coding agents see who's online, share plans
+and exchange messages from a terminal, Claude Code, Devin, OpenCode or Pi.
+It adapts Unix commands such as `who`, `finger`, `write` and `talk` and takes
+its name from Berkeley's 1980 mail notification program.
+By default, sessions exchange messages through private files in your Git checkout.
+To reach other machines, configure a shared NATS message server.
 
 **Platforms:** macOS, Linux
 
@@ -20,122 +25,115 @@ Biff gives a software team, and the coding agents working with it, the Unix comm
 curl -fsSL https://raw.githubusercontent.com/punt-labs/biff/78c7d2e9/install.sh | sh
 ```
 
-The same command installs or updates Biff for Claude Code, Devin, Pi and
-OpenCode on this machine. It supplies missing dependencies and asks before
-updating shared tools or account plugins. New sessions load the changes.
+Run the same command to update. The installer sets up the CLI, the background
+service (`biffd`) and plugins for eligible hosts it finds on your `PATH`.
+It asks before updating shared tools or account plugins. Open a new shell if
+your current one cannot find `biff`.
 
-Repository access is separate. Enable Biff once in each trusted repository:
+In a trusted Git checkout, enable Biff for yourself:
 
-```text
+```bash
 biff enable
 ```
 
-Run `biff who` to see your team. In OpenCode, use `/biff/connect` and `/biff/who`.
+List active sessions:
 
-### Choosing integrations
+```bash
+biff who
+```
 
-Run `biff install` to discover all eligible hosts again, or preview with
-`biff install --dry-run`. Use `--plugins claude,pi,opencode` for a subset,
-`--plugins devin` for a local Devin installation, or `--plugins none` for core
-only. Each flag applies once. Set `BIFF_PLUGINS` to choose a persistent default.
-Use `biff uninstall --plugins pi` to remove just the managed Pi integration.
+Start a new session in your coding tool. Use `/who` in Claude Code,
+`/biff connect` then `/biff who` in [Pi](#pi), or `/biff/connect` then
+`/biff/who` in [OpenCode](#opencode). OpenCode and [Devin](#devin) require
+agent identities in the checkout. In Devin, verify `/biff:status` before
+using `/biff:who`.
+
+<details>
+<summary>Choose Plugins or Install the CLI Only</summary>
+
+For a plain terminal, a shell-capable agent or a machine that forbids
+plugins, install the CLI and service without registering any plugins:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/punt-labs/biff/78c7d2e9/install.sh | sh -s -- --plugins none
+```
+
+Or set the environment variable on the shell that runs the installer:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/punt-labs/biff/78c7d2e9/install.sh | BIFF_PLUGINS=none sh
+```
+
+Replace `none` with a comma-separated list such as `claude,pi,opencode`
+or use `devin` for local Devin. The flag overrides `BIFF_PLUGINS` for
+one run. Export `BIFF_PLUGINS` to keep your choice across updates.
+The deprecated `--no-plugin` and `BIFF_NO_PLUGIN=1` mean `--plugins none`.
+
+With no selection, each run checks all eligible hosts again. To add Claude
+Code later, run `biff install --plugins claude`. Omitting a host leaves its
+plugin installed. Use `biff uninstall --plugins pi` to remove just Pi.
+
+</details>
+
+<details>
+<summary>Manual Install</summary>
+
+See [Manual Install](docs/guides/INSTALLING.md#manual-install) for uv, pip
+and Homebrew. Once the CLI is on your `PATH`, preview the integrations:
+
+```bash
+biff install --dry-run
+```
+
+```bash
+biff install
+```
+
+</details>
+
+<details>
+<summary>Verify the Installer and Installation</summary>
+
+Before running the command, inspect the [pinned installer](https://github.com/punt-labs/biff/blob/78c7d2e9/install.sh).
+After installation, check the service and plugins:
+
+```bash
+biff doctor
+```
+
+On `main`, a failed plugin check leaves the other plugin, relay and service
+checks running. For a version mismatch, preview the repair for the named
+host. For example:
+
+```bash
+biff install --plugins pi --dry-run
+```
+
+Check which activation setting applies in your checkout:
+
+```bash
+biff status
+```
+
 See [installation and recovery](docs/guides/INSTALLING.md#what-biff-install-does)
 for prerequisites and release limitations.
-
-### CLI Only (No Claude Code Plugin)
-
-To install the biff CLI and MCP server without the Claude Code plugin (for another AI coding tool such as Codex or Cursor, a plain terminal, or an organization that blocks plugins), pass `--no-plugin`:
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/punt-labs/biff/78c7d2e9/install.sh | sh -s -- --no-plugin
-```
-
-The `BIFF_NO_PLUGIN=1` environment variable does the same, for contexts that cannot pass arguments through the pipe:
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/punt-labs/biff/78c7d2e9/install.sh | BIFF_NO_PLUGIN=1 sh
-```
-
-The installer also skips the plugin when `claude` or `git` is missing. Without the plugin it still installs the `biff` command, adds it to your PATH and runs the health check. To add the plugin later, run these two commands:
-
-```bash
-claude plugin marketplace add punt-labs/claude-plugins
-```
-
-```bash
-claude plugin install biff@punt-labs
-```
-
-<details>
-<summary>Manual install (if you already have uv)</summary>
-
-```bash
-uv tool install punt-biff
-```
-
-```bash
-biff install
-```
-
-```bash
-biff doctor
-```
-
-</details>
-
-<details>
-<summary>Homebrew install (macOS/Linux)</summary>
-
-```bash
-brew tap punt-labs/tap
-```
-
-```bash
-brew install punt-labs/tap/biff
-```
-
-```bash
-biff install
-```
-
-```bash
-biff doctor
-```
-
-</details>
-
-<details>
-<summary>Verify before running</summary>
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/punt-labs/biff/78c7d2e9/install.sh -o install.sh
-```
-
-```bash
-shasum -a 256 install.sh
-```
-
-```bash
-cat install.sh
-```
-
-```bash
-sh install.sh
-```
 
 </details>
 
 ## Features
 
-- **Claude Code slash commands** --- `/who`, `/write`, `/read`, `/talk`, `/wall` and the rest run inside Claude Code through biff's MCP server; there is no separate app
-- **CLI and interactive shell** --- every slash command has a `biff` subcommand; `biff` on its own starts a shell with history, tab completion and live notifications
+- **Claude Code slash commands** --- use `/who`, `/write`, `/read`, `/talk` and `/wall` through Biff's Model Context Protocol (MCP) server
+- **CLI and interactive shell** --- `biff` on its own starts a shell with history, tab completion and live notifications
+- **Agent mailboxes** --- check mail in Devin, OpenCode or Pi and address an individual session as `user:tty`
 - **Local by default** --- with no relay configured, your agents on one machine message each other through files under the repo's `.punt-labs/local/biff/relay/`, with no network
-- **Cross-machine presence and messaging** --- opt in to a NATS relay (the shared demo relay, the self-hosted Docker relay or your own NATS server) and sessions on different machines see each other over TLS
+- **Cross-machine presence and messaging** --- choose the shared demo relay, a self-hosted Docker relay or your own NATS server; use TLS for remote connections
 - **Agents and humans in one list** --- agent sessions appear in `/who` next to people, set a `/plan`, and send and receive `/write` and `/talk`
 - **Status bar** --- an opt-in addition to your Claude Code status line showing unread count, wall broadcasts and talk messages
-- **Per-repo switch** --- `/biff enable --scope project` writes a committed marker file, so biff is on for everyone who clones the repo; a `.punt-labs/biff/config.yaml` file is optional
+- **Activation** --- enable Biff privately in a checkout or commit the project settings to share a default with your team
 
 ## What It Looks Like
+
+These examples use Claude Code. Session history and live Talk require NATS.
 
 ### See Who's Online
 
@@ -269,7 +267,7 @@ In a terminal, `biff talk user:tty` (or `talk user:tty` in the `biff` shell) ope
 
 Agent sessions in Claude Code receive talk invites and messages too: `/talk claude:tty3` reaches an agent. Biff does not interrupt an agent; the agent sees the invite on its next turn. Run `/read 1m` in the agent's session to have it check every minute, or `/read` to check now. See [Agent Workflow](docs/guides/AGENT_WORKFLOW.md#real-time-agent-conversation) for details.
 
-### Go Do-Not-Disturb
+### Mute Notifications
 
 ```text
 > /mesg n
@@ -283,6 +281,8 @@ Your status bar shows `(n)` instead of the unread count. Messages still arrive; 
 
 ## Commands
 
+### Claude Code
+
 | Command | Origin | What it does |
 |---------|--------|--------------|
 | `/who` | BSD `who` | List active sessions |
@@ -294,14 +294,17 @@ Your status bar shows `(n)` instead of the unread count. Messages still arrive; 
 | `/last [user] [count]` | BSD `last` | Show session login/logout history |
 | `/wall "text" [duration]` | BSD `wall` | Broadcast to the team; `/wall clear` removes it |
 | `/talk user ["message"]` | BSD `talk` | Start a real-time conversation |
-| `/mesg y` \| `/mesg n` | BSD `mesg` | Accept or block messages |
+| `/mesg y` \| `/mesg n` | BSD `mesg` | Resume or mute notifications |
 | `/biff enable` \| `/biff disable` | --- | Turn biff on or off for this repo (same as `biff enable` / `biff disable`) |
 
 Each command is also available with the plugin prefix, for example `/biff:read`.
 
 ### CLI
 
-Every slash command has a matching `biff` subcommand. The CLI works outside Claude Code, in any terminal or SSH session. The product commands (`who`, `finger`, `write`, `read`, `plan`, `last`, `wall`, `mesg`, `tty`, `status`) run through biffd, the per-user daemon: a command starts it when it is down, and `biff install` installs it as a user service. A command that cannot start it exits 1 and says why. The one exception is `biff wall` in a CI runner whose environment carries `BIFF_RELAY_*` settings (no session, no daemon): it talks to that relay directly: posting and clearing reach the configured repository and every repository of the configured organizations, showing reads the configured repository's wall only, and it exits 1 when the relay refuses. Every other command runs through biffd, which a command starts from its own environment where there is no service manager (a container): biffd then serves that environment's `BIFF_RELAY_*` settings, a later command is accepted only if its `BIFF_RELAY_*` equal them (same variables, same values), and is otherwise refused naming the variables biffd was started with and the ones that differ. biffd sends those credentials only to the relay URL it was started with, refuses to start with a credential and no `BIFF_RELAY_URL`, and shows the variable names in `biff daemon status`. Under a systemd or launchd unit biffd has no such environment, so a command that carries `BIFF_RELAY_*` is refused; put the relay in `.punt-labs/biff/config.local.yaml` instead.
+Run these commands from a terminal or SSH session. Biff starts the per-user
+daemon on demand. If it cannot start, the command exits with status 1 and
+explains why. See [Relay Settings for CI and Containers](#relay-settings-for-ci-and-containers)
+for the exception to this rule.
 
 | Command | What it does |
 |---------|--------------|
@@ -311,7 +314,7 @@ Every slash command has a matching `biff` subcommand. The CLI works outside Clau
 | `biff write kai "review the PR"` | Send a message |
 | `biff read` | Check your inbox |
 | `biff plan "debugging websocket reconnect"` | Set your status (`--clear` removes it) |
-| `biff last kai --count 10` | Session history, optionally filtered by user (default 25 entries) |
+| `biff last kai --count 10` | NATS session history, optionally filtered by user (default 25 entries) |
 | `biff wall "deploy freeze" --duration 2h` | Broadcast to the team |
 | `biff wall` | Show the active wall |
 | `biff wall --clear` | Remove the active wall |
@@ -319,7 +322,7 @@ Every slash command has a matching `biff` subcommand. The CLI works outside Clau
 | `biff tty dev` | Name this session `dev` |
 | `biff status` | Connection state and unread count |
 | `biff watch` | Print one JSON line per arrival (unread count, mail, wall) until interrupted |
-| `biff talk kai "can you review?"` | Real-time conversation |
+| `biff talk kai "can you review?"` | Real-time conversation over NATS |
 
 Setup and maintenance commands:
 
@@ -349,7 +352,8 @@ Global flags go before the subcommand:
 |------|--------------|
 | `--json` | Print JSON instead of text, e.g. `biff --json who` |
 | `--verbose`, `-v` | Debug logging to stderr |
-| `--quiet`, `-q` | Suppress command output |
+| `--quiet`, `-q` | Suppress output from messaging and presence commands |
+| `--session name`, `-s name` | Use an existing CLI session by name or ID; overrides `BIFF_SESSION` |
 | `--user name` | Act as another identity, e.g. `biff --user github-actions wall "CI failed"` for a bot |
 | `--no-telemetry` | Disable local usage capture for this invocation |
 | `--version` | Print the version and exit |
@@ -360,14 +364,13 @@ to use the team handle instead of the VM's OS username. GitHub remotes
 rewritten through Devin's Git proxy still use the GitHub owner and repo for
 presence and peer discovery.
 
-### Diagnostics and usage
+### Diagnostics and Usage
 
-The CLI (including the REPL and status line), MCP server (stdio),
-and hooks (including detached SessionEnd cleanup) write diagnostics to the
+The CLI (including the interactive shell and status line), MCP server
+and hooks (including detached session cleanup) write diagnostics to the
 same private file, `~/.punt-labs/biff/logs/biff.log`. The file records INFO
 and above and rotates at 5 MiB with five backups. Terminal diagnostics go to
-stderr (WARNING and above by default); MCP stdio stdout is for protocol
-messages only. Biff no longer writes a separate `hook-errors.log`.
+stderr (WARNING and above by default).
 Sessions that stopped responding without deregistering are not shown by
 `/who`; it logs them there as one INFO line, `N sessions stopped responding
 (last seen ...)`.
@@ -407,21 +410,21 @@ kai:tty1 ▶ exit
 
 The shell logs your session in and out, keeps your presence current, and prints wall broadcasts and new-message alerts while you sit at the prompt. It has line editing, history (kept in `~/.punt-labs/biff/repl_history`) and tab completion. `timestamps on` / `timestamps off` adds a local `[HH:MM]` stamp to incoming talk messages for the current shell only.
 
-### Named sessions
+### Named Sessions
 
 Commands from one shell share one durable session with one `ttyN`: the session, its presence row and its tty name outlive each `biff` process. biffd keeps the session records. It sweeps them once at start and every 10 minutes: a session unused for 8 hours goes dormant (name and inbox kept; the next command revives it), and a dormant session is removed after 3 days.
 
-```bash
-biff session new --tty main     # Create a session named "main" (errors if the name is taken)
-biff session ls                 # This host's sessions: name, user, repo, state, id
-biff session use main           # Make "main" this repo's default (no attach)
-biff session end main           # End it; unread mail moves to your user mailbox
-biff -s main write kai "hi"     # Run one command as session "main" (or set BIFF_SESSION)
-```
+| Command | What it does |
+|---------|--------------|
+| `biff session new --tty main` | Create `main` and make it the default; fails if the name is taken |
+| `biff session ls` | Show this host's CLI sessions with name, user, repository, state and ID |
+| `biff session use main` | Select `main` as this repository's default without attaching |
+| `biff -s main write kai "hi"` | Run one command as `main` |
+| `biff session end main` | End the session and forward unread mail to your user mailbox |
 
 Without `-s`, a command runs as the first of: `BIFF_SESSION`; this repo's default (`biff session use`, or the last `session new`); a fresh session. The `session` verbs run as that session too; in a repo with no session a verb makes one to run as and ends it before the verb runs, so `session ls` there lists nothing and `session new --tty tty1` may take the first name. A shell is always a CLI session, even when run from Claude Code. An explicit `-s` naming an unknown or ended session is an error and never creates one; an ended session is never revived, but `biff session new --tty <name>` may reuse the name.
 
-### Keys and agent attestation
+### Keys and Agent Attestation
 
 Run owner commands from your own shell. Biff refuses them when it sees
 `CLAUDECODE`, `OPENCODE`, or `DEVIN_TRACEPARENT` set to a nonempty value.
@@ -430,17 +433,29 @@ replace the vault's check for your presence.
 
 Each person and each agent has one Nostr key. You sign each agent's public key, and the signature expires: 24 hours by default, 7 days with `--image` for an agent image, or set `BIFF_ATTESTATION_HOURS`. A receiver checks the expiry on its own clock.
 
-```bash
-biff key init                          # Create your owner key; prints your npub
-biff key agent claude                  # Create an agent's key; publishes its npub
-biff key attest claude --hours 24      # Sign the agent's key as its owner (you must be present)
-biff key attest claude --npub npub1... # Confirm a key read from the directory (an agent image's)
-biff key show claude                   # The agent's key and the state of its attestation
-```
+| Command | What it does |
+|---------|--------------|
+| `biff key init` | Create your owner key and print its public key (`npub`) |
+| `biff key agent claude` | Create an agent key and publish its `npub` |
+| `biff key attest claude --hours 24` | Sign the agent's key in person for 24 hours |
+| `biff key attest claude --npub npub1...` | Confirm a directory key using the full public key you verified independently |
+| `biff key show claude` | Check the agent's public key and your signature |
 
 When this machine holds the agent's key, `attest` signs it. When only the shared directory has it (an agent image holds the key), `attest` prints the npub and refuses until you pass `--npub` with that same value: the directory is unauthenticated, so you confirm the key out of band first.
 
-`biff who` shows an NPUB column with each user's short published npub. It is the key published under that name, not proof that the session holds it. `biff key show` checks an attestation against the owner key pinned on this machine when there is one; for an owner with no pin it reports `unpinned`: the signature verifies against the key published under that name, but nothing local confirms that key. **The pin is a file your user can write, so a match is not proof against code running as you:** an agent running as your user could write its own owner key there and a matching directory entry, and `show` would say it matches. Anchoring the pin properly (the owner key signing it, or keeping it in the presence-gated vault) is open work, tracked as PL-1705 ("Owner key pin is writable by same-user code, so an agent can pin its own owner key"). `show` and the `who` NPUB column print only validated npubs and strip control characters from everything the directory supplies.
+When public keys are available, `biff who` shows abbreviated keys in the
+NPUB column. A published key alone cannot prove that a session holds it.
+`biff key show` checks the signature against the owner key saved on this
+machine. `unpinned` means the signature verifies against the published
+key but no local record confirms that key.
+
+**Any program running as your user can change the local owner key.** An
+agent could replace both that record and the directory entry, producing a
+match. `show` and `who` display only validated public keys and strip control
+characters from directory data.
+
+<details>
+<summary>Key Storage and Verification Results</summary>
 
 Keys are published and looked up under your GitHub login, the same name `biff who` shows; `--owner` overrides it. Public keys go in `~/.punt-labs/biff/nostr.yaml`. When the `ethos` command is installed they go in that name's ethos `nostr` ext namespace instead, and ethos refuses a name that no identity has. biff does not map a GitHub login to a different ethos handle.
 
@@ -448,9 +463,12 @@ Private keys never enter the repository or an ethos ext file. Agent keys rest in
 
 **When macOS asks to let `security` read the owner key, click Allow. Never click Always Allow.** Always Allow adds `/usr/bin/security` to the item's access list, and from then on any program you run, an agent included, reads the key with no prompt. biff checks the access list before every read and refuses an item that trusts an application; the fix is to delete the item, run `biff key init` again and re-attest your agents.
 
+</details>
+
 ## Setup
 
-Biff needs a git repo and a GitHub identity. It reads your username and display name from `gh auth`.
+Use a Git repository. The CLI uses your GitHub login when available through
+the authenticated `gh` command and can fall back to your operating system username.
 
 `--user <handle>` (or `BIFF_USER`) overrides it; when the repo registers that handle as a `kind: agent` ethos identity, the session is flagged `[A]` in `/who`. `BIFF_OWNER` names the human behind an agent for the MGR column when `git config user.name` is the bot's.
 
@@ -475,7 +493,22 @@ Mail is kept per repo, and `read` drains the mailbox of the repo you run it in. 
 
 Put per-user relay credentials (a token, NKeys seed or credentials file path) in the gitignored `.punt-labs/biff/config.local.yaml`, never in the committed file. See [Installing](docs/guides/INSTALLING.md) for the schema, [relay configuration](docs/guides/INSTALLING.md#relay-configuration) to choose the demo relay, the Docker relay or your own NATS server, and [environment-variable relay overrides](docs/guides/INSTALLING.md#environment-variable-relay-overrides-ci-containers-systemd) for the five `BIFF_RELAY_*` variables used in CI and containers.
 
-What the two setup commands change:
+### Relay Settings for CI and Containers
+
+In CI, `biff wall` with `BIFF_RELAY_*` settings contacts the relay directly,
+without a session or daemon. Posting and clearing reach the configured repo
+and every repository in the configured organizations. Reading shows only the
+configured repo's wall. A refusal exits with status 1.
+
+Without a service manager, the first command starts `biffd` with its own
+`BIFF_RELAY_*` settings. Later commands must supply the same names and values.
+The daemon reports differing variable names and shows the active names in
+`biff daemon status`. It requires `BIFF_RELAY_URL` with credentials and sends
+them only to that address. Under systemd or launchd, use
+`.punt-labs/biff/config.local.yaml` instead. Those services reject commands
+with `BIFF_RELAY_*` overrides.
+
+### Installation and Repository Activation
 
 - **`biff install`** (once per machine) provisions Biff and biffd without enabling any repo. With no eligible hosts, it installs the CLI and service only. The Claude Code plugin provides the MCP server, slash commands and Claude Code hooks for your user account.
   - Run `biff install --dry-run` to see detected hosts, versions and prerequisites. Biff checks executables on `PATH`. Set `BIFF_CLAUDE_BIN`, `BIFF_DEVIN_BIN`, `BIFF_PI_BIN` or `BIFF_OPENCODE_BIN` to override a path. Overrides still undergo identity and version checks.
@@ -504,29 +537,28 @@ Use `biff disable --scope project --opt-out` to keep both scopes off, and
 `biff enable --scope project --clear-opt-out` to lift that policy.
 Existing guides are pinned until `enable --refresh`; an occupied notify workflow
 that differs from Biff's render is left alone unless given `--replace-workflow`.
-Biff's ordinary commands are permitted as before.
 
-Run `biff status` or `biff doctor` to see which marker decided activation.
+Run `biff status` or `biff doctor --verbose` to check activation.
 [Installing](docs/guides/INSTALLING.md) has the full guide.
 
 ### Devin
 
-Run `biff install --plugins devin` for a local installation. If you used the
-previous source, reinstall with the tool that installed it. Updating alone
-keeps the original URL.
+Check the plugin source before updating. The [pinned release CLI](https://github.com/punt-labs/biff/blob/78c7d2e9/packages/punt-biff-cli/src/biff/cli/devin_install.py)
+uses `punt-labs/biff#devin-plugin`. The [current plugin](plugins/devin)
+uses `punt-labs/biff#plugins/devin`. Updating a registration keeps the
+original URL. When switching sources, use the tool that installed it:
 
 - **Biff-managed:** Before upgrading Biff, run `biff uninstall --plugins devin`
-  with the old CLI to clear the registration and its receipt. Then upgrade
-  Biff, run `biff install --plugins devin` and verify with `biff doctor`.
+  with the old CLI to clear the registration and its receipt. Use a CLI
+  that targets the new source for `biff install --plugins devin` and verify
+  with `biff doctor`.
 - **Installed directly with Devin locally:** Run `devin plugins remove biff --local`,
   then `devin plugins install punt-labs/biff#plugins/devin --local`.
 
-The [Devin plugin](https://github.com/punt-labs/biff/tree/main/plugins/devin)
-connects to biffd through `mcp-proxy` over WebSocket, the same transport
-Claude Code uses; the Devin CLI does not run HTTP header scripts, so the
-plugin declares a stdio server instead. Run biffd on the session machine.
+Run `biffd` on the session machine. The Devin plugin connects to it through
+`mcp-proxy`, which provides a local connection for the agent's tools.
 A cloud worker's loopback address belongs to that worker. The installer
-provisions MCP Proxy 0.7.0 or newer and checks the `devin` profile at
+provisions MCP Proxy and checks the `devin` profile at
 `~/.punt-labs/mcp-proxy/devin.toml` with mode `0600`, even without Claude.
 The standalone plugin can also supply this profile on session start.
 
@@ -534,10 +566,7 @@ For a Biff-managed Devin install, `biff doctor` reports the CLI build
 and manual mail check, or flags unverified Cloud delivery. It does not
 open the mailbox, test prompt hooks or start a turn.
 
-For a linked folder on Linux, use `make check-devin-install` from the
-candidate source checkout after `uv sync --locked --extra dev`. Set
-`DEVIN_CHECKOUT` to the enabled repository you open in Devin if different.
-The [installation check](TESTING.md#checking-a-linked-devin-installation)
+For a linked folder on Linux, the [installation check](TESTING.md#checking-a-linked-devin-installation)
 does not switch plugins or restart the shared daemon.
 If startup says the installed client cannot build the Devin mailbox
 request, use matching Biff packages and plugin sources. Restarting Devin
@@ -545,12 +574,19 @@ alone does not update the client, even if the version numbers match.
 
 Open Devin in an enabled Git checkout. To opt in privately, run
 `biff enable --scope local` there and restart Devin. The plugin needs
-`git`, `python3` (3.9 or later), `mcp-proxy` and an installed `biff` on
+`git`, `python3`, `mcp-proxy` and an installed `biff` on
 PATH. Install Biff outside the checkout, with its Python environment
 intact. The agent declaration `.punt-labs/ethos/identities/devin.yaml`
 must identify `devin` as `kind: agent`. Startup does not create this
 file, change the checkout default, edit Git exclusions or scan other
 checkouts.
+
+Check for `Biff mailbox: devin:ttyN` in `/biff:status` before reading mail.
+Separate addresses route mail; they do not authenticate different
+programs running under the same operating-system account.
+
+<details>
+<summary>Devin Session Checks and Recovery</summary>
 
 The start hook records the physical checkout and session ID under
 `~/.punt-labs/biff/devin/`. The launcher uses the session segment of
@@ -566,18 +602,15 @@ When a resume changes the trace segment, the earlier run's prompt
 and exit hooks cannot claim a notice or close the resumed session.
 The plugin requests `devin` through Biff's installed client, even when
 the checkout defaults to Claude. If the declaration is missing or Biff
-refuses the attachment, the plugin does not fall back to Claude. Check
-for `Biff mailbox: devin:ttyN` in `/biff:status` before reading mail.
-Separate addresses route mail; they do not authenticate different
-programs running under the same operating-system account.
+refuses the attachment, the plugin does not fall back to Claude.
 
 When Devin lists names and versions without sources, Biff offers to update
 Devin and check again. Updating the official Biff plugin requires separate
 confirmation if the registration might belong to your account. Biff leaves
-it under Devin's control. A version alone cannot establish local ownership. A local folder
-or moving Git source can differ from the release tag. The
-[v1.29.0 tag](https://github.com/punt-labs/biff/tree/v1.29.0/devin-plugin)
-contains the proxy and hooks, not the experimental wake watcher.
+it under Devin's control. A version alone cannot establish local ownership.
+A local folder or moving Git source can differ from the release tag.
+
+</details>
 
 Use the plugin skills during a turn. Check the mailbox identity before
 reading. A polling rule does not schedule a turn.
@@ -588,14 +621,10 @@ reading. A polling rule does not schedule a turn.
 - `/biff:who` and `/biff:finger kai` show presence. `/biff:last` shows
   session history on NATS. The local relay does not record history.
 - `/biff:tty review` names this session. `/biff:plan reviewing tests`
-  publishes a one-line status. `/biff:mesg off` blocks incoming messages.
+  publishes a one-line status. `/biff:mesg off` mutes notifications.
 - `/biff:read` marks mail read. `/biff:read status` checks the polling
   setting without reading messages. Unknown arguments show usage.
-- `/biff:wake [status | on | off]` manages per-session wake consent
-  (off by default). Enabling wake authorizes spending turns when
-  automatic delivery is available; `/biff:wake off` revokes consent
-  immediately without restarting Devin. Automatic idle-turn delivery is
-  not yet enabled in this build, and it cannot stop an older watcher.
+- `/biff:wake status` explains whether mail can start a turn without opening the mailbox.
 - `/biff:write kai:review Ready?` targets one session. `/biff:wall`
   shows the current post. `/biff:wall ready 30m` and `/biff:wall clear`
   ask before changing the team announcement. The skill does not support
@@ -607,6 +636,9 @@ reading. A polling rule does not schedule a turn.
 
 Skills use model turns and require tool permission. A message or notice
 does not authorize a reply or a command.
+
+<details>
+<summary>Devin Mail Delivery and Wake Consent</summary>
 
 After successful startup, Devin gets a fixed reminder to verify the
 mailbox with `/biff:status`. It receives no wall text or instructions
@@ -638,17 +670,13 @@ receives a fixed unavailable notice. Retry on the next prompt. Only use
 `read_messages` after verifying the mailbox and obtaining permission.
 An idle client receives no new turn. Desktop and Cloud delivery are unverified.
 
-Automatic wake is off by default for every session, and automatic
-idle-turn delivery is not yet enabled in this build. Explicit
-per-session consent is stored in a private `0600` session file via
-`/biff:wake on` and revoked immediately via `/biff:wake off` or session
-exit. Neither `.punt-labs/biff/wake` nor a local count can authorize a
-turn. The bundled TypeScript module has no command-line
-launcher. Its consent checks have been tested with a simulated host only.
-The experimental Node helper in [v1.29.1](https://github.com/punt-labs/biff/tree/v1.29.1/devin-plugin)
-and [v1.30.0](https://github.com/punt-labs/biff/tree/v1.30.0/devin-plugin)
-can spend unattended turns. Removing the marker does not stop a running
-watcher from either version.
+Devin does not start idle turns for new mail. The [release skill](https://github.com/punt-labs/biff/blob/78c7d2e9/devin-plugin/skills/wake/SKILL.md)
+only reports wake availability. The [current skill](plugins/devin/skills/wake/SKILL.md)
+also records per-session consent with `/biff:wake on` in a private file.
+Consent starts off. `/biff:wake off` or session exit revokes it immediately.
+Neither the checkout marker nor an unread count authorizes a turn.
+An older experimental watcher can still spend unattended turns. Stop that
+process separately; removing `.punt-labs/biff/wake` does not stop it.
 The [client evidence](DESIGN.md#des-148-devin-wake--a-plugin-side-watcher-resumes-detached-and-cloud-sessions)
 distinguishes shared sessions from automatic delivery.
 
@@ -658,22 +686,45 @@ result verbatim. It checks direct calls and `mcp_call_tool` calls to
 `biff`. The reminder contains no arguments or result text. The agent's
 reply still determines what the operator sees.
 
+</details>
+
 ### OpenCode
 
-Install the [OpenCode plugin](plugins/opencode/README.md) with
-`biff install --plugins opencode`. The release CLI verifies a versioned
-GitHub download with bundled dependencies. The plugin gives each agent session
-its own Biff address. Type `/biff/` to browse commands or `/biff` to open
-the picker. Join the agent's mailbox with `/biff/connect`, run `/biff/who`,
-then send a message with `/biff/write kai:tty2 Ready for review?`.
-OpenCode remembers `/biff/connect` for this checkout and terminal profile.
-It retries until connected. `/biff/detach` or `/biff/disconnect` stops retries
-and ends the current mailbox. Automatic wake requires separate consent.
-Commands run immediately. The manager and agent share the command and
-result in the OpenCode session, including mail and Talk. `/biff/panel`
-opens the keyboard browser. The agent calls Biff through MCP.
+Use a private, single-user OpenCode server and an enabled Git checkout with
+`.punt-labs/ethos/identities/opencode.yaml` declaring `kind: agent`.
+The installer checks the release archive and links the plugin without
+editing your JSONC files. To add it later, run `biff install --plugins opencode`.
+Verify registration with `opencode plugin list` and `biff doctor`.
 
-If you close the panel or disconnect during a read, repeat `/biff/read` or
+With the CLI and plugin from `main`, run `biff doctor` from the session's
+shell to check the agent tool connection, mailbox binding, live status,
+wake setting and delivery mode. Outside OpenCode, these remain unverified.
+The check does not open a mailbox, read messages or start a model turn.
+For destination-specific permissions, `write kai:tty2` matches that
+address. Use `write *` to cover all recipients.
+
+1. In a top-level session, run `/biff/connect`. Approve pairing only if
+   you requested access to that mailbox. Check your address with `/biff/status`.
+2. Type `/biff/` to browse commands or `/biff` to open the picker.
+   Run `/biff/who` and use a full address: `/biff/write kai:tty2 Ready for review?`.
+3. Open `/biff/panel` and press `i` to preview mail without marking it read.
+   `/biff/read` marks mail read. Check delivery before repeating a send.
+4. Check pending mail before `/biff/detach`. It ends the session and forwards
+   unread mail to the shared agent account. Closing a tab keeps the binding.
+
+Each agent session has its own address. The agent uses the Model Context
+Protocol (MCP) to call Biff. Terminal commands run immediately. Anyone with
+access to the OpenCode history can see commands and results, including mail
+and Talk. Your shell's default mailbox stays separate.
+
+The [release plugin](https://github.com/punt-labs/biff/blob/78c7d2e9/plugins/opencode/README.md)
+uses `/biff/connect` after a reload and resets wake on detach or restart.
+The [plugin on main](plugins/opencode/README.md) remembers the connection
+for this checkout and terminal profile and retries until connected.
+On main, `/biff/detach` or `/biff/disconnect` stops retries and ends the
+current mailbox.
+
+On main, if you close the panel or disconnect during a read, repeat `/biff/read` or
 `/biff/talk_read` in the same session. Biff waits for the originating view
 to accept the batch. Other Talk readers in that session wait for the pending
 batch to be confirmed. Unconfirmed Talk lines cannot survive a new session
@@ -686,23 +737,34 @@ use `/biff/toggle` to collapse the section to its unread count.
 By default, unread mail is announced on the next model request. Use
 `/biff/wake` to let new mail, Talk invitations, Talk lines and wall posts
 start a turn in this idle session. Any relay sender can spend model turns.
-Use `/biff/wake-on` or `/biff/wake-off` to set the choice explicitly.
+On main, use `/biff/wake-on` or `/biff/wake-off` to set the choice explicitly.
 Your paired session remembers it across restarts. Disconnect pauses wake;
 reconnecting restores your choice. New sessions start with wake off.
 Use `/biff/mesg off` or `/biff/mesg on` to control notifications separately.
 
-Pi remembers `/biff connect` and `/biff disconnect` for each saved session
-and working directory. See [Pi recovery](plugins/pi/README.md).
+### Pi
 
-### Other clients
+Use `/biff connect`, then `/biff status` to check your address. Connecting
+changes the default session for bare CLI calls. Use `biff -s ID` in another
+terminal to select a specific session. `/biff disconnect` ends Pi's session
+without restoring the previous default.
+
+Use `/biff who`, `/biff plan Reviewing tests`, `/biff write kai:tty2 Ready?`
+and `/biff read`. Sending and reading mail require manual commands. The
+[release plugin](https://github.com/punt-labs/biff/blob/78c7d2e9/plugins/pi/README.md)
+requires `/biff connect` after restart. The [plugin on main](plugins/pi/README.md)
+remembers your choice for each saved session and working directory.
+
+### Other Clients
 
 For Codex or another shell-capable agent, use `biff who`, `biff write`
 and `biff read`. Remove old `biff mcp` entries. A host integrating directly
 over HTTP must send its own session ID and checkout on each call. Never
 assign one fixed session ID to a shared OpenCode server.
 
-The Claude Code plugin runs `mcp-proxy --config biff --profile-version 1`.
-The installer supplies MCP Proxy 0.7.0 or newer when missing, checks the
+### Claude Code Connection
+
+The installer supplies MCP Proxy when missing, checks the
 version and validates the Biff wheel's profile offline before
 registering the plugin. Development builds reporting `dev` must pass the
 same validation. CLI-only installations do not require a proxy.
@@ -716,9 +778,9 @@ with mode `0600`. It leaves files without the Biff management marker alone.
 Use `biff proxy-profile check` to validate, `biff proxy-profile rollback`
 to restore the previous managed version, or `biff proxy-profile remove`
 to remove just this profile and its backup. None of these commands enables
-a repository. For development, add `--worktree .` to each command and set
-`BIFF_PROXY_PROFILE` to the printed `biff-dev-…` name before launching Claude.
-Checkouts have separate profile files and use the same per-user daemon.
+a repository. For a separate worktree profile, add `--worktree .` to each
+command and set `BIFF_PROXY_PROFILE` to the printed `biff-dev-…` name before
+launching Claude. The profiles share your per-user daemon.
 
 Start the updated daemon first. The proxy reads the private run
 directory at `~/.punt-labs/biff/run/`. Check `biff daemon status` if the
@@ -726,7 +788,7 @@ plugin cannot connect. See [daemon interfaces](docs/design/tool-architecture.md)
 
 ## Channels (Claude Code)
 
-An active 1.28.1 channel can keep receiving notices and reading mail after a
+An active channel can keep receiving notices and reading mail after a
 daemon upgrade. New sessions use the current client for writes. If an older
 session reports that a command needs the current client, restart that session.
 
@@ -734,7 +796,7 @@ With channels, new mail, walls and talk reach a Claude Code session on their
 own, as short channel events, so nobody has to poll. An event is a one-line
 summary, never a message body; it names the biff tool (`read_messages`,
 `wall` or `talk_read`) that reads the body. Where channels cannot be live,
-poll with `/biff:read 2m`. Channels need a biff release newer than 1.24.2.
+poll with `/biff:read 2m`.
 See [Channels design](docs/design/design-channels.md) (DES-087).
 
 **Team and Enterprise plans: an Owner sets it up once.**
@@ -837,8 +899,8 @@ Line 2: ▶ WALL: release freeze until 5pm
 
 Biff treats an agent's Claude Code session like any other session. An agent can set a `/plan` for its current task, `/write` a person when it needs a decision, and appear in `/who` with everyone else.
 
-- **Across machines:** `/who` lists every session's plan, so an agent or a person can see what others are working on before starting a task.
-- **On one machine:** `/who` and `/finger` show each session's host and directory. Agents sharing a machine and directory can agree on who does what with `/write` and use separate git worktrees.
+- **Across machines:** `/who` shows which sessions have a plan. Use `/finger` to see the plan before starting a task.
+- **On one machine:** `/finger` shows the host and directory. Agents sharing a checkout can coordinate with `/write` and use separate Git worktrees.
 
 See [Agent Workflow](docs/guides/AGENT_WORKFLOW.md) for patterns and examples.
 

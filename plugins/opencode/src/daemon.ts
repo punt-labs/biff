@@ -196,7 +196,7 @@ type Result = z.infer<typeof reply>['result'] & { confirm(): Promise<void> }
 export type Attachment = {
   pending(kind: WakeKind, seq: number, signal: AbortSignal): Promise<string | undefined>
   command(method: string, params?: object, cancel?: AbortSignal): Promise<Result>
-  snapshot(): Promise<Snapshot>
+  snapshot(cancel?: AbortSignal): Promise<Snapshot>
   call(name: string, args: object, cancel: AbortSignal): Promise<ToolResult>
   close(): void
   signal: AbortSignal
@@ -342,7 +342,9 @@ export async function attach(
       )
     }
     async function inspect(cancel: AbortSignal): Promise<z.infer<typeof arrivals>> {
-      const data = arrivals.parse((await command('arrivals', {}, cancel)).data)
+      const result = await command('arrivals', {}, cancel)
+      if (result.error) throw Error('Snapshot unavailable')
+      const data = arrivals.parse(result.data)
       if (data.user !== identity.user) throw Error('Agent changed')
       return data
     }
@@ -365,8 +367,8 @@ export async function attach(
       if (from_user === data.user && from_tty === data.tty_name) return
       return JSON.stringify([posted_at, from_user, from_tty])
     }
-    async function snapshot(): Promise<Snapshot> {
-      const data = await inspect(signal)
+    async function snapshot(cancel: AbortSignal = signal): Promise<Snapshot> {
+      const data = await inspect(cancel)
       const invite = data.invites?.[0]
       const [user, tty] =
         data.phase !== 'idle' ? [data.partner, data.partner_tty] : [invite?.from, invite?.tty]

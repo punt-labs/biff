@@ -71,6 +71,16 @@ elif args == ["plugins", "update", "biff"]:
     installed.write_text(value.replace("1.0.0", release))
 elif args == ["plugins", "install", "--help"]:
     print("--local --cloud")
+elif args[0] == "api":
+    assert name == "opencode" and Path.cwd() == home
+    if args[1:3] == ["get", "/api/session/ses_test"]:
+        print(json.dumps({"data":{"location":{"directory":str(home)}}}))
+    elif args[1] == "get" and args[2].startswith("/api/mcp?"):
+        print((home / "mcp.json").read_text())
+    else:
+        assert args[1] == "post" and args[2].startswith("/api/rpc/biff/diagnostic?")
+        assert json.loads(args[4]) == {"input": {"sessionID": "ses_test"}}
+        print((home / "diagnostic.json").read_text())
 elif args[0] == "debug":
     print('{"secret":"PRIVATE_VALUE"}' if (home / "bad-config").exists() else "[]")
 elif "list" in args:
@@ -152,6 +162,8 @@ def cli(*args: str, code: int = 0) -> str:
     }
     env.update(HOME=str(Path.home()), PATH=os.environ["PATH"], PUNT_TELEMETRY="off")
     env["PYTHONPATH"] = str(Path.home() / "bin")
+    if (Path.home() / "diagnostic.json").exists():
+        env["OPENCODE_SESSION_ID"] = "ses_test"
     biff = Path(sys.executable).with_name("biff")
     proc = ProcessRun(
         (str(biff), *args), env=env, timeout=40, stdin=""
@@ -373,6 +385,59 @@ def test_github_marketplace(native: Path) -> None:
     cli("install", "--plugins", "claude")
     assert (native / "market").read_text() == "github"
     assert (native / "claude").is_file()
+
+
+@pytest.mark.parametrize("args", [(), ("--verbose",)])
+def test_doctor_isolates_a_stale_pi_receipt(
+    native: Path, args: tuple[str, ...]
+) -> None:
+    cli("install", "--plugins", "pi,opencode")
+    receipt = native / ".punt-labs/biff/plugins/pi.json"
+    data = json.loads(receipt.read_text())
+    data["target"] = "npm:@punt-labs/biff-pi@0.9.1"
+    receipt.write_text(json.dumps(data))
+    before = receipt.read_bytes()
+    text = cli("doctor", *args, code=1)
+    assert "0.9.1" in text and version("punt-biff") in text
+    assert "biff install --plugins pi --dry-run" in text
+    assert "Managed plugins: OpenCode" in text
+    assert "agent tools" in text and "binding" in text and "wake" in text
+    assert ("biffd token:" if args else "Daemon service") in text
+    assert "All required checks passed" not in text
+    assert receipt.read_bytes() == before
+
+
+def test_doctor_reports_both_broken_hosts_and_daemon(native: Path) -> None:
+    cli("install", "--plugins", "pi,opencode")
+    (native / "pi").unlink()
+    (native / "bad-config").touch()
+    text = cli("doctor", "--verbose", code=1)
+    assert "pi: expected" in text and "Invalid OpenCode configuration" in text
+    assert "PRIVATE_VALUE" not in text
+    assert "biffd token:" in text and "2 required check(s) failed" in text
+
+
+def test_opencode_doctor_separates_live_checks_from_registration(native: Path) -> None:
+    cli("install", "--plugins", "opencode")
+    mcp = native / "mcp.json"
+    probe = native / "diagnostic.json"
+    mcp.write_text('{"data":[{"name":"biff","status":{"status":"connected"}}]}')
+    state = {"bound": True, "fresh": True, "wake": False, "delivery": "push"}
+    probe.write_text(json.dumps({"output": state}))
+    report = cli("doctor")
+    assert "agent tools: MCP connected" in report
+    assert "binding: live" in report and "status: fresh" in report
+    assert "wake: off" in report and "delivery: push" in report
+    mcp.write_text('{"data":[]}')
+    state.update(bound=False, fresh=False, wake=True, delivery="offline")
+    probe.write_text(json.dumps({"output": state}))
+    report = cli("doctor", "--verbose")
+    assert "agent tools: MCP unavailable" in report and "binding: inactive" in report
+    assert "status: unavailable" in report and "wake: on" in report
+    probe.write_text('{"output":{"fresh":"PRIVATE_VALUE"}}')
+    report = cli("doctor")
+    assert "binding" in report and "unverified" in report
+    assert "PRIVATE_VALUE" not in report and "status: fresh" not in report
 
 
 def test_doctor_names_verified_hosts_without_an_install_plan(native: Path) -> None:

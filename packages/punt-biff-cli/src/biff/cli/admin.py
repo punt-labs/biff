@@ -66,25 +66,42 @@ class _BiffInstall:
         )
 
     @classmethod
-    def verify_recorded(cls, excluded: set[str], *, verbose: bool) -> bool:
-        """Check managed hosts and report whether Claude diagnostics apply."""
+    def verify_recorded(
+        cls, excluded: set[str], *, verbose: bool
+    ) -> tuple[bool, tuple[str, ...]]:
+        """Check each receipt independently, keeping installer verification strict."""
         folder = MachineScope.preferences().parent / "plugins"
         names = InstallPlan.recorded(folder)
+        checks: tuple[str, ...] = ()
         if names:
             selected = cls.select(",".join(sorted(names)))
-            selected._check_recorded(verbose=verbose)
-        if "claude" in names:
-            return True
-        return cls._legacy_checks(excluded)
+            if verbose:
+                selected.plan.output().show("verify managed plugins")
+            checks = selected._check_recorded()
+        return "claude" in names or cls._legacy_checks(excluded), checks
 
-    def _check_recorded(self, *, verbose: bool) -> None:
-        if verbose or self.plan.unavailable():
-            self._preview("verify managed plugins")
-        cloud = self._verify(self._native(recorded=True), managed=True)
-        output = self.plan.output()
-        if not verbose:
-            output.managed()
-        output.devin_delivery(cloud=cloud)
+    def _check_recorded(self) -> tuple[str, ...]:
+        verified: list[Host] = []
+        failures: list[str] = []
+        for host in self.plan.hosts:
+            if host.reason == "skipped":
+                continue
+            try:
+                self._check_host(host)
+            except (OSError, ValueError, RuntimeError) as exc:
+                detail = str(exc).removeprefix(host.name + ": ")
+                failures.append(f"{host.name}: {detail}")
+            else:
+                verified.append(host)
+        InstallPlan(tuple(verified), explicit=True).output().managed()
+        return tuple(failures)
+
+    def _check_host(self, host: Host) -> None:
+        if host.reason:
+            raise RuntimeError(f"{host.reason}; check {host.name} --version and PATH")
+        one = replace(self, plan=InstallPlan((host,), explicit=True))
+        cloud = one._verify(one._native(recorded=True), managed=True)
+        one.plan.output().devin_delivery(cloud=cloud)
 
     @staticmethod
     def _legacy_checks(excluded: set[str]) -> bool:
@@ -407,17 +424,23 @@ class AdminCommands:
             typer.echo(f"Biff {pkg_version('punt-biff-cli')} · Health check")
         try:
             excluded = InstallPlan.excluded(MachineScope.preferences())
-            claude = _BiffInstall.verify_recorded(excluded, verbose=verbose)
+            claude, checks = _BiffInstall.verify_recorded(excluded, verbose=verbose)
         except (OSError, ValueError, RuntimeError) as exc:
-            typer.echo(f"Plugin check failed: {exc}", err=True)
-            raise typer.Exit(code=1) from exc
-        AdminCommands.diagnose(user, claude=claude, verbose=verbose)
+            claude = False
+            checks = (str(exc),)
+        AdminCommands.diagnose(user, claude=claude, verbose=verbose, checks=checks)
 
     @staticmethod
-    def diagnose(user: str | None, *, claude: bool, verbose: bool = True) -> None:
+    def diagnose(
+        user: str | None,
+        *,
+        claude: bool,
+        verbose: bool = True,
+        checks: tuple[str, ...] = (),
+    ) -> None:
         """Keep the detailed report available to the installer and verbose mode."""
         registry = CliInvocation.plugin_registry(claude=claude)
-        diagnostics = DaemonDiagnostics(registry, user)
+        diagnostics = DaemonDiagnostics(registry, user, checks)
         code = diagnostics.run() if verbose else diagnostics.summary()
         if code != 0:
             raise typer.Exit(code=code)

@@ -12914,3 +12914,25 @@ so a later read cannot overtake the held lines. An older daemon
 rejects the unknown parameter before draining. The client never falls back
 to a consuming read. A replacement run cannot recover the previous run's
 batch. A daemon restart or session expiry ends this in-memory guarantee.
+
+## DES-157: Diagnose each installation independently of live session state
+
+A stale Pi receipt masked OpenCode, relay and daemon health. Doctor now
+checks each recorded host independently. It lists only verified hosts,
+retains each required failure and returns a failure exit code after the
+report. Installation still stops on a failed verification and rolls back.
+Doctor never rewrites a receipt to make a version mismatch disappear.
+
+Registration proves which files the host discovered. It cannot prove that
+the agent has a mailbox. Inside OpenCode, doctor queries the conversation's
+location, the MCP connection and a read-only session RPC. That RPC checks
+activation and noninteractive permission before inspecting the current
+attachment. A fresh response requires a successful snapshot on the same
+attachment within two seconds. No mailbox contents cross the diagnostic RPC.
+
+We rejected opening a connection as a health probe because that would undo
+an explicit disconnect. We also rejected treating an idle or disconnected
+session as an installation failure. The report distinguishes unavailable
+session evidence from a negative result. Tool permissions still apply to
+each call. The installed-host test covers refused, unbound and live sessions
+and checks that the terminal actions make no model requests.

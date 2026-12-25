@@ -308,6 +308,7 @@ class Diagnostics:
 
     _plugins: PluginRegistry
     _user_override: str | None = None  # ``--user``, for the tools' own checks
+    _installation: tuple[str, ...] = ()
 
     def run(self) -> int:
         """Print all diagnostics.  Returns 0 if all required pass, 1 otherwise."""
@@ -329,6 +330,8 @@ class Diagnostics:
         return int(failed > 0)
 
     def _checks(self) -> Iterator[CheckResult]:
+        for failure in self._installation:
+            yield CheckResult("Plugin", passed=False, message=failure)
         deployments = self._plugins.deployments()
         yield _check_gh_cli(deployments)
         installers = self._plugins.installers()

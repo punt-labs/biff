@@ -16,6 +16,9 @@
 
 ### Fixed
 
+- `biff doctor` checks the remaining hosts, daemon and relay after a plugin
+  failure. It explains version mismatches and distinguishes OpenCode plugin
+  registration from live agent connectivity, mailbox status and wake.
 - Devin reports an incompatible Biff client at startup instead of
   attempting remote cleanup for a connection it never tried to open.
 - Devin's `/biff:talk decline` leaves the invitation unanswered without

@@ -109,6 +109,20 @@ original manager's control.
 Check the verified integrations with `biff doctor`. For the full diagnostic
 report, including individual channel results, use `biff doctor --verbose`.
 
+Doctor checks each recorded host independently. A failed required check
+sets a nonzero exit status after the remaining checks finish. If a receipt
+differs from the current package, preview the selected host's repair with
+`biff install --plugins pi --dry-run` (replace `pi` with the reported host).
+Check the source and version before applying the change. Keep manually
+installed packages under their original manager.
+
+In an OpenCode session, doctor reports the MCP connection separately from
+the mailbox binding, snapshot freshness, wake setting and delivery mode.
+These session checks are informational. An inactive binding can mean you
+disconnected deliberately. Run `/biff/connect` only if you want to connect.
+For an unverified probe, check `/biff/status`, checkout activation and
+permission for `snapshot` and `status`.
+
 Remove disabled Devin registrations through Devin itself. Biff refuses to
 remove them because a rollback could reactivate the plugin.
 
