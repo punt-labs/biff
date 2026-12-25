@@ -60,7 +60,8 @@ export default Plugin.define({
         const sessionID = current()
         if (!sessionID) return ''
         const action = request.parse({ sessionID, verb: 'snapshot' })
-        const location = ctx.location ?? ctx.data.location.default()
+        const location =
+          ctx.data.session.get(sessionID)?.location ?? ctx.location ?? ctx.data.location.default()
         // Upgrade an already paired terminal. The server checks the matching
         // owner before accepting the older per-session credential.
         if (tokens[sessionID] && !profile.id)
@@ -133,7 +134,8 @@ export default Plugin.define({
           ctx.renderer &&
           Math.max(16, Math.min(1024, ctx.renderer.width - 12, (contentWidth ?? ctx.renderer.width) - 8))
         const token = tokens[sessionID] ?? crypto.randomUUID()
-        const location = ctx.location ?? ctx.data.location.default()
+        const location =
+          ctx.data.session.get(sessionID)?.location ?? ctx.location ?? ctx.data.location.default()
         const signal = cancel ? AbortSignal.any([cancel, deadline]) : deadline
         const result = await rpc.run(
           {

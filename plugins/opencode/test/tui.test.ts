@@ -9,6 +9,7 @@ async function terminal(connected: boolean = true): Promise<{
   run(verb: string, input?: string): ReturnType<KeymapCommand['run']>
   alerts: string[]
   calls: { action: object; token: string }[]
+  locations: string[]
   panels: string[]
   state: {
     id: string
@@ -24,6 +25,7 @@ async function terminal(connected: boolean = true): Promise<{
   dispose(): Promise<void>
 }> {
   const calls: { action: object; token: string }[] = []
+  const locations: string[] = []
   const alerts: string[] = []
   const panels: string[] = []
   const state = {
@@ -41,6 +43,7 @@ async function terminal(connected: boolean = true): Promise<{
   const context = {
     data: {
       session: {
+        get: () => ({ location: { directory: '/conversation' } }),
         pending: {
           list: (): never[] => [],
           sync: async (): Promise<void> => {
@@ -103,7 +106,9 @@ async function terminal(connected: boolean = true): Promise<{
         },
         run: async (
           input: (typeof calls)[number],
+          options: { location: { directory: string } },
         ): Promise<{ text: string; display?: { messageID: string; receipt: string } }> => {
+          locations.push(options.location.directory)
           calls.push(input)
           if (state.switchOnReply) state.id = 'session2'
           if (state.fail) throw Error('lost')
@@ -126,6 +131,7 @@ async function terminal(connected: boolean = true): Promise<{
     run,
     alerts,
     calls,
+    locations,
     panels,
     state,
     entries,
@@ -136,6 +142,17 @@ async function terminal(connected: boolean = true): Promise<{
     },
   }
 }
+
+void test('a terminal opened in another checkout routes refresh and commands to the conversation', async (): Promise<void> => {
+  const ui = await terminal()
+  ui.reconnect()
+  await new Promise<void>((resolve: () => void): void => {
+    setImmediate(resolve)
+  })
+  await ui.run('who')
+  await ui.dispose()
+  assert.deepEqual(ui.locations, ['/conversation', '/conversation'])
+})
 
 void test('only the originating terminal confirms visible mail and warns on failed confirmation', async (): Promise<void> => {
   const ui = await terminal()
