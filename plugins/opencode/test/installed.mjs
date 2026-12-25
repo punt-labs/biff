@@ -9,6 +9,7 @@ import { jsonServer, port, required } from './fixture-http.mjs'
 import { request } from '../src/mail.ts'
 import { once } from 'node:events'
 import { setTimeout as delay } from 'node:timers/promises'
+import { isDeepStrictEqual } from 'node:util'
 import { OpenCode } from '@opencode/client'
 import { attach } from '../src/daemon.ts'
 import { Biff } from '../src/rpc.ts'
@@ -517,18 +518,80 @@ try {
   assert.equal(unbound.bound, false)
   assert.equal(unbound.fresh, false)
   assert.equal(unbound.wake, false)
-  const [first, second] = await Promise.all([run(a, 'connect'), run(b, 'connect')])
-  await until(async () =>
-    (await client.mcp.list({ location })).data.some(
-      (s) => s.name === 'biff' && s.status.status === 'connected',
-    ),
-  )
   /** @type {(text: string) => string} */
   const tty = (text) => {
     assert.match(text, /user: opencode\b/)
     assert.match(text, /session: tty\d+/)
     return required(text.match(/session: (tty\d+)/)?.[1])
   }
+  // Distinct profiles let one manager detach without disabling either sibling.
+  async function connectedManager() {
+    const sessionID = await create()
+    const token = randomUUID()
+    const profile = randomUUID()
+    /** @param {'connect' | 'detach' | 'wake'} verb @param {'on' | 'off'} [message] */
+    const act = async (verb, message) => {
+      const action = request.parse({ sessionID, verb, ...(message && { message }) })
+      return (await rpc.run({ action, token, profile }, { location })).text
+    }
+    const address = tty(await act('connect'))
+    assert.match(await act('wake', 'on'), /Automatic wake on/)
+    return { sessionID, address, act, diagnostic: () => rpc.diagnostic({ sessionID }, { location }) }
+  }
+  const awake = await connectedManager()
+  const muted = await connectedManager()
+  const ended = await connectedManager()
+  assert.equal(await muted.act('wake', 'off'), 'Automatic wake off.')
+  assert.match(await ended.act('detach'), /ended/)
+  /** @param {Awaited<ReturnType<typeof connectedManager>>} manager @param {boolean} wake @returns {Promise<void>} */
+  async function expectLive(manager, wake) {
+    const expected = { bound: true, fresh: true, wake, delivery: 'push' }
+    const deadline = Date.now() + 20000
+    let state = await manager.diagnostic()
+    while (Date.now() < deadline && !isDeepStrictEqual(state, expected)) {
+      await delay(100)
+      state = await manager.diagnostic()
+    }
+    assert.deepEqual(state, expected)
+  }
+  function checkAddresses() {
+    const roster = execFileSync(executable('biff'), ['who'], {
+      cwd: directory,
+      env: { ...env, BIFF_USER: 'kai', NO_COLOR: '1', COLUMNS: '160' },
+      encoding: 'utf8',
+    })
+    for (const manager of [awake, muted])
+      assert.match(roster, new RegExp(`opencode:${manager.address}\\s+\\[A\\]\\s+manager`))
+    assert.doesNotMatch(roster, new RegExp(`opencode:${ended.address}\\b`))
+  }
+  await expectLive(awake, true)
+  await expectLive(muted, false)
+  checkAddresses()
+  const detachedState = await ended.diagnostic()
+  assert.equal(detachedState.bound, false)
+  assert.equal(detachedState.wake, false)
+  await client.location.reload({ signal: AbortSignal.timeout(30000) })
+  await until(async () =>
+    (await client.plugin.list({ location })).data.some((p) => p.id === 'biff' && p.state.status === 'active'),
+  )
+  // Only observe the rebuilt plugin. A terminal snapshot could reconnect it.
+  await expectLive(awake, true)
+  await expectLive(muted, false)
+  assert.deepEqual(await ended.diagnostic(), detachedState)
+  checkAddresses()
+  for (const { sessionID } of [awake, muted, ended]) {
+    assert.deepEqual((await client.message.list({ sessionID })).data, [])
+    assert.equal((await client.session.get({ sessionID })).time.busy, undefined)
+  }
+  assert.equal(modelRequests, 0, 'Service reload contacted the model')
+  console.log('Service reload restored both mailboxes, wake on/off and detach without a terminal or turn')
+  for (const manager of [awake, muted]) assert.match(await manager.act('detach'), /ended/)
+  const [first, second] = await Promise.all([run(a, 'connect'), run(b, 'connect')])
+  await until(async () =>
+    (await client.mcp.list({ location })).data.some(
+      (s) => s.name === 'biff' && s.status.status === 'connected',
+    ),
+  )
   assert.notEqual(tty(first), tty(second))
   await until(async () => (await snapshot(a)).delivery === 'push')
   assert.deepEqual(await rpc.diagnostic({ sessionID: a }, { location }), {
