@@ -5,6 +5,7 @@ from __future__ import annotations
 import fcntl
 import hashlib
 import json
+import math
 import os
 import re
 import shutil
@@ -149,7 +150,6 @@ def check_record(path: Path, root: Path, *, prompt_session: str = "") -> str:
     private_dir(Path.home(), ".punt-labs", "biff", "devin")
     sid = record_id(path, root)
     if not 0 <= time.time() - path.lstat().st_mtime < MAX_AGE:
-        revoke_wake(path)
         if prompt_session == sid:
             prompt_notice(
                 "Biff session expired. Ask the operator to restart Devin and "
@@ -291,9 +291,25 @@ def revoke_wake(path: Path) -> None:
         return
 
 
+def write_wake_grant(path: Path, content: bytes) -> None:
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as stream:
+        tmp = Path(stream.name)
+        try:
+            stream.write(content)
+            stream.flush()
+            tmp.replace(path)
+        except BaseException:
+            tmp.unlink(missing_ok=True)
+            raise
+
+
 def wake_granted(path: Path, root: Path, sid: str) -> bool:
+    grant = wake_path(path)
     try:
-        raw = read_private(wake_path(path))
+        info = grant.lstat()
+        if (info.st_mode & 0o777) != 0o600:
+            return False
+        raw = read_private(grant)
         record = json.loads(raw, object_pairs_hook=unique)
     except (OSError, RefusedError, ValueError, RecursionError):
         return False
@@ -308,8 +324,9 @@ def wake_granted(path: Path, root: Path, sid: str) -> bool:
         and record.get("run") == run_id(path)
         and record.get("mailbox") == expected_mailbox(sid)
         and record.get("root") == str(root)
-        and isinstance(expires_at, int)
+        and isinstance(expires_at, (int, float))
         and not isinstance(expires_at, bool)
+        and math.isfinite(expires_at)
         and time.time() < expires_at
     )
 
@@ -332,6 +349,11 @@ def wake_command(prompt_text: object) -> str | None:
 def handle_wake(action: str, root: Path, path: Path, sid: str) -> None:
     mailbox = expected_mailbox(sid)
     if action == "on":
+        expires_at = path.lstat().st_mtime + MAX_AGE
+        if time.time() >= expires_at:
+            revoke_wake(path)
+            unavailable("expired session")
+            return
         record = {
             "version": 1,
             "confirmation": confirmation(path, sid).decode("ascii"),
@@ -339,10 +361,10 @@ def handle_wake(action: str, root: Path, path: Path, sid: str) -> None:
             "run": run_id(path),
             "mailbox": mailbox,
             "root": str(root),
-            "expires_at": int(path.lstat().st_mtime) + MAX_AGE,
+            "expires_at": expires_at,
             "granted": True,
         }
-        publish(wake_path(path), json.dumps(record).encode("utf-8"))
+        write_wake_grant(wake_path(path), json.dumps(record).encode("utf-8"))
         prompt_notice(
             f"Wake consent: ON for session {sid} ({mailbox}). "
             "Enabling wake spends turns from the operator's budget when "
@@ -457,7 +479,6 @@ def check_prompt(
             with locked_record(path, root, sid, wait=False):
                 handle_wake("off", root, path, sid)
         except (BlockingIOError, FileNotFoundError):
-            revoke_wake(path)
             unavailable("session changing")
         return
     try:

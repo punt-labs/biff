@@ -12637,6 +12637,21 @@ consume mail. The `read` skill also requires user invocation: treating
 an unknown argument as an immediate read could drain shared mail on a
 mistyped status request. These instructions do not authorize MCP calls.
 
+**Per-session consent (2026-12-24, PL-2380).** Explicit per-session wake
+consent is now recorded in a private `0600` file (`<run>.wake`) beside
+the session record, controlled exclusively by exact operator
+`/biff:wake [status | on | off]` prompts in `UserPromptSubmit`. Consent
+defaults to OFF even when a checkout wake marker exists, binds to
+`session_id`, decimal `run`, `mailbox`, repository `root`, registration
+`confirmation`, and `expires_at` (`MAX_AGE`), and is atomically replaced
+on `/biff:wake on`. Revocation via `/biff:wake off` succeeds immediately
+under the session lock even when mailbox or profile checks fail, and
+`SessionEnd`, replacement `SessionStart`, and expiry also clear consent.
+`biff-wake.ts` adds atomic `O_NOFOLLOW` + `fstatSync` `readWakeGrant()`
+and live `Host.consent()` re-checks before lookup and before submission.
+Automatic idle-turn delivery remains disabled until host delivery is
+verified.
+
 ### Original experiment
 
 **Topic:** Whether Biff can start a turn in a Devin session when mail
