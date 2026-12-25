@@ -480,6 +480,18 @@ void test('startup restores only paired opt-ins through the authorized subscript
   assert.deepEqual(watched, [])
 })
 
+void test('returning a conversation to its checkout does not count as explicit disconnect', async (): Promise<void> => {
+  const { host, key, service, attached } = fixture()
+  const profile = randomUUID()
+  let enabled = false
+  host.preference = async (_: string, value?: boolean): Promise<boolean> => (enabled = value ?? enabled)
+  await service.run(connect, host.stop, key, undefined, profile)
+  await service.remove('a')
+  const reply = await service.run({ ...connect, verb: 'snapshot' }, host.stop, key, undefined, profile)
+  assert.match(reply.text, /opencode:tty1/)
+  assert.notEqual(required(attached[0]).id, required(attached[1]).id)
+})
+
 void test('checkout opt-in restores an owned session and gives a new session a distinct mailbox', async (): Promise<void> => {
   const { host, attached, key, service, store } = fixture()
   const profile = randomUUID()

@@ -155,6 +155,7 @@ export function sessions(host: Host): Sessions {
   // The controller cancels active work. The saved choice survives independently.
   const waking = new Map<string, AbortController>()
   const paused = new Set<string>()
+  const restoring = new Set<string>()
   const mutedWake = new Set<string>()
   const settingsKey = (id: string): string => `preferences:${id}`
   const preferences = new Preferences<Choices>(host.stop, async (id: string, value: Choices): Promise<void> =>
@@ -580,16 +581,21 @@ export function sessions(host: Host): Sessions {
     async restore(id: string): Promise<void> {
       await serialized(id, async (): Promise<void> => {
         if (host.stop.aborted || paused.has(id) || generations.has(id)) return
-        const saved = await lookup(id)
-        if (!saved?.owner || !saved.profile || !(await canResume(saved.profile))) return
-        const desired = await settings(id)
-        if (desired && (desired.owner !== saved.owner || desired.disconnected)) return
-        await host.authorize(id, 'snapshot', 'connect', host.stop)
-        if (host.stop.aborted || paused.has(id)) return
-        // Reuse the subscription's permission checks, cancellation and backoff.
-        // Never synthesize a terminal action or create a new pairing on startup.
-        generations.set(id, saved.id)
-        host.notices.watch(id, saved.id)
+        restoring.add(id)
+        try {
+          const saved = await lookup(id)
+          if (!saved?.owner || !saved.profile || !(await canResume(saved.profile))) return
+          const desired = await settings(id)
+          if (desired && (desired.owner !== saved.owner || desired.disconnected)) return
+          await host.authorize(id, 'snapshot', 'connect', host.stop)
+          if (host.stop.aborted || !restoring.has(id)) return
+          // Reuse the subscription's permission checks, cancellation and backoff.
+          // Never synthesize a terminal action or create a new pairing on startup.
+          generations.set(id, saved.id)
+          host.notices.watch(id, saved.id)
+        } finally {
+          restoring.delete(id)
+        }
       })
     },
     async diagnostic(id: string, signal: AbortSignal): Promise<Diagnostic> {
@@ -839,7 +845,8 @@ export function sessions(host: Host): Sessions {
       }
     },
     async remove(id: string): Promise<void> {
-      paused.add(id)
+      // A move or archive retires this attachment, not the user's opt-in.
+      restoring.delete(id)
       pending.delete(id)
       for (const [read, sessionID] of reads) if (sessionID === id) read.abort()
       revoke(id)
