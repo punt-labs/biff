@@ -12936,3 +12936,22 @@ session as an installation failure. The report distinguishes unavailable
 session evidence from a negative result. Tool permissions still apply to
 each call. The installed-host test covers refused, unbound and live sessions
 and checks that the terminal actions make no model requests.
+
+## DES-158: Restore paired sessions when OpenCode rebuilds a checkout
+
+OpenCode can unload a checkout after an idle interval. When the server
+plugin loads again, the tools can reconnect before any terminal requests
+a snapshot. Waiting for that request left headless mailboxes offline.
+
+The plugin lists non-archived top-level conversations in its directory.
+Only an existing agent record with a paired owner, an opted-in profile
+and no explicit disconnect can resume. The subscription checks the live
+session, checkout and permissions before attaching. A fresh subscription
+snapshot updates the display without requesting a model turn. A terminal
+uses the selected conversation's location when it differs from the
+directory in which the terminal started.
+
+We rejected requiring a terminal to poll, keeping every project loaded,
+and creating new mailboxes for historical conversations. The installed
+test reloads a private server with wake on, wake off and detached sessions.
+It observes the original addresses and grants without a terminal action.

@@ -308,4 +308,13 @@ Run `biff doctor` at any time to check:
 biff doctor
 ```
 
-It runs ten checks (two required: plugin installed, NATS relay reachable; the rest informational): `gh` CLI, plugin installation, user commands, agent guide `@`-import, NATS relay, `.punt-labs/biff/config.yaml`, enablement, git hooks, CI workflow, and status line.
+The report covers the daemon, relay and managed harnesses. Use
+`biff doctor --verbose` for individual checks, including GitHub CLI access,
+user commands, agent guide imports, checkout activation, Git hooks, the CI
+workflow and status line where applicable.
+
+The CI runner can inherit `BIFF_RELAY_URL` from a GitHub organization or
+repository variable. A local check cannot see the runner's environment.
+If CI delivery is unverified, check a **Biff CI Notifications** run for a
+failed push. `Wall posted` confirms the post. A skipped job says nothing
+about relay availability.

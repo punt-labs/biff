@@ -174,6 +174,13 @@ Use `biff who` for agent presence and `biff session ls` for CLI sessions.
 
 ### Reconnecting
 
+After a service reload, the server plugin looks for paired conversations
+in this checkout. It restores the original mailbox and wake choice without
+waiting for a terminal or starting a model turn. A disconnected session
+stays disconnected. The server must load the checkout before recovery can
+begin. When you switch projects, Biff uses the selected conversation's
+directory for commands and sidebar updates.
+
 Use `/biff/connect` to stay connected. An older paired session migrates
 when the original terminal supplies its stored credential. When you
 open a session in that checkout, Biff reconnects to its original mailbox or

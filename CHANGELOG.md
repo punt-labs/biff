@@ -16,6 +16,11 @@
 
 ### Fixed
 
+- OpenCode restores paired mailboxes, wake settings and subscriptions when
+  the checkout reloads, even without an open terminal. Commands and previews
+  follow the selected conversation when you switch checkouts.
+- `biff doctor` distinguishes CI relay settings it cannot verify locally
+  from settings that block GitHub Actions overrides.
 - `biff doctor` checks the remaining hosts, daemon and relay after a plugin
   failure. It explains version mismatches and distinguishes OpenCode plugin
   registration from live agent connectivity, mailbox status and wake.

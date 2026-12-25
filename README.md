@@ -576,6 +576,12 @@ without a session or daemon. Posting and clearing reach the configured repo
 and every repository in the configured organizations. Reading shows only the
 configured repo's wall. A refusal exits with status 1.
 
+GitHub Actions can supply `BIFF_RELAY_URL` through a repository or
+organization variable. When the committed settings leave this choice to
+Actions, `biff doctor` reports CI delivery as unverified. Check the latest
+**Biff CI Notifications** run that actually ran the `biff wall` step.
+Look for `Wall posted` in its log. Successful builds skip this notification.
+
 Without a service manager, the first command starts `biffd` with its own
 `BIFF_RELAY_*` settings. Later commands must supply the same names and values.
 The daemon reports differing variable names and shows the active names in
@@ -797,6 +803,8 @@ The [release plugin](https://github.com/punt-labs/biff/blob/78c7d2e9/plugins/ope
 uses `/biff/connect` after a reload and resets wake on detach or restart.
 The [plugin on main](plugins/opencode/README.md) remembers the connection
 for this checkout and terminal profile and retries until connected.
+When OpenCode reloads the checkout, Biff restores previously paired
+sessions and their wake settings without waiting for a terminal to open.
 On main, `/biff/detach` or `/biff/disconnect` stops retries and ends the
 current Biff session.
 
