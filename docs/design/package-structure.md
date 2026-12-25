@@ -73,7 +73,7 @@ Two ideas decide which component a module belongs to:
   `link` and `core`, so a client installs and loads only what it uses.
 - **Biff versus its plugins.** Biff itself (the relay, the `biff` command
   line, the `biff mcp` server) is the same for every AI coding tool. A plugin
-  adapts biff to one tool: Claude Code, Devin, opencode, codex or pi. Code that
+  adapts biff to one tool: Claude Code, Devin, opencode or pi. Code that
   exists only because of one tool lives in that tool's package, never in
   shared code.
 
@@ -147,8 +147,7 @@ Lux has no package for one AI tool; it treats its Claude Code plugin as a way
 to install the MCP server. Biff needs adapters because a tenth of its code
 sits in modules that exist only for Claude Code: the hook handlers, the status
 line, the unread file the status line reads, and the CLAUDE.md and permission
-files biff installs. codex will need the same kind of code: biff writes codex's
-config and runs `codex queue` to deliver arrivals.
+files biff installs.
 
 ### What stays out of shared code
 
@@ -190,7 +189,6 @@ What each adapter implements, from Claude Code's code today and
 | Tool | `Installer` | `DeliverySink` | `SessionStart` |
 |------|-------------|----------------|----------------|
 | Claude Code | Hooks, CLAUDE.md, permission rules, status line | Channel event (DES-087); `/biff:read Xm` polling where channels are off | Session-start hook context, including the channel warning |
-| codex | `~/.codex/config.toml` MCP entry, `~/.codex/hooks.json`, prompt files, an AGENTS.md fragment | Runs `codex queue` (or `thread/queue/add`) for the session's thread | codex's hook engine accepts Claude Code's hook output |
 | opencode | The `mcp` entry and plugin reference in `opencode.json` | Its TypeScript plugin reads `biff watch` and calls `client.session.prompt` | Its TypeScript plugin |
 | pi | Checks the `@punt-labs/biff-pi` extension is installed | Its TypeScript extension reads `biff watch` and calls `pi.sendMessage` | Its TypeScript extension |
 | Devin | The `biff mcp --user` entry (DES-081) | To be designed | To be designed |
