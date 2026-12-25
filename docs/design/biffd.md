@@ -12,7 +12,7 @@ Terms used below:
 
 - **Client**: any process that talks to biffd: `mcp-proxy`, the `biff` command,
   a hook, a harness plugin.
-- **Harness**: the AI coding tool a session runs in: Claude Code, Codex,
+- **Harness**: the AI coding tool a session runs in: Claude Code,
   opencode, pi, Devin.
 - **Arrival summary**: the short record the engine produces when something
   reaches a session (mail, wall, talk invite, talk message). It carries no
@@ -562,8 +562,6 @@ only `daemon` does.
 - A harness whose delivery handle lives in the harness's own process stays in
   a client: Claude Code's channel sender (in `biff mcp`), the opencode and pi
   plugins.
-- A harness whose delivery needs only the session name runs as a sink inside
-  the daemon: Codex's queue delivery.
 
 The four rules of DES-088 hold: entry points reach the engine only through
 `commands`, arrivals leave through `DeliverySink`, `wire` types stay plain
@@ -572,7 +570,7 @@ data (they now cross the connection), and the engine holds no per-tool state.
 ## Harness adapters
 
 The daemon removes the per-harness need to keep a process alive and polling.
-The adapters, tracked as the opencode plugin, the pi extension and Devin
+The adapters are tracked as the opencode plugin, the pi extension and Devin
 delivery (Linear PL-237, PL-238 and PL-1467). Codex is not supported.
 
 | Harness | Delivery |

@@ -21,6 +21,8 @@
 
 ### Fixed
 
+- Corrected the CLI guide and design docs to reflect that Biff does not
+  support Codex. The standalone CLI remains available.
 - `biff doctor` checks the remaining hosts, daemon and relay after a plugin
   failure. It explains version mismatches and distinguishes OpenCode plugin
   registration from live agent connectivity, mailbox status and wake.

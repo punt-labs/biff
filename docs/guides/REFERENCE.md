@@ -708,10 +708,10 @@ remembers your choice for each saved session and working directory.
 
 ### Other Clients
 
-For Codex or another shell-capable agent, use `biff who`, `biff write`
-and `biff read`. Remove old `biff mcp` entries. A harness integrating directly
-over HTTP must send its own session ID and checkout on each call. Never
-assign one fixed session ID to a shared OpenCode server.
+For shell-capable agents, use `biff who`, `biff write` and `biff read`.
+Remove old `biff mcp` entries from the agent's configuration. A harness
+integrating directly over HTTP must send its own session ID and checkout on
+each call. Never assign one fixed session ID to a shared OpenCode server.
 
 ### Claude Code Connection
 

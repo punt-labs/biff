@@ -7923,6 +7923,9 @@ only the test guards that line.
 
 ## DES-064: Caller Identity Is Harness-Declared, Never Inferred — Conform to the `mcp-caller-identity` Standard
 
+> **Superseded in part.** Biff dropped [Codex support](docs/design/biffd.md#harness-adapters).
+> References to Codex caller hooks below are historical.
+
 **Date:** 2026-11-10
 **Status:** SETTLED
 **Topic:** How biff learns which session, and which agent in it, is calling — on every harness
@@ -8681,6 +8684,9 @@ existing started/completed records and uvicorn stderr routing.
 
 ## DES-087: Channels Are the Claude Code Plugin's Last Mile
 
+> **Superseded in part.** Biff dropped [Codex support](docs/design/biffd.md#harness-adapters).
+> References to Codex channel compatibility below are historical.
+
 **Status.** Accepted; shipped in biff 1.25.0 (2026-11-25). Full design, evidence,
 reviews and plan: `docs/design/design-channels.md`.
 
@@ -8889,6 +8895,9 @@ the poller's wall-countdown and invite-expiry jobs, removed. DES-063's
 `.envrc` deviation gains a guard test.
 
 ## DES-088: Package Structure — Layers, a Plugin Contract, and Room for biffd
+
+> **Superseded in part.** Biff dropped [Codex support](docs/design/biffd.md#harness-adapters).
+> References to Codex plugin configuration and delivery below are historical.
 
 **Status.** Ratified by the operator, 2026-11-22. Amended by DES-109, which
 replaces the thirteen layers with a component x ring grid. Full standard:
@@ -9356,6 +9365,9 @@ transition is undecided.
   covered by the traceability table in `docs/design/trust-model.md`.
 
 ## DES-095: biffd Is the Per-User Daemon; Clients Are Thin
+
+> **Superseded in part.** Biff dropped [Codex support](docs/design/biffd.md#harness-adapters).
+> References to Codex queue delivery below are historical.
 
 **Date:** 2026-11-26
 **Status:** SETTLED

@@ -114,7 +114,7 @@ keeps FastMCP middleware in the path, closes the write stream itself on exit,
 and refuses a 2026-07-28 request sent after `initialize`. The server logs the
 negotiated `protocolVersion` at startup.
 
-Without the variable, nothing changes: Devin (`--user`), opencode, codex,
+Without the variable, nothing changes: Devin (`--user`), opencode,
 HTTP and the CLI keep the dual-era loop and DES-080's 2026-07-28
 subscriptions.
 
@@ -516,7 +516,7 @@ Release requires one passing end-to-end run.
   third draft). Pushes a Claude Code requirement (the handshake-only loop)
   onto Devin, opencode and codex, and could stop a 2026-07-28-only client from
   connecting. Channels are the Claude Code plugin's last mile, so the plugin
-  turns them on.
+  turns them on. Codex was considered in that draft but is no longer supported.
 - **A `biff mcp --channels` flag.** biff 1.24.2 exits 2 on it, so a plugin
   that updates before its binary would leave the user with no biff server.
 - **Automatic fallback chosen by a session-start check** (the second draft):
