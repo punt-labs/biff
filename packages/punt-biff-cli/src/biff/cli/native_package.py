@@ -33,6 +33,7 @@ class NativePackage:
     PIN: ClassVar[Path] = Path(__file__).with_name("opencode.json")
     RELEASE: ClassVar[str] = r"\d+\.\d+\.\d+(?:[-+][\w.-]+)?-[a-f0-9]{64}"
     LEGACY: ClassVar[str] = "punt-biff"
+    LAST_LEGACY: ClassVar[tuple[int, ...]] = (1, 32, 0)
     version: str
     digest: str
     tree: str
@@ -198,19 +199,30 @@ class NativePackage:
 
     def _link(self, target: Path) -> Path:
         """Name each release's link: OpenCode unloads a link that is retargeted."""
-        return self.plugins / f"{self.LEGACY}-{target.name.removeprefix('github-')}"
+        release = target.name.removeprefix("github-")
+        version = tuple(int(part) for part in re.findall(r"\d+", release)[:3])
+        # Rollback must restore the only name that these releases can find.
+        if version <= self.LAST_LEGACY:
+            return self.plugins / self.LEGACY
+        return self.plugins / f"{self.LEGACY}-{release}"
 
     def _links(self) -> list[Path]:
-        """Find installer-made names, legacy first, and leave similar ones alone."""
+        """List this installer's links, starting with the one the receipt records.
+
+        Two links mean an interrupted upgrade, whose receipt still names the older
+        link, or an older installer, which adds the legacy link and records it.
+        """
         if not self.plugins.is_dir():
             return []
         names = re.compile(f"{self.LEGACY}(-{self.RELEASE})?")
-        found = sorted(p for p in self.plugins.iterdir() if names.fullmatch(p.name))
+        found = [p for p in self.plugins.iterdir() if names.fullmatch(p.name)]
         for link in found:
             if not link.is_symlink() or not self._managed(link.readlink()):
                 msg = f"OpenCode: preserve user installation at {link}"
                 raise self.UserInstallationError(msg)
-        return found
+        return sorted(
+            found, key=lambda p: (p.name != self.LEGACY, p.lstat().st_mtime_ns)
+        )
 
     def _check_directories(self) -> None:
         for directory in (self.plugins, self.store):
@@ -224,8 +236,6 @@ class NativePackage:
         links = self._links()
         if not links:
             return ""
-        # Only an older installer adds the legacy link beside a newer one, so
-        # that link is the latest installation and matches the receipt.
         link = links[0]
         path = link.readlink()
         if not rollback:
@@ -333,20 +343,21 @@ class NativePackage:
             self._verify(path)
             self._integrity(path)
         self.plugins.mkdir(mode=0o700, parents=True, exist_ok=True)
-        self._retire()
-        self._link(path).symlink_to(path)
-
-    def _retire(self) -> None:
-        """Remove every link this installer made, including the legacy name."""
-        for link in self._links():
-            link.unlink()
+        # Link the new release first: an interruption must not leave no plugin.
+        links, new = self._links(), self._link(path)
+        if new not in links:
+            new.symlink_to(path)
+        for link in links:
+            if link != new:
+                link.unlink()
 
     def discard(self, target: str) -> None:
         """Remove the owned links, keeping cached releases for rollback."""
         if self.current("", rollback=True) != target:
             msg = "OpenCode registration changed; refusing removal"
             raise RuntimeError(msg)
-        self._retire()
+        for link in self._links():
+            link.unlink()
 
 
 class _SessionState(BaseModel):

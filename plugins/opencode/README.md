@@ -22,7 +22,8 @@ changes its target. The installer removes its own older links, including the
 and `XDG_CONFIG_HOME`.
 Before you install Biff 1.32.0 or earlier over a newer release, run
 `biff uninstall --plugins opencode`; the older installer cannot remove the
-newer link.
+newer link. If you skipped that step and then uninstalled with the older
+release, delete the leftover `punt-biff-<version>-<digest>` link by hand.
 It leaves your JSONC files untouched. If you have a manually configured
 copy, remove its entry before switching to the managed installation.
 
