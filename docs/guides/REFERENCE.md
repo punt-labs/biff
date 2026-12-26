@@ -492,9 +492,9 @@ Run `biff status` or `biff doctor --verbose` to check activation.
 
 ### Devin
 
-Check the plugin source before updating. The [pinned release CLI](https://github.com/punt-labs/biff/blob/78c7d2e9/packages/punt-biff-cli/src/biff/cli/devin_install.py)
-uses `punt-labs/biff#devin-plugin`. The [current plugin](../../plugins/devin)
-uses `punt-labs/biff#plugins/devin`. Updating a registration keeps the
+Check the plugin source before updating. Biff 1.32.0 and later install the
+[Devin plugin](../../plugins/devin) from `punt-labs/biff#plugins/devin`. Biff
+1.31.0 uses `punt-labs/biff#devin-plugin`. Updating a registration keeps the
 original URL. When switching sources, use the tool that installed it:
 
 - **Biff-managed:** Before upgrading Biff, run `biff uninstall --plugins devin`
@@ -619,9 +619,8 @@ receives a fixed unavailable notice. Retry on the next prompt. Only use
 `read_messages` after verifying the mailbox and obtaining permission.
 An idle client receives no new turn. Desktop and Cloud delivery are unverified.
 
-Devin does not start idle turns for new mail. The [release skill](https://github.com/punt-labs/biff/blob/78c7d2e9/devin-plugin/skills/wake/SKILL.md)
-only reports wake availability. The [current skill](../../plugins/devin/skills/wake/SKILL.md)
-also records per-session consent with `/biff:wake on` in a private file.
+Devin does not start idle turns for new mail. The [wake skill](../../plugins/devin/skills/wake/SKILL.md)
+reports wake availability and records per-session consent with `/biff:wake on` in a private file.
 Consent starts off. `/biff:wake off` or session exit revokes it immediately.
 Neither the checkout marker nor an unread count authorizes a turn.
 An older experimental watcher can still spend unattended turns. Stop that
@@ -666,14 +665,12 @@ Protocol (MCP) to call Biff. Terminal commands run immediately. Anyone with
 access to the OpenCode history can see commands and results, including mail
 and Talk. Connecting leaves your shell's default CLI session unchanged.
 
-The [release plugin](https://github.com/punt-labs/biff/blob/78c7d2e9/plugins/opencode/README.md)
-uses `/biff/connect` after a reload and resets wake on detach or restart.
-The [plugin on main](../../plugins/opencode/README.md) remembers the connection
+The [OpenCode plugin](../../plugins/opencode/README.md) remembers the connection
 for this checkout and terminal profile and retries until connected.
-On main, `/biff/detach` or `/biff/disconnect` stops retries and ends the
+`/biff/detach` or `/biff/disconnect` stops retries and ends the
 current Biff session.
 
-On main, if you close the panel or disconnect during a read, repeat `/biff/read` or
+If you close the panel or disconnect during a read, repeat `/biff/read` or
 `/biff/talk_read` in the same session. Biff waits for the originating view
 to accept the batch. Other Talk readers in that session wait for the pending
 batch to be confirmed. Unconfirmed Talk lines cannot survive a new session
@@ -686,7 +683,7 @@ use `/biff/toggle` to collapse the section to its unread count.
 By default, unread mail is announced on the next model request. Use
 `/biff/wake` to let new mail, Talk invitations, Talk lines and wall posts
 start a turn in this idle session. Any relay sender can spend model turns.
-On main, use `/biff/wake-on` or `/biff/wake-off` to set the choice explicitly.
+Use `/biff/wake-on` or `/biff/wake-off` to set the choice explicitly.
 Your paired session remembers it across restarts. Disconnect pauses wake;
 reconnecting restores your choice. New sessions start with wake off.
 Use `/biff/mesg off` or `/biff/mesg on` to control notifications separately.
@@ -702,9 +699,7 @@ previous default.
 
 Use `/biff who`, `/biff plan Reviewing tests`, `/biff write kai:tty2 Ready?`
 and `/biff read`. Sending and reading mail require manual commands. The
-[release plugin](https://github.com/punt-labs/biff/blob/78c7d2e9/plugins/pi/README.md)
-requires `/biff connect` after restart. The [plugin on main](../../plugins/pi/README.md)
-remembers your choice for each saved session and working directory.
+[Pi plugin](../../plugins/pi/README.md) remembers your choice for each saved session and working directory.
 
 ### Other Clients
 

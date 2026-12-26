@@ -94,7 +94,7 @@ biff install
 <details>
 <summary>Verify the Installer and Installation</summary>
 
-You can [inspect the pinned installer](https://github.com/punt-labs/biff/blob/78c7d2e9/install.sh)
+You can [inspect the pinned installer](https://raw.githubusercontent.com/punt-labs/biff/90492875/install.sh)
 before running it. Check the installed plugins, service and relay:
 
 ```bash
