@@ -183,7 +183,9 @@ class _Native:
                 raise NativePackage.UserInstallationError(
                     "OpenCode: preserve user installation of Biff"
                 )
-            return self._package.asset.current(inventory, rollback=rollback)
+            return self._package.asset.current(
+                inventory, self._receipt.owned(), rollback=rollback
+            )
         return NativePackage.opencode_pin(
             configured, listed, self._package.target, rollback=rollback
         )

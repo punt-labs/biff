@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import shutil
 from pathlib import Path
 from zipfile import ZipFile
@@ -187,10 +188,28 @@ def test_interrupted_upgrade_can_be_repeated(
     new.unlink()
     old.symlink_to(target)
     new.symlink_to(installed)
+    # Link times can tie or run backwards, so only the receipt is reliable.
+    os.utime(new, (0, 0), follow_symlinks=False)
     receipt.write_text(recorded)
     second.install()
     second.verify(managed=True)
     assert links(profile) == [new]
+
+
+def test_interrupted_upgrade_can_be_removed(profile: Path, tmp_path: Path) -> None:
+    """The release that the receipt names removes both links."""
+    first = candidate(tmp_path, "2.0.3")
+    first.install()
+    (old,) = links(profile)
+    target = old.readlink()
+    receipt = tmp_path / ".punt-labs/biff/plugins/opencode.json"
+    recorded = receipt.read_text()
+    candidate(tmp_path, "2.0.4").install()
+    old.symlink_to(target)
+    os.utime(links(profile)[1], (0, 0), follow_symlinks=False)
+    receipt.write_text(recorded)
+    first.remove()
+    assert not links(profile)
 
 
 def test_similar_user_link_is_preserved(profile: Path, tmp_path: Path) -> None:
