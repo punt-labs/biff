@@ -21,7 +21,7 @@ Connect a [NATS relay](docs/guides/INSTALLING.md#relay-configuration) to reach o
 ## Quick Start
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/punt-labs/biff/78c7d2e9/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/punt-labs/biff/90492875/install.sh | sh
 ```
 
 The installer sets up the `biff` command, the background service (`biffd`)
@@ -53,7 +53,7 @@ biff write claude:tests "Can you check the reconnect test?"
 For a terminal-only installation:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/punt-labs/biff/78c7d2e9/install.sh | sh -s -- --plugins none
+curl -fsSL https://raw.githubusercontent.com/punt-labs/biff/90492875/install.sh | sh -s -- --plugins none
 ```
 
 Replace `none` with a comma-separated list such as `claude,pi,opencode`.
@@ -64,7 +64,7 @@ remove just Pi.
 You can also set `BIFF_PLUGINS` on the shell running the installer:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/punt-labs/biff/78c7d2e9/install.sh | BIFF_PLUGINS=none sh
+curl -fsSL https://raw.githubusercontent.com/punt-labs/biff/90492875/install.sh | BIFF_PLUGINS=none sh
 ```
 
 Export `BIFF_PLUGINS` to keep the selection across updates. An explicit
