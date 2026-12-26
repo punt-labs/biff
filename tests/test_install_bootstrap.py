@@ -249,15 +249,31 @@ def test_preview_uses_installed_cli_when_available(home: Path) -> None:
     assert not (home / "events").exists()
 
 
-def test_repeat_skips_matching_uv_install(home: Path) -> None:
+@pytest.mark.parametrize(
+    ("source", "repeats"),
+    [("==", False), ("file:///work/biff", True), (None, True)],
+    ids=["release", "linked-checkout", "older-uv"],
+)
+def test_only_the_published_package_is_already_installed(
+    home: Path, source: str | None, *, repeats: bool
+) -> None:
     uv = home / "tools/uv"
     version = SCRIPT.read_text().split('VERSION="', 1)[1].split('"', 1)[0]
+    required = f"=={version}" if source == "==" else source
+    detail = (
+        f'"tool list --show-version-specifiers") '
+        f'echo "punt-biff v{version} [required: {required}]";;\n'
+        if source
+        else '"tool list --show-version-specifiers") exit 2;;\n'
+    )
     uv.write_text(
         uv.read_text()
-        + f'\nif [ "$*" = "tool list" ]; then echo "punt-biff v{version}"; fi\n'
+        + f'\ncase "$*" in\n"tool list") echo "punt-biff v{version}";;\n{detail}esac\n'
     )
-    assert bootstrap("--plugins", "none")[0] == 0
-    assert "uv tool install" not in (home / "events").read_text()
+    status, output = bootstrap("--plugins", "none")
+    assert status == 0, output
+    events = (home / "events").read_text()
+    assert ("uv tool install --force" in events) == repeats
 
 
 @pytest.mark.parametrize(

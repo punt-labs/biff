@@ -26,17 +26,10 @@ if (home / "check-prompts").exists():
 name = Path(sys.argv[0]).name.removeprefix("custom-")
 args = sys.argv[1:]
 if args[0] == "--version":
-    if name == "devin" and (Path(sys.argv[0]).parent.parent / "new-manager").exists():
-        print("devin 3000.18.2")
-    else:
-        print(versions[name])
+    print(versions[name])
     sys.exit()
 if args[0] == "--help":
     print("pi - AI coding assistant")
-    sys.exit()
-if args == ["auth", "login"]:
-    assert sys.stdin.isatty()
-    (home / "logout").unlink()
     sys.exit()
 assert sys.stdin.read() == ""
 assert Path(sys.argv[0]).name.startswith("custom-")
@@ -63,10 +56,6 @@ elif args == ["plugin", "list", "--json"]:
     print(json.dumps([row] if value else []))
 elif args == ["auth", "status"]:
     print("Not logged in" if (home / "logout").exists() else "Logged in as tester")
-elif args == ["update"]:
-    assert value.startswith("Installed plugins")
-    (home / "new-manager").touch()
-    installed.write_text("biff v1.0.0 https://github.com/punt-labs/biff#plugins/devin")
 elif args == ["plugins", "update", "biff"]:
     installed.write_text(value.replace("1.0.0", release))
 elif args == ["plugins", "install", "--help"]:
@@ -243,7 +232,7 @@ def test_current_external_devin_gets_a_bridge_without_adoption(native: Path) -> 
     assert registration.read_text() == row
 
 
-def test_no_terminal_keeps_old_proxy_and_installs_direct_hosts(native: Path) -> None:
+def test_foreign_old_proxy_is_kept_and_direct_hosts_install(native: Path) -> None:
     proxy = native / "bin/mcp-proxy"
     binary(proxy, "mcp-proxy 0.6.0")
     before = proxy.read_bytes()
@@ -257,9 +246,24 @@ def test_no_terminal_keeps_old_proxy_and_installs_direct_hosts(native: Path) -> 
     assert proxy.read_bytes() == before
 
 
+def test_updates_older_plugins_without_asking(native: Path) -> None:
+    release = version("punt-biff")
+    (native / "market").write_text("github")
+    (native / "claude").write_text("1.0.0")
+    (native / "devin").write_text(
+        "biff v1.0.0 https://github.com/punt-labs/biff#plugins/devin"
+    )
+    for _ in range(2):
+        output = cli("install")
+        assert "[y/N]" not in output and "confirmation" not in output
+        assert "Verified: Claude Code, Devin, Pi, OpenCode" in output
+        assert (native / "claude").read_text() == release
+        assert f"v{release}" in (native / "devin").read_text()
+
+
 @pytest.mark.subprocess
 @pytest.mark.skipif(sys.platform != "linux", reason="util-linux script")
-def test_piped_install_confirms_native_updates_in_one_run(native: Path) -> None:
+def test_piped_install_in_a_terminal_asks_nothing(native: Path) -> None:
     tool = shutil.which("script", path=os.defpath)
     if not tool:
         pytest.skip("no terminal recorder")
@@ -270,13 +274,15 @@ def test_piped_install_confirms_native_updates_in_one_run(native: Path) -> None:
     uv.write_text(
         '#!/bin/sh\ncase "$*" in\n'
         '"tool dir --bin") echo "$HOME/bin";;\n'
-        f'"tool list") echo "punt-biff v{release}";;\n*) exit 3;;\nesac\n'
+        f'"tool list --show-version-specifiers") '
+        f'echo "punt-biff v{release} [required: =={release}]";;\n*) exit 3;;\nesac\n'
     )
     uv.chmod(0o700)
     (native / "market").write_text("github")
     (native / "claude").write_text("1.0.0")
-    (native / "logout").touch()
-    (native / "devin").write_text("Installed plugins\n  • biff v1.0.0")
+    (native / "devin").write_text(
+        "biff v1.0.0 https://github.com/punt-labs/biff#plugins/devin"
+    )
     (native / "install.sh").write_bytes(
         (Path(__file__).parents[1] / "install.sh").read_bytes()
     )
@@ -293,17 +299,16 @@ def test_piped_install_confirms_native_updates_in_one_run(native: Path) -> None:
         NO_COLOR="1",
         PUNT_TELEMETRY="off",
     )
-    for answers in ("y\ny\ny\ny\n", "n\n"):
+    for _ in range(2):
         result = ProcessRun(
             [tool, "-qefc", "cat install.sh | sh", "/dev/null"],
             cwd=native,
             env=env,
-            stdin=answers,
+            stdin="",
             timeout=90,
         ).capture_merged_text()
         assert result.returncode == 0, result.stdout
-        assert result.stdout.count("[y/N]") == answers.count("y"), result.stdout
-        assert "3000.18.2" in result.stdout
+        assert "[y/N]" not in result.stdout
         assert "Verified: Claude Code, Devin, Pi, OpenCode" in result.stdout
         assert (native / "claude").read_text() == release
         assert f"v{release}" in (native / "devin").read_text()

@@ -27,8 +27,8 @@ def record(root: Path, event: str) -> None:
 def uv(root: Path, args: list[str], release: str) -> str:
     if args == ["tool", "dir", "--bin"]:
         return str(root / "bin")
-    if args == ["tool", "list"]:
-        return f"punt-biff v{release}\n- biff\n- biffd"
+    if args == ["tool", "list", "--show-version-specifiers"]:
+        return f"punt-biff v{release} [required: =={release}]\n- biff\n- biffd"
     record(root, "uv")
     if args not in (
         ["tool", "install", "--force", f"punt-biff=={release}"],

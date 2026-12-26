@@ -1,4 +1,4 @@
-"""Offer an upgrade only for an identified, safely replaceable proxy."""
+"""Upgrade only for an identified, safely replaceable proxy."""
 
 from __future__ import annotations
 
@@ -7,11 +7,12 @@ import os
 import shutil
 import stat
 import subprocess
-from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import final
+
+import typer
 
 from biff.cli.proxy_install import ProxyInstaller
 from biff.wire.process_run import ProcessRun
@@ -29,7 +30,7 @@ class ProxyUpgrade:
     brew: str
 
     @classmethod
-    def prepare(cls, confirm: Callable[[str], bool], *, dry_run: bool) -> str:
+    def prepare(cls, *, dry_run: bool) -> str:
         """Return a bridge skip reason or preview, empty when safe to proceed."""
         selected = shutil.which("mcp-proxy")
         if not selected:
@@ -41,25 +42,29 @@ class ProxyUpgrade:
             if not version:
                 return ""
             change = cls(path, original, cls._manager(path, original))
-            return change._offer(confirm, version, dry_run=dry_run)
         except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
             return f"cannot upgrade mcp-proxy: {exc}"
+        return change._apply(version, dry_run=dry_run)
 
-    def _offer(
-        self, confirm: Callable[[str], bool], version: str, *, dry_run: bool
-    ) -> str:
+    def _apply(self, version: str, *, dry_run: bool) -> str:
+        """Fail the installation if an upgrade that started did not finish."""
         method = "brew" if self.brew else "verified download"
         action = f"upgrade {version} at {self.path} via {method}"
         if dry_run:
             return f"would {action}"
-        if not confirm(f"{action}?"):
-            return "mcp-proxy upgrade declined"
+        typer.echo(f"Updating: {action}")
+        try:
+            self._replace_binary()
+        except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
+            raise RuntimeError(f"cannot upgrade mcp-proxy: {exc}") from exc
+        return ""
+
+    def _replace_binary(self) -> None:
         self._unchanged()
         if self.brew:
             self._brew(self.brew)
         else:
             self._local()
-        return ""
 
     def _unchanged(self) -> None:
         path, original = self.path, self.original

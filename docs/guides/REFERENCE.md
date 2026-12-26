@@ -266,7 +266,7 @@ Setup and maintenance commands:
 
 | Command | What it does |
 |---------|--------------|
-| `biff install` | Install biffd's user service and selected plugins. Preview with `--dry-run`; use `--non-interactive` to close plugin installer input. Use `--plugins devin --devin-scope local` for Devin. Changes nothing in any repo. |
+| `biff install` | Install biffd's user service and selected plugins. Preview with `--dry-run`; use `--non-interactive` to disable Git prompts. Use `--plugins devin --devin-scope local` for Devin. Changes nothing in any repo. |
 | `biff install --recover` | Restore interrupted proxy and preference writes without starting a new installation. |
 | `biff enable` | Turn biff on for this checkout (see [Setup](#setup)) |
 | `biff disable` | Turn biff off for this checkout without changing shared activation |
@@ -553,9 +553,9 @@ The plugin requests `devin` through Biff's installed client, even when
 the checkout defaults to Claude. If the declaration is missing or Biff
 refuses the attachment, the plugin does not fall back to Claude.
 
-When Devin lists names and versions without sources, Biff offers to update
-Devin and check again. Updating the official Biff plugin requires separate
-confirmation if the registration might belong to your account. Biff leaves
+When Devin lists names and versions without sources, the installer skips it
+and asks you to run `devin update`. An older official Biff plugin is updated
+even if the registration might belong to your account. Biff leaves
 it under Devin's control. A version alone cannot establish local ownership.
 A local folder or moving Git source can differ from the release tag.
 

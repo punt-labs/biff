@@ -17,7 +17,7 @@ from biff.cli.daemon_doctor import DaemonDiagnostics
 from biff.cli.enablement_report import EnablementReport
 from biff.cli.harness_install import HarnessInstall
 from biff.cli.install import Host, InstallPlan, MachineScope
-from biff.cli.install_updates import InstallConsent, InstallUpdates
+from biff.cli.install_updates import InstallUpdates
 from biff.cli.runtime import CliInvocation
 from biff.commands.doctor import installed_plugin_version
 from biff.wire.git_root import find_git_root
@@ -125,12 +125,12 @@ class _BiffInstall:
     def _manager(self, host: Host) -> HarnessInstall:
         return replace(self, plan=InstallPlan((host,), explicit=False))._native()
 
-    def _updates(self, *, dry_run: bool, interactive: bool = False) -> InstallUpdates:
-        return InstallUpdates(self._manager, InstallConsent(interactive), dry_run)
+    def _updates(self, *, dry_run: bool) -> InstallUpdates:
+        return InstallUpdates(self._manager, dry_run)
 
-    def apply(self, *, dry_run: bool, interactive: bool = False) -> None:
-        """Check selection and offer native updates before provisioning Biff."""
-        updates = self._updates(dry_run=dry_run, interactive=interactive)
+    def apply(self, *, dry_run: bool) -> None:
+        """Check selection and apply native updates before provisioning Biff."""
+        updates = self._updates(dry_run=dry_run)
         selected = replace(self, plan=updates.resolve(self.plan))
         selected._apply(dry_run=dry_run)
 
@@ -309,19 +309,14 @@ class AdminCommands:
         *,
         dry_run: bool,
         devin_scope: str = "local",
-        interactive: bool = False,
     ) -> None:
         """Install Biff for the selected local hosts."""
         try:
             if dry_run:
-                _BiffInstall.select(plugins, devin_scope).apply(
-                    dry_run=True, interactive=interactive
-                )
+                _BiffInstall.select(plugins, devin_scope).apply(dry_run=True)
                 return
             with MachineScope.transaction():
-                _BiffInstall.select(plugins, devin_scope).apply(
-                    dry_run=False, interactive=interactive
-                )
+                _BiffInstall.select(plugins, devin_scope).apply(dry_run=False)
         except ValueError as exc:
             raise typer.BadParameter(str(exc)) from exc
         except (OSError, RuntimeError, subprocess.TimeoutExpired) as exc:

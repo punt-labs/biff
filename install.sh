@@ -22,7 +22,7 @@ Options:
   --no-plugin         Legacy spelling for --plugins none.
   --devin-scope NAME  Local by default. Cloud requires explicit policy approval.
   --dry-run           Show the bootstrap plan without installing anything.
-  --non-interactive   Do not prompt during installation.
+  --non-interactive   Disable Git prompts.
   -h, --help    Show this help and exit.
 
 Environment:
@@ -186,7 +186,13 @@ uv() { "$UV" "$@" </dev/null; }
 BIN_DIR=$(uv tool dir --bin) || fail 'Cannot locate uv tool executables'
 check_dir "$BIN_DIR"
 BINARY=$BIN_DIR/biff
-if [ -x "$BINARY" ] && uv tool list </dev/null | grep -Fxq "$PACKAGE v$VERSION"; then
+# A tool linked to a source checkout reports the same version as the release,
+# but lacks the plugin files that only the published package contains.
+released() {
+  uv tool list --show-version-specifiers </dev/null 2>/dev/null |
+    grep -Fxq "$PACKAGE v$VERSION [required: ==$VERSION]"
+}
+if [ -x "$BINARY" ] && released; then
   ok "$PACKAGE==$VERSION already installed"
 else
   # uv finds or downloads the requested interpreter, even without system Python.
@@ -268,12 +274,7 @@ case "$HELP" in
   *--plugins*)
     # The CLI runs doctor inside the transaction, before it commits. A second
     # invocation would test the caller's repository and already excluded hosts.
-    # A native sign-in opened after consent needs the terminal, not script bytes.
-    input=/dev/null
-    if [ "$NONINTERACTIVE" = 0 ] && [ -t 2 ] && ( : </dev/tty ) 2>/dev/null; then
-      input=/dev/tty
-    fi
-    "$BINARY" install "$@" <"$input" || fail 'Biff installation failed; see the preceding diagnostic.'
+    "$BINARY" install "$@" </dev/null || fail 'Biff installation failed; see the preceding diagnostic.'
     save_proxy_bin
     ok 'Biff installation verified.'
     exit 0 ;;
