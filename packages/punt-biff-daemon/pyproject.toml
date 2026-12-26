@@ -1,6 +1,6 @@
 [project]
 name = "punt-biff-daemon"
-version = "1.31.0"
+version = "1.32.0"
 description = "biffd: the relays, NATS, sessions, commands and talk state."
 requires-python = ">=3.13"
 license = "MIT"
