@@ -96,14 +96,30 @@ def declared_checkout(home: Path) -> Path | None:
     return declared
 
 
-def session_checkout(home: Path) -> Path:
+def recorded_checkout(home: Path) -> Path | None:
+    """Return the checkout this run's session record names, if it has one."""
+    path = state(home)
+    try:
+        private_dir(home, ".punt-labs", "biff", "devin")
+        content = json.loads(read_private(path), object_pairs_hook=unique)
+    except FileNotFoundError:
+        return None
+    root = content.get("root") if isinstance(content, dict) else None
+    if not isinstance(root, str):
+        raise RefusedError("invalid session record; restart Devin")
+    return Path(root)
+
+
+def session_checkout(home: Path, *, ending: bool = False) -> Path:
     try:
         return checkout(Path.cwd())
     except NoCheckoutError:
-        declared = declared_checkout(home)
-        if declared is None:
+        # An ending session closes what it opened, whatever is declared now.
+        named = recorded_checkout(home) if ending else None
+        named = named or declared_checkout(home)
+        if named is None:
             raise
-        return checkout(declared)
+        return checkout(named)
 
 
 def project_matches(project: Path, root: Path) -> bool:
@@ -817,7 +833,7 @@ def run(event: str, data: dict[str, object] | None = None) -> None:
     info = home.stat()
     if info.st_uid != os.getuid() or info.st_mode & 0o022:
         raise RefusedError("unsafe HOME; check ownership and permissions")
-    root = session_checkout(home)
+    root = session_checkout(home, ending=event == "session-end")
     if home.is_relative_to(root) or root.is_relative_to(home / ".punt-labs"):
         raise RefusedError("launch Devin inside a project, not the home directory")
     if event != "session-end":

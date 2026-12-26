@@ -12536,7 +12536,9 @@ in `BIFF_DEVIN_CHECKOUT`, else in `~/.punt-labs/biff/devin-checkout`.
 It passes the same enablement, home and ownership checks, and hooks,
 tool checks and the launcher resolve it alike. A directory that holds a
 `.git` Git rejects gets no substitute, and a project directory in another
-checkout still stops the hook. Scanning for an enabled checkout would
+checkout still stops the hook. `SessionEnd` outside Git closes the
+checkout its session record names, so a declaration edited or removed
+mid-session cannot strand the session as a recipient. Scanning for an enabled checkout would
 choose a mailbox the operator never named, and allowing the home
 directory to be a checkout would put session state inside a repository.
 

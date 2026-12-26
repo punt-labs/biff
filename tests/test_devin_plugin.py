@@ -1672,6 +1672,24 @@ def test_session_outside_git_uses_declared_checkout(proxy: Path, source: str) ->
     assert not (proxy / _SESSIONS / _SEGMENT).exists()
 
 
+@pytest.mark.parametrize("change", ["edited", "removed", "broken"])
+def test_session_end_closes_the_checkout_it_started(proxy: Path, change: str) -> None:
+    root = _enabled(proxy / "repo")
+    other = _enabled(proxy / "other")
+    _register(proxy)
+    declaration = _declare(proxy, f"{root}\n")
+    assert "Check /biff:status before" in _run_hook(proxy, proxy).stdout
+    if change == "removed":
+        declaration.unlink()
+    else:
+        target = other if change == "edited" else proxy / "gone"
+        declaration.write_text(f"{target}\n")
+    end = _run_hook(proxy, proxy, event="SessionEnd")
+    assert not end.stderr
+    assert json.loads(end.stdout)["cwd"] == str(root)
+    assert not (proxy / _SESSIONS / _SEGMENT).exists()
+
+
 def test_session_in_checkout_ignores_declaration(proxy: Path) -> None:
     root = _enabled(proxy / "repo")
     other = _enabled(proxy / "other")
