@@ -22,7 +22,10 @@ denied or missing tool; never switch to a different server or CLI identity.
 The `biff` server connects through `mcp-proxy`, which authenticates to the
 local biff daemon with a challenge-response binding and relays over
 WebSocket. Your SessionStart hook records this session's ID under
-`~/.punt-labs/biff/devin/` for this enabled checkout;
+`~/.punt-labs/biff/devin/` for this enabled checkout.
+A session opened outside Git uses the checkout the operator declared in
+`BIFF_DEVIN_CHECKOUT` or `~/.punt-labs/biff/devin-checkout`, and reads
+that repository's mail. Do not set or change the declaration yourself;
 concurrent sessions each get their own entry. The launcher requires
 confirmation of this run's mailbox. If the server fails to connect,
 report the error. Ask the operator to check `biff doctor` and restart

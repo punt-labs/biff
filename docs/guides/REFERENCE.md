@@ -530,6 +530,22 @@ must identify `devin` as `kind: agent`. Startup does not create this
 file, change the checkout default, edit Git exclusions or scan other
 checkouts.
 
+A session whose directory is outside Git, such as a cloud session opened
+in the home directory, needs a declared checkout. Put its physical path
+on one line in `~/.punt-labs/biff/devin-checkout`, or set
+`BIFF_DEVIN_CHECKOUT`, which takes precedence. `~` expands to your home
+directory. The file must be a regular file that only you can write:
+
+```bash
+mkdir -p ~/.punt-labs/biff
+echo '~/repos/biff' > ~/.punt-labs/biff/devin-checkout
+chmod 600 ~/.punt-labs/biff/devin-checkout
+```
+
+The session then uses that repository's mailbox, and the checkout must be
+enabled and hold the agent declaration like any other. A session opened
+inside a checkout ignores the declaration.
+
 Check for `Biff mailbox: devin:ttyN` in `/biff:status` before reading mail.
 Separate addresses route mail; they do not authenticate different
 programs running under the same operating-system account.

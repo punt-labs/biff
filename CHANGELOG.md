@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Devin sessions opened outside a Git checkout, such as cloud sessions in
+  the home directory, can use mail. Declare the checkout in
+  `~/.punt-labs/biff/devin-checkout` or `BIFF_DEVIN_CHECKOUT`.
+
 ## [1.32.0] - 2026-12-25
 
 ### Added

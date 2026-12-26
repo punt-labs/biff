@@ -151,6 +151,7 @@ def _run_hook(
     cwd: Path | None = None,
     no_home: bool = False,
     relay_token: str = "",
+    declared: str = "",
 ) -> subprocess.CompletedProcess[str]:
     hooks = json.loads((_SURFACE / "hooks.json").read_text())
     command = hooks[event][0]["hooks"][0]["command"]
@@ -165,6 +166,7 @@ def _run_hook(
             "GIT_CEILING_DIRECTORIES": str(home.parent),
             **({"BIFF_RELAY_TOKEN": relay_token} if relay_token else {}),
             "MCP_BIFF_DAEMON_TOKEN": "test-sensitive-daemon-value",
+            **({"BIFF_DEVIN_CHECKOUT": declared} if declared else {}),
         },
         cwd=cwd or project,
         input=payload
@@ -176,7 +178,7 @@ def _run_hook(
 
 
 def _stdio(
-    home: Path, cwd: Path, trace: str = TRACEPARENT
+    home: Path, cwd: Path, trace: str = TRACEPARENT, *, declared: str = ""
 ) -> subprocess.CompletedProcess[str]:
     server = json.loads((_SURFACE / ".mcp.json").read_text())["mcpServers"]["biff"]
     assert server["command"] == "python3"
@@ -189,6 +191,8 @@ def _stdio(
             "HOME": str(home),
             "DEVIN_TRACEPARENT": trace,
             "CLAUDE_CODE_SESSION_ID": "do-not-inherit",
+            "GIT_CEILING_DIRECTORIES": str(home.parent),
+            **({"BIFF_DEVIN_CHECKOUT": declared} if declared else {}),
         },
         text=True,
         capture_output=True,
@@ -1628,3 +1632,134 @@ assert.match(s1.status, /^Wake off/)
     # Manual prompt check remains available after revocation.
     assert "Wake consent: OFF" in send("s1", "/biff:wake off", TRACEPARENT).stdout
     assert send("s1", "hello", TRACEPARENT).stdout
+
+
+def _declare(home: Path, value: str, mode: int = 0o600) -> Path:
+    folder = home / ".punt-labs/biff"
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    declaration = folder / "devin-checkout"
+    declaration.write_text(value)
+    declaration.chmod(mode)
+    return declaration
+
+
+@pytest.mark.parametrize("source", ["file", "tilde", "env"])
+def test_session_outside_git_uses_declared_checkout(proxy: Path, source: str) -> None:
+    root = _enabled(proxy / "repo")
+    _register(proxy)
+    declared = str(root) if source == "env" else ""
+    if source == "env":
+        _declare(proxy, f"{proxy / 'ignored'}\n")
+    else:
+        _declare(proxy, "~/repo\n" if source == "tilde" else f"{root}\n")
+    start = _run_hook(proxy, proxy, declared=declared)
+    assert "Check /biff:status before" in start.stdout, start.stderr
+    assert json.loads((proxy / "startup.json").read_text())["cwd"] == str(root)
+    assert _stdio(proxy, proxy, declared=declared).stdout.strip() == _FIRST
+    prompt = _run_hook(proxy, proxy, event="UserPromptSubmit", declared=declared)
+    assert json.loads(prompt.stdout)["cwd"] == str(root)
+    call = {
+        "hook_event_name": "PreToolUse",
+        "session_id": "test-session-id",
+        "tool_name": "mcp__biff__read_messages",
+    }
+    preflight = _run_hook(
+        proxy, proxy, event="PreToolUse", payload=json.dumps(call), declared=declared
+    )
+    assert not preflight.stdout and not preflight.stderr
+    end = _run_hook(proxy, proxy, event="SessionEnd", declared=declared)
+    assert json.loads(end.stdout)["cwd"] == str(root)
+    assert not (proxy / _SESSIONS / _SEGMENT).exists()
+
+
+@pytest.mark.parametrize("change", ["edited", "removed", "broken"])
+def test_session_end_closes_the_checkout_it_started(proxy: Path, change: str) -> None:
+    root = _enabled(proxy / "repo")
+    other = _enabled(proxy / "other")
+    _register(proxy)
+    declaration = _declare(proxy, f"{root}\n")
+    assert "Check /biff:status before" in _run_hook(proxy, proxy).stdout
+    if change == "removed":
+        declaration.unlink()
+    else:
+        target = other if change == "edited" else proxy / "gone"
+        declaration.write_text(f"{target}\n")
+    end = _run_hook(proxy, proxy, event="SessionEnd")
+    assert not end.stderr
+    assert json.loads(end.stdout)["cwd"] == str(root)
+    assert not (proxy / _SESSIONS / _SEGMENT).exists()
+
+
+def test_session_in_checkout_ignores_declaration(proxy: Path) -> None:
+    root = _enabled(proxy / "repo")
+    other = _enabled(proxy / "other")
+    _declare(proxy, f"{other}\n")
+    assert _run_hook(proxy, root, declared=str(other)).stdout
+    assert json.loads((proxy / "startup.json").read_text())["cwd"] == str(root)
+
+
+@pytest.mark.parametrize(
+    ("project", "cwd"), [("other", "outside"), ("outside", "repo")]
+)
+def test_declaration_does_not_join_two_projects(
+    proxy: Path, project: str, cwd: str
+) -> None:
+    root = _enabled(proxy / "repo")
+    _enabled(proxy / "other")
+    (proxy / "outside").mkdir()
+    _declare(proxy, f"{root}\n")
+    result = _run_hook(proxy, proxy / project, cwd=proxy / cwd)
+    assert not result.stdout and "biff:" in result.stderr
+    assert not (proxy / "startup.json").exists()
+
+
+@pytest.mark.parametrize(
+    ("case", "reason"),
+    [
+        ("absent", "open a Git checkout"),
+        ("empty", "exactly one path"),
+        ("two-lines", "exactly one path"),
+        ("writable", "unsafe devin-checkout"),
+        ("linked", "cannot attach"),
+        ("missing", "not a directory"),
+        ("relative", "not a directory"),
+        ("plain", "open a Git checkout"),
+        ("disabled", "Biff is disabled"),
+        ("not-enabled", "biff enable"),
+        ("home", "inside a project"),
+        ("broken-cwd", "open a Git checkout"),
+    ],
+)
+def test_unusable_declaration_is_refused(proxy: Path, case: str, reason: str) -> None:
+    root = _enabled(proxy / "repo")
+    cwd = proxy / "outside"
+    cwd.mkdir()
+    value = {
+        "empty": "",
+        "two-lines": f"{root}\n{root}\n",
+        "missing": f"{proxy / 'gone'}\n",
+        "relative": "repo\n",
+        "plain": f"{cwd}\n",
+        "home": "~\n",
+    }.get(case, f"{root}\n")
+    if case == "linked":
+        target = proxy / "target"
+        target.write_text(value)
+        (proxy / ".punt-labs/biff").mkdir(mode=0o700, parents=True)
+        (proxy / ".punt-labs/biff/devin-checkout").symlink_to(target)
+    elif case != "absent":
+        _declare(proxy, value, 0o622 if case == "writable" else 0o600)
+    if case == "disabled":
+        (root / ".punt-labs/biff/opt-out").touch()
+    elif case == "not-enabled":
+        (root / ".punt-labs/biff/enabled").unlink()
+    elif case == "home":
+        _git(proxy, "init")
+        cwd = proxy.parent
+    elif case == "broken-cwd":
+        (cwd / ".git").write_text("gitdir: nowhere\n")
+    result = _run_hook(proxy, cwd, cwd=cwd)
+    assert not result.stdout
+    assert reason in result.stderr, result.stderr
+    assert not (proxy / "startup.json").exists()
+    assert _stdio(proxy, cwd).returncode != 0

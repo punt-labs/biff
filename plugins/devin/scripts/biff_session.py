@@ -29,6 +29,10 @@ class RefusedError(Exception):
     """An error whose message is safe to display to the operator."""
 
 
+class NoCheckoutError(RefusedError):
+    """Git found no checkout around the directory."""
+
+
 def unique(pairs: list[tuple[str, object]]) -> dict[str, object]:
     data = dict(pairs)
     if len(data) != len(pairs):
@@ -55,8 +59,79 @@ def checkout(start: Path) -> Path:
     )
     root = Path(os.fsdecode(result.stdout.removesuffix(b"\n")))
     if result.returncode or not root.is_absolute() or not start.is_relative_to(root):
-        raise RefusedError("open a Git checkout and run biff enable --scope local")
+        # A .git that Git rejects is a checkout to repair, not to stand in for.
+        marked = any(os.path.lexists(p / ".git") for p in (start, *start.parents))
+        error = RefusedError if marked else NoCheckoutError
+        raise error("open a Git checkout and run biff enable --scope local")
     return root
+
+
+def declared_checkout(home: Path) -> Path | None:
+    """Return the checkout the operator declared for sessions outside Git."""
+    value = os.getenv("BIFF_DEVIN_CHECKOUT", "")
+    if not value:
+        try:
+            folder = private_dir(home, ".punt-labs", "biff")
+            flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+            fd = os.open(folder / "devin-checkout", flags)
+        except FileNotFoundError:
+            return None
+        with os.fdopen(fd, "rb") as stream:
+            info = os.fstat(stream.fileno())
+            if (
+                not stat.S_ISREG(info.st_mode)
+                or info.st_uid != os.getuid()
+                or info.st_mode & 0o022
+                or info.st_size > 4096
+            ):
+                raise RefusedError("unsafe devin-checkout file; check its permissions")
+            value = os.fsdecode(stream.read().removesuffix(b"\n"))
+    if not value or "\n" in value:
+        raise RefusedError("declare exactly one path in devin-checkout")
+    if value == "~" or value.startswith("~/"):
+        value = f"{home}{value[1:]}"
+    declared = Path(value)
+    if not declared.is_dir():
+        raise RefusedError("the declared Devin checkout is not a directory")
+    return declared
+
+
+def recorded_checkout(home: Path) -> Path | None:
+    """Return the checkout this run's session record names, if it has one."""
+    path = state(home)
+    try:
+        private_dir(home, ".punt-labs", "biff", "devin")
+        content = json.loads(read_private(path), object_pairs_hook=unique)
+    except FileNotFoundError:
+        return None
+    root = content.get("root") if isinstance(content, dict) else None
+    if not isinstance(root, str):
+        raise RefusedError("invalid session record; restart Devin")
+    return Path(root)
+
+
+def session_checkout(home: Path, *, ending: bool = False) -> Path:
+    try:
+        return checkout(Path.cwd())
+    except NoCheckoutError:
+        # An ending session closes what it opened, whatever is declared now.
+        named = recorded_checkout(home) if ending else None
+        named = named or declared_checkout(home)
+        if named is None:
+            raise
+        return checkout(named)
+
+
+def project_matches(project: Path, root: Path) -> bool:
+    try:
+        return checkout(project) == root
+    except NoCheckoutError:
+        # A project outside Git matches only a session that is outside Git too.
+        try:
+            checkout(Path.cwd())
+        except NoCheckoutError:
+            return True
+        return False
 
 
 def enabled(root: Path) -> None:
@@ -442,7 +517,7 @@ def prompt_ready(home: Path, path: Path, sid: str) -> bool:
 def relay(event: str, home: Path, root: Path, path: Path) -> None:
     project = Path(os.getenv("DEVIN_PROJECT_DIR", ""))
     data = json.load(sys.stdin, object_pairs_hook=unique)
-    if not isinstance(data, dict) or checkout(project) != root:
+    if not isinstance(data, dict) or not project_matches(project, root):
         raise RefusedError("open Devin in one enabled Git checkout")
     # Treat the payload as a claim, never as a path to inspect or pass to Git.
     if "cwd" in data and data["cwd"] not in (str(Path.cwd()), str(project), str(root)):
@@ -733,7 +808,7 @@ def check_mailbox(data: dict[str, object], home: Path, root: Path, path: Path) -
     if data.get("session_id") != sid or data.get("hook_event_name") != "PreToolUse":
         raise RefusedError("unexpected caller")
     project = Path(os.getenv("DEVIN_PROJECT_DIR", ""))
-    if checkout(project) != root or data.get("cwd", str(root)) not in (
+    if not project_matches(project, root) or data.get("cwd", str(root)) not in (
         str(root),
         str(project),
         str(Path.cwd()),
@@ -758,7 +833,7 @@ def run(event: str, data: dict[str, object] | None = None) -> None:
     info = home.stat()
     if info.st_uid != os.getuid() or info.st_mode & 0o022:
         raise RefusedError("unsafe HOME; check ownership and permissions")
-    root = checkout(Path.cwd())
+    root = session_checkout(home, ending=event == "session-end")
     if home.is_relative_to(root) or root.is_relative_to(home / ".punt-labs"):
         raise RefusedError("launch Devin inside a project, not the home directory")
     if event != "session-end":
