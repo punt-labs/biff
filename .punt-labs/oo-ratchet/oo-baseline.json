@@ -594,7 +594,7 @@
     "avg_params": 1.36,
     "max_complexity": 7.0,
     "avg_complexity": 3.89,
-    "module_size": 393.0,
+    "module_size": 395.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -671,10 +671,10 @@
   },
   "packages/punt-biff-cli/src/biff/cli/native_package.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.1,
+    "avg_params": 1.13,
     "max_complexity": 7.0,
-    "avg_complexity": 4.13,
-    "module_size": 378.0,
+    "avg_complexity": 4.19,
+    "module_size": 376.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
