@@ -103,7 +103,7 @@ class DevinUpgrade:
             raise PermissionError("Devin: Biff registration changed before update")
         self.run("plugins", "update", "biff")
         after = match.re.fullmatch(self._probe(account))
-        if not after or after.group(1) != self.release:
+        if not after or self.request.stale(after.group(1), self.release):
             raise PermissionError(
                 f"Devin: cannot verify Biff {self.release} and source after update"
             )

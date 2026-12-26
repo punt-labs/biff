@@ -15,7 +15,7 @@ from biff.cli.claude_install import ClaudeRegistration
 from biff.cli.devin_upgrade import DEVIN_CURRENT
 from biff.cli.harness_install import HarnessInstall
 from biff.cli.harness_receipt import HarnessReceipt
-from biff.cli.native_upgrade import NativeUpgrade
+from biff.cli.native_upgrade import NativeUpgrade, NewerReleaseError
 from biff.cli.pi_bundle import PiBundle
 from biff.wire.process_run import ProcessRun
 
@@ -599,11 +599,10 @@ def test_devin_plugin_update(
         f"biff v1.1.0 {DEVIN_SOURCE}\nbiff v1.1.0 /checkout",
         "biff v1.1.0 /checkout",
         "biff (cloud) v1.1.0 punt-labs/biff#plugins/devin",
-        f"biff v1.20.0 {DEVIN_SOURCE}",
         f"biff unversioned {DEVIN_SOURCE}",
     ],
 )
-def test_devin_preserves_unverified_and_newer(hosts: Hosts, row: str) -> None:
+def test_devin_preserves_unverified(hosts: Hosts, row: str) -> None:
     hosts.installed["devin"] = row
     plan = installer("devin")
     with pytest.raises(RuntimeError):
@@ -822,13 +821,13 @@ def test_no_external_updates_inside_rollback_window(hosts: Hosts) -> None:
     assert "claude" not in hosts.installed
 
 
-def test_approved_update_records_actual_marketplace_release(hosts: Hosts) -> None:
+def test_update_records_actual_marketplace_release(hosts: Hosts) -> None:
     hosts.market = True
     hosts.installed["claude"] = "4.5.2"
     receipt = HarnessReceipt("claude")
     receipt.record("4.5.2")
     registration = ClaudeRegistration(lambda *args: hosts.run(("claude", *args)))
-    with pytest.raises(RuntimeError, match=r"expected 4\.5\.5, found 4\.5\.6"):
+    with pytest.raises(NewerReleaseError, match=r"kept 4\.5\.6; .* 4\.5\.5"):
         registration.upgrade(NativeUpgrade(dry_run=False), "4.5.5", receipt)
     assert receipt.owned() == registration.current() == "4.5.6"
     hosts.claude_version = "4.5.7"
@@ -857,7 +856,19 @@ def test_native_claude_upgrade(
     ]
 
 
-@pytest.mark.parametrize("version", ["4.5.10", "4.5.6", "4.5.5-rc1"])
+@pytest.mark.parametrize("name", ["claude", "devin"])
+def test_newer_plugin_is_kept(hosts: Hosts, name: str) -> None:
+    hosts.market = True
+    hosts.installed["claude"] = "4.5.10"
+    hosts.installed["devin"] = f"biff v1.20.0 {DEVIN_SOURCE}"
+    with pytest.raises(NewerReleaseError, match="refusing downgrade"):
+        installer(name).upgrade(dry_run=False)
+    with pytest.raises(RuntimeError, match="refusing downgrade"):
+        installer(name).upgrade(dry_run=True)
+    assert not hosts.mutations
+
+
+@pytest.mark.parametrize("version", ["4.5.6", "4.5.5-rc1"])
 def test_claude_no_downgrade_or_guess(hosts: Hosts, version: str) -> None:
     hosts.market = True
     hosts.installed["claude"] = version

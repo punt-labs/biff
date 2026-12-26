@@ -909,7 +909,9 @@ each. `--dry-run` still lists every change without making it.
 The checks from INS-023 remain: the source and account are verified before an
 update and the result is read again after it. Biff still leaves foreign paths,
 other package managers and newer versions alone. An update that starts and
-fails stops the installation with its cause.
+fails stops the installation with its cause. A plugin manager can offer a newer
+release than an older pinned installer expects. That host is then skipped and
+keeps the newer plugin. A host that cannot be inspected is skipped too.
 
 Biff changes only Punt Labs software. Signing in to Devin and updating the
 Devin application are the user's own actions. Devin is skipped when either is

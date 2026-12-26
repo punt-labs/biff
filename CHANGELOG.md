@@ -12,6 +12,8 @@
 
 ### Fixed
 
+- One unusable plugin host or a broken `mcp-proxy` no longer stops the
+  installation of the others, unless you requested that host by name.
 - `install.sh` replaces a Biff command that is linked to a source checkout. It
   treated the link as the published release, and the OpenCode plugin then
   failed to install.

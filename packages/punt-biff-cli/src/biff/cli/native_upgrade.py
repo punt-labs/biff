@@ -13,6 +13,10 @@ class UpgradePreviewError(PermissionError):
     """A preview reached a change that a real run would make."""
 
 
+class NewerReleaseError(PermissionError):
+    """The installed plugin is newer than this installer."""
+
+
 @dataclass(frozen=True, slots=True)
 class NativeUpgrade:
     """Name each external change as it starts; previews stop before it."""
@@ -35,5 +39,5 @@ class NativeUpgrade:
             if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
                 raise PermissionError(f"cannot compare {current} with {target}")
         if tuple(map(int, current.split("."))) >= tuple(map(int, target.split("."))):
-            raise PermissionError(f"kept {current}; refusing downgrade to {target}")
+            raise NewerReleaseError(f"kept {current}; refusing downgrade to {target}")
         return True

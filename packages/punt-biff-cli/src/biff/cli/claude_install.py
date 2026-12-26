@@ -91,7 +91,7 @@ class ClaudeRegistration:
         self._refresh(current)
         actual = self.current()
         self._record(receipt, owned, actual)
-        if actual != target:
+        if request.stale(actual, target) or actual != target:
             raise RuntimeError(f"claude: expected {target}, found {actual or 'absent'}")
 
     @staticmethod

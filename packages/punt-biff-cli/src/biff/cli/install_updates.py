@@ -10,6 +10,7 @@ import typer
 from biff.cli.bridge_policy import BridgePlan, OutdatedProxyError
 from biff.cli.devin_upgrade import DEVIN_CURRENT
 from biff.cli.install import Host, InstallPlan, MachineScope
+from biff.cli.native_upgrade import NewerReleaseError
 from biff.cli.proxy_upgrade import ProxyUpgrade
 
 if TYPE_CHECKING:
@@ -42,14 +43,14 @@ class InstallUpdates:
         if host.reason:
             return host
         native = self.manager(host)
-        if host.name in {"claude", "devin"}:
-            try:
+        try:
+            if host.name in {"claude", "devin"}:
                 action = native.upgrade(dry_run=True)
-            except RuntimeError as exc:
-                return self._skip(host, str(exc))
-            if action:
-                return self._pending(host, action)
-        reason = native.preflight(automatic=True, dry_run=self.dry_run)
+                if action:
+                    return self._pending(host, action)
+            reason = native.preflight(automatic=True, dry_run=self.dry_run)
+        except (OSError, RuntimeError, ValueError) as exc:
+            return self._skip(host, str(exc) or "native inspection failed")
         return self._skip(host, reason) if reason else host
 
     @staticmethod
@@ -62,7 +63,10 @@ class InstallUpdates:
         if host.reason or host.external or not host.action:
             return host
         native = self.manager(host)
-        result = native.upgrade(dry_run=False)
+        try:
+            result = native.upgrade(dry_run=False)
+        except NewerReleaseError as exc:
+            return self._skip(host, str(exc))
         if result and result != DEVIN_CURRENT:
             raise RuntimeError(result)
         fresh = self._refresh(host)
@@ -87,22 +91,30 @@ class InstallUpdates:
         try:
             for name in bridges.bridges:
                 MachineScope.check_profile(name)
-            return self._prepare(plan, bridges)
-        except ValueError as exc:
-            raise RuntimeError(str(exc)) from exc
-
-    def _prepare(self, plan: InstallPlan, bridges: BridgePlan) -> InstallPlan:
-        try:
             bridges.preflight()
-            return plan
         except OutdatedProxyError:
-            reason = ProxyUpgrade.prepare(dry_run=self.dry_run)
+            return self._upgrade_proxy(plan, bridges)
+        except ValueError as exc:
+            return self._without_bridges(plan, bridges, str(exc))
+        return plan
+
+    def _upgrade_proxy(self, plan: InstallPlan, bridges: BridgePlan) -> InstallPlan:
+        reason = ProxyUpgrade.prepare(dry_run=self.dry_run)
         if not reason:
-            bridges.preflight()
+            try:
+                bridges.preflight()
+            except ValueError as exc:
+                raise RuntimeError(str(exc)) from exc
             return plan
         if self.dry_run and reason.startswith("would upgrade "):
             typer.echo(reason)
             return plan
+        return self._without_bridges(plan, bridges, reason)
+
+    def _without_bridges(
+        self, plan: InstallPlan, bridges: BridgePlan, reason: str
+    ) -> InstallPlan:
+        """Keep the hosts that do not depend on the proxy."""
         hosts = tuple(
             self._skip(h, reason) if h.name in bridges.bridges else h
             for h in plan.hosts

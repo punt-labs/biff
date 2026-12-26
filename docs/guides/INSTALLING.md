@@ -18,9 +18,9 @@ The commit hash pins the installer to an auditable snapshot. It is updated on ea
 
 The installer supplies [uv](https://docs.astral.sh/uv/) and a compatible
 Python when needed, installs Biff and its daemon, and checks all four hosts.
-It asks before upgrading a shared executable, signing in to Devin or updating
-an older host registration. Answer at the terminal. Biff runs its health
-checks before reporting which integrations it verified.
+It updates an older Biff plugin and an older `mcp-proxy` without asking, and
+prints each change. Preview them with `--dry-run`. Biff runs its health checks
+before reporting which integrations it verified.
 
 New sessions load the installed plugins. Running shells retain their original
 PATH. If a user-local tool directory is missing from PATH, the installer adds
@@ -96,14 +96,16 @@ biff uninstall --plugins pi,opencode
    Omitting a host leaves existing integrations installed. `biff doctor`
    still checks managed installations and requires an exact CLI/daemon version.
 
-If Devin lists only plugin names and versions, Biff offers to update Devin
-and read the sources again. A second prompt identifies updates that may
-affect your personal Devin account. A verified official plugin can use the
+Biff updates an older official Devin plugin, which may be registered to your
+personal Devin account. It never signs in to Devin or updates the Devin
+application. If either is needed, it skips Devin and names the command to run:
+`devin auth login` or `devin update`. A verified official plugin can use the
 local profile without giving Biff permission to remove the registration.
 
-Declining an update leaves that integration unchanged. The installer continues
-with independent hosts. `--non-interactive` withholds consent. An explicitly
-requested host that cannot be installed makes the command fail. Local
+No option declines updates for a selected host. Leave the host out with
+`--plugins`. An integration that cannot be used is skipped, and the installer
+continues with the others. `--non-interactive` only disables Git prompts. An
+explicitly requested host that cannot be installed makes the command fail. Local
 checkouts, managed registrations and disabled integrations stay under their
 original manager's control.
 Check the verified integrations with `biff doctor`. For the full diagnostic
@@ -286,7 +288,7 @@ Without `allow_env_override: true`, a committed `relay.url` always wins — an a
 
 Run the [one-line installer](#one-line-install) for the current release.
 It checks the Claude marketplace source, user scope and enabled state before
-offering an update. It can update an older user-owned `~/.local/bin/mcp-proxy`
+updating the plugin. It also updates an older user-owned `~/.local/bin/mcp-proxy`
 or a linked Homebrew installation from `punt-labs/tap`. It preserves unknown
 executables. Successful updates made through external managers remain in
 place if a later Biff installation step fails.

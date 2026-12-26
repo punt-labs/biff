@@ -15,7 +15,11 @@ from biff.cli.devin_install import DevinRegistration
 from biff.cli.devin_upgrade import DevinUpgrade
 from biff.cli.harness_receipt import HarnessReceipt
 from biff.cli.native_package import NativePackage
-from biff.cli.native_upgrade import NativeUpgrade, UpgradePreviewError
+from biff.cli.native_upgrade import (
+    NativeUpgrade,
+    NewerReleaseError,
+    UpgradePreviewError,
+)
 from biff.cli.pi_bundle import PiBundle, PiInstallation
 from biff.wire.process_run import ProcessRun
 from biff.wire.supervision.runner import Supervisor
@@ -405,6 +409,10 @@ class HarnessInstall:
             return host.upgrade(NativeUpgrade(dry_run), self._release)
         except UpgradePreviewError as exc:
             return str(exc)
+        except NewerReleaseError as exc:
+            if dry_run:
+                raise RuntimeError(str(exc)) from exc
+            raise
         except (OSError, RuntimeError, ValueError) as exc:
             if dry_run:
                 raise RuntimeError(str(exc) or "native inspection failed") from exc

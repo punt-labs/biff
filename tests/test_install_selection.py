@@ -194,22 +194,64 @@ def test_selected_claude_provisions_missing_proxy(home: Path, managers: Hosts) -
     assert "claude" in managers.installed
 
 
-def test_update_failure_cannot_report_success(
-    home: Path, managers: Hosts, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize(
+    ("offered", "explicit", "code"),
+    [("1.0.1", False, 1), ("99.0.0", False, 0), ("99.0.0", True, 1)],
+    ids=["still-old", "newer-than-installer", "newer-but-requested"],
+)
+def test_marketplace_offers_another_release(
+    home: Path,
+    managers: Hosts,
+    monkeypatch: pytest.MonkeyPatch,
+    offered: str,
+    *,
+    explicit: bool,
+    code: int,
 ) -> None:
     def healthy(_user: str | None, *, claude: bool) -> None:
         pass
 
     binary(home / "claude", VERSIONS["claude"])
+    binary(home / "pi", VERSIONS["pi"], "pi - AI coding assistant")
     binary(home / "mcp-proxy", "mcp-proxy 0.7.0")
     managers.market = True
     managers.installed["claude"] = "1.0.0"
-    managers.claude_version = "1.0.1"
+    managers.claude_version = offered
     monkeypatch.setattr(AdminCommands, "diagnose", healthy)
+    selection = ["--plugins", "claude,pi"] if explicit else []
+    result = CliRunner().invoke(app, ["install", *selection])
+    assert result.exit_code == code, result.output
+    assert offered in result.output
+    assert ("Verified: Pi" in result.output) == (code == 0)
+    assert "Verified: Claude" not in result.output
+
+
+@pytest.mark.parametrize("broken", ["marketplace", "pi", "proxy"])
+def test_one_unusable_host_does_not_stop_the_others(
+    home: Path, managers: Hosts, monkeypatch: pytest.MonkeyPatch, broken: str
+) -> None:
+    run = managers.run
+
+    def fail(argv: tuple[str, ...]) -> str:
+        if broken == "marketplace" and argv[1:4] == ("plugin", "marketplace", "list"):
+            return '[{"name": "punt-labs", "url": "/checkout"}]'
+        if broken == "pi" and argv[:2] == ("pi", "list"):
+            raise RuntimeError("pi: failed pi list")
+        return run(argv)
+
+    monkeypatch.setattr(managers, "run", fail)
+    bad = "pi" if broken == "pi" else "claude"
+    binary(home / bad, VERSIONS[bad], "pi - AI coding assistant")
+    binary(home / "opencode", VERSIONS["opencode"])
+    binary(home / "mcp-proxy", "mcp-proxy 0.7.0")
+    if broken == "proxy":
+        (home / "mcp-proxy").write_text("#!/bin/sh\nexit 3\n")
     result = CliRunner().invoke(app, ["install"])
-    assert result.exit_code == 1, result.output
-    assert "found 1.0.1" in result.output
-    assert "Verified:" not in result.output
+    assert result.exit_code == 0, result.output
+    assert f"{bad}: skipped (" in result.output
+    assert "Verified: OpenCode" in result.output
+    assert set(managers.installed) == {"opencode"}
+    assert CliRunner().invoke(app, ["install", "--plugins", bad]).exit_code == 1
 
 
 def test_unmanaged_old_proxy_is_blocked_in_preview(home: Path, managers: Hosts) -> None:
