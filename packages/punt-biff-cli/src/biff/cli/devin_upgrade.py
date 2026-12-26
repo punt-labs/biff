@@ -1,4 +1,4 @@
-"""Handle confirmed Devin updates without adopting external registrations."""
+"""Update Devin registrations without adopting external ones."""
 
 from __future__ import annotations
 
@@ -15,10 +15,9 @@ DEVIN_CURRENT = "Devin: current (managed by Devin)"
 
 @dataclass(frozen=True, slots=True)
 class DevinUpgrade:
-    """Offer each native action once, checking the resulting inventory each time."""
+    """Run each native action once, checking the resulting inventory each time."""
 
     run: Callable[..., str]
-    login: Callable[[], None]
     request: NativeUpgrade
     release: str
 
@@ -27,7 +26,7 @@ class DevinUpgrade:
         if target != DevinRegistration.SOURCE or owned not in ("", target):
             return ""
         account = self._authenticate()
-        line = self._probe_manager(account)
+        line = self._registration()
         if not line:
             return ""
         return self._plugin(line, account, owned=bool(owned))
@@ -52,14 +51,12 @@ class DevinUpgrade:
     def _authenticate(self) -> str:
         status = self.run("auth", "status")
         if self.signed_out(status):
-            self.request.authorize("run devin auth login (Devin unauthenticated)")
-            self.login()
-            status = self.run("auth", "status")
+            raise PermissionError("Devin: unauthenticated; run devin auth login")
         return self._account(status)
 
     @staticmethod
     def signed_out(status: str) -> bool:
-        """Only an explicit negative status warrants offering login."""
+        """Only an explicit negative status means signed out."""
         return bool(
             re.search(r"(?im)^(?:not logged in|signed out|logged out)\b", status)
         )
@@ -83,18 +80,13 @@ class DevinUpgrade:
         if self._account(self.run("auth", "status")) != account:
             raise PermissionError("Devin: account changed during upgrade")
 
-    def _probe_manager(self, account: str) -> str:
+    def _registration(self) -> str:
+        """Leave updating the Devin application itself to the user."""
         inventory = self.run("plugins", "list")
         line = HarnessReceipt.devin_entry(inventory, DevinRegistration.SOURCE)
-        if not DevinRegistration.version_only(inventory, line):
-            return line
-        self.request.authorize("run devin update (plugin list omits sources)")
-        self._check_account(account)
-        self.run("update")
-        refreshed = self._probe(account)
-        if line and not refreshed:
-            raise PermissionError("Devin: Biff missing after devin update")
-        return refreshed
+        if DevinRegistration.version_only(inventory, line):
+            raise PermissionError("Devin: plugin list omits sources; run devin update")
+        return line
 
     def _probe(self, account: str) -> str:
         self._check_account(account)
@@ -106,7 +98,7 @@ class DevinUpgrade:
             return
         if not account:
             raise PermissionError("Devin: cannot verify account for plugin update")
-        self._confirm_plugin(current, unscoped=unscoped)
+        self._announce(current, unscoped=unscoped)
         if self._probe(account) != match.group():
             raise PermissionError("Devin: Biff registration changed before update")
         self.run("plugins", "update", "biff")
@@ -116,9 +108,9 @@ class DevinUpgrade:
                 f"Devin: cannot verify Biff {self.release} and source after update"
             )
 
-    def _confirm_plugin(self, current: str, *, unscoped: bool) -> None:
+    def _announce(self, current: str, *, unscoped: bool) -> None:
         warning = "; scope unknown, may update your Devin account" if unscoped else ""
-        self.request.authorize(
+        self.request.start(
             f"run devin plugins update biff from {current} to latest HEAD "
             f"(expected {self.release}){warning}"
         )

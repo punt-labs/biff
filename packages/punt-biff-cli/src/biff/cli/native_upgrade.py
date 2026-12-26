@@ -1,31 +1,30 @@
-"""Consent for external manager changes before the reversible installation."""
+"""Announce external manager changes made before the reversible installation."""
 
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
 from dataclasses import dataclass
 from typing import ClassVar
 
+import typer
 
-class UpgradeDecisionError(PermissionError):
-    """The operator declined an action or requested a preview."""
+
+class UpgradePreviewError(PermissionError):
+    """A preview reached a change that a real run would make."""
 
 
 @dataclass(frozen=True, slots=True)
 class NativeUpgrade:
-    """One decision per command, with no interactive work during previews."""
+    """Name each external change as it starts; previews stop before it."""
 
     VERSION: ClassVar[str] = r"[0-9]+\.[0-9]+\.[0-9]+(?:[-+][a-zA-Z0-9.-]+)?"
-    confirm: Callable[[str], bool]
     dry_run: bool
 
-    def authorize(self, operation: str) -> None:
-        """Stop before the command if consent is missing."""
+    def start(self, operation: str) -> None:
+        """Stop a preview before the command, or report what is about to run."""
         if self.dry_run:
-            raise UpgradeDecisionError(f"would {operation}")
-        if not self.confirm(f"{operation}? External change; no rollback."):
-            raise UpgradeDecisionError(f"declined to {operation}")
+            raise UpgradePreviewError(f"would {operation}")
+        typer.echo(f"Updating: {operation}")
 
     @staticmethod
     def stale(current: str, target: str) -> bool:

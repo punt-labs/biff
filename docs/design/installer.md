@@ -860,6 +860,8 @@ Retain the old executable until the PATH check passes. Leave foreign paths,
 unknown binaries and other package managers alone. Successful external
 updates are independent of the rollback journal for Biff-owned files.
 
+Superseded by INS-027: the installer applies these updates without asking.
+
 ## INS-024: Install Devin directly from its source directory
 
 Devin supports nested Git subdirectories. The catalog, installer, release
@@ -895,3 +897,25 @@ Restarting the OpenCode service also reloads the plugin, but interrupts open
 sessions. Choosing between two links by name or link time was rejected: two
 links made in the same clock tick tie, and the installer could pick the
 wrong one.
+
+## INS-027: Apply external updates without asking
+
+Running the installer is the request to bring Biff up to date. No other Punt
+Labs installer asks again, and the question stopped unattended runs of
+`install-all.sh`. The installer therefore updates an older Claude Code or Devin
+plugin and an older `mcp-proxy` itself, and prints one `Updating:` line for
+each. `--dry-run` still lists every change without making it.
+
+The checks from INS-023 remain: the source and account are verified before an
+update and the result is read again after it. Biff still leaves foreign paths,
+other package managers and newer versions alone. An update that starts and
+fails stops the installation with its cause.
+
+Biff changes only Punt Labs software. Signing in to Devin and updating the
+Devin application are the user's own actions. Devin is skipped when either is
+needed, and the message names `devin auth login` or `devin update`. A host
+requested with `--plugins` must still succeed.
+
+The published package contains plugin files that a source checkout lacks.
+A `uv` tool linked to a checkout reports the same version as the release, so
+`install.sh` skips the package step only when `uv` records the exact release.

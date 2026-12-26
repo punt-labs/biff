@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+### Changed
+
+- The installer no longer asks for confirmation. It updates an older Claude
+  Code or Devin plugin and an older `mcp-proxy` itself, and prints each
+  change. `--dry-run` still lists changes without making them. Biff no
+  longer signs in to Devin or updates the Devin application. It skips Devin
+  and names the command to run.
+
+### Fixed
+
+- `install.sh` replaces a Biff command that is linked to a source checkout. It
+  treated the link as the published release, and the OpenCode plugin then
+  failed to install.
+
 ## [1.32.1] - 2026-12-26
 
 ### Fixed

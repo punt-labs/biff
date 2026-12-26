@@ -15,7 +15,7 @@ from biff.cli.devin_install import DevinRegistration
 from biff.cli.devin_upgrade import DevinUpgrade
 from biff.cli.harness_receipt import HarnessReceipt
 from biff.cli.native_package import NativePackage
-from biff.cli.native_upgrade import NativeUpgrade, UpgradeDecisionError
+from biff.cli.native_upgrade import NativeUpgrade, UpgradePreviewError
 from biff.cli.pi_bundle import PiBundle, PiInstallation
 from biff.wire.process_run import ProcessRun
 from biff.wire.supervision.runner import Supervisor
@@ -132,7 +132,7 @@ class _Native:
     def upgrade(self, request: NativeUpgrade, release: str) -> str:
         """Refresh an official plugin before starting the rollback journal."""
         if self._package.name == "devin":
-            return DevinUpgrade(self.run, self._login, request, release).apply(
+            return DevinUpgrade(self.run, request, release).apply(
                 self._package.target, self._receipt.owned()
             )
         if self._package.name == "claude":
@@ -140,12 +140,6 @@ class _Native:
                 request, self._package.target, self._receipt
             )
         return ""
-
-    def _login(self) -> None:
-        self._receipt.check_scope()
-        argv = (self._package.executable, "auth", "login")
-        if ProcessRun(argv, timeout=None, cwd=Path.home()).exit_status():
-            raise PermissionError("Devin: auth login failed")
 
     def _devin(self, *, preflight: bool) -> str:
         try:
@@ -402,14 +396,14 @@ class HarnessInstall:
         args = (executable, "plugin", "uninstall", PLUGIN, "--scope", "user")
         return Supervisor.run_visible(*args) != 0
 
-    def upgrade(self, confirm: Callable[[str], bool], *, dry_run: bool) -> str:
+    def upgrade(self, *, dry_run: bool) -> str:
         """Return the skip reason, or an empty string to continue to preflight."""
         if self._undo:
             raise RuntimeError("Cannot upgrade with pending rollback actions")
         (host,) = self._hosts
         try:
-            return host.upgrade(NativeUpgrade(confirm, dry_run), self._release)
-        except UpgradeDecisionError as exc:
+            return host.upgrade(NativeUpgrade(dry_run), self._release)
+        except UpgradePreviewError as exc:
             return str(exc)
         except (OSError, RuntimeError, ValueError) as exc:
             if dry_run:

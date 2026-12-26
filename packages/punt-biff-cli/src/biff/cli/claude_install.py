@@ -84,7 +84,7 @@ class ClaudeRegistration:
         if owned and owned != current:
             raise PermissionError("Claude: plugin differs from installation receipt")
         self._require_market()
-        request.authorize(
+        request.start(
             f"refresh the punt-labs marketplace and update user {PLUGIN} "
             f"from {current} to the latest release (expected {target})"
         )
