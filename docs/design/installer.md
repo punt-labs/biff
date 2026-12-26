@@ -759,7 +759,8 @@ The release workflow packages the OpenCode source and locked production
 dependencies with lifecycle scripts disabled. It embeds the archive and
 file tree hashes in the CLI wheel. The installer checks the archive before
 extraction and the files before activating a new or cached version. A
-versioned directory and one owned link allow rollback and selective removal.
+versioned directory and an owned link allow rollback and selective removal.
+INS-026 covers the link's name and an interrupted upgrade.
 
 Public npm publication is deferred. OpenCode 2.6.4 rejected a release URL
 and a local directory as `plugin add` arguments. Its global plugin directory
@@ -876,3 +877,21 @@ Report an unknown source as unverified. Do not replace a link from the
 installer or edit the plugin cache. Neither a version nor a successful
 probe establishes ownership. The operator retains the original folder
 and restores it with the native manager if the replacement fails.
+
+## INS-026: Give each OpenCode release its own link (PL-2578)
+
+A running OpenCode 2.6.7 unloads a local plugin when its link changes target
+and does not load it again. It loads a link with a new name at once. Each
+release after 1.32.0 therefore has its own link, `punt-biff-<version>-<digest>`.
+Releases up to 1.32.0 find only `punt-biff`, so a rollback to one of them
+restores that name.
+
+The installer creates the new link before it removes the old one. An
+interruption can leave two links, but never none. The link whose target the
+receipt records is the installed one. Repeating the install or removing the
+plugin then clears both links.
+
+Restarting the OpenCode service also reloads the plugin, but interrupts open
+sessions. Choosing between two links by name or link time was rejected: two
+links made in the same clock tick tie, and the installer could pick the
+wrong one.
