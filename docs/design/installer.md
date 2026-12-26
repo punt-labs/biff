@@ -921,3 +921,8 @@ requested with `--plugins` must still succeed.
 The published package contains plugin files that a source checkout lacks.
 A `uv` tool linked to a checkout reports the same version as the release, so
 `install.sh` skips the package step only when `uv` records the exact release.
+
+Two alternatives were rejected. A `--yes` flag would keep the question for
+everyone who runs the documented command. Skipping older plugins and printing
+the update command would leave the user to finish an installation they already
+asked for.
