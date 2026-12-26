@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [1.32.0] - 2026-12-25
+
 ### Added
 
 - `make check-devin-install` compares a manual Devin link with the
