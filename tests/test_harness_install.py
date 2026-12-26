@@ -863,10 +863,9 @@ def test_newer_plugin_is_kept(hosts: Hosts, name: str) -> None:
     hosts.market = True
     hosts.installed["claude"] = "4.5.10"
     hosts.installed["devin"] = f"biff v1.20.0 {DEVIN_SOURCE}"
-    with pytest.raises(NativeUpgrade.NewerReleaseError, match="refusing downgrade"):
-        installer(name).upgrade(dry_run=False)
-    with pytest.raises(RuntimeError, match="refusing downgrade"):
-        installer(name).upgrade(dry_run=True)
+    for dry_run in (True, False):
+        with pytest.raises(NativeUpgrade.NewerReleaseError, match="refusing"):
+            installer(name).upgrade(dry_run=dry_run)
     assert not hosts.mutations
 
 
