@@ -15,7 +15,7 @@ from biff.cli.claude_install import ClaudeRegistration
 from biff.cli.devin_upgrade import DEVIN_CURRENT
 from biff.cli.harness_install import HarnessInstall
 from biff.cli.harness_receipt import HarnessReceipt
-from biff.cli.native_upgrade import NativeUpgrade, NewerReleaseError
+from biff.cli.native_upgrade import NativeUpgrade
 from biff.cli.pi_bundle import PiBundle
 from biff.wire.process_run import ProcessRun
 
@@ -827,7 +827,9 @@ def test_update_records_actual_marketplace_release(hosts: Hosts) -> None:
     receipt = HarnessReceipt("claude")
     receipt.record("4.5.2")
     registration = ClaudeRegistration(lambda *args: hosts.run(("claude", *args)))
-    with pytest.raises(NewerReleaseError, match=r"kept 4\.5\.6; .* 4\.5\.5"):
+    with pytest.raises(
+        NativeUpgrade.NewerReleaseError, match=r"kept 4\.5\.6; .* 4\.5\.5"
+    ):
         registration.upgrade(NativeUpgrade(dry_run=False), "4.5.5", receipt)
     assert receipt.owned() == registration.current() == "4.5.6"
     hosts.claude_version = "4.5.7"
@@ -861,7 +863,7 @@ def test_newer_plugin_is_kept(hosts: Hosts, name: str) -> None:
     hosts.market = True
     hosts.installed["claude"] = "4.5.10"
     hosts.installed["devin"] = f"biff v1.20.0 {DEVIN_SOURCE}"
-    with pytest.raises(NewerReleaseError, match="refusing downgrade"):
+    with pytest.raises(NativeUpgrade.NewerReleaseError, match="refusing downgrade"):
         installer(name).upgrade(dry_run=False)
     with pytest.raises(RuntimeError, match="refusing downgrade"):
         installer(name).upgrade(dry_run=True)

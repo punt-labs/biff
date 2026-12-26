@@ -10,7 +10,7 @@ import typer
 from biff.cli.bridge_policy import BridgePlan, OutdatedProxyError
 from biff.cli.devin_upgrade import DEVIN_CURRENT
 from biff.cli.install import Host, InstallPlan, MachineScope
-from biff.cli.native_upgrade import NewerReleaseError
+from biff.cli.native_upgrade import NativeUpgrade
 from biff.cli.proxy_upgrade import ProxyUpgrade
 
 if TYPE_CHECKING:
@@ -42,15 +42,18 @@ class InstallUpdates:
     def _inspect(self, host: Host) -> Host:
         if host.reason:
             return host
-        native = self.manager(host)
         try:
-            if host.name in {"claude", "devin"}:
-                action = native.upgrade(dry_run=True)
-                if action:
-                    return self._pending(host, action)
-            reason = native.preflight(automatic=True, dry_run=self.dry_run)
+            return self._check(host)
         except (OSError, RuntimeError, ValueError) as exc:
             return self._skip(host, str(exc) or "native inspection failed")
+
+    def _check(self, host: Host) -> Host:
+        native = self.manager(host)
+        if host.name in {"claude", "devin"}:
+            action = native.upgrade(dry_run=True)
+            if action:
+                return self._pending(host, action)
+        reason = native.preflight(automatic=True, dry_run=self.dry_run)
         return self._skip(host, reason) if reason else host
 
     @staticmethod
@@ -64,9 +67,11 @@ class InstallUpdates:
             return host
         native = self.manager(host)
         try:
-            result = native.upgrade(dry_run=False)
-        except NewerReleaseError as exc:
+            return self._recheck(host, native, native.upgrade(dry_run=False))
+        except NativeUpgrade.NewerReleaseError as exc:
             return self._skip(host, str(exc))
+
+    def _recheck(self, host: Host, native: HarnessInstall, result: str) -> Host:
         if result and result != DEVIN_CURRENT:
             raise RuntimeError(result)
         fresh = self._refresh(host)
