@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [1.32.1] - 2026-12-26
+
 ### Fixed
 
 - Upgrading Biff no longer unloads its plugin from a running OpenCode. Each
