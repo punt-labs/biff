@@ -34,6 +34,16 @@ def archive(root: Path, version: str) -> Path:
     return path
 
 
+def links(legacy: Path) -> list[Path]:
+    return sorted(legacy.parent.glob("punt-biff*"))
+
+
+def active(legacy: Path) -> Path:
+    """Return the release folder behind the only link."""
+    (link,) = links(legacy)
+    return link.readlink()
+
+
 @pytest.fixture
 def profile(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setenv("HOME", str(tmp_path))
@@ -55,7 +65,7 @@ def profile(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         if process._argv[1] == "debug":
             return "[]"
         assert process._argv[1:3] == ("plugin", "list")
-        return f"biff  local  {link}" if link.exists() else ""
+        return "\n".join(f"biff  local  {found}" for found in links(link))
 
     monkeypatch.setattr(ProcessRun, "require_text", run)
     monkeypatch.setattr(NativePackage, "PIN", tmp_path / "opencode.json")
@@ -79,29 +89,92 @@ def test_activate_repeat_upgrade_rollback_remove(profile: Path, tmp_path: Path) 
     first = candidate(tmp_path, "1.2.3")
     first.install()
     first.verify()
-    old = profile.readlink()
+    old = active(profile)
     first.install()
-    assert profile.readlink() == old
+    assert active(profile) == old
     second = candidate(tmp_path, "1.2.4")
     second.install()
     second.verify()
-    assert profile.readlink() != old
+    assert active(profile) != old
     second.rollback()
-    assert profile.readlink() == old
+    assert active(profile) == old
     first.remove()
-    assert not profile.is_symlink()
+    assert not links(profile)
     assert "// keep" in (profile.parents[1] / "opencode.jsonc").read_text()
+
+
+def test_upgrade_uses_a_new_link_name(profile: Path, tmp_path: Path) -> None:
+    """A running OpenCode drops a plugin whose link changes its target."""
+    candidate(tmp_path, "1.2.3").install()
+    (old,) = links(profile)
+    second = candidate(tmp_path, "1.2.4")
+    second.install()
+    (new,) = links(profile)
+    assert new.name != old.name
+    assert new.readlink().name.startswith("github-1.2.4-")
+    second.rollback()
+    (restored,) = links(profile)
+    assert restored == old
+
+
+def legacy_link(profile: Path) -> Path:
+    """Recreate the fixed name used by Biff 1.32.0 and earlier."""
+    target = active(profile)
+    links(profile)[0].unlink()
+    profile.symlink_to(target)
+    return target
+
+
+def test_upgrade_replaces_the_legacy_link(profile: Path, tmp_path: Path) -> None:
+    candidate(tmp_path, "1.2.3").install()
+    legacy_link(profile)
+    second = candidate(tmp_path, "1.2.4")
+    second.install()
+    second.verify()
+    (link,) = links(profile)
+    assert link != profile
+    second.remove()
+    assert not links(profile)
+
+
+def test_downgrade_leftover_does_not_block(profile: Path, tmp_path: Path) -> None:
+    """An older installer adds its fixed link beside the newer one."""
+    first = candidate(tmp_path, "1.2.3")
+    first.install()
+    receipt = tmp_path / ".punt-labs/biff/plugins/opencode.json"
+    recorded = receipt.read_text()
+    old = legacy_link(profile)
+    second = candidate(tmp_path, "1.2.4")
+    second.install()
+    profile.unlink(missing_ok=True)
+    profile.symlink_to(old)
+    receipt.write_text(recorded)
+    third = candidate(tmp_path, "1.2.5")
+    third.install()
+    third.verify()
+    (link,) = links(profile)
+    assert link.readlink().name.startswith("github-1.2.5-")
+
+
+def test_similar_user_link_is_preserved(profile: Path, tmp_path: Path) -> None:
+    mine = profile.with_name("punt-biff-dev")
+    mine.parent.mkdir()
+    mine.symlink_to(tmp_path)
+    asset = candidate(tmp_path, "1.2.3")
+    asset.install()
+    asset.remove()
+    assert links(profile) == [mine]
 
 
 def test_bad_digest_keeps_working_version(profile: Path, tmp_path: Path) -> None:
     first = candidate(tmp_path, "1.2.3")
     first.install()
-    old = profile.readlink()
+    old = active(profile)
     second = candidate(tmp_path, "1.2.4")
     (tmp_path / "biff-opencode-1.2.4.zip").write_bytes(b"damaged")
     with pytest.raises(RuntimeError, match="SHA256"):
         second.install()
-    assert profile.readlink() == old
+    assert active(profile) == old
 
 
 def test_foreign_plugin_is_preserved(profile: Path, tmp_path: Path) -> None:
@@ -115,18 +188,18 @@ def test_foreign_plugin_is_preserved(profile: Path, tmp_path: Path) -> None:
 def test_modified_cache_cannot_be_reactivated(profile: Path, tmp_path: Path) -> None:
     first = candidate(tmp_path, "1.2.3")
     first.install()
-    cached = profile.readlink()
+    cached = active(profile)
     first.remove()
     (cached / "index.ts").write_text("unexpected change")
     with pytest.raises(RuntimeError, match="integrity"):
         first.install()
-    assert not profile.is_symlink()
+    assert not links(profile)
 
 
 def test_verify_modified_active_package(profile: Path, tmp_path: Path) -> None:
     first = candidate(tmp_path, "1.2.3")
     first.install()
-    (profile / "index.ts").write_text("altered")
+    (active(profile) / "index.ts").write_text("altered")
     with pytest.raises(RuntimeError, match="integrity"):
         first.verify()
     with pytest.raises(RuntimeError, match="integrity"):
@@ -140,8 +213,8 @@ def test_custom_plugin_directory(
     monkeypatch.setenv("OPENCODE_CONFIG_DIR", str(folder))
     candidate(tmp_path, "1.2.3")
     asset = NativePackage.release("1.2.3")
-    assert asset and asset.link == folder / "plugins/punt-biff"
-    assert not profile.exists()
+    assert asset and asset.plugins == folder / "plugins"
+    assert not links(profile)
 
 
 def test_foreign_symlink_parent_is_preserved(profile: Path, tmp_path: Path) -> None:

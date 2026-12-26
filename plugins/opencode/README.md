@@ -15,8 +15,14 @@ Run `biff install --plugins opencode` with OpenCode, Node and curl on PATH.
 The CLI verifies `biff-opencode-<version>.zip` from the matching GitHub
 release before extracting it. The archive includes the locked runtime
 dependencies. The installer links the verified directory into
-`~/.config/opencode/plugins/punt-biff`. It honors `OPENCODE_CONFIG_DIR`
+`~/.config/opencode/plugins/` as `punt-biff-<version>-<digest>`. Each release
+gets a new link name because a running OpenCode unloads a plugin whose link
+changes its target. The installer removes its own older links, including the
+`punt-biff` link of Biff 1.32.0 and earlier. It honors `OPENCODE_CONFIG_DIR`
 and `XDG_CONFIG_HOME`.
+Before you install Biff 1.32.0 or earlier over a newer release, run
+`biff uninstall --plugins opencode`; the older installer cannot remove the
+newer link.
 It leaves your JSONC files untouched. If you have a manually configured
 copy, remove its entry before switching to the managed installation.
 
@@ -28,7 +34,7 @@ or denied probe leaves session state unverified. It never grants permission,
 opens a mailbox or consumes a message. A connected MCP server can still
 deny a tool call. Match `write *` for all destinations or `write kai:tty2`
 for a single address.
-`biff uninstall --plugins opencode` removes the owned link and receipt.
+`biff uninstall --plugins opencode` removes the owned links and receipt.
 Cached versions remain under `~/.local/share/punt-labs/biff-opencode`
 for rollback. Repository activation is a separate `biff enable` step.
 
