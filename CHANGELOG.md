@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Upgrading Biff no longer unloads its plugin from a running OpenCode. Each
+  release now has its own plugin link, and the installer removes its older
+  links (PL-2578).
+
 ## [1.32.0] - 2026-12-25
 
 ### Added

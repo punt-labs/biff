@@ -31,10 +31,13 @@ class NativePackage:
         """Leave an externally managed registration intact during discovery."""
 
     PIN: ClassVar[Path] = Path(__file__).with_name("opencode.json")
+    RELEASE: ClassVar[str] = r"\d+\.\d+\.\d+(?:[-+][\w.-]+)?-[a-f0-9]{64}"
+    LEGACY: ClassVar[str] = "punt-biff"
+    LAST_LEGACY: ClassVar[tuple[int, ...]] = (1, 32, 0)
     version: str
     digest: str
     tree: str
-    link: Path
+    plugins: Path
     store: Path
 
     @staticmethod
@@ -173,7 +176,7 @@ class NativePackage:
             version,
             cls._digest(pin.get("sha256")),
             cls._digest(pin.get("tree")),
-            config / "plugins/punt-biff",
+            config / "plugins",
             home / ".local/share/punt-labs/biff-opencode",
         )
 
@@ -191,13 +194,38 @@ class NativePackage:
 
     def _managed(self, path: Path) -> bool:
         return path.parent == self.store and bool(
-            re.fullmatch(
-                r"github-\d+\.\d+\.\d+(?:[-+][\w.-]+)?-[a-f0-9]{64}", path.name
-            )
+            re.fullmatch(f"github-{self.RELEASE}", path.name)
+        )
+
+    def _link(self, target: Path) -> Path:
+        """Name each release's link: OpenCode unloads a link that is retargeted."""
+        release = target.name.removeprefix("github-")
+        version = tuple(int(part) for part in re.findall(r"\d+", release)[:3])
+        # Rollback must restore the only name that these releases can find.
+        if version <= self.LAST_LEGACY:
+            return self.plugins / self.LEGACY
+        return self.plugins / f"{self.LEGACY}-{release}"
+
+    def _links(self) -> list[Path]:
+        """List this installer's links, starting with the one the receipt records.
+
+        Two links mean an interrupted upgrade, whose receipt still names the older
+        link, or an older installer, which adds the legacy link and records it.
+        """
+        if not self.plugins.is_dir():
+            return []
+        names = re.compile(f"{self.LEGACY}(-{self.RELEASE})?")
+        found = [p for p in self.plugins.iterdir() if names.fullmatch(p.name)]
+        for link in found:
+            if not link.is_symlink() or not self._managed(link.readlink()):
+                msg = f"OpenCode: preserve user installation at {link}"
+                raise self.UserInstallationError(msg)
+        return sorted(
+            found, key=lambda p: (p.name != self.LEGACY, p.lstat().st_mtime_ns)
         )
 
     def _check_directories(self) -> None:
-        for directory in (self.link.parent, self.store):
+        for directory in (self.plugins, self.store):
             if directory.is_symlink():
                 msg = f"OpenCode: unsafe directory {directory}"
                 raise RuntimeError(msg)
@@ -205,17 +233,16 @@ class NativePackage:
     def current(self, inventory: str, *, rollback: bool) -> str:
         """Reject unmanaged or incomplete installations without editing JSONC."""
         self._check_directories()
-        if not os.path.lexists(self.link):
+        links = self._links()
+        if not links:
             return ""
-        if not self.link.is_symlink() or not self._managed(self.link.readlink()):
-            msg = f"OpenCode: preserve user installation at {self.link}"
-            raise self.UserInstallationError(msg)
-        path = self.link.readlink()
+        link = links[0]
+        path = link.readlink()
         if not rollback:
             if not any(
-                row.rstrip().endswith(str(self.link)) for row in inventory.splitlines()
+                row.rstrip().endswith(str(link)) for row in inventory.splitlines()
             ):
-                msg = f"OpenCode did not discover {self.link}"
+                msg = f"OpenCode did not discover {link}"
                 raise RuntimeError(msg)
             self._verify(path)
             self._integrity(path)
@@ -304,7 +331,7 @@ class NativePackage:
             staged.rename(target)
 
     def activate(self, target: str) -> None:
-        """Swap the discovery link only after the complete package is available."""
+        """Replace the discovery link only after the complete package is available."""
         self._check_directories()
         path = Path(target)
         if not self._managed(path):
@@ -315,21 +342,22 @@ class NativePackage:
         else:
             self._verify(path)
             self._integrity(path)
-        self.link.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        with TemporaryDirectory(dir=self.link.parent.parent) as folder:
-            staged = Path(folder) / "punt-biff"
-            staged.symlink_to(path)
-            if not self.current("", rollback=True):
-                self.link.symlink_to(path)
-            else:
-                staged.replace(self.link)
+        self.plugins.mkdir(mode=0o700, parents=True, exist_ok=True)
+        # Link the new release first: an interruption must not leave no plugin.
+        links, new = self._links(), self._link(path)
+        if new not in links:
+            new.symlink_to(path)
+        for link in links:
+            if link != new:
+                link.unlink()
 
     def discard(self, target: str) -> None:
-        """Remove the owned link, keeping cached releases for rollback."""
+        """Remove the owned links, keeping cached releases for rollback."""
         if self.current("", rollback=True) != target:
             msg = "OpenCode registration changed; refusing removal"
             raise RuntimeError(msg)
-        self.link.unlink()
+        for link in self._links():
+            link.unlink()
 
 
 class _SessionState(BaseModel):
