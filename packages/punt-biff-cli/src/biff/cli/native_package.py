@@ -207,22 +207,16 @@ class NativePackage:
         return self.plugins / f"{self.LEGACY}-{release}"
 
     def _links(self) -> list[Path]:
-        """List this installer's links, starting with the one the receipt records.
-
-        Two links mean an interrupted upgrade, whose receipt still names the older
-        link, or an older installer, which adds the legacy link and records it.
-        """
+        """List this installer's links, and leave similar names alone."""
         if not self.plugins.is_dir():
             return []
         names = re.compile(f"{self.LEGACY}(-{self.RELEASE})?")
-        found = [p for p in self.plugins.iterdir() if names.fullmatch(p.name)]
+        found = sorted(p for p in self.plugins.iterdir() if names.fullmatch(p.name))
         for link in found:
             if not link.is_symlink() or not self._managed(link.readlink()):
                 msg = f"OpenCode: preserve user installation at {link}"
                 raise self.UserInstallationError(msg)
-        return sorted(
-            found, key=lambda p: (p.name != self.LEGACY, p.lstat().st_mtime_ns)
-        )
+        return found
 
     def _check_directories(self) -> None:
         for directory in (self.plugins, self.store):
@@ -230,13 +224,17 @@ class NativePackage:
                 msg = f"OpenCode: unsafe directory {directory}"
                 raise RuntimeError(msg)
 
-    def current(self, inventory: str, *, rollback: bool) -> str:
-        """Reject unmanaged or incomplete installations without editing JSONC."""
+    def current(self, inventory: str, owned: str, *, rollback: bool) -> str:
+        """Reject unmanaged or incomplete installations without editing JSONC.
+
+        An interrupted upgrade, or an older installer run over a newer release,
+        leaves two links. The receipt's target then says which one is installed.
+        """
         self._check_directories()
         links = self._links()
         if not links:
             return ""
-        link = links[0]
+        link = next((p for p in links if str(p.readlink()) == owned), links[0])
         path = link.readlink()
         if not rollback:
             if not any(
@@ -353,7 +351,7 @@ class NativePackage:
 
     def discard(self, target: str) -> None:
         """Remove the owned links, keeping cached releases for rollback."""
-        if self.current("", rollback=True) != target:
+        if self.current("", target, rollback=True) != target:
             msg = "OpenCode registration changed; refusing removal"
             raise RuntimeError(msg)
         for link in self._links():
