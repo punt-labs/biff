@@ -661,7 +661,7 @@ def unavailable(reason: str) -> None:
     )
     prompt_notice(
         "Biff mail check unavailable; retry on the next prompt. "
-        "Tell the user if it keeps failing; `biff doctor` shows why."
+        "Tell the user it failed; `biff doctor` shows why."
     )
 
 

@@ -71,7 +71,7 @@ class _LivePrompt:
             return hook_context(
                 "UserPromptSubmit",
                 "Biff mail check unavailable; retry on the next prompt. "
-                "Tell the user if it keeps failing; `biff doctor` shows why.",
+                "Tell the user it failed; `biff doctor` shows why.",
             )
 
     async def _arrivals(self, cwd: str, key: str) -> dict[str, object]:
