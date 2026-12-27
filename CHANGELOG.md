@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Added
+
+- `/biff:wake on` and `/biff:wake off` in Claude Code choose whether new
+  messages wake the session. They change the same setting as `/biff:mesg`.
+
 ### Fixed
 
 - OpenCode wake and next-prompt reminders now tell the agent to confirm the

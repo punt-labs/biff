@@ -58,6 +58,7 @@ COMMANDS = [
     "read",
     "talk",
     "tty",
+    "wake",
     "wall",
     "who",
     "write",
