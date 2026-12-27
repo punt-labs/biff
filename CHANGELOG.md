@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [1.32.2] - 2026-12-26
+
 ### Changed
 
 - The installer no longer asks for confirmation. It updates an older Claude
