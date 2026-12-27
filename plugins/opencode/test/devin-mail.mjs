@@ -90,9 +90,7 @@ async function checkRevocation(owner, sibling) {
   wake.enable(target, new AbortController().signal)
   await Promise.all([wake.check(), wake.check()])
   assert.equal(lookups, 2)
-  assert.deepEqual(reminders, [
-    'Biff: mail is pending.',
-  ])
+  assert.deepEqual(reminders, ['Biff: mail is pending.'])
   wake.revoke()
 }
 
