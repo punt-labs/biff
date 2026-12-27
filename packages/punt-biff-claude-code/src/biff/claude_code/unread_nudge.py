@@ -61,7 +61,7 @@ class _LivePrompt:
                 return hook_context(
                     "UserPromptSubmit",
                     "Biff mail check unavailable: the mailbox does not match this "
-                    "session. Verify the account.",
+                    "session. Tell the user; `biff doctor` shows the repair.",
                 )
             async with asyncio.timeout(3):
                 data = await self._arrivals(self.daemon.cwd_of(payload), key)
@@ -70,7 +70,8 @@ class _LivePrompt:
             logger.warning("Biff prompt check failed: %s", type(exc).__name__)
             return hook_context(
                 "UserPromptSubmit",
-                "Biff mail check unavailable; retry on the next prompt.",
+                "Biff mail check unavailable; retry on the next prompt. "
+                "Tell the user if it keeps failing; `biff doctor` shows why.",
             )
 
     async def _arrivals(self, cwd: str, key: str) -> dict[str, object]:

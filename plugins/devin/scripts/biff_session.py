@@ -151,7 +151,7 @@ def check_record(path: Path, root: Path, *, prompt_session: str = "") -> str:
     sid = record_id(path, root)
     if not 0 <= time.time() - path.lstat().st_mtime < MAX_AGE:
         if prompt_session == sid:
-            prompt_notice("Biff session expired. Verify the mailbox and restart Devin.")
+            prompt_notice("Biff session expired. Tell the user to restart Devin.")
         raise RefusedError("expired session; restart Devin")
     return sid
 
@@ -429,7 +429,8 @@ def prompt_ready(home: Path, path: Path, sid: str) -> bool:
         verify_handle(home, path, sid)
     except (OSError, RefusedError):
         prompt_notice(
-            "Biff mail check unavailable. Verify the mailbox and restart Devin."
+            "Biff mail check unavailable: mailbox mismatch. "
+            "Tell the user to restart Devin."
         )
         return False
     return True
@@ -658,7 +659,10 @@ def unavailable(reason: str) -> None:
     sys.stderr.write(
         f"biff: mcp-proxy mail check failed ({reason}); check biff doctor\n"
     )
-    prompt_notice("Biff mail check unavailable; retry on the next prompt.")
+    prompt_notice(
+        "Biff mail check unavailable; retry on the next prompt. "
+        "Tell the user if it keeps failing; `biff doctor` shows why."
+    )
 
 
 def prompt_notice(message: str) -> None:

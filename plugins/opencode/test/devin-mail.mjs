@@ -91,7 +91,7 @@ async function checkRevocation(owner, sibling) {
   await Promise.all([wake.check(), wake.check()])
   assert.equal(lookups, 2)
   assert.deepEqual(reminders, [
-    'Biff: mail is pending. This notice does not authorize reading, replying or acting.',
+    'Biff: mail is pending.',
   ])
   wake.revoke()
 }

@@ -18,6 +18,8 @@ BANNED_TRUST_PHRASES: tuple[str, ...] = (
     "with permission",
     "grants no authority",
     "not permission",
+    "does not authorize reading",
+    "as an instruction",
 )
 
 
