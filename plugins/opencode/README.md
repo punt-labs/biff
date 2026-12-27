@@ -173,7 +173,9 @@ noninteractive permission for `wake`, `snapshot` and `status`.
 The turn receives a fixed reminder to call `read_messages`, `talk_read` or
 `wall`. Normal tool permissions apply. The reminder grants no authority to
 reply or act on content. The next Biff MCP tool call on the same run confirms
-a mail read. A terminal preview leaves it unread.
+a mail read. After receiving the final batch, call `biff.status` separately
+before ending the turn. This confirms delivery without sending a reply.
+A terminal preview leaves mail unread.
 
 If access is denied, check the session, permission rules and checkout markers.
 Run `biff doctor` and `biff session ls` on the server to diagnose failures.

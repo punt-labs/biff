@@ -51,8 +51,11 @@ const frame = z.discriminatedUnion('type', [
   }),
 ])
 const hash = (...parts: string[]): string => createHash('sha256').update(JSON.stringify(parts)).digest('hex')
+/** A final read needs its own follow-up tool call while the HTTP receipt is live. */
+export const mailNotice: string =
+  'unread mail is available. Call biff.read_messages. After receiving the final batch, call biff.status separately to confirm delivery before ending this turn.'
 const prompts = {
-  mail: 'unread mail is available. Call biff.read_messages.',
+  mail: mailNotice,
   talk_invite: 'new Talk invitation. Call biff.talk_read.',
   talk_line: 'new Talk message. Call biff.talk_read.',
   wall: 'new wall post. Call biff.wall.',

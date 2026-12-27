@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- OpenCode wake and next-prompt reminders now tell the agent to confirm the
+  final mail batch with `biff.status` before going idle. Unconfirmed mail
+  can appear again in the inbox.
+
 ## [1.32.2] - 2026-12-26
 
 ### Changed

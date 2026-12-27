@@ -47,6 +47,7 @@ function initCheckout(cwd) {
   execFileSync('/usr/bin/git', ['config', 'user.name', 'manager'], options)
 }
 let modelRequests = 0
+const readThenConfirm = /\bbiff\.read_messages\b[^\n]*\bbiff\.status\b/
 const model = jsonServer((body, _req, res) => {
   modelRequests++
   const { messages, tools } = completion.parse(body)
@@ -58,7 +59,13 @@ const model = jsonServer((body, _req, res) => {
   const task = tools?.length && typeof key === 'string' ? tasks.get(wake ? 'wake' : key) : undefined
   if (task) task.context = messages
   const results = messages.slice(at).filter((m) => m.role === 'tool')
-  if (task && JSON.stringify(messages).includes('Biff: unread mail is available.')) task.notified = true
+  if (
+    task &&
+    messages.some(
+      (m) => m.role === 'system' && typeof m.content === 'string' && readThenConfirm.test(m.content),
+    )
+  )
+    task.notified = true
   const code = task?.commands[results.length]
   if (task && !code) task.results = results.map((r) => z.string().parse(r.content))
   const delta = code
@@ -824,25 +831,38 @@ try {
   const sibling = (await client.session.get({ sessionID: other })).time.busy
   const directed = { to: 'opencode:beta', message: 'private wake test' }
   const sender = process.env.BIFF_TEST_PEER ? 'devin:sender' : 'opencode:alpha'
-  task.commands.push(`return await tools.biff.write({to: '${sender}', message: 'idle agent reply'})`)
+  // A write also confirms a read. Prove the wake cleared it before allowing a reply.
+  async function confirmThenReply() {
+    const results = await until(() => task.results)
+    assert.equal(results.length, 2)
+    assert.match(required(results[0]), /private wake test/)
+    assert.match(required(results[1]), /Biff checkout: enabled/)
+    await client.experimental.session.wait({ sessionID: target }, { signal: AbortSignal.timeout(10000) })
+    await until(async () => (await snapshot(target)).unread === 0)
+    console.log('Wake read and status confirmed mail before any reply')
+    const reply = await exercise(
+      'reply after confirmation',
+      [`return await tools.biff.write({to: '${sender}', message: 'idle agent reply'})`],
+      target,
+    )
+    assert.match(required(reply.results[0]), /sent|delivered/i)
+  }
   if (process.env.BIFF_TEST_PEER) {
     await withDevin({ root, repo, directory, env }, async (peer) => {
       await peer('tty', { name: 'sender' })
       assert.match(await peer('write', directed), /sent|delivered/i)
-      await until(() => task.results)
+      await confirmThenReply()
       assert.match(await peer('read_messages'), /idle agent reply/)
       assert.equal((await snapshot(other)).unread, 0)
     })
   } else {
     assert.match(await run(other, 'write', directed), /sent|delivered/i)
-    await until(() => task.results)
+    await confirmThenReply()
     assert.match(await run(other, 'inbox'), /idle agent reply/)
     assert.equal((await snapshot(other)).unread, 1)
   }
-  const results = await until(() => task.results)
-  assert.match(required(results[0]), /private wake test/)
-  assert.match(required(results[2]), /sent|delivered/i)
   assert.equal(wakes.length, 1)
+  assert.match(required(wakes[0]), readThenConfirm)
   assert.doesNotMatch(required(wakes[0]), /private wake test|alpha/)
   assert.equal((await client.session.get({ sessionID: other })).time.busy, sibling)
   if (!process.env.BIFF_TEST_PEER) {
