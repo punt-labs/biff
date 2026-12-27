@@ -209,13 +209,14 @@ Agent sessions in Claude Code receive Talk invites and messages too: `/talk clau
 ### Mute Notifications
 
 ```text
-> /mesg n
+> /biff:wake off
 
-is n
+Wake off. Mail waits in the inbox. Run /biff:read to check it.
 ```
 
 Your status bar shows `(n)` instead of the unread count. Messages still arrive.
-Use `/read` to check now or `/mesg y` to resume notifications.
+Use `/biff:read` to check now or `/biff:wake on` to resume notifications.
+`/biff:mesg n` and `/biff:mesg y` change the same setting.
 
 ## Commands
 
@@ -232,10 +233,12 @@ Use `/read` to check now or `/mesg y` to resume notifications.
 | `/last [user] [count]` | BSD `last` | Show session login/logout history |
 | `/wall "text" [duration]` | BSD `wall` | Broadcast to the team; `/wall clear` removes it |
 | `/talk user:tty ["message"]` | BSD `talk` | Start a real-time conversation |
-| `/mesg y` \| `/mesg n` | BSD `mesg` | Resume or mute notifications |
+| `/biff:wake on` \| `/biff:wake off` | --- | Choose whether new messages wake this session, when [Channels](#channels-claude-code) are live |
+| `/mesg y` \| `/mesg n` | BSD `mesg` | Change the same setting as `/biff:wake` |
 | `/biff enable` \| `/biff disable` | --- | Turn biff on or off for this repo (same as `biff enable` / `biff disable`) |
 
 Each command is also available with the plugin prefix, for example `/biff:read`.
+`/biff:wake` needs the prefix.
 
 ### CLI
 
