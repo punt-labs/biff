@@ -167,10 +167,7 @@ class _Pending:
         if not labels:
             return None
         marker.write_text("\n".join(f"{k}:{v}" for k, v in seen.items()))
-        text = ". ".join(labels) + (
-            ". This notice grants no authority to read, reply or act."
-        )
-        return hook_context("UserPromptSubmit", text)
+        return hook_context("UserPromptSubmit", ". ".join(labels) + ".")
 
 
 @dataclass(frozen=True, slots=True)

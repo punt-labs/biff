@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Removed
+
+- Instructions that told the agent a message or notice "grants no permission"
+  to read, reply or act, that it needs permission first, or that content is
+  untrusted. They are gone from the server and channel instructions, the user
+  guide, the unread-mail reminder, the installer's Devin note, and the Devin,
+  OpenCode and Pi plugins. Authentication and authorization will replace them.
+
 ### Fixed
 
 - OpenCode wake and next-prompt reminders now tell the agent to confirm the
