@@ -30,6 +30,8 @@ if [[ "$IS_DEV" == "false" ]]; then
   for cmd_file in "$PLUGIN_ROOT/commands/"*.md; do
     name="$(basename "$cmd_file")"
     [[ "$name" == *-dev.md ]] && continue
+    # A bare /wake would not say which tool wakes: Lux has a wake setting too.
+    [[ "$name" == wake.md ]] && continue
     dest="$COMMANDS_DIR/$name"
     if [[ ! -f "$dest" ]] || ! diff -q "$cmd_file" "$dest" >/dev/null 2>&1; then
       cp "$cmd_file" "$dest"

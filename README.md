@@ -229,6 +229,8 @@ Keep credentials in the ignored `.punt-labs/biff/config.local.yaml`.
 GitHub Actions can use [repository or organization variables](docs/guides/REFERENCE.md#relay-settings-for-ci-and-containers).
 
 For automatic notices in Claude Code, see [Channels](docs/guides/REFERENCE.md#channels-claude-code).
+`/biff:wake off` stops new messages from waking the session, and `/biff:wake on`
+lets them again.
 For an unread count in the Claude Code status line, run `biff install-statusline`.
 In OpenCode, `/biff/panel` opens the mailbox controls. Automatic wake can
 spend model turns on incoming messages from any relay sender. Check

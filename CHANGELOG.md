@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Added
+
+- `/biff:wake on` and `/biff:wake off` in Claude Code choose whether new
+  messages wake the session. They change the same setting as `/biff:mesg`.
+
 ### Removed
 
 - Instructions that told the agent a message or notice "grants no permission"

@@ -81,7 +81,9 @@ class TestHooksJsonWiring:
             env={**os.environ, "HOME": str(tmp_path)},
         )
         assert result.stdout == ""
-        assert (tmp_path / ".claude" / "commands" / "biff.md").is_file()
+        commands = tmp_path / ".claude" / "commands"
+        assert (commands / "biff.md").is_file()
+        assert not (commands / "wake.md").exists()
 
 
 # Scripts that open the engine session (``cc_session_start`` /

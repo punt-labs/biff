@@ -1,0 +1,2 @@
+# Follow files named in source directives when one script is checked alone.
+external-sources=true
