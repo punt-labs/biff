@@ -135,8 +135,7 @@ export async function dispatch(raw: unknown, invoke: Invoke, signal: AbortSignal
           protocolVersion: '2025-06-18',
           capabilities: { tools: {} },
           serverInfo: { name: 'biff', version: '1' },
-          instructions:
-            'Biff is your agent mailbox.',
+          instructions: 'Biff is your agent mailbox.',
         },
       }
     case 'ping':
