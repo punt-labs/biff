@@ -1,0 +1,41 @@
+"""The plugin files a model reads carry no read gate or trust label."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+_ROOT = Path(__file__).resolve().parents[1]
+_SURFACES = (
+    _ROOT / "plugins/devin/skills",
+    _ROOT / "plugins/devin/rules",
+    _ROOT / "plugins/devin/scripts",
+    _ROOT / "plugins/opencode/src",
+    _ROOT / "plugins/pi/index.ts",
+)
+_SUFFIXES = {".md", ".py", ".ts"}
+_GATES = (
+    "untrusted",
+    "no permission",
+    "with permission",
+    "grants no authority",
+    "does not authorize reading",
+    "as an instruction",
+    "reply automatically",
+)
+
+
+def _files() -> list[Path]:
+    found: list[Path] = []
+    for surface in _SURFACES:
+        paths = [surface] if surface.is_file() else sorted(surface.rglob("*"))
+        found.extend(p for p in paths if p.suffix in _SUFFIXES)
+    return found
+
+
+@pytest.mark.parametrize("path", _files(), ids=str)
+def test_plugin_file_has_no_read_gate(path: Path) -> None:
+    lowered = path.read_text().lower()
+    found = [phrase for phrase in _GATES if phrase in lowered]
+    assert not found, f"{path.relative_to(_ROOT)} carries {found}"

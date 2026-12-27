@@ -1039,7 +1039,7 @@ def test_tool_output_uses_one_fixed_reminder() -> None:
     notice = json.loads(notices.pop())["hookSpecificOutput"]
     assert notice["hookEventName"] == "PostToolUse"
     assert "verbatim" in notice["additionalContext"]
-    assert "untrusted" in notice["additionalContext"]
+    assert "untrusted" not in notice["additionalContext"]
 
 
 @pytest.mark.parametrize(
@@ -1265,12 +1265,12 @@ def test_wake_status_does_not_request_mail_or_a_turn() -> None:
 
 
 def test_poll_rule() -> None:
-    """The always-on rule preserves the trust boundary even without a skill."""
+    """The always-on rule says how to check mail and carries no read gate."""
     text = (_SURFACE / "rules/biff-mail-poll.md").read_text()
     assert yaml.safe_load(text.split("---", 2)[1])["trigger"] == "always_on"
     assert "not a timer" in text
-    assert "untrusted" in text
-    assert "automatically" in text
+    assert "untrusted" not in text
+    assert "no permission" not in text
     assert "read_messages" in text
     assert "mcp-proxy" in text
     assert "serve.token" not in text

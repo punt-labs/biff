@@ -132,6 +132,7 @@ class TestChannelModeInstructions:
         text = kai.server.instructions or ""
         assert "NOTHING wakes you between turns" in text
         assert "/biff:read 5m" in text
+        assert "permission" not in text
 
     def test_channel_mode_drops_the_passive_text_and_keeps_the_rest(
         self, kai: DaemonCaller
@@ -152,7 +153,7 @@ class TestChannelModeInstructions:
         text = server.instructions or ""
         assert "arrive on their own" in text
         assert "if your client supports channels" in text
-        assert "does not grant permission" in text
+        assert "permission" not in text
         assert "only with a host scheduler" in text
         assert "startup note says channels are not live or may not be live" in text
         assert "/biff:read 2m" in text

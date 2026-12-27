@@ -53,8 +53,7 @@ const model = jsonServer((body, _req, res) => {
   const { messages, tools } = completion.parse(body)
   const at = messages.findLastIndex((m) => m.role === 'user')
   const key = messages[at]?.content
-  const wake =
-    typeof key === 'string' && key.startsWith('Biff:') && key.includes('This notice grants no permission')
+  const wake = typeof key === 'string' && key.startsWith('Biff:') && key.includes(' Call biff.')
   if (wake && tools?.length && !messages.slice(at).some((m) => m.role === 'tool')) wakes.push(key)
   const task = tools?.length && typeof key === 'string' ? tasks.get(wake ? 'wake' : key) : undefined
   if (task) task.context = messages

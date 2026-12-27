@@ -66,7 +66,7 @@ async def test_late_end_cannot_close_a_resumed_devin_session(
     startup = await hook(TRACEPARENT, "SessionStart")
     assert "private wall text" not in startup
     assert "Check /read" not in startup and "Call /tty" not in startup
-    assert "permission" in startup
+    assert "permission" not in startup
     assert ("unavailable" in startup) == (account != "devin")
     first = handle.read_text() if account == "devin" else None
     if first is None:

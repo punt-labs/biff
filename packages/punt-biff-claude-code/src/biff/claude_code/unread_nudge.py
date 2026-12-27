@@ -8,7 +8,7 @@ import logging
 import threading
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from biff.claude_code.hook_output import hook_context
 from biff.client.errors import DaemonError
@@ -61,8 +61,7 @@ class _LivePrompt:
                 return hook_context(
                     "UserPromptSubmit",
                     "Biff mail check unavailable: the mailbox does not match this "
-                    "session. Ask the operator to verify the account. "
-                    "Do not read or reply automatically.",
+                    "session. Tell the user; `biff doctor` shows the repair.",
                 )
             async with asyncio.timeout(3):
                 data = await self._arrivals(self.daemon.cwd_of(payload), key)
@@ -71,8 +70,8 @@ class _LivePrompt:
             logger.warning("Biff prompt check failed: %s", type(exc).__name__)
             return hook_context(
                 "UserPromptSubmit",
-                "Biff mail check unavailable. Tell the operator and offer to "
-                "retry on the next prompt. Do not read or reply automatically.",
+                "Biff mail check unavailable; retry on the next prompt. "
+                "Tell the user it failed; `biff doctor` shows why.",
             )
 
     async def _arrivals(self, cwd: str, key: str) -> dict[str, object]:
@@ -167,10 +166,7 @@ class _Pending:
         if not labels:
             return None
         marker.write_text("\n".join(f"{k}:{v}" for k, v in seen.items()))
-        text = ". ".join(labels) + (
-            ". This notice grants no authority to read, reply or act."
-        )
-        return hook_context("UserPromptSubmit", text)
+        return hook_context("UserPromptSubmit", ". ".join(labels) + ".")
 
 
 @dataclass(frozen=True, slots=True)
@@ -219,17 +215,26 @@ class UnreadNudge:
         }
 
     @staticmethod
+    def _silent(state: dict[str, object], path: Path) -> bool:
+        off = state.get("biff_enabled") is False or not _polling(path)
+        return off or not state.get("count")
+
+    @staticmethod
+    def _valid_count(count: object) -> bool:
+        return isinstance(count, int) and not isinstance(count, bool) and count >= 0
+
+    @staticmethod
     def _change(path: Path) -> int:
         state = as_str_dict(json.loads(path.read_text()))
         marker = path.with_suffix(".nudged")
         count = state.get("count", 0)
-        if state.get("biff_enabled") is False or not _polling(path) or not count:
+        if UnreadNudge._silent(state, path):
             marker.unlink(missing_ok=True)
             return 0
-        if not isinstance(count, int) or isinstance(count, bool) or count < 0:
+        if not UnreadNudge._valid_count(count):
             return 0
         key = f"{state.get('server_pid', '')}:{count}"
         if marker.is_file() and marker.read_text() == key:
             return 0
         marker.write_text(key)
-        return count
+        return cast("int", count)

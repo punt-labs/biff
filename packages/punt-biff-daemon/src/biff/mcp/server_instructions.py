@@ -13,7 +13,7 @@ SERVER_INSTRUCTIONS = (
     "never reformat, never convert to markdown tables, never wrap "
     "in code fences or boxes.\n\n"
     "HOW YOU RECEIVE (passive polling). Without a push channel or scheduler, "
-    "NOTHING wakes you between turns. With permission, check for invites and "
+    "NOTHING wakes you between turns. Check for invites and "
     "talk lines with `talk_read` and unread mail with `read_messages`. "
     "Reply in a conversation with `talk` and to mail with `write`.\n\n"
     "Where the Biff commands are available, `/biff:read` checks now. "

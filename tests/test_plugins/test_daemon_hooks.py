@@ -345,7 +345,7 @@ async def test_live_prompt_reports_pending_activity_once(
             await sender.request("talk", to="kai:recipient", message=line)
             notice = await run_hook("unread-nudge", payload)
             assert "Talk message" in notice and "private" not in notice
-            assert "no authority" in notice
+            assert "no authority" not in notice
             assert not await run_hook("unread-nudge", payload)
             assert line in str(await owner.request("talk_read"))
         await owner.request("talk_end")

@@ -25,7 +25,7 @@ export type Host = {
   consent?(): boolean
 }
 
-const reminder = 'Biff: mail is pending. This notice does not authorize reading, replying or acting.'
+const reminder = 'Biff: mail is pending.'
 
 export function readWakeGrant(grantPath: string, expected: GrantBinding): boolean {
   try {
