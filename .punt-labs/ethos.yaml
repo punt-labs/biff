@@ -1,3 +1,4 @@
 agent: claude
 team: engineering
 checks: biff
+resolution: repo-only

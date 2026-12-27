@@ -10,39 +10,11 @@ import typer
 
 from biff.cli.install import Host, InstallPlan
 from biff.cli.install_output import InstallOutput
-from biff.cli.install_updates import InstallConsent
 
 
 class Terminal(io.StringIO):
     def isatty(self) -> bool:
         return True
-
-
-@pytest.mark.parametrize("answer", ["yes\n", "y\n", "n\n", "", "\n", "whatever\n"])
-def test_upgrade_consent_uses_terminal_only(
-    monkeypatch: pytest.MonkeyPatch, answer: str
-) -> None:
-    stdin = io.StringIO("yes\n")
-    monkeypatch.setattr(sys, "stdin", stdin)
-    monkeypatch.setattr(sys, "stderr", Terminal())
-    monkeypatch.setattr(
-        InstallConsent, "_terminal", staticmethod(lambda: Terminal(answer))
-    )
-    assert InstallConsent(interactive=True).confirm("Upgrade?") == (
-        answer in {"yes\n", "y\n"}
-    )
-    assert stdin.tell() == 0
-
-
-def test_no_prompt_when_unattended(monkeypatch: pytest.MonkeyPatch) -> None:
-    def forbidden() -> Terminal:
-        raise AssertionError("opened terminal")
-
-    monkeypatch.setattr(InstallConsent, "_terminal", staticmethod(forbidden))
-    monkeypatch.setattr(sys, "stderr", Terminal())
-    assert not InstallConsent(interactive=False).confirm("Upgrade?")
-    monkeypatch.setattr(sys, "stderr", io.StringIO())
-    assert not InstallConsent(interactive=True).confirm("Upgrade?")
 
 
 def test_preview_at_narrow_width(monkeypatch: pytest.MonkeyPatch) -> None:

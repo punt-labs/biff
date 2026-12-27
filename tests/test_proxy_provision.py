@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import platform
+from collections.abc import Callable
 from hashlib import sha256
 from pathlib import Path
 
@@ -197,10 +198,6 @@ def test_missing_bin_path(
     assert not (tmp_path / "log").exists()
 
 
-def _unexpected(prompt: str) -> bool:
-    pytest.fail(f"unexpected prompt: {prompt}")
-
-
 @pytest.fixture
 def old(release: Path) -> Path:
     release.parent.parent.mkdir(mode=0o700)
@@ -210,23 +207,22 @@ def old(release: Path) -> Path:
 
 
 def test_missing_then_current(release: Path) -> None:
-    assert ProxyUpgrade.prepare(_unexpected, dry_run=False) == ""
+    assert ProxyUpgrade.prepare(dry_run=False) == ""
     assert not release.parent.exists()
     MachineScope.ensure_proxy()
-    assert ProxyUpgrade.prepare(_unexpected, dry_run=False) == ""
+    assert ProxyUpgrade.prepare(dry_run=False) == ""
 
 
-def test_preview_and_decline(old: Path, tmp_path: Path) -> None:
+def test_preview(old: Path, tmp_path: Path) -> None:
     before = old.stat()
-    assert "would upgrade" in ProxyUpgrade.prepare(_unexpected, dry_run=True)
-    assert "declined" in ProxyUpgrade.prepare(lambda _: False, dry_run=False)
+    assert "would upgrade" in ProxyUpgrade.prepare(dry_run=True)
     assert old.stat().st_ctime_ns == before.st_ctime_ns
     assert not (tmp_path / "log").exists()
 
 
 def test_upgrade_local_even_with_brew(old: Path, tmp_path: Path) -> None:
     _command(tmp_path / "brew", "exit 1")
-    assert ProxyUpgrade.prepare(lambda prompt: "0.6.0" in prompt, dry_run=False) == ""
+    assert ProxyUpgrade.prepare(dry_run=False) == ""
     assert old.read_bytes() == _BINARY
     assert old.stat().st_mode & 0o777 == 0o700
     assert MachineScope.proxy_check(Host("claude")) == ""
@@ -248,7 +244,8 @@ def test_upgrade_rollback(
         monkeypatch.setitem(
             proxy_install._LINUX_SHA256, "amd64", sha256(binary).hexdigest()
         )
-    assert ProxyUpgrade.prepare(lambda _: True, dry_run=False)
+    with pytest.raises(RuntimeError, match="cannot upgrade mcp-proxy"):
+        ProxyUpgrade.prepare(dry_run=False)
     assert (tmp_path / "log").exists()
     assert old.stat().st_ino == before.st_ino
     assert "0.6.0" in old.read_text()
@@ -272,27 +269,42 @@ def test_keep_unsafe_proxy(old: Path, tmp_path: Path, kind: str) -> None:
         old.chmod(0o777)
     else:
         other.hardlink_to(old)
-    assert ProxyUpgrade.prepare(_unexpected, dry_run=False)
+    assert ProxyUpgrade.prepare(dry_run=False)
     assert not (tmp_path / "log").exists()
     assert old.is_symlink() == (kind == "symlink")
 
 
-def test_target_changed_during_confirmation(old: Path) -> None:
-    def replace(_: str) -> bool:
+def when_announced(monkeypatch: pytest.MonkeyPatch, change: Callable[[], None]) -> None:
+    """Change the proxy between the first check and its replacement."""
+
+    def echo(_message: str) -> None:
+        change()
+
+    monkeypatch.setattr("biff.cli.proxy_upgrade.typer.echo", echo)
+
+
+def test_target_changed_before_upgrade(
+    old: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def replace() -> None:
         old.unlink()
         _command(old, "echo another-proxy 0.1.0")
-        return True
 
-    assert ProxyUpgrade.prepare(replace, dry_run=False)
+    when_announced(monkeypatch, replace)
+    with pytest.raises(RuntimeError, match="changed during upgrade"):
+        ProxyUpgrade.prepare(dry_run=False)
     assert "another-proxy" in old.read_text()
 
 
-def test_directory_changed_during_confirmation(old: Path, tmp_path: Path) -> None:
-    def make_unsafe(_: str) -> bool:
+def test_directory_changed_before_upgrade(
+    old: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def make_unsafe() -> None:
         old.parent.chmod(0o777)
-        return True
 
-    assert ProxyUpgrade.prepare(make_unsafe, dry_run=False)
+    when_announced(monkeypatch, make_unsafe)
+    with pytest.raises(RuntimeError, match="cannot upgrade mcp-proxy"):
+        ProxyUpgrade.prepare(dry_run=False)
     assert "0.6.0" in old.read_text()
     assert not (tmp_path / "log").exists()
 
@@ -317,14 +329,16 @@ def test_upgrade_brew(
         folder / "brew", 'echo "$*" > "$HOME/log"\n' + action.get(outcome, "exit 0")
     )
     if outcome == "foreign":
-        assert ProxyUpgrade.prepare(_unexpected, dry_run=False)
+        assert ProxyUpgrade.prepare(dry_run=False)
         assert not (tmp_path / "log").exists()
         return
-    assert "brew" in ProxyUpgrade.prepare(_unexpected, dry_run=True)
+    assert "brew" in ProxyUpgrade.prepare(dry_run=True)
     assert not (tmp_path / "log").exists()
-    assert (ProxyUpgrade.prepare(lambda _: True, dry_run=False) == "") == (
-        outcome == "success"
-    )
+    if outcome == "success":
+        assert ProxyUpgrade.prepare(dry_run=False) == ""
+    else:
+        with pytest.raises(RuntimeError, match="cannot upgrade mcp-proxy"):
+            ProxyUpgrade.prepare(dry_run=False)
     assert (tmp_path / "log").read_text() == "upgrade punt-labs/tap/mcp-proxy\n"
     assert (folder / "mcp-proxy").is_symlink()
     assert not proxy.exists()

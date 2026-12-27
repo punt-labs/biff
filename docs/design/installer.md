@@ -759,7 +759,8 @@ The release workflow packages the OpenCode source and locked production
 dependencies with lifecycle scripts disabled. It embeds the archive and
 file tree hashes in the CLI wheel. The installer checks the archive before
 extraction and the files before activating a new or cached version. A
-versioned directory and one owned link allow rollback and selective removal.
+versioned directory and an owned link allow rollback and selective removal.
+INS-026 covers the link's name and an interrupted upgrade.
 
 Public npm publication is deferred. OpenCode 2.6.4 rejected a release URL
 and a local directory as `plugin add` arguments. Its global plugin directory
@@ -859,6 +860,8 @@ Retain the old executable until the PATH check passes. Leave foreign paths,
 unknown binaries and other package managers alone. Successful external
 updates are independent of the rollback journal for Biff-owned files.
 
+Superseded by INS-027: the installer applies these updates without asking.
+
 ## INS-024: Install Devin directly from its source directory
 
 Devin supports nested Git subdirectories. The catalog, installer, release
@@ -876,3 +879,50 @@ Report an unknown source as unverified. Do not replace a link from the
 installer or edit the plugin cache. Neither a version nor a successful
 probe establishes ownership. The operator retains the original folder
 and restores it with the native manager if the replacement fails.
+
+## INS-026: Give each OpenCode release its own link (PL-2578)
+
+A running OpenCode 2.6.7 unloads a local plugin when its link changes target
+and does not load it again. It loads a link with a new name at once. Each
+release after 1.32.0 therefore has its own link, `punt-biff-<version>-<digest>`.
+Releases up to 1.32.0 find only `punt-biff`, so a rollback to one of them
+restores that name.
+
+The installer creates the new link before it removes the old one. An
+interruption can leave two links, but never none. The link whose target the
+receipt records is the installed one. Repeating the install or removing the
+plugin then clears both links.
+
+Restarting the OpenCode service also reloads the plugin, but interrupts open
+sessions. Choosing between two links by name or link time was rejected: two
+links made in the same clock tick tie, and the installer could pick the
+wrong one.
+
+## INS-027: Apply external updates without asking
+
+Running the installer is the request to bring Biff up to date. No other Punt
+Labs installer asks again, and the question stopped unattended runs of
+`install-all.sh`. The installer therefore updates an older Claude Code or Devin
+plugin and an older `mcp-proxy` itself, and prints one `Updating:` line for
+each. `--dry-run` still lists every change without making it.
+
+The checks from INS-023 remain: the source and account are verified before an
+update and the result is read again after it. Biff still leaves foreign paths,
+other package managers and newer versions alone. An update that starts and
+fails stops the installation with its cause. A plugin manager can offer a newer
+release than an older pinned installer expects. That host is then skipped and
+keeps the newer plugin. A host that cannot be inspected is skipped too.
+
+Biff changes only Punt Labs software. Signing in to Devin and updating the
+Devin application are the user's own actions. Devin is skipped when either is
+needed, and the message names `devin auth login` or `devin update`. A host
+requested with `--plugins` must still succeed.
+
+The published package contains plugin files that a source checkout lacks.
+A `uv` tool linked to a checkout reports the same version as the release, so
+`install.sh` skips the package step only when `uv` records the exact release.
+
+Two alternatives were rejected. A `--yes` flag would keep the question for
+everyone who runs the documented command. Skipping older plugins and printing
+the update command would leave the user to finish an installation they already
+asked for.

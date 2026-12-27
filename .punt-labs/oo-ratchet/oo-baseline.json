@@ -481,10 +481,10 @@
   },
   "packages/punt-biff-cli/src/biff/cli/admin.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.38,
+    "avg_params": 1.31,
     "max_complexity": 4.0,
     "avg_complexity": 2.56,
-    "module_size": 372.0,
+    "module_size": 367.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -514,7 +514,7 @@
     "avg_params": 0.91,
     "max_complexity": 6.0,
     "avg_complexity": 4.0,
-    "module_size": 102.0,
+    "module_size": 103.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -551,10 +551,10 @@
   },
   "packages/punt-biff-cli/src/biff/cli/devin_upgrade.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.5,
+    "avg_params": 1.4,
     "max_complexity": 6.0,
-    "avg_complexity": 3.2,
-    "module_size": 103.0,
+    "avg_complexity": 3.0,
+    "module_size": 94.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -591,9 +591,9 @@
   },
   "packages/punt-biff-cli/src/biff/cli/harness_install.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.36,
+    "avg_params": 1.37,
     "max_complexity": 7.0,
-    "avg_complexity": 3.89,
+    "avg_complexity": 3.94,
     "module_size": 393.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
@@ -641,10 +641,10 @@
   },
   "packages/punt-biff-cli/src/biff/cli/install_updates.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.07,
-    "max_complexity": 8.0,
-    "avg_complexity": 3.6,
-    "module_size": 137.0,
+    "avg_params": 1.58,
+    "max_complexity": 7.0,
+    "avg_complexity": 3.75,
+    "module_size": 107.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -671,10 +671,10 @@
   },
   "packages/punt-biff-cli/src/biff/cli/native_package.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.14,
+    "avg_params": 1.13,
     "max_complexity": 7.0,
-    "avg_complexity": 4.03,
-    "module_size": 360.0,
+    "avg_complexity": 4.19,
+    "module_size": 376.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -683,8 +683,8 @@
     "encapsulation_ratio": 1.0,
     "avg_params": 1.5,
     "max_complexity": 6.0,
-    "avg_complexity": 4.5,
-    "module_size": 26.0,
+    "avg_complexity": 4.0,
+    "module_size": 27.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -711,10 +711,10 @@
   },
   "packages/punt-biff-cli/src/biff/cli/proxy_upgrade.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.56,
+    "avg_params": 1.2,
     "max_complexity": 6.0,
-    "avg_complexity": 3.44,
-    "module_size": 127.0,
+    "avg_complexity": 3.2,
+    "module_size": 129.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -5004,7 +5004,7 @@
     "avg_params": 1.97,
     "max_complexity": 4.0,
     "avg_complexity": 1.77,
-    "module_size": 398.0,
+    "module_size": 397.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
