@@ -3313,7 +3313,7 @@
     "encapsulation_ratio": 1.0,
     "avg_params": 1.6,
     "max_complexity": 6.0,
-    "avg_complexity": 4.0,
+    "complexity_excess": 3.0,
     "module_size": 173.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
