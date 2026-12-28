@@ -4,6 +4,8 @@
 
 ### Changed
 
+- OpenCode hides old online counts and keeps timestamps and delivery
+  diagnostics out of the sidebar, compact line and mailbox status.
 - `biff doctor` reports CI relay settings as unverified when GitHub Actions
   can supply them through repository or organization variables. A committed
   configuration that blocks overrides still gets repair instructions.

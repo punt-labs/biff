@@ -681,8 +681,9 @@ to accept the batch. Other Talk readers in that session wait for the pending
 batch to be confirmed. Unconfirmed Talk lines cannot survive a new session
 run or a daemon restart.
 
-The sidebar shows the agent address, unread total, other sessions online,
-talk activity and a two-line wall preview. When the sidebar is hidden,
+The sidebar shows the agent address, unread total, Talk activity and a
+two-line wall preview. The count of other sessions online disappears after
+two minutes. Run `/biff/who` to refresh it. When the sidebar is hidden,
 Biff uses a single status line above the prompt. Click the Biff heading or
 use `/biff/toggle` to collapse the section to its unread count.
 By default, unread mail is announced on the next model request. Use

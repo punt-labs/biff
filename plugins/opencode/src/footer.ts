@@ -52,6 +52,22 @@ export type Placement = 'sidebar' | 'compact'
 const reconnecting = 'Biff unavailable. Reconnecting…'
 const disconnected = 'Biff disconnected. Run /biff/connect.'
 const deniedHint = 'Biff access denied. Check permissions.'
+// Match the daemon's two-minute presence window. The observation time is
+// private cache metadata, never part of the displayed session count.
+const rosterLifetime = 120_000
+
+function rosterRemaining(state: State): number {
+  if (state.online == null || state.observedAt == null) return 0
+  const age = Date.now() - state.observedAt
+  return age >= 0 ? Math.max(0, rosterLifetime - age) : 0
+}
+
+function connectionLabel(state: string): string {
+  if (state === disconnected || state === '/biff/connect') return '/biff/connect'
+  if (state === reconnecting) return 'Offline'
+  if (state === 'Biff …') return '…'
+  return '/biff/status'
+}
 
 function parse(text: string): State | string {
   if (text === reconnecting || text === 'Biff unavailable.') return reconnecting
@@ -105,7 +121,7 @@ export function rows(state: State | string, placement: Placement, width: number,
   if (sidebar && !open) {
     const label =
       typeof state === 'string'
-        ? state
+        ? connectionLabel(state)
         : `${state.unread} unread${state.enabled ? '' : ' · mesg off'}${state.wake ? ' · wake' : ''}`
     title.push({
       text: fit(` (${label})`, width - 6),
@@ -114,31 +130,23 @@ export function rows(state: State | string, placement: Placement, width: number,
     return [title]
   }
   if (typeof state === 'string') {
-    if (sidebar && [deniedHint, disconnected, reconnecting].includes(state)) {
-      return [
-        title,
-        ...preview(state, width - 2).map((line: string): Segment[] => [
-          { text: `  ${line}`, tone: 'warning' },
-        ]),
-      ]
-    }
-    const hint: Segment[] = [{ text: fit((sidebar ? '  ' : '') + state, width), tone: 'muted' }]
+    const label = connectionLabel(state)
+    const hint: Segment[] = [{ text: fit((sidebar ? '  ' : 'Biff · ') + label, width), tone: 'muted' }]
     return sidebar ? [title, hint] : [hint]
   }
-  const live = state.delivery === 'push'
-  const dot: Segment = { text: '• ', tone: live ? 'success' : 'muted' }
+  // A valid snapshot came from the attached mailbox. Push is a separate link.
+  const dot: Segment = { text: '• ', tone: 'success' }
   const count: Segment = {
     text: `${state.unread} unread`,
     tone: state.enabled && state.unread > 0 ? 'warning' : 'muted',
   }
-  const online = state.online
+  const online = rosterRemaining(state) > 0 ? state.online : undefined
   const wall = state.wall && (state.expiresAt == null || state.expiresAt > Date.now())
   if (!sidebar) {
     const parts: Segment[] = [{ text: state.address }, count]
     if (state.wake) parts.push({ text: 'WAKE', tone: 'warning' })
     if (!state.enabled) parts.push({ text: 'mesg off', tone: 'muted' })
-    if (online != null && live) parts.splice(1, 0, { text: `${online} online`, tone: 'muted' })
-    if (!live) parts.push({ text: state.delivery ?? 'unknown', tone: 'warning' })
+    if (online != null) parts.splice(1, 0, { text: `${online} online`, tone: 'muted' })
     if (state.talk) parts.push({ text: 'TALK', tone: 'warning' })
     if (wall) parts.push({ text: 'WALL', tone: 'error' })
     const size = (): number =>
@@ -163,23 +171,14 @@ export function rows(state: State | string, placement: Placement, width: number,
   if (state.wake)
     result.push(
       pair(
-        { text: state.enabled && live ? '  Wake on' : '  Wake paused', tone: 'warning' },
+        { text: state.enabled && state.delivery === 'push' ? '  Wake on' : '  Wake paused', tone: 'warning' },
         { text: '/biff/wake', tone: 'muted' },
         width,
       ),
     )
-  if (!live)
-    result.push([
-      {
-        text:
-          state.wake && state.delivery === 'stale' ? '  stale · polling' : `  ${state.delivery ?? 'unknown'}`,
-        tone: 'warning',
-      },
-    ])
-  else if (online != null) {
-    const stamp = state.observedAt ? new Date(state.observedAt).toTimeString().slice(0, 5) : ''
+  if (online != null) {
     const label = `  ${online} session${online === 1 ? '' : 's'} online`
-    result.push(pair({ text: label, tone: 'muted' }, { text: stamp, tone: 'muted' }, width))
+    result.push([{ text: fit(label, width), tone: 'muted' }])
   }
   if (state.talk)
     result.push(
@@ -223,12 +222,14 @@ export function observe(identity: () => string | undefined, fetch: () => Promise
   const denied = new Set<string>()
   let active: { key: string; dirty: boolean } | undefined
   let expiry: ReturnType<typeof setTimeout> | undefined
+  let rosterExpiry: ReturnType<typeof setTimeout> | undefined
   let retry: ReturnType<typeof setTimeout> | undefined
   let backoff = 500
   let retryKey: string | undefined
   let disposed = false
   function replace(key: string, state: State | string): void {
     clearTimeout(expiry)
+    clearTimeout(rosterExpiry)
     if (typeof state !== 'string' && state.wall && state.expiresAt != null) {
       const remaining = state.expiresAt - Date.now()
       if (remaining <= 0) state = { ...state, wall: false, wallText: undefined }
@@ -241,6 +242,14 @@ export function observe(identity: () => string | undefined, fetch: () => Promise
           Math.min(remaining, 2_147_483_647),
         )
       }
+    }
+    if (typeof state !== 'string') {
+      const remaining = rosterRemaining(state)
+      const current = state
+      if (remaining > 0)
+        rosterExpiry = setTimeout((): void => {
+          if (last()?.state === current) replace(key, { ...current, online: undefined })
+        }, remaining)
     }
     setLast({ key, state })
   }
@@ -268,6 +277,7 @@ export function observe(identity: () => string | undefined, fetch: () => Promise
       clearTimeout(retry)
       active = undefined
       clearTimeout(expiry)
+      clearTimeout(rosterExpiry)
       denied.clear()
       setLast(undefined)
     },

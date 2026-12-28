@@ -116,6 +116,14 @@ function fixture(): Fixture {
 }
 
 const connect = { sessionID: 'a', verb: 'connect' } as const
+
+void test('mailbox status omits background transport details and timestamps', async (): Promise<void> => {
+  const { host, run } = fixture()
+  await run(connect)
+  host.notices.status = () => ({ mode: 'stale', seq: 1, lastSuccess: 123456, nextAttempt: 789000 })
+  const reply = await run({ ...connect, verb: 'status' })
+  assert.equal(reply.text, 'result\nautomatic wake: off')
+})
 const snapshot = z.object({ wake: z.boolean() })
 void test('Talk holds a stable batch across interruption and rechecks Talk permission separately from mail', async () => {
   const { run, host, commands, state, service, key } = fixture()
