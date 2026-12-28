@@ -8,6 +8,12 @@
   can supply them through repository or organization variables. A committed
   configuration that blocks overrides still gets repair instructions.
 
+### Fixed
+
+- OpenCode restores paired mailboxes and wake settings when a checkout
+  reloads, without waiting for a terminal. Commands and previews follow
+  the selected conversation when you switch checkouts.
+
 ## [1.33.0] - 2026-12-27
 
 ### Added
