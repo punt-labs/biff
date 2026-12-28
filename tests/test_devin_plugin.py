@@ -1222,6 +1222,7 @@ def test_skills(name: str) -> None:
             assert f"`{tool}`" in text
     if name in ("wall", "talk", "write"):
         assert "confirm" not in text.lower()
+        assert "ask before" not in " ".join(text.lower().split())
 
 
 def test_read_rejects_unknown_arguments_without_consuming_mail() -> None:

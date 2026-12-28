@@ -22,8 +22,8 @@ choice if ambiguous.
   tool. Leave the invitation unanswered until it expires or the caller cancels.
   Tell the user the caller has not been notified. Do not end another chat.
 - `send kai:review Ready?`: use `talk` with the connected peer as `to`
-  and the complete line as `message`. If not connected, stop and ask
-  before inviting. Never substitute durable mail.
+  and the complete line as `message`. If not connected, say so and do not
+  invite; `invite` starts one. Never substitute durable mail.
 - `cancel` withdraws this session's outgoing invitation. `end` hangs up
   its active conversation. Call `talk_end` with `{}` for either operation.
 
