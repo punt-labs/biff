@@ -346,6 +346,21 @@ def test_a_reason_already_shown_leaves_only_what_biffd_took() -> None:
     assert TalkView.unreadable(error, reason_shown=True) == "▶ eric: again"
 
 
+@pytest.mark.parametrize(
+    "standing",
+    ["In a talk with eric:tty2.", "Invited eric:tty2; waiting for them to accept."],
+)
+def test_the_standing_line_is_never_shown_as_something_biffd_took(
+    standing: str,
+) -> None:
+    quiet = f"No pending talk activity.\n{standing}"
+    error = UnreadableReplyError.carrying("cannot read it", quiet)
+    assert TalkView.unreadable(error) == "cannot read it"
+    assert TalkView.unreadable(error, reason_shown=True) == ""
+    taken = UnreadableReplyError.carrying("cannot read it", f"▶ eric: hi\n{quiet}")
+    assert TalkView.unreadable(taken, reason_shown=True) == "▶ eric: hi"
+
+
 def test_a_reason_already_shown_with_nothing_taken_says_nothing() -> None:
     for error in (
         UnreadableReplyError("cannot read it"),

@@ -32,6 +32,8 @@ class LineNotes:
     """
 
     NO_ACTIVITY: ClassVar[str] = "No pending talk activity."
+    _CONNECTED: ClassVar[str] = "In a talk with {peer}."
+    _INVITED: ClassVar[str] = "Invited {peer}; waiting for them to accept."
 
     _mark: str
     _capital: bool
@@ -39,6 +41,33 @@ class LineNotes:
     _settles: str
     _echo: bool
     _safe: Callable[[str], str]
+
+    @classmethod
+    def standing(cls, phase: str, peer: str) -> str:
+        """Return the line that says who a talk in *phase* is with, or ``""``.
+
+        A read that took nothing still ends with it, so an agent can tell a
+        live talk from an invitation that waits.  It is state, not something
+        biffd took off the session.
+        """
+        match phase:
+            case "connected":
+                return cls._CONNECTED.format(peer=peer)
+            case "inviting":
+                return cls._INVITED.format(peer=peer)
+            case _:
+                return ""
+
+    @classmethod
+    def is_standing(cls, line: str) -> bool:
+        """Return whether *line* is a standing line rather than text biffd took."""
+        return any(
+            line.startswith(head) and line.endswith(tail)
+            for head, tail in (
+                tuple(cls._CONNECTED.split("{peer}")),
+                tuple(cls._INVITED.split("{peer}")),
+            )
+        )
 
     @classmethod
     def for_agent(cls) -> Self:

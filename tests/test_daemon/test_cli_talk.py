@@ -763,7 +763,7 @@ async def test_each_unreadable_reading_shows_what_biffd_took_and_why_once() -> N
         side_effect=[
             _carrying("▶ eric:tty2: one"),
             _carrying("▶ eric:tty2: two"),
-            _carrying("No pending talk activity."),
+            _carrying("No pending talk activity.\nIn a talk with eric:tty2."),
         ]
     )
     link.talk_end = AsyncMock(return_value=TalkEnded(text="", error=False, notes=()))
@@ -775,6 +775,7 @@ async def test_each_unreadable_reading_shows_what_biffd_took_and_why_once() -> N
     text = "\n".join(shown)
     assert (text.count("one"), text.count("two"), text.count(_REASON)) == (1, 1, 1)
     assert "No pending talk activity." not in text
+    assert "In a talk with" not in text
     assert "may be lost" not in text
 
 

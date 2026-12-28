@@ -188,14 +188,8 @@ class TalkReadout:
         )
 
     def _standing_line(self) -> list[str]:
-        peer = visible_text(self.standing.peer)
-        match self.standing.phase:
-            case "connected":
-                return [f"In a talk with {peer}."]
-            case "inviting":
-                return [f"Invited {peer}; waiting for them to accept."]
-            case "idle":
-                return []
+        line = LineNotes.standing(self.standing.phase, visible_text(self.standing.peer))
+        return [line] if line else []
 
     def _notes(self, reading: TalkReading) -> list[str]:
         unjoined = [] if reading.accept_published else [self._unjoined_warning()]
