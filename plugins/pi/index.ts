@@ -477,7 +477,7 @@ function biff(pi: Host): void {
         return { content: [{ type: 'text', text }], details: {} }
       } catch (error) {
         if (error instanceof UnconfirmedSession) {
-          throw new Error('Biff connection unconfirmed. Leave recovery to the operator.')
+          throw new Error('Biff connection unconfirmed. Leave recovery to the user.')
         }
         throw error
       }

@@ -244,7 +244,7 @@ class LiveSession:
     ) -> None:
         """Log that biffd gave no tty name, and why."""
         if refused:
-            # biffd's own log keeps the full reason for its operator.
+            # biffd's own log keeps the full reason for the user.
             logger.warning(
                 "biffd has not accepted this session (%s); biffd's log has the reason",
                 why,

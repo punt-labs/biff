@@ -26,7 +26,7 @@ MAX_AGE = 24 * 3600
 
 
 class RefusedError(Exception):
-    """An error whose message is safe to display to the operator."""
+    """An error whose message is safe to display to the user."""
 
 
 def unique(pairs: list[tuple[str, object]]) -> dict[str, object]:
@@ -364,7 +364,7 @@ def handle_wake(action: str, root: Path, path: Path, sid: str) -> None:
         write_wake_grant(wake_path(path), json.dumps(record).encode("utf-8"))
         prompt_notice(
             f"Wake consent: ON for session {sid} ({mailbox}). "
-            "Enabling wake spends turns from the operator's budget when "
+            "Enabling wake spends turns from the user's budget when "
             "automatic delivery is enabled. Run /biff:wake off to revoke "
             "immediately without restarting Devin. Automatic idle-turn "
             "delivery is not yet enabled in this build; use /biff:read for "
@@ -398,7 +398,7 @@ def handle_wake(action: str, root: Path, path: Path, sid: str) -> None:
     else:
         prompt_notice(
             f"Wake consent: OFF for session {sid} ({mailbox}). "
-            "Enabling wake spends turns from the operator's budget. "
+            "Enabling wake spends turns from the user's budget. "
             "Run /biff:wake on to grant consent for this session, or "
             "/biff:read for manual checks."
         )

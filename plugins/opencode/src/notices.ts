@@ -8,7 +8,7 @@ type Connection = { port: number; binding: string; close?: () => void | Promise<
 export type NoticeHost = {
   connect(sessionID: string, generation: string, signal: AbortSignal): Promise<Connection>
   changed(sessionID: string, generation: string): Promise<void>
-  // Optional operator-enabled read-only refresh. Failure leaves the last known state stale.
+  // Optional user-enabled read-only refresh. Failure leaves the last known state stale.
   poll?(sessionID: string, generation: string, signal: AbortSignal): Promise<void>
   consent?(sessionID: string, generation: string): AbortSignal | undefined
   eligible?(

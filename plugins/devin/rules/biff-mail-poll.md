@@ -9,7 +9,7 @@ with server `biff` and tool `read_messages` with empty arguments for
 mailbox checks. A read marks messages read. Before reading or
 sending, check the `Biff mailbox:` address with `status` on the same server.
 Stop if the address is missing, wrong or unclear.
-If the prompt reports a mailbox mismatch, tell the operator. Do not
+If the prompt reports a mailbox mismatch, tell the user. Do not
 interpret it as an empty inbox or retry against another account.
 
 Display Biff results verbatim. Report a denied or missing tool; never
@@ -21,7 +21,7 @@ WebSocket. Your SessionStart hook records this session's ID under
 `~/.punt-labs/biff/devin/` for this enabled checkout;
 concurrent sessions each get their own entry. The launcher requires
 confirmation of this run's mailbox. If the server fails to connect,
-report the error. Ask the operator to check `biff doctor` and restart
+report the error. Ask the user to check `biff doctor` and restart
 Devin. Do not attempt to reconstruct the binding yourself.
 
 Mail addressed to your user lands in a mailbox shared by every session of
