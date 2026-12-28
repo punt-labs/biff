@@ -1,12 +1,16 @@
-import { execFile } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
+import { createInterface } from 'node:readline'
 import { createHash, randomUUID } from 'node:crypto'
 import {
   closeSync,
   existsSync,
   fsyncSync,
+  lstatSync,
   mkdirSync,
   openSync,
+  rmdirSync,
   readFileSync,
+  readdirSync,
   renameSync,
   rmSync,
   writeFileSync,
@@ -15,12 +19,92 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { stripVTControlCharacters, promisify } from 'node:util'
 import type { ExtensionAPI, ExtensionContext } from '@earendil-works/pi-coding-agent'
-import { Type } from 'typebox'
+import { Type, type Static, type TSchema } from 'typebox'
+import { Value } from 'typebox/value'
 
 const run = promisify(execFile)
-const usage =
-  '/biff connect (remembered; sets CLI default) | retry | status | who | read | write USER[:TTY] MESSAGE | plan TEXT | disconnect'
+const commands = {
+  connect: 'Connect this conversation to Biff without changing the CLI default',
+  disconnect: 'Disconnect from Biff and stop reconnecting',
+  retry: 'Retry a requested Biff connection now',
+  status: 'Show connection, address and unread count',
+  who: 'List online Biff sessions',
+  finger: 'Show availability and plan: /biff:finger USER[:TTY]',
+  last: 'Show login history: /biff:last [USER] [COUNT]. Quote a numeric username.',
+  mesg: 'Accept or block messages: /biff:mesg y|n',
+  tty: 'Rename this terminal: /biff:tty NAME',
+  talk: 'Invite or accept: /biff:talk USER:TTY [OPENING]',
+  'talk-send': 'Send a line only to the active partner: /biff:talk-send MESSAGE',
+  'talk-read': 'Read pending talk invitations and lines',
+  'talk-end': 'Hang up or withdraw a pending invitation',
+  timestamps: 'Show local display time on talk lines: /biff:timestamps on|off',
+  wall: 'Read, clear or post a broadcast: /biff:wall [clear | MESSAGE [DURATION]]',
+  read: 'Display new mail and mark it read',
+  write: 'Send mail: /biff:write USER[:TTY] MESSAGE',
+  plan: 'Update your plan: /biff:plan TEXT',
+}
+const usage = 'Use /biff:status, /biff:who, /biff:read, /biff:write USER[:TTY] MESSAGE or /biff:plan TEXT.'
 
+function historyArgs(text: string): string[] {
+  if (!text) return ['last']
+  const fields = text.split(/\s+/)
+  const count = /^\d+$/.test(fields.at(-1) ?? '') ? Number(fields.pop()) : undefined
+  const user = fields[0]?.replace(/^"(\d+)"$/, '$1')
+  if (
+    fields.length > 1 ||
+    (user && !/^[\w.][\w.-]*$/.test(user)) ||
+    (count !== undefined && (count < 1 || count > 100))
+  ) {
+    throw new Error(commands.last)
+  }
+  return ['last', ...(count === undefined ? [] : ['--count', String(count)]), ...(user ? ['--', user] : [])]
+}
+
+function requireSessionWall(): void {
+  // With relay overrides the CLI routes wall through a separate CI identity.
+  if (Object.keys(process.env).some((key: string) => key.startsWith('BIFF_RELAY_'))) {
+    throw new Error('Cannot use the session wall with BIFF_RELAY_* overrides.')
+  }
+}
+
+function wallArgs(text: string): string[] {
+  requireSessionWall()
+  if (!text) return ['wall']
+  if (text === 'clear') return ['wall', '--clear']
+  const duration = /\s\d+[mhd]$/.exec(text)
+  const body = text
+    .slice(0, duration?.index)
+    .trimEnd()
+    .replace(/^"([\s\S]*)"$/, '$1')
+  if (!body.trim()) throw new Error(commands.wall)
+  return ['wall', ...(duration ? ['--duration', duration[0].trim()] : []), '--', body]
+}
+
+function commandArgs(input: string): string[] {
+  const [verb, recipient] = input.split(/\s+/, 2)
+  const tail = input.slice(verb?.length).trimStart()
+  if (verb === 'talk' && recipient && /^[\w.][\w.-]*(?::[\w.-]+)?$/.test(recipient)) {
+    return ['talk', recipient, tail.slice(recipient.length).trimStart()]
+  }
+  if (verb === 'timestamps' && (tail === 'on' || tail === 'off')) return ['timestamps', tail]
+  if (verb === 'talk-send' && tail) return ['talk-send', tail]
+  if (input === 'talk-read' || input === 'talk-end') return [input]
+  if (verb === 'last') return historyArgs(tail)
+  if (verb === 'wall') return wallArgs(tail)
+  if (verb === 'mesg' && (tail === 'y' || tail === 'n')) return ['mesg', tail]
+  if (verb === 'tty' && /^[\w.][\w.-]*$/.test(tail)) return ['tty', '--', tail]
+  if (verb === 'finger' && /^[\w.][\w.-]*(?::[\w.-]+)?$/.test(tail)) return ['finger', '--', tail]
+  if (verb === 'write' && recipient && /^[\w.][\w.-]*(?::[\w.-]+)?$/.test(recipient)) {
+    const body = tail.slice(recipient.length).trimStart()
+    if (!body) throw new Error(usage)
+    return ['write', '--', recipient, body]
+  }
+  if (verb === 'plan' && tail) return tail === 'clear' ? ['plan', '--clear'] : ['plan', '--', tail]
+  if (['who', 'status', 'read'].includes(input)) return [input]
+  throw new Error(usage)
+}
+
+class TalkOutcome extends Error {}
 class MissingCli extends Error {}
 class UnconfirmedSession extends Error {}
 class OwnerError extends Error {}
@@ -31,14 +115,19 @@ function plain(text: string): string {
     .trim()
 }
 
-async function cli(cwd: string, args: string[], signal?: AbortSignal): Promise<string> {
+function environment(): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...process.env, NO_COLOR: '1' }
   delete env.BIFF_SESSION
   delete env.CLAUDE_CODE_SESSION_ID
+  return env
+}
+
+async function cli(cwd: string, args: string[], signal?: AbortSignal): Promise<string> {
+  const env = environment()
   signal?.throwIfAborted()
   try {
     // Allow a full 1 MiB daemon frame plus CLI formatting before ending a read.
-    const { stdout } = await run('biff', args, {
+    const { stdout } = await run('biff', ['--user', 'pi', ...args], {
       cwd,
       env,
       signal,
@@ -53,6 +142,16 @@ async function cli(cwd: string, args: string[], signal?: AbortSignal): Promise<s
       throw new MissingCli(
         'Biff unavailable; retrying connection. Check the working directory, install Biff and make sure `biff` is on PATH.',
       )
+    }
+    if (
+      args[2] === 'session' &&
+      args[3] === 'talk' &&
+      error instanceof Error &&
+      'stderr' in error &&
+      typeof error.stderr === 'string'
+    ) {
+      const diagnostic = plain(error.stderr)
+      if (diagnostic.endsWith('do not send it again.')) throw new TalkOutcome(diagnostic)
     }
     throw new Error('Biff command failed. Check biff doctor and biff session ls before retrying.')
   }
@@ -78,7 +177,7 @@ class Preferences {
     } catch (error) {
       if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return false
     }
-    throw new Error('Cannot read Biff preference. Check ~/.punt-labs/biff/pi or run /biff disconnect.')
+    throw new Error('Cannot read Biff preference. Check ~/.punt-labs/biff/pi or run /biff:disconnect.')
   }
 
   save(enabled: boolean): void {
@@ -89,20 +188,44 @@ class Preferences {
     this.write(`${this.path}.owner`, `${pid}:${id}`)
   }
 
+  // Publish a unique claim before reading the receipt. Two simultaneous
+  // contenders either both back off or one observes the other's claim.
+  async exclusive<T>(work: () => Promise<T>): Promise<T> {
+    const dir = `${this.path}.claims`
+    mkdirSync(dir, { recursive: true, mode: 0o700 })
+    const mine = `${process.pid}-${randomUUID()}`
+    const file = join(dir, mine)
+    writeFileSync(file, '', { mode: 0o600, flag: 'wx' })
+    try {
+      for (const name of readdirSync(dir)) {
+        if (name === mine) continue
+        const pid = Number(name.split('-', 1)[0])
+        this.requireExited(pid)
+        rmSync(join(dir, name), { force: true })
+      }
+      return await work()
+    } finally {
+      rmSync(file, { force: true })
+    }
+  }
+
+  private requireExited(pid: number): void {
+    if (!Number.isSafeInteger(pid) || pid <= 0) throw new OwnerError('Invalid Biff claimant. Retrying.')
+    try {
+      process.kill(pid, 0)
+      throw new OwnerError('Pi session already in use. Retrying after the other process exits.')
+    } catch (error) {
+      if (!(error instanceof Error && 'code' in error && error.code === 'ESRCH')) throw error
+    }
+  }
+
   abandoned(): string | undefined {
     const path = `${this.path}.owner`
     if (!existsSync(path)) return undefined
-    const match = /^(\d+):(cli-[0-9a-f]{16})$/.exec(readFileSync(path, 'utf8'))
+    const match = /^(\d+):(cli-[0-9a-f]{16}|pending-[0-9a-f]{32})$/.exec(readFileSync(path, 'utf8'))
     if (!match) throw new OwnerError('Invalid Biff owner record. Check ~/.punt-labs/biff/pi. Retrying.')
     const pid = Number(match[1])
-    if (pid !== 0) {
-      try {
-        process.kill(pid, 0)
-        throw new OwnerError('Pi session already in use. Retrying after the other process exits.')
-      } catch (error) {
-        if (!(error instanceof Error && 'code' in error && error.code === 'ESRCH')) throw error
-      }
-    }
+    if (pid !== 0) this.requireExited(pid)
     return match[2]
   }
 
@@ -129,6 +252,172 @@ class Preferences {
   }
 }
 
+const statusFields = Type.Object({
+  user: Type.Literal('pi'),
+  session_key: Type.String(),
+  unread: Type.Integer({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER }),
+})
+const rosterFields = Type.Array(
+  Type.Object({
+    user: Type.String(),
+    tty: Type.String(),
+    tty_name: Type.String(),
+    repo: Type.String(),
+    biff_enabled: Type.Boolean(),
+  }),
+)
+
+type Mailbox = { repo: string; user: string; tty: string; count: number; isTaking: boolean }
+
+/** Select only this CLI session. Neither the wall nor another person's plan leaves this function. */
+type Snapshot = { mailbox: Mailbox; online: { count: number; at: number } }
+
+async function mailbox(
+  cwd: string,
+  id: string,
+  signal: AbortSignal,
+  unread: (count: number) => void,
+): Promise<Snapshot> {
+  const args = ['--json', '--session', id]
+  const status: unknown = JSON.parse(await cli(cwd, [...args, 'status'], signal))
+  if (!Value.Check(statusFields, status)) throw new Error('Invalid Biff status')
+  signal.throwIfAborted()
+  unread(status.unread)
+  const rows: unknown = JSON.parse(await cli(cwd, [...args, 'who'], signal))
+  if (!Value.Check(rosterFields, rows)) throw new Error('Invalid Biff roster')
+  const mine = rows.find(
+    (row: (typeof rows)[number]) =>
+      row.user === status.user && `${row.user}:${row.tty}` === status.session_key,
+  )
+  if (!mine) throw new Error('Missing Biff session')
+  return {
+    online: { count: rows.length, at: Date.now() },
+    mailbox: {
+      repo: mine.repo,
+      user: mine.user,
+      tty: mine.tty_name,
+      count: status.unread,
+      isTaking: mine.biff_enabled,
+    },
+  }
+}
+
+class Switch {
+  private readonly path: string
+  private retry?: NodeJS.Timeout
+  private enabled = false
+  private stopped = false
+  private readonly ctx: Context
+  private readonly name: string
+
+  constructor(ctx: Context, session: string, name: 'wake' | 'timestamps') {
+    this.ctx = ctx
+    this.name = name
+    const agent = process.env.PI_CODING_AGENT_DIR || join(process.env.HOME || homedir(), '.pi', 'agent')
+    this.path = join(agent, `biff-${name}`, createHash('sha256').update(session).digest('hex'))
+    this.persist(false, 1000)
+  }
+
+  get choice(): string {
+    return this.enabled ? 'on' : 'off'
+  }
+
+  set(enabled: boolean): void {
+    clearTimeout(this.retry)
+    this.enabled = enabled
+    this.persist(true, 1000)
+  }
+
+  stop(): void {
+    this.stopped = true
+    clearTimeout(this.retry)
+  }
+
+  private persist(write: boolean, delay: number): void {
+    if (this.stopped) return
+    try {
+      if (!write) this.enabled = lstatSync(this.path).isDirectory()
+      else if (this.enabled) mkdirSync(this.path, { recursive: true, mode: 0o700 })
+      else rmdirSync(this.path)
+    } catch (error) {
+      if (!this.enabled && error instanceof Error && 'code' in error && error.code === 'ENOENT') return
+      if (delay === 1000)
+        this.ctx.ui.notify(
+          write
+            ? `Biff ${this.name} not saved. Retrying. Restart may restore the previous choice.`
+            : `Cannot read Biff ${this.name}. Retrying.`,
+          'warning',
+        )
+      this.retry = setTimeout((): void => this.persist(write, Math.min(60000, delay * 2)), delay).unref()
+    }
+  }
+}
+
+class Inbox {
+  private previous?: number
+  private pending = false
+  private readonly pi: Host
+  private readonly ctx: Context
+  private readonly session: string
+  private readonly wake: Switch
+  readonly timestamps: Switch
+
+  constructor(pi: Host, ctx: Context, session: string) {
+    this.pi = pi
+    this.ctx = ctx
+    this.session = session
+    this.wake = new Switch(ctx, session, 'wake')
+    this.timestamps = new Switch(ctx, session, 'timestamps')
+  }
+
+  get choice(): string {
+    return this.wake.choice
+  }
+
+  choose(verb: string): void {
+    const enabled = verb === 'wake' ? this.choice === 'off' : verb === 'wake-on'
+    this.pending = false
+    this.wake.set(enabled)
+    this.ctx.ui.notify(
+      `Biff wake ${this.choice}. ${enabled ? 'New mail can start billed turns.' : 'No new automatic turns.'}`,
+      'info',
+    )
+  }
+
+  observe(count: number): void {
+    const increased = this.previous !== undefined && count > this.previous
+    this.previous = count
+    if (count === 0) this.pending = false
+    if (increased) {
+      this.pending = this.choice === 'on'
+      if (!this.pending) this.ctx.ui.notify(`Biff: ${count} unread. Use /biff:read.`, 'info')
+    }
+    if (!this.pending || !this.ctx.isIdle?.() || this.ctx.sessionManager.getSessionId() !== this.session)
+      return
+    this.pending = false
+    this.pi.sendMessage?.(
+      {
+        customType: 'biff-inbox',
+        content: 'Biff inbox update. Call biff_read to retrieve new mail.',
+        display: true,
+        details: {},
+      },
+      { deliverAs: 'followUp', triggerTurn: true },
+    )
+  }
+
+  reset(): void {
+    this.pending = false
+    this.previous = undefined
+  }
+
+  stop(): void {
+    this.wake.stop()
+    this.timestamps.stop()
+    this.reset()
+  }
+}
+
 class Connection {
   private readonly preferences: Preferences
   private readonly ui: Context['ui']
@@ -142,16 +431,147 @@ class Connection {
   private live = false
   private id?: string
   private uncertain = false
-  private readonly name: string
+  private allocation?: string
+  private partner?: string
+  private watching?: AbortController
+  private retryWatch?: NodeJS.Timeout
+  private watchDelay = 1000
+  private listening = false
+
+  private stopWatch(): void {
+    clearTimeout(this.retryWatch)
+    this.watching?.abort()
+    this.watching = undefined
+    this.listening = false
+  }
+
+  // biffd hangs up when its last attachment leaves. A watch holds this
+  // conversation open between CLI commands without a terminal or a REPL.
+  private watch(): void {
+    if (!this.poll || this.stopped || !this.live || !this.id || this.watching) return
+    clearTimeout(this.retryWatch)
+    const controller = new AbortController()
+    this.watching = controller
+    const child = spawn('biff', ['--user', 'pi', '--session', this.id, 'watch'], {
+      cwd: this.cwd,
+      env: environment(),
+      stdio: ['ignore', 'pipe', 'ignore'],
+    })
+    const lines = createInterface({ input: child.stdout })
+    const deadline = setTimeout((): void => {
+      child.kill()
+    }, 15000).unref()
+    controller.signal.addEventListener(
+      'abort',
+      (): void => {
+        clearTimeout(deadline)
+        child.kill()
+      },
+      { once: true },
+    )
+    lines.on('line', (line: string): void => {
+      if (controller.signal.aborted) return
+      let notice: unknown
+      try {
+        notice = JSON.parse(line)
+      } catch {
+        return
+      }
+      if (!notice || typeof notice !== 'object' || !('kind' in notice) || typeof notice.kind !== 'string')
+        return
+      clearTimeout(deadline)
+      this.listening = true
+      this.watchDelay = 1000
+      if (notice.kind === 'unread') this.refresh()
+    })
+    child.once('error', (): void => {
+      lines.close()
+    })
+    child.once('close', (): void => {
+      clearTimeout(deadline)
+      if (controller.signal.aborted) return
+      this.watching = undefined
+      this.listening = false
+      this.partner = undefined
+      this.retryWatch = setTimeout((): void => {
+        if (!this.live || this.stopped || !this.desired) return
+        this.live = false
+        this.background()
+      }, this.watchDelay).unref()
+      this.watchDelay = Math.min(60000, this.watchDelay * 2)
+    })
+  }
   private tail = Promise.resolve()
   readonly cwd: string
 
-  constructor(ctx: Context, sessionId: string) {
+  private readonly inbox: Inbox
+  private poll?: NodeJS.Timeout
+  private panel?: (facts: object) => void
+  private latest?: Snapshot
+  private mailboxFailed = false
+
+  wake(verb: string): void {
+    this.inbox.choose(verb)
+    if (this.latest) this.panel?.({ connected: true, ...this.latest, wake: this.inbox.choice })
+  }
+  private reading?: AbortController
+
+  observe(send: (facts: object) => void): void {
+    this.panel = send
+    this.refresh()
+  }
+
+  private refresh(): void {
+    if (this.stopped) return
+    if (!this.live || !this.id) {
+      this.reading?.abort()
+      this.reading = undefined
+      this.latest = undefined
+      if (!this.desired) this.inbox.reset()
+      this.panel?.({ connected: false })
+      return
+    }
+    if (this.reading) return
+    const reading = new AbortController()
+    this.reading = reading
+    const id = this.id
+    let observed = false
+    const unread = (count: number): void => {
+      if (reading.signal.aborted || id !== this.id) return
+      observed = true
+      this.mailboxFailed = false
+      this.inbox.observe(count)
+    }
+    const finish = (snapshot?: Snapshot): void => {
+      if (reading.signal.aborted || id !== this.id) return
+      this.reading = undefined
+      this.latest = snapshot
+      if (!snapshot) {
+        if (!observed && !this.mailboxFailed) {
+          this.mailboxFailed = true
+          this.ui.notify('Cannot check Biff mail. Retrying automatically.', 'warning')
+        }
+        if (this.poll && !this.listening) {
+          this.live = false
+          this.schedule()
+        }
+        this.panel?.({ connected: true, unavailable: true })
+        return
+      }
+      this.panel?.({ connected: true, ...snapshot, wake: this.inbox.choice })
+    }
+    void mailbox(this.cwd, id, reading.signal, unread).then(finish, () => finish())
+  }
+
+  constructor(ctx: Context, sessionId: string, pi: Host) {
+    this.inbox = new Inbox(pi, ctx, sessionId)
+    if (pi.sendMessage)
+      this.poll = setInterval((): void => {
+        if (this.live) this.refresh()
+      }, 15000).unref()
     this.cwd = ctx.cwd
     this.ui = ctx.ui
     this.preferences = new Preferences(ctx.cwd, sessionId)
-    // Biff reserves an exact --tty atomically. Reuse it even after Pi reloads.
-    this.name = `pi-${createHash('sha256').update(sessionId).digest('hex').slice(0, 16)}`
     this.background()
   }
 
@@ -208,7 +628,7 @@ class Connection {
   }
 
   private async listed(id: string): Promise<boolean> {
-    const rows: unknown = JSON.parse(await cli(this.cwd, ['--json', 'session', 'ls']))
+    const rows: unknown = JSON.parse(await cli(this.cwd, ['--json', 'session', 'ls', '--here']))
     if (!Array.isArray(rows)) throw this.recovery()
     return rows.some(
       (row: unknown): boolean =>
@@ -216,8 +636,8 @@ class Connection {
         row !== null &&
         'id' in row &&
         row.id === id &&
-        'name' in row &&
-        row.name === this.name &&
+        'user' in row &&
+        row.user === 'pi' &&
         'state' in row &&
         (row.state === 'live' || row.state === 'dormant'),
     )
@@ -226,25 +646,38 @@ class Connection {
   private async ensureConnected(): Promise<string> {
     try {
       if (!this.id) {
-        const abandoned = this.preferences.abandoned()
-        if (abandoned && (await this.listed(abandoned))) {
-          await cli(this.cwd, ['--session', abandoned, 'session', 'end', abandoned])
-        }
-        this.id = await this.connect()
+        this.id = await this.preferences.exclusive(async (): Promise<string> => {
+          if (!this.allocation) {
+            const abandoned = this.preferences.abandoned()
+            if (abandoned?.startsWith('pending-')) this.allocation = abandoned.slice(8)
+            else if (abandoned && (await this.listed(abandoned))) {
+              await cli(this.cwd, ['--session', abandoned, 'session', 'end', abandoned])
+            }
+          }
+          return this.connect()
+        })
       } else if (!this.live) {
         if (await this.listed(this.id)) {
           // A dormant session retains its name. Attach by ID to renew it.
           await cli(this.cwd, ['--session', this.id, 'status'])
         } else {
-          this.preferences.owner(0, this.id)
+          this.stopWatch()
+          this.partner = undefined
+          this.reading?.abort()
+          this.reading = undefined
+          this.latest = undefined
+          this.inbox.reset()
           this.id = undefined
           this.id = await this.connect()
         }
       }
       if (!this.live) this.preferences.owner(process.pid, this.id)
+      this.allocation = undefined
       this.live = true
+      this.watch()
+      if (this.panel || this.poll) this.refresh()
       this.cancel()
-      return `Connected: ${this.id}. Use /biff status for your address.`
+      return `Connected: ${this.id}. Use /biff:status for your address.`
     } catch (error) {
       this.schedule()
       if (error instanceof MissingCli || error instanceof UnconfirmedSession || error instanceof OwnerError)
@@ -255,12 +688,23 @@ class Connection {
 
   shutdown(): Promise<string> {
     this.stopped = true
+    this.stopWatch()
+    this.inbox.stop()
+    clearInterval(this.poll)
+    this.reading?.abort()
     this.cancel()
     return this.enqueue((): Promise<string> => this.end())
   }
 
   private async end(): Promise<string> {
+    this.stopWatch()
+    this.partner = undefined
     this.live = false
+    this.refresh()
+    if (this.allocation && !this.id) {
+      this.preferences.owner(0, `pending-${this.allocation}`)
+      this.allocation = undefined
+    }
     if (this.uncertain) throw this.recovery()
     if (this.id) {
       await cli(this.cwd, ['--session', this.id, 'session', 'end', this.id])
@@ -273,45 +717,51 @@ class Connection {
 
   private recovery(): Error {
     return new UnconfirmedSession(
-      `Biff ${this.desired ? 'on' : 'off'}; connection unconfirmed. Check biff session ls for ${this.name}. ` +
-        'Only if you confirm it is your abandoned session, run biff session end ID.' +
-        (this.desired ? ' Retrying automatically. Once the name is free, run /biff retry to try now.' : ''),
+      `Biff ${this.desired ? 'on' : 'off'}; connection unconfirmed. Check biff doctor and the pi agent registration.` +
+        (this.desired ? ' Retrying the same allocation. Use /biff:retry to try now.' : ''),
     )
   }
 
   private async connect(): Promise<string> {
+    // Save the private request key before the CLI can create a public tty.
+    this.allocation ??= randomUUID().replaceAll('-', '')
+    this.preferences.owner(process.pid, `pending-${this.allocation}`)
     try {
-      const raw = await cli(this.cwd, ['--json', 'session', 'new', '--tty', this.name])
+      const raw = await cli(this.cwd, ['--json', 'session', 'allocate', '--key', this.allocation])
       const record: unknown = JSON.parse(raw)
       if (
         typeof record !== 'object' ||
         record === null ||
+        !('user' in record) ||
+        record.user !== 'pi' ||
         !('name' in record) ||
-        record.name !== this.name ||
+        typeof record.name !== 'string' ||
+        !record.name ||
         !('state' in record) ||
-        record.state !== 'live' ||
+        (record.state !== 'live' && record.state !== 'dormant') ||
         !('id' in record) ||
         typeof record.id !== 'string' ||
         !/^cli-[0-9a-f]{16}$/.test(record.id)
       ) {
         throw new Error('Invalid Biff session response')
       }
+      if (record.state === 'dormant') await cli(this.cwd, ['--session', record.id, 'status'])
       this.uncertain = false
       return record.id
     } catch (error) {
       if (error instanceof MissingCli) throw error
       // A failed process or malformed reply can follow successful creation.
-      // The name is a collision guard, never authority to adopt or end a session.
+      // Reconcile only by the saved key, never a public name.
       this.uncertain = true
       throw this.recovery()
     }
   }
 
   // Serialize creation and shutdown with mail delivery, including across failed calls.
-  request(input: string, signal?: AbortSignal): Promise<string> {
+  request(input: string | string[], signal?: AbortSignal): Promise<string> {
     return this.enqueue(async (): Promise<string> => {
       try {
-        return await this.perform(input.trim(), signal)
+        return await this.perform(typeof input === 'string' ? input.trim() : input, signal)
       } catch (error) {
         if (error instanceof UnconfirmedSession || error instanceof MissingCli || error instanceof OwnerError)
           this.lastFailure = error.message
@@ -329,7 +779,17 @@ class Connection {
     return result
   }
 
-  private async perform(input: string, signal?: AbortSignal): Promise<string> {
+  private route(args: string[]): string[] {
+    const [verb, value, opening] = args
+    if (verb === 'talk' && value) return ['session', 'talk', '--', value, ...(opening ? [opening] : [])]
+    if (verb === 'talk-read' || verb === 'talk-end') return ['session', verb]
+    if (verb !== 'talk-send') return args
+    if (!value || value.trim().toLowerCase() === 'end') throw new Error('Use /biff:talk-end to hang up.')
+    if (!this.partner) throw new Error('Start or accept a conversation with /biff:talk first.')
+    return ['session', 'talk', '--line', '--', this.partner, value]
+  }
+
+  private async perform(input: string | string[], signal?: AbortSignal): Promise<string> {
     if (input === 'connect' || input === 'disconnect') {
       const enabled = input === 'connect'
       this.desired = enabled
@@ -363,30 +823,52 @@ class Connection {
       }
       return this.ensureConnected()
     }
-    if (input === 'retry' && this.desired) return this.ensureConnected()
+    if (input === 'retry' && this.desired) {
+      this.live = false
+      return this.ensureConnected()
+    }
     if (input === 'status' && !this.live) {
-      return this.desired ? 'Biff on; reconnecting.' : 'Biff off. Run /biff connect.'
+      return this.desired ? 'Biff on; reconnecting.' : 'Biff off. Run /biff:connect.'
     }
     if (this.uncertain) throw this.recovery()
-    const [verb, recipient] = input.split(/\s+/, 2)
-    const tail = input.slice(verb?.length).trimStart()
-    let args: string[]
-    if (verb === 'write' && recipient && /^[\w.][\w.-]*(?::[\w.-]+)?$/.test(recipient)) {
-      const body = tail.slice(recipient.length).trimStart()
-      if (!body) throw new Error(usage)
-      args = ['write', '--', recipient, body]
-    } else if (verb === 'plan' && tail) args = ['plan', '--', tail]
-    else if (['who', 'status', 'read'].includes(input)) args = [input]
-    else throw new Error(usage)
-    if (!this.desired)
-      throw new Error("Run /biff connect first. It sets this repository's default CLI session.")
-    if (!this.live || !this.id) throw new Error('Biff on; reconnecting. Check /biff status.')
+    const args = typeof input === 'string' ? commandArgs(input) : input
+    if (!this.desired) throw new Error('Run /biff:connect first.')
+    if (!this.live || !this.id) throw new Error('Biff on; reconnecting. Check /biff:status.')
+    if (args[0] === 'timestamps') {
+      this.inbox.timestamps.set(args[1] === 'on')
+      return `Talk timestamps ${this.inbox.timestamps.choice}.`
+    }
+    const routed = this.route(args)
+    if (routed[0] === 'session' && this.poll && !this.listening)
+      throw new Error('Biff talk is reconnecting. Wait for the listener before trying again.')
+    signal?.throwIfAborted()
     try {
-      const result = plain(await cli(this.cwd, ['--session', this.id, ...args], signal))
-      return input === 'status' ? `Biff on; connected: ${this.id}\n${result}` : result
+      const result = plain(await cli(this.cwd, ['--session', this.id, ...routed], signal))
+      if (args[0] === 'talk') this.partner = args[1]
+      if (args[0] === 'talk-end') this.partner = undefined
+      if (args[0] === 'talk-read' && this.inbox.timestamps.choice === 'on') {
+        const time = new Date().toTimeString().slice(0, 5)
+        return result
+          .split('\n')
+          .map((line: string) => `[${time}] ${line}`)
+          .join('\n')
+      }
+      // A successful read can leave another page. Establish the new baseline
+      // from status rather than billing a turn for the unread remainder.
+      if (args[0] === 'read') this.inbox.reset()
+      if ((this.panel || this.poll) && (args[0] === 'read' || args[0] === 'tty' || args[0] === 'mesg')) {
+        this.reading?.abort()
+        this.reading = undefined
+        this.refresh()
+      }
+      return args[0] === 'status' ? `Biff on; connected: ${this.id}\n${result}` : result
     } catch (error) {
       signal?.throwIfAborted()
+      if (error instanceof TalkOutcome) throw error
+      // A refused command is not a hangup. Preserve the attachment while
+      // checking the session, or the daemon will end an active talk.
       this.live = false
+      this.refresh()
       this.schedule()
       throw new Error('Biff command failed; retrying connection only. Check delivery before resending.', {
         cause: error,
@@ -396,12 +878,15 @@ class Connection {
 }
 
 type Context = Pick<ExtensionContext, 'cwd'> & {
+  isIdle?(): boolean
   sessionManager: Pick<ExtensionContext['sessionManager'], 'getSessionId'>
   ui: Pick<ExtensionContext['ui'], 'notify'>
 }
 const parameters = Type.Object({}, { additionalProperties: false })
 type TextResult = { content: { type: 'text'; text: string }[]; details: Record<string, never> }
 interface Host {
+  sendMessage?: ExtensionAPI['sendMessage']
+  events?: Pick<ExtensionAPI['events'], 'on' | 'emit'>
   on(
     name: 'session_start' | 'session_shutdown',
     handler: (event: unknown, ctx: Context) => void | Promise<void>,
@@ -414,7 +899,7 @@ interface Host {
     name: string
     label: string
     description: string
-    parameters: typeof parameters
+    parameters: TSchema
     execute(
       call: string,
       params: unknown,
@@ -427,6 +912,15 @@ interface Host {
 
 function biff(pi: Host): void {
   const sessions = new Map<string, Connection>()
+  const events = pi.events
+  const unsubscribe: (() => void)[] = []
+  function snapshot(input: unknown): void {
+    if (!Value.Check(Type.Object({ session: Type.String() }), input)) return
+    const { session } = input
+    sessions.get(session)?.observe((facts: object): void => {
+      events?.emit('punt-panel:biff', { session, ...facts })
+    })
+  }
   function current(ctx: Context): Connection {
     const connection = sessions.get(ctx.sessionManager.getSessionId())
     if (!connection || connection.cwd !== ctx.cwd) throw new Error('No matching Pi session. Reload Pi.')
@@ -435,12 +929,22 @@ function biff(pi: Host): void {
 
   pi.on('session_start', (_event: unknown, ctx: Context): void => {
     const key = ctx.sessionManager.getSessionId()
-    if (key && !sessions.has(key)) sessions.set(key, new Connection(ctx, key))
+    if (key && !sessions.has(key)) {
+      sessions.set(key, new Connection(ctx, key, pi))
+      if (events && !unsubscribe.length) {
+        unsubscribe.push(
+          events.on('punt-panel:ready', snapshot),
+          events.on('punt-panel:biff:refresh', snapshot),
+        )
+      }
+      events?.emit('punt-panel:biff:available', { session: key })
+    }
   })
   pi.on('session_shutdown', async (_event: unknown, ctx: Context): Promise<void> => {
     const key = ctx.sessionManager.getSessionId()
     const connection = sessions.get(key)
     sessions.delete(key)
+    if (!sessions.size) for (const stop of unsubscribe.splice(0)) stop()
     try {
       await connection?.shutdown()
     } catch (error) {
@@ -450,39 +954,129 @@ function biff(pi: Host): void {
       )
     }
   })
-  pi.registerCommand('biff', {
-    description: usage,
-    async handler(input: string, ctx: Context): Promise<void> {
-      try {
-        ctx.ui.notify(await current(ctx).request(input), 'info')
-      } catch (error) {
-        ctx.ui.notify(error instanceof Error ? error.message : 'Biff failed', 'error')
-      }
-    },
-  })
-  pi.registerTool({
-    name: 'biff_who',
-    label: 'Biff presence',
-    description: 'List Biff teammates after the user connects.',
-    parameters,
-    async execute(
-      _call: string,
-      _params: unknown,
-      signal: AbortSignal | undefined,
-      _update: unknown,
-      ctx: Context,
-    ): Promise<TextResult> {
-      try {
-        const text = await current(ctx).request('who', signal)
-        return { content: [{ type: 'text', text }], details: {} }
-      } catch (error) {
-        if (error instanceof UnconfirmedSession) {
-          throw new Error('Biff connection unconfirmed. Leave recovery to the user.')
+  for (const verb of ['wake', 'wake-on', 'wake-off']) {
+    pi.registerCommand(`biff:${verb}`, {
+      description: 'Control automatic Biff turns for this conversation. May incur charges.',
+      async handler(input: string, ctx: Context): Promise<void> {
+        if (input.trim()) {
+          ctx.ui.notify(`Use /biff:${verb} without arguments.`, 'error')
+          return
         }
-        throw error
-      }
+        current(ctx).wake(verb)
+      },
+    })
+  }
+  for (const [verb, description] of Object.entries(commands)) {
+    pi.registerCommand(`biff:${verb}`, {
+      description,
+      async handler(input: string, ctx: Context): Promise<void> {
+        try {
+          ctx.ui.notify(await current(ctx).request(`${verb} ${input}`), 'info')
+        } catch (error) {
+          ctx.ui.notify(error instanceof Error ? error.message : 'Biff failed', 'error')
+        }
+      },
+    })
+  }
+  registerTools(pi, current)
+}
+
+function registerTools(pi: Host, current: (ctx: Context) => Connection): void {
+  function tool<T extends TSchema>(
+    verb: Exclude<keyof typeof commands, 'connect' | 'disconnect' | 'retry'>,
+    schema: T,
+    args: (params: Static<T>) => string[],
+  ): void {
+    pi.registerTool({
+      name: verb === 'talk' ? 'biff_talk_start' : `biff_${verb.replaceAll('-', '_')}`,
+      label: `Biff ${verb}`,
+      description: commands[verb],
+      parameters: schema,
+      async execute(
+        _call: string,
+        params: unknown,
+        signal: AbortSignal | undefined,
+        _update: unknown,
+        ctx: Context,
+      ): Promise<TextResult> {
+        if (!Value.Check(schema, params)) throw new Error(`Invalid biff_${verb} arguments`)
+        try {
+          const text = await current(ctx).request([verb, ...args(params)], signal)
+          return { content: [{ type: 'text', text }], details: {} }
+        } catch (error) {
+          if (error instanceof UnconfirmedSession)
+            throw new Error('Biff connection unconfirmed. Leave recovery to the user.')
+          throw error
+        }
+      },
+    })
+  }
+  const closed = { additionalProperties: false }
+  const address = Type.String({ pattern: '^[A-Za-z0-9_.][A-Za-z0-9_.-]*(?::[A-Za-z0-9_.-]+)?$' })
+  const name = Type.String({ pattern: '^[A-Za-z0-9_.][A-Za-z0-9_.-]*$' })
+  const message = Type.String({ minLength: 1, pattern: '\\S' })
+  for (const verb of ['who', 'read', 'status'] as const) tool(verb, parameters, () => [])
+  tool(
+    'talk',
+    Type.Object({ to: address, opening: Type.Optional(message) }, closed),
+    (p: { to: string; opening?: string }) => [p.to, p.opening ?? ''],
+  )
+  tool('talk-read', parameters, () => [])
+  tool('talk-send', Type.Object({ message }, closed), (p: { message: string }) => [p.message])
+  tool('talk-end', parameters, () => [])
+  tool(
+    'timestamps',
+    Type.Object({ value: Type.String({ pattern: '^(on|off)$' }) }, closed),
+    (p: { value: string }) => [p.value],
+  )
+  tool('finger', Type.Object({ user: address }, closed), (p: { user: string }) => ['--', p.user])
+  tool('write', Type.Object({ to: address, message }, closed), (p: { to: string; message: string }) => [
+    '--',
+    p.to,
+    p.message,
+  ])
+  tool('tty', Type.Object({ name }, closed), (p: { name: string }) => ['--', p.name])
+  tool('mesg', Type.Object({ value: Type.String({ pattern: '^[yn]$' }) }, closed), (p: { value: string }) => [
+    p.value,
+  ])
+  tool(
+    'last',
+    Type.Object(
+      { user: Type.Optional(name), count: Type.Optional(Type.Integer({ minimum: 1, maximum: 100 })) },
+      closed,
+    ),
+    (p: { count?: number; user?: string }) => [
+      ...(p.count === undefined ? [] : ['--count', String(p.count)]),
+      ...(p.user ? ['--', p.user] : []),
+    ],
+  )
+  tool(
+    'plan',
+    Type.Object({ text: Type.Optional(message), clear: Type.Optional(Type.Boolean()) }, closed),
+    (p: { clear?: boolean; text?: string }) => {
+      if (p.clear && !p.text) return ['--clear']
+      if (p.text && !p.clear) return ['--', p.text]
+      throw new Error('Invalid plan: supply text or clear')
     },
-  })
+  )
+  tool(
+    'wall',
+    Type.Object(
+      {
+        action: Type.String({ pattern: '^(read|post|clear)$' }),
+        message: Type.Optional(message),
+        duration: Type.Optional(Type.String({ pattern: '^[0-9]+[mhd]$' })),
+      },
+      closed,
+    ),
+    (p: { action: string; message?: string; duration?: string }) => {
+      requireSessionWall()
+      if (p.action === 'post' && p.message)
+        return [...(p.duration ? ['--duration', p.duration] : []), '--', p.message]
+      if (p.action === 'post' || p.message || p.duration) throw new Error('Invalid wall arguments')
+      return p.action === 'clear' ? ['--clear'] : []
+    },
+  )
 }
 
 export default biff satisfies (pi: ExtensionAPI) => void

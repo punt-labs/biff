@@ -55,6 +55,7 @@ class CliSessionRecord:
     state: SessionState
     last_attached_at: datetime
     ended_at: datetime | None  # absent until the session ends
+    allocation_digest: str = ""  # retained locally, never part of presence
 
     @classmethod
     def new(
@@ -102,6 +103,9 @@ class CliSessionRecord:
         return cls(
             version=_SCHEMA_VERSION,
             session_id=cls._require_str(raw, "session_id"),
+            allocation_digest=cls._require_str(raw, "allocation_digest")
+            if "allocation_digest" in raw
+            else "",
             tty=cls._require_str(raw, "tty"),
             user=cls._require_str(raw, "user"),
             repo=cls._require_str(raw, "repo"),
@@ -119,6 +123,7 @@ class CliSessionRecord:
             {
                 "version": self.version,
                 "session_id": self.session_id,
+                "allocation_digest": self.allocation_digest,
                 "tty": self.tty,
                 "user": self.user,
                 "repo": self.repo,

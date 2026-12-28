@@ -30,7 +30,7 @@ from typing import Annotated
 import typer
 
 from biff.cli.admin import AdminCommands
-from biff.cli.app import build_app
+from biff.cli.app import SessionCli, build_app
 from biff.cli.daemon import Answer, DaemonCommand, Delivery, ResultPrinter
 from biff.cli.global_options import GlobalOptions
 from biff.cli.install import MachineScope
@@ -76,8 +76,6 @@ def _suppress_nats_noise() -> None:
 
 
 app = build_app()
-session_app = typer.Typer(help="Create, list, select and end named CLI sessions.")
-app.add_typer(session_app, name="session")
 
 
 @app.callback(invoke_without_command=True)
@@ -287,62 +285,7 @@ def watch(ctx: typer.Context) -> None:
 
 
 app.add_typer(KeyCli.on_this_machine().typer_app(), name="key")
-
-
-# ---------------------------------------------------------------------------
-# Session verbs
-# ---------------------------------------------------------------------------
-
-
-@session_app.command("new")
-def session_new(
-    ctx: typer.Context,
-    tty: Annotated[
-        str | None,
-        typer.Option("--tty", help="Exact session name; errors if taken."),
-    ] = None,
-    repo: Annotated[
-        Path | None,
-        typer.Option("--repo", help="Repo for the session (default: current)."),
-    ] = None,
-    as_user: Annotated[
-        str | None,
-        typer.Option("--as", help="Identity for this session only."),
-    ] = None,
-) -> None:
-    """Create a session and make it this repo's default."""
-    _run(ctx, lambda d: d.session_new(tty or ""), user=as_user, repo=repo)
-
-
-@session_app.command("ls")
-def session_ls(
-    ctx: typer.Context,
-    *,
-    all_flag: Annotated[
-        bool,
-        typer.Option("--all", help="Include ended sessions still retained."),
-    ] = False,
-) -> None:
-    """List this host's sessions."""
-    _run(ctx, lambda d: d.session_ls(include_ended=all_flag))
-
-
-@session_app.command("use")
-def session_use(
-    ctx: typer.Context,
-    name: Annotated[str, typer.Argument(help="Session name or id")],
-) -> None:
-    """Make a session this repo's default without attaching to it."""
-    _run(ctx, lambda d: d.session_use(name))
-
-
-@session_app.command("end")
-def session_end(
-    ctx: typer.Context,
-    name: Annotated[str, typer.Argument(help="Session name or id")],
-) -> None:
-    """End a session; its unread mail moves to your user mailbox."""
-    _run(ctx, lambda d: d.session_end(name))
+app.add_typer(SessionCli(_run).typer_app(), name="session")
 
 
 # ---------------------------------------------------------------------------

@@ -2,7 +2,16 @@ import assert from 'node:assert/strict'
 import { execFileSync, spawn, type ChildProcess, type ChildProcessByStdio } from 'node:child_process'
 import type { Readable, Writable } from 'node:stream'
 import { once } from 'node:events'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs'
 import { createInterface } from 'node:readline'
 import test from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -37,7 +46,11 @@ await test(
     const home = mkdtempSync(`${process.cwd()}/.smoke-`)
     const cwd = `${home}/pilot`
     const pkg = `${home}/package`
-    mkdirSync(cwd)
+    mkdirSync(`${cwd}/.punt-labs/biff`, { recursive: true })
+    writeFileSync(`${cwd}/.punt-labs/biff/config.yaml`, 'relay:\n  type: local\n')
+    const identities = `${cwd}/.punt-labs/ethos/identities`
+    mkdirSync(identities, { recursive: true })
+    writeFileSync(`${identities}/pi.yaml`, 'name: Pi\nhandle: pi\nkind: agent\n')
     const env = {
       HOME: home,
       USER: 'tester',
@@ -53,7 +66,10 @@ await test(
     const call = (file: keyof typeof tools, ...args: string[]): string =>
       execFileSync(tools[file], args, { cwd, env, encoding: 'utf8', timeout: 20000 }).trim()
     const biff = (...args: string[]): unknown => JSON.parse(call('biff', '--no-telemetry', '--json', ...args))
-    const list = (): Static<typeof session>[] => checked(Type.Array(session), biff('session', 'ls'))
+    const list = (): Static<typeof session>[] => [
+      ...checked(Type.Array(session), biff('session', 'ls')),
+      ...checked(Type.Array(session), biff('--user', 'pi', 'session', 'ls')),
+    ]
     const children: ChildProcess[] = []
     t.after(async () => {
       for (const child of children.reverse()) {
@@ -93,6 +109,15 @@ await test(
     for (let i = 0; i < 100 && !existsSync(port); i++) await delay(100)
     assert.ok(existsSync(port))
     const peer = checked(session, biff('session', 'new'))
+    const pointers = `${home}/.punt-labs/biff/current`
+    const pointer = (): object =>
+      readdirSync(pointers).map((file: string) => {
+        const path = `${pointers}/${file}`
+        const { ino, mtimeNs } = statSync(path, { bigint: true })
+        return { file, ino, mtimeNs, id: readFileSync(path, 'utf8').trim() }
+      })
+    const original = pointer()
+    assert.equal(readdirSync(pointers).length, 1)
     // Drop one successful CLI response after the real daemon creates the session.
     const bin = `${home}/bin`
     mkdirSync(bin)
@@ -102,7 +127,7 @@ await test(
 const { spawnSync } = require('node:child_process');
 const { unlinkSync } = require('node:fs');
 const args = process.argv.slice(2);
-if (args[2] !== 'new') process.exit(2);
+if (args[4] !== 'allocate') process.exit(2);
 unlinkSync(process.argv[1]);
 const result = spawnSync('biff', args, { stdio: 'ignore' });
 process.exit(result.status || 1);
@@ -141,46 +166,74 @@ process.exit(result.status || 1);
         }
         if ('method' in event && event.method === 'notify') {
           assert.ok(Value.Check(notify, event))
+          if (/^Biff: \d+ unread\. Use \/biff:read\.$/.test(event.message)) continue
           assert.equal(event.notifyType === 'error', expectError, event.message)
           return event.message
         }
       }
     }
     const command = async (args: string): Promise<string> =>
-      checked(Type.String(), await request('prompt', `/biff ${args}`))
-    assert.ok(
-      checked(commands, await request('get_commands')).commands.some(
-        (c: { name: string }) => c.name === 'biff',
-      ),
+      checked(Type.String(), await request('prompt', `/biff:${args}`))
+    const registered = checked(commands, await request('get_commands')).commands.map(
+      (c: { name: string }) => c.name,
     )
-    const warning = checked(Type.String(), await request('prompt', '/biff connect', true))
+    assert.ok(!registered.includes('biff'))
+    for (const verb of [
+      'connect',
+      'disconnect',
+      'finger',
+      'last',
+      'mesg',
+      'plan',
+      'read',
+      'retry',
+      'status',
+      'tty',
+      'wall',
+      'who',
+      'write',
+    ]) {
+      assert.ok(registered.includes(`biff:${verb}`))
+    }
+    const warning = checked(Type.String(), await request('prompt', '/biff:connect', true))
+    assert.deepEqual(pointer(), original)
     const created = list()
     assert.equal(created.length, 2)
     const orphan = created.find((s: Static<typeof session>) => s.id !== peer.id)
     assert.ok(orphan)
-    assert.ok(warning.includes(orphan.name))
-    assert.equal(await request('prompt', '/biff connect', true), warning)
-    assert.equal(await request('prompt', '/biff retry', true), warning)
+    assert.match(orphan.name, /^tty[1-9]\d*$/)
+    assert.match(warning, /unconfirmed/)
+    // Wait for the unsolicited recovery notice. A manual retry here could
+    // produce another notice and be mistaken for the next command's reply.
+    const connected = checked(Type.String(), await request('await_recovery'))
     assert.deepEqual(
       list()
         .map((s: Static<typeof session>) => s.id)
         .sort((a: string, b: string) => a.localeCompare(b)),
       [peer.id, orphan.id].sort((a: string, b: string) => a.localeCompare(b)),
     )
-    biff('--session', peer.id, 'session', 'end', orphan.id)
-    const connected = checked(Type.String(), await request('await_recovery'))
+    assert.equal(orphan.user, 'pi')
     assert.match(connected, /Connected: cli-/)
     const sessions = list()
     assert.equal(sessions.length, 2)
     const own = sessions.find((s: Static<typeof session>) => s.id !== peer.id)
     assert.ok(own)
+    assert.equal(own.user, 'pi')
     assert.equal(own.name, orphan.name)
-    assert.notEqual(own.id, orphan.id)
+    assert.equal(own.id, orphan.id)
     assert.ok(connected.includes(own.id))
+    assert.deepEqual(pointer(), original)
     const status = await command('status')
     assert.ok(status.includes(own.name), status)
     assert.ok((await command('who')).includes(`${peer.user}:${peer.name}`))
+    await command('wall "Fixture in 2h" 30m')
+    assert.match(await command('wall'), /Fixture in 2h/)
+    await command('wall clear')
+    await command('last 2')
+    await command('mesg n')
+    await command('mesg y')
     await command('plan pilot-plan')
+    assert.match(await command(`finger ${own.user}:${own.name}`), /pilot-plan/)
     assert.match(
       JSON.stringify(biff('--session', peer.id, 'finger', `${own.user}:${own.name}`)),
       /pilot-plan/,
@@ -189,11 +242,13 @@ process.exit(result.status || 1);
     assert.match(JSON.stringify(biff('--session', peer.id, 'read')), /--hello peer/)
     biff('--session', peer.id, 'write', `${own.user}:${own.name}`, 'hello Pi')
     assert.match(await command('read'), /hello Pi/)
+    await command('tty renamed')
+    assert.match(await command('status'), /renamed/)
     pi.kill('SIGKILL')
     await once(pi, 'exit')
     ;({ pi, lines } = launch())
     assert.match(checked(Type.String(), await request('await_recovery')), /Connected: cli-/)
-    const replacement = list().find((s: Static<typeof session>) => s.name === own.name)
+    const replacement = list().find((s: Static<typeof session>) => s.user === 'pi')
     assert.ok(replacement && replacement.id !== own.id)
     assert.equal(await command('disconnect'), 'Disconnected')
     pi.stdin.end()
@@ -215,6 +270,7 @@ process.exit(result.status || 1);
       list().map((s: Static<typeof session>) => s.id),
       [peer.id],
     )
+    assert.deepEqual(pointer(), original)
     daemon.kill()
     await once(daemon, 'exit')
   },

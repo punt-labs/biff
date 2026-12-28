@@ -106,6 +106,36 @@ def _patched_daemon(daemon: _FakeDaemon) -> AbstractContextManager[MagicMock]:
     return patch("biff.__main__.DaemonCommand.for_this_process", return_value=daemon)
 
 
+@pytest.mark.parametrize(
+    ("args", "method", "params"),
+    [
+        (
+            ["talk", "kai:tty2"],
+            "talk",
+            {"to": "kai:tty2", "message": "", "line": False},
+        ),
+        (
+            ["talk", "--line", "--", "kai:tty2", "--help"],
+            "talk",
+            {"to": "kai:tty2", "message": "--help", "line": True},
+        ),
+        (["talk-read"], "talk_read", {"hold": True}),
+        (["talk-end"], "talk_end", {}),
+    ],
+)
+def test_noninteractive_talk_uses_the_invoking_session(
+    args: list[str], method: str, params: dict[str, object]
+) -> None:
+    daemon = _FakeDaemon(CommandResult(text="ok"))
+    with _patched_daemon(daemon) as made:
+        result = runner.invoke(
+            app, ["--user", "pi", "--session", "id", "session", *args]
+        )
+    assert result.exit_code == 0, result.output
+    made.assert_called_once_with("pi", "id", None)
+    assert daemon.calls == [(method, params)]
+
+
 class TestGlobalFlags:
     def test_verbose_and_quiet_mutually_exclusive(self) -> None:
         result = runner.invoke(app, ["--verbose", "--quiet", "version"])

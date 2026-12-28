@@ -218,7 +218,7 @@ class DaemonCommand:
             ConnectionError: biffd is absent, cannot start, or sent an unreadable reply.
             DaemonError: biffd refused the request.
         """
-        client, _ = await self.open()
+        client, _ = await self.open(hold_talk=method == "talk_read")
         return await self._answer(client, method, params)
 
     async def plan(self, message: str) -> Answer:
@@ -251,20 +251,31 @@ class DaemonCommand:
             raise
         return answer
 
-    async def session_new(self, tty: str) -> Answer:
-        """Have biffd create a session, then point this repository at it.
+    async def allocate(self, key: str) -> Answer:
+        """Require a registered agent and keep the caller's default unchanged."""
+        if self._selector.kind != "agent":
+            msg = f"{self._selector.user} is not a registered agent in this checkout"
+            raise ValueError(msg)
+        if not key:
+            msg = "missing allocation key"
+            raise ValueError(msg)
+        return await self._verb("session_new", {"allocation": key})
 
-        The session is named *tty*, or the next free name when *tty* is empty.
-        """
-        return await self._pointing("session_new", {"tty": tty} if tty else {})
+    async def session_new(self, tty: str, *, make_default: bool = True) -> Answer:
+        """Create a session and optionally select it as the repository default."""
+        run = self._pointing if make_default else self._verb
+        return await run("session_new", {"tty": tty} if tty else {})
 
     async def session_use(self, ref: str) -> Answer:
         """Have biffd name the session *ref*, then point this repository at it."""
         return await self._pointing("session_use", {"ref": ref})
 
-    async def session_ls(self, *, include_ended: bool) -> Answer:
-        """Have biffd list this host's sessions."""
-        return await self._verb("session_ls", {"include_ended": include_ended})
+    async def session_ls(self, *, include_ended: bool, here: bool = False) -> Answer:
+        """List this host's sessions, optionally scoped to the current repository."""
+        params: dict[str, JsonValue] = {"include_ended": include_ended}
+        if here:
+            params["here"] = True
+        return await self._verb("session_ls", params)
 
     async def session_end(self, ref: str) -> Answer:
         """Have biffd end the session *ref*."""
@@ -277,7 +288,8 @@ class DaemonCommand:
         ended and forgotten first: the verb then sees just the sessions the user made
         (`ls --all` included), and a name the user asks for is not already taken.
         """
-        client, record = await self.open()
+        # A temporary caller is never a valid default, even during allocation.
+        client, record = await self.open(select_new=False)
         try:
             if self._bootstrapped:
                 ended = WireResult.parse(
@@ -330,7 +342,9 @@ class DaemonCommand:
             await client.request("tty", name=record.tty)
             raise
 
-    async def open(self) -> tuple[DaemonClient, CliSessionRecord]:
+    async def open(
+        self, *, select_new: bool = True, hold_talk: bool = False
+    ) -> tuple[DaemonClient, CliSessionRecord]:
         """Start biffd if down, connect as this session, and store it if new."""
         record, is_stored = await self._attach()
         port = await asyncio.to_thread(self._nudge)
@@ -340,6 +354,7 @@ class DaemonCommand:
             identity=ClientIdentity(
                 client="cli",
                 session_id=record.session_id,
+                main_agent_id=record.session_id if hold_talk else "",
                 cwd=self._cwd,
                 user=record.user,
             ),
@@ -347,6 +362,9 @@ class DaemonCommand:
         try:
             if not is_stored:
                 record = await self._store_named(record, client)
+                if select_new:
+                    sel = self._selector
+                    sel.pointer.write(sel.repo_root, record.session_id)
         except BaseException:
             await client.close()
             raise
@@ -389,14 +407,12 @@ class DaemonCommand:
     async def _store_named(
         self, draft: CliSessionRecord, client: DaemonClient
     ) -> CliSessionRecord:
-        """Store *draft* under the tty name biffd claimed for it, and point at it."""
+        """Store *draft* under the tty name biffd claimed for it."""
         status = WireResult.parse(await client.request("status"))
         data = status.data
         name = data.get("tty_name") if isinstance(data, dict) else None
         if status.error or not isinstance(name, str) or name in ("", _PENDING_TTY):
             raise UnreadableReplyError(_NOT_NAMED)
-        sel = self._selector
         record = replace(draft, tty=name)
-        sel.store.create(record)
-        sel.pointer.write(sel.repo_root, record.session_id)
+        self._selector.store.create(record)
         return record

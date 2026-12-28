@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+### Added
+
+- `biff session new --no-default` leaves the CLI default alone. Registered
+  agents can use `biff session allocate --key` with a 32-digit lowercase hex
+  key to recover an automatically named session after a lost reply.
+- `biff session talk`, `talk-read` and `talk-end` let noninteractive clients
+  use talk while they keep a watch attached.
+- Biff for Pi connects as `pi:ttyN`, publishes unread and online session
+  counts to punt-panel, and provides fifteen model tools. `/biff:wake-on`
+  allows new mail to start billed turns. `/biff:wake-off` stops them.
+
+### Changed
+
+- Type `/biff:` in Pi to discover individual commands. Use `/biff:connect`
+  instead of `/biff connect`. The native plugin requires a matching CLI and
+  daemon and a registered `pi` agent.
+
 ## [1.33.1] - 2026-12-27
 
 ### Added

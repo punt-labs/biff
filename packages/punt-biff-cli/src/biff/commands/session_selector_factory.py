@@ -55,6 +55,7 @@ class SessionSelectorFactory:
             store=self._store,
             pointer=self._pointer,
             user=resolved.config.user,
+            kind=resolved.config.kind,
             repo=resolved.config.repo_name,
             # Common root, so a linked worktree and the main checkout share one
             # default session.

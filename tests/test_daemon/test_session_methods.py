@@ -69,6 +69,32 @@ async def test_session_new_creates_a_record_and_prints_the_name(
     }
 
 
+async def test_concurrent_allocation_retries_return_one_session(
+    harness: Harness,
+) -> None:
+    first = await harness.connect("s-first")
+    second = await harness.connect("s-second")
+    token = "1234567890abcdef" * 2
+    a, b = await asyncio.gather(
+        _call(first, "session_new", allocation=token),
+        _call(second, "session_new", allocation=token),
+    )
+    assert not a["error"] and not b["error"]
+    assert a["data"] == b["data"]
+    (record,) = harness.sessions.list()
+    assert record.tty.startswith("tty")
+    assert token not in str(a)
+    assert token not in str(await _call(first, "session_ls"))
+    harness.sessions.rename(record.session_id, "renamed")
+    recovered = await _call(first, "session_new", allocation=token)
+    assert recovered["text"] == "renamed"
+    assert cast("Reply", recovered["data"])["id"] == record.session_id
+    await _call(first, "session_end", ref=record.session_id)
+    refused = await _call(second, "session_new", allocation=token)
+    assert refused["error"] is True
+    assert len(harness.sessions.list()) == 1
+
+
 async def test_session_new_lists_the_new_session_in_who(harness: Harness) -> None:
     kai = await harness.connect("s-kai")
     await _call(kai, "session_new", tty="main")
@@ -85,6 +111,17 @@ async def test_a_taken_session_name_is_an_error_and_creates_nothing(
     assert reply["error"] is True
     assert "already in use" in str(reply["text"])
     assert [r.tty for r in harness.sessions.list()] == ["main"]
+
+
+async def test_scoped_list_skips_a_replaced_checkout(harness: Harness) -> None:
+    kai = await harness.connect("s-kai")
+    await _call(kai, "session_new", tty="foreign")
+    (old,) = harness.sessions.list()
+    foreign = replace(old, session_id="cli-0123456789abcdef", repo="other")
+    harness.sessions.create(foreign)
+    here = await _call(kai, "session_ls", here=True)
+    assert [row["id"] for row in cast("list[Reply]", here["data"])] == [old.session_id]
+    assert len(harness.sessions.list()) == 2
 
 
 async def test_session_ls_prints_the_table_of_this_hosts_sessions(

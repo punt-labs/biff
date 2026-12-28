@@ -56,6 +56,20 @@ def _host(
     )
 
 
+async def test_retry_reclaims_an_unrecorded_reservation(tmp_path: Path) -> None:
+    host = _host(tmp_path)
+    key = "a" * 32
+    original = await host.allocate(key)
+    # Simulate the daemon dying after reserving the name but before storing it.
+    store = host.selector.store
+    path = store.root / original.session_id
+    path.rename(tmp_path / "missing-record")
+    recovered = await host.allocate(key)
+    assert recovered.session_id == original.session_id
+    assert recovered.tty == original.tty
+    assert await host.relay.list_reserved_names("kai") == [original.tty]
+
+
 class TestResolve:
     async def test_auto_creates_then_reuses_via_pointer(self, tmp_path: Path) -> None:
         host = _host(tmp_path)

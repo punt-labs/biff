@@ -15,12 +15,19 @@ class SessionVerbs:
 
     host: SessionHost
 
-    async def new(self, tty: str | None) -> CommandResult:
+    async def new(self, tty: str | None, *, allocation: str = "") -> CommandResult:
         """Create a session and reserve its name; the caller points the repo at it."""
-        record = await self.host.create(tty)
+        if allocation and tty is not None:
+            msg = "an allocation requires an automatic terminal name"
+            raise ValueError(msg)
+        record = (
+            await self.host.allocate(allocation)
+            if allocation
+            else await self.host.create(tty)
+        )
         return CommandResult(text=record.tty, json_data=self._row(record))
 
-    async def ls(self, *, include_ended: bool) -> CommandResult:
+    async def ls(self, *, include_ended: bool, here: bool = False) -> CommandResult:
         """List this user's sessions on this host; *include_ended* adds ended."""
         host = self.host
         rows = [
@@ -28,6 +35,7 @@ class SessionVerbs:
             for r in host.selector.store.list()
             if r.user == host.config.user
             and r.hostname == host.hostname
+            and (not here or r.repo == host.selector.repo)
             and (include_ended or r.state != "ended")
         ]
         if not rows:

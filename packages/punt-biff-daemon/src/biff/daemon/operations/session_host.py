@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import logging
+import re
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -91,8 +94,11 @@ class SessionHost:
             raise ValueError(error)
         if tty is not None:
             CliSessionRecord.require_unaliased(tty)
+        return await self._claim_and_store(self._draft(), tty)
+
+    def _draft(self) -> CliSessionRecord:
         sel = self.selector
-        draft = CliSessionRecord.new(
+        return CliSessionRecord.new(
             tty="pending",
             owner=SessionOwner(
                 user=sel.user,
@@ -102,6 +108,44 @@ class SessionHost:
             ),
             now=datetime.now(UTC),
         )
+
+    async def allocate(self, token: str) -> CliSessionRecord:
+        """Resolve one automatic allocation even if the caller lost the reply."""
+        if not re.fullmatch(r"[0-9a-f]{32}", token):
+            msg = "allocation must contain 32 lowercase hexadecimal digits"
+            raise ValueError(msg)
+        sel = self.selector
+        scope = [sel.user, sel.repo, str(sel.repo_root), self.hostname, token]
+        digest = hashlib.sha256(json.dumps(scope).encode()).hexdigest()
+        session_id = f"cli-{digest[:16]}"
+        async with sel.store.lifecycle(session_id):
+            try:
+                record = sel.store.read(session_id)
+            except FileNotFoundError:
+                draft = replace(
+                    self._draft(), session_id=session_id, allocation_digest=digest
+                )
+                prior = await self._reserved_name(self._key(draft))
+                return await self._claim_and_store(draft, prior)
+            if record.allocation_digest != digest or record.state == "ended":
+                msg = "allocation is unavailable or already ended"
+                raise ValueError(msg)
+            return record
+
+    async def _reserved_name(self, key: str) -> str | None:
+        """Recover an interrupted reservation only by its exact relay owner."""
+        user = self.selector.user
+        for name in await self.relay.list_reserved_names(user):
+            if not re.fullmatch(r"tty[1-9][0-9]*", name):
+                continue
+            if await self.relay.get_tty_reservation_owner(user, name) == key:
+                return name
+        return None
+
+    async def _claim_and_store(
+        self, draft: CliSessionRecord, tty: str | None
+    ) -> CliSessionRecord:
+        sel = self.selector
         key = self._key(draft)
         name = await claim_tty_name(self.relay, sel.user, key, preferred=tty)
         record = replace(draft, tty=name)

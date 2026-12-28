@@ -104,14 +104,16 @@ class SessionMethods:
     @staticmethod
     async def _new(_session: Session, verbs: SessionVerbs, p: Params) -> CommandResult:
         tty = p.text("tty", "")
+        allocation = p.text("allocation", "")
         p.done()
-        return await verbs.new(tty or None)
+        return await verbs.new(tty or None, allocation=allocation)
 
     @staticmethod
     async def _ls(_session: Session, verbs: SessionVerbs, p: Params) -> CommandResult:
         include_ended = p.flag("include_ended", default=False)
+        here = p.flag("here", default=False)
         p.done()
-        return await verbs.ls(include_ended=include_ended)
+        return await verbs.ls(include_ended=include_ended, here=here)
 
     @staticmethod
     async def _use(_session: Session, verbs: SessionVerbs, p: Params) -> CommandResult:
