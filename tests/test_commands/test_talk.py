@@ -1758,7 +1758,8 @@ class TestEveryFirstLineIsAccounted:
         )
         text = (await TalkReadout.take(kai)).text()
         assert (_not_sent("first") if fails else _went("first")) in text
-        assert "bob" not in text
+        notes = text.split("\n")[:-1]  # the last line says who the talk is with now
+        assert "bob" not in "\n".join(notes)
 
     async def test_an_accept_that_outlives_its_talk_tells_them_it_ended(
         self, kai: CliContext, monkeypatch: pytest.MonkeyPatch

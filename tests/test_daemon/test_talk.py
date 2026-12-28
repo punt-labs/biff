@@ -174,12 +174,11 @@ async def test_oversized_talk_batch_advances_only_after_each_display(
             break
     assert len(received) > 1
     data = json.loads("".join(fragments))
-    assert "\n".join(data["lines"]) == "".join(received)
+    shown = "".join(received).removesuffix(f"\nIn a talk with {pair.kai_at}.")
+    assert "\n".join(data["lines"]) == shown
     assert len(data["messages"]) == len(lines)
     assert data["phase"] == "connected"
-    assert "".join(received) == "\n".join(
-        f"{HEADER_PREFIX}{pair.kai_at}: {line}" for line in lines
-    )
+    assert shown == "\n".join(f"{HEADER_PREFIX}{pair.kai_at}: {line}" for line in lines)
     assert _data(await pair.eric.request("talk_read", hold=True))["lines"] == []
 
 
@@ -672,7 +671,7 @@ async def test_an_opening_line_the_accept_could_not_send_goes_with_the_next_read
     assert (await pair.read(pair.eric))["lines"] == []
     assert _waiting(pair) in (await _read_text(pair.kai)).split("\n")  # refused too
     bus.refused_types = set()
-    assert (await _read_text(pair.kai)).split("\n")[-1] == _sent(pair)
+    assert (await _read_text(pair.kai)).split("\n")[-2] == _sent(pair)
     assert (await pair.read(pair.eric))["lines"] == [
         f"{HEADER_PREFIX}{pair.kai_at}: opening line"
     ]
@@ -682,7 +681,7 @@ async def test_an_agent_is_told_its_opening_line_went_once(pair: _Pair) -> None:
     await pair.say(pair.kai, pair.eric_at, "opening line")
     await pair.read(pair.eric)
     await pair.say(pair.eric, pair.kai_at, "")
-    assert (await _read_text(pair.kai)).split("\n")[-1] == _sent(pair)
+    assert (await _read_text(pair.kai)).split("\n")[-2] == _sent(pair)
     assert _sent(pair) not in await _read_text(pair.kai)
     assert (await pair.read(pair.eric))["lines"] == [
         f"{HEADER_PREFIX}{pair.kai_at}: opening line"

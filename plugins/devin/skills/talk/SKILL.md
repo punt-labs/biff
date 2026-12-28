@@ -25,10 +25,11 @@ choice if ambiguous.
   and the complete line as `message`. If not connected, say so and do not
   invite; `invite` starts one. Never substitute durable mail.
 - `cancel` withdraws this session's outgoing invitation. `end` hangs up
-  its active conversation. `talk_end` with `{}` does whichever applies and
-  cannot be undone; a quiet `talk_read` shows neither the phase nor the peer.
-  Call it, then report which one happened and with whom. If that is not what
-  the user named, say so.
+  its active conversation. `talk_end` cannot be undone, so call `talk_read`
+  first: its last line says "Invited <peer>; waiting for them to accept." or
+  "In a talk with <peer>." and nothing when idle. If that state does not match
+  the verb (cancel needs an invitation, end needs a talk) or the named peer,
+  say so without calling `talk_end`. Otherwise call `talk_end` with `{}`.
 
 Return results verbatim. Report denied tools, unsupported relays, failed
 sends and local-only hangups. Do not infer delivery or retry on uncertainty.

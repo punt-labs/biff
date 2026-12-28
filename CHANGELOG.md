@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Added
+
+- `talk_read` text now ends with who the session is in a talk with ("In a talk
+  with eric:tty2.") or has invited ("Invited eric:tty2; waiting for them to
+  accept."). A quiet read used to look the same in every state, so an agent
+  could not tell before `talk_end` whether it would cancel an invitation or
+  hang up a live talk. The Devin `talk` skill reads it before `cancel` and `end`.
+
 ### Removed
 
 - The Devin `talk` and `write` skills no longer ask the user to confirm before

@@ -111,8 +111,10 @@ class DaemonTalkTools:
 
         Returns:
             Invitations, messages, and hangups, or 'No pending talk activity.'.
-            Unsupported relays and unconfirmed mutual-invite accepts are reported
-            in text rather than silently presenting a connected conversation.
+            A last line says who the session is in a talk with, or has invited
+            and is waiting on; an idle session gets no such line. Unsupported
+            relays and unconfirmed mutual-invite accepts are reported in text
+            rather than silently presenting a connected conversation.
 
         Raises:
             ToolError: biffd is not installed, did not start, or refused the call;

@@ -44,7 +44,9 @@ def _agent(reading: TalkReading) -> list[str]:
         reports=reading.reports,
         waiting=reading.waiting,
     )
-    return readout.text().split("\n")[1:]
+    lines = readout.text().split("\n")[1:]
+    # A live talk ends the text with its standing line, which is not a line note.
+    return lines[:-1] if reading.phase != "idle" else lines
 
 
 @pytest.mark.parametrize(
