@@ -1220,7 +1220,7 @@ def test_skills(name: str) -> None:
     if name == "talk":
         for tool in ("talk", "talk_read", "talk_listen", "talk_end"):
             assert f"`{tool}`" in text
-    if name == "wall":
+    if name in ("wall", "talk", "write"):
         assert "confirm" not in text.lower()
 
 
