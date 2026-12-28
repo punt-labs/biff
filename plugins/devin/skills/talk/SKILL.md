@@ -25,7 +25,10 @@ choice if ambiguous.
   and the complete line as `message`. If not connected, say so and do not
   invite; `invite` starts one. Never substitute durable mail.
 - `cancel` withdraws this session's outgoing invitation. `end` hangs up
-  its active conversation. Call `talk_end` with `{}` for either operation.
+  its active conversation. Check `talk_read` first. If the state does not
+  match the verb (cancel needs an outgoing invitation, end needs a
+  connection) or the named peer, say so without calling `talk_end`. Otherwise
+  call `talk_end` with `{}`.
 
 Return results verbatim. Report denied tools, unsupported relays, failed
 sends and local-only hangups. Do not infer delivery or retry on uncertainty.
