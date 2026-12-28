@@ -6,7 +6,7 @@ from dataclasses import dataclass
 
 from biff.daemon.operations.session_host import SessionHost
 from biff.wire.command_result import CommandResult
-from biff.wire.session_record import CliSessionRecord
+from biff.wire.session_record import CliSessionEndedError, CliSessionRecord
 
 
 @dataclass(frozen=True, slots=True)
@@ -20,11 +20,18 @@ class SessionVerbs:
         if allocation and tty is not None:
             msg = "an allocation requires an automatic terminal name"
             raise ValueError(msg)
-        record = (
-            await self.host.allocate(allocation)
-            if allocation
-            else await self.host.create(tty)
-        )
+        try:
+            record = (
+                await self.host.allocate(allocation)
+                if allocation
+                else await self.host.create(tty)
+            )
+        except CliSessionEndedError:
+            return CommandResult(
+                text="This allocation has ended. Use a fresh key for a new session.",
+                json_data={"code": "allocation_ended"},
+                error=True,
+            )
         return CommandResult(text=record.tty, json_data=self._row(record))
 
     async def ls(self, *, include_ended: bool, here: bool = False) -> CommandResult:

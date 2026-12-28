@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import io
+import json
 import logging
 import subprocess
 import sys
@@ -134,6 +135,37 @@ def test_noninteractive_talk_uses_the_invoking_session(
     assert result.exit_code == 0, result.output
     made.assert_called_once_with("pi", "id", None)
     assert daemon.calls == [(method, params)]
+
+
+def test_talk_json_preserves_the_diagnostic_when_accepting_with_a_queued_line() -> None:
+    standing = {"joined": True, "phase": "connected", "peer": "kai:tty2"}
+    text = "Connected to kai:tty2. Opening line pending."
+    daemon = _FakeDaemon(CommandResult(text=text, json_data=standing, error=True))
+    with _patched_daemon(daemon):
+        result = runner.invoke(app, ["--json", "session", "talk", "kai", "hello"])
+    assert result.exit_code == 1
+    assert json.loads(result.stdout) == {**standing, "text": text, "error": True}
+
+
+def test_quiet_page_is_rejected_before_reading_private_mail() -> None:
+    daemon = _FakeDaemon(CommandResult(text="private mail"))
+    with _patched_daemon(daemon):
+        result = runner.invoke(app, ["--quiet", "read", "--page"])
+    assert result.exit_code == 2
+    assert not daemon.calls
+    assert "private mail" not in result.output
+
+
+@pytest.mark.parametrize("more", [0, 2])
+def test_read_page_pairs_rendered_text_with_the_actual_remainder(more: int) -> None:
+    text = "literal 88 more unread; run biff read again"
+    answer = CommandResult(text=text, json_data={"more": more} if more else [])
+    daemon = _FakeDaemon(answer)
+    with _patched_daemon(daemon):
+        result = runner.invoke(app, ["read", "--page"])
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout) == {"text": text, "more": more}
+    assert daemon.calls == [("read", {})]
 
 
 class TestGlobalFlags:

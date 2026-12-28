@@ -92,6 +92,7 @@ async def test_concurrent_allocation_retries_return_one_session(
     await _call(first, "session_end", ref=record.session_id)
     refused = await _call(second, "session_new", allocation=token)
     assert refused["error"] is True
+    assert refused["data"] == {"code": "allocation_ended"}
     assert len(harness.sessions.list()) == 1
 
 

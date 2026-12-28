@@ -8,7 +8,7 @@ import sys
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Protocol, Self, final
+from typing import TYPE_CHECKING, Protocol, Self, cast, final
 
 from biff.client.connection import DaemonClient
 from biff.client.errors import DaemonError
@@ -56,23 +56,44 @@ class Delivery(Protocol):
 class ResultPrinter:
     """Prints a result as text or JSON, flushing so a closed pipe fails here."""
 
-    __slots__ = ("_json", "_quiet")
+    __slots__ = ("_json", "_page", "_quiet")
 
     _json: bool
+    _page: bool
     _quiet: bool
 
-    def __new__(cls, *, json_output: bool, quiet: bool) -> Self:
+    def __new__(cls, *, json_output: bool, quiet: bool, page: bool = False) -> Self:
         """Print JSON when *json_output*, nothing but errors when *quiet*."""
         self = super().__new__(cls)
         self._json = json_output
+        self._page = page
         self._quiet = quiet
         return self
 
+    @staticmethod
+    def _mail_page(result: CommandResult) -> str:
+        payload = result.json_data
+        fields = cast("dict[str, object]", payload) if isinstance(payload, dict) else {}
+        page = {"text": result.text, "more": fields.get("more", 0)}
+        return json.dumps(page, ensure_ascii=False)
+
+    @staticmethod
+    def _json_result(result: CommandResult) -> str:
+        data = result.json_data if result.json_data is not None else result.text
+        if isinstance(data, dict) and "joined" in data:
+            data = {
+                **cast("dict[str, object]", data),
+                "text": result.text,
+                "error": result.error,
+            }
+        return json.dumps(data, indent=2, default=str)
+
     def __call__(self, result: CommandResult) -> None:
         """Print *result* and flush stdout."""
-        if self._json:
-            data = result.json_data if result.json_data is not None else result.text
-            sys.stdout.write(json.dumps(data, indent=2, default=str) + "\n")
+        if self._page and not result.error:
+            sys.stdout.write(self._mail_page(result) + "\n")
+        elif self._json:
+            sys.stdout.write(self._json_result(result) + "\n")
         elif result.error:
             sys.stderr.write(result.text + "\n")
         elif not self._quiet:
@@ -218,7 +239,8 @@ class DaemonCommand:
             ConnectionError: biffd is absent, cannot start, or sent an unreadable reply.
             DaemonError: biffd refused the request.
         """
-        client, _ = await self.open(hold_talk=method == "talk_read")
+        passive = method in ("who", "status") and params.get("passive") is True
+        client, _ = await self.open(hold_talk=method == "talk_read", passive=passive)
         return await self._answer(client, method, params)
 
     async def plan(self, message: str) -> Answer:
@@ -343,7 +365,7 @@ class DaemonCommand:
             raise
 
     async def open(
-        self, *, select_new: bool = True, hold_talk: bool = False
+        self, *, select_new: bool = True, hold_talk: bool = False, passive: bool = False
     ) -> tuple[DaemonClient, CliSessionRecord]:
         """Start biffd if down, connect as this session, and store it if new."""
         record, is_stored = await self._attach()
@@ -353,6 +375,7 @@ class DaemonCommand:
             port=port,
             identity=ClientIdentity(
                 client="cli",
+                passive=True if passive else None,
                 session_id=record.session_id,
                 main_agent_id=record.session_id if hold_talk else "",
                 cwd=self._cwd,

@@ -214,6 +214,7 @@ running `biff read` in a shell checks the selected CLI session.
 | `biff plan "Reviewing the auth fix"` | Tell teammates what you're working on. |
 | `biff write kai:review "Ready?"` | Send mail to a session. |
 | `biff read` | Read new mail. |
+| `biff read --page` | Return message text and the remaining unread count as JSON. |
 | `biff mesg off` | Mute notifications. Use `biff mesg on` to resume. |
 | `biff wall "Release freeze" --duration 2h` | Post an announcement for two hours. |
 | `biff talk kai:review` | Start a live conversation over NATS. |

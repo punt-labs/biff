@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Self, final
+from typing import TYPE_CHECKING, Self, cast, final
 
 from pydantic import JsonValue, TypeAdapter
 from pydantic_core import to_jsonable_python
@@ -105,7 +105,8 @@ class Methods:
             if method in reads:
                 return await reads[method](attachment, Params(method, raw))
             # Passive status checks must not change the activity clock used for routing.
-            if method != "status":
+            passive_who = method == "who" and raw.get("passive") is True
+            if method != "status" and not passive_who:
                 await count_activity(session)
             if method in self._sessions.names:
                 result = await self._sessions.call(session, method, Params(method, raw))
@@ -132,6 +133,7 @@ class Methods:
 
     @staticmethod
     async def _who(ctx: CliContext, p: Params) -> CommandResult:
+        p.flag("passive", default=False)
         p.done()
         return await commands.who(ctx)
 
@@ -173,8 +175,14 @@ class Methods:
         return await commands.tty(ctx, name)
 
     async def _status(self, ctx: CliContext, p: Params) -> CommandResult:
+        passive = p.flag("passive", default=False)
         p.done()
-        return self._annotate_status(await commands.status(ctx))
+        result = self._annotate_status(await commands.status(ctx))
+        if passive:
+            # A shared message can be consumed and replaced between polls.
+            data = cast("dict[str, object]", result.json_data)
+            data["arrival_mark"] = await ctx.relay.inbox_high_water(ctx.session_key)
+        return result
 
 
 async def _unavailable(reader: Attachment, method: str) -> bool:

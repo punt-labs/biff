@@ -117,7 +117,7 @@ class TestRootFlags:
             patch("biff.__main__.ResultPrinter") as printer,
         ):
             runner.invoke(app, ["--quiet", "who"])
-        printer.assert_called_once_with(json_output=False, quiet=True)
+        printer.assert_called_once_with(json_output=False, quiet=True, page=False)
 
     def test_version_flag_prints_and_exits(self) -> None:
         result = runner.invoke(app, ["--version"])

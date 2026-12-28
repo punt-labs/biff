@@ -129,6 +129,7 @@ def _run(
     *,
     user: str | None = None,
     repo: Path | None = None,
+    page: bool = False,
 ) -> None:
     """Run one command as a client of biffd; print its text or JSON.
 
@@ -138,13 +139,15 @@ def _run(
     def make(invocation_user: str | None, session: str | None) -> DaemonCommand:
         return DaemonCommand.for_this_process(user or invocation_user, session, repo)
 
-    _drive(ctx, call, make)
+    _drive(ctx, call, make, page=page)
 
 
 def _drive[C](
     ctx: typer.Context,
     call: Callable[[C], Awaitable[Delivery]],
     make: Callable[[str | None, str | None], C],
+    *,
+    page: bool = False,
 ) -> None:
     """Build the command with *make*, run *call* on it, and print the result."""
     options = GlobalOptions.from_context(ctx)
@@ -153,7 +156,9 @@ def _drive[C](
         try:
             answer = await call(make(options.user, options.session))
             await answer.deliver(
-                ResultPrinter(json_output=options.json_output, quiet=options.quiet)
+                ResultPrinter(
+                    json_output=options.json_output, quiet=options.quiet, page=page
+                )
             )
         except DaemonCommand.FAILURES as exc:
             if options.json_output:
@@ -168,9 +173,15 @@ def _drive[C](
 
 
 @app.command()
-def who(ctx: typer.Context) -> None:
+def who(
+    ctx: typer.Context,
+    *,
+    passive: Annotated[
+        bool, typer.Option("--passive", help="Do not reset idle time.")
+    ] = False,
+) -> None:
     """List active team members and what they're working on."""
-    _run(ctx, lambda d: d.call("who"))
+    _run(ctx, lambda d: d.call("who", passive=True) if passive else d.call("who"))
 
 
 @app.command()
@@ -193,9 +204,17 @@ def write_cmd(
 
 
 @app.command("read")
-def read_cmd(ctx: typer.Context) -> None:
-    """Check inbox for new messages. Marks all as read."""
-    _run(ctx, lambda d: d.call("read"))
+def read_cmd(
+    ctx: typer.Context,
+    *,
+    page: Annotated[
+        bool, typer.Option("--page", help="Return JSON with text and remaining count.")
+    ] = False,
+) -> None:
+    """Read one batch of mail and mark the delivered messages read."""
+    if page and GlobalOptions.from_context(ctx).quiet:
+        raise typer.BadParameter("--page cannot be combined with --quiet")
+    _run(ctx, lambda d: d.call("read"), page=page)
 
 
 @app.command()
@@ -270,9 +289,15 @@ def tty_cmd(
 
 
 @app.command()
-def status(ctx: typer.Context) -> None:
+def status(
+    ctx: typer.Context,
+    *,
+    passive: Annotated[
+        bool, typer.Option("--passive", help="Do not reset idle time.")
+    ] = False,
+) -> None:
     """Show connection state, session info, and pending messages."""
-    _run(ctx, lambda d: d.call("status"))
+    _run(ctx, lambda d: d.call("status", passive=True) if passive else d.call("status"))
 
 
 @app.command()

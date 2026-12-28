@@ -167,6 +167,7 @@ process.exit(result.status || 1);
         if ('method' in event && event.method === 'notify') {
           assert.ok(Value.Check(notify, event))
           if (/^Biff: \d+ unread\. Use \/biff:read\.$/.test(event.message)) continue
+          if (event.message === 'Biff wall updated. Use /biff:wall.') continue
           assert.equal(event.notifyType === 'error', expectError, event.message)
           return event.message
         }

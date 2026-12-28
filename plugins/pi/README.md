@@ -63,10 +63,11 @@ to the model. Reading mail
 marks it read. Panel refreshes never read mail. Installation never enables a
 checkout.
 
-Pilot evidence: Tier 1 (CLI and guidance), with native commands and manual
-delivery. Pi 1.9.0 in RPC mode exchanged addressed mail both ways with a
-second Biff 1.28.1 CLI session on a local relay. Shutdown ended only Pi's
-session. The missing CLI diagnostic is covered by a separate test.
+Pi uses native commands and tools with optional inbox wake (DES-160).
+Background `status --passive` and `who --passive` polls leave idle time and
+mail routing unchanged. The local relay smoke test exercises addressed mail
+and checks that shutdown ends only Pi's session. The missing CLI diagnostic
+is covered by a separate test.
 Cross-harness delivery and published release tiers remain unverified.
 
 ## Session ownership

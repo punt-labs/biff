@@ -127,9 +127,11 @@ class SessionHost:
                 )
                 prior = await self._reserved_name(self._key(draft))
                 return await self._claim_and_store(draft, prior)
-            if record.allocation_digest != digest or record.state == "ended":
-                msg = "allocation is unavailable or already ended"
+            if record.allocation_digest != digest:
+                msg = "allocation is unavailable"
                 raise ValueError(msg)
+            if record.state == "ended":
+                raise record.ended_error()
             return record
 
     async def _reserved_name(self, key: str) -> str | None:

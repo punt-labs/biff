@@ -24,6 +24,7 @@ class ClientIdentity:
     ends: bool = False
     expected_session_key: str | None = None
     current_run_only: Literal[True] | None = None
+    passive: Literal[True] | None = None
 
     def hello(self, mac: str) -> Hello:
         """Return the hello that carries *mac* and these caller facts.
@@ -41,5 +42,6 @@ class ClientIdentity:
             ends=self.ends,
             expected_session_key=self.expected_session_key,
             current_run_only=self.current_run_only,
+            passive=self.passive,
             relay=ClientEnvironment.relay_seed(os.environ).to_wire(),
         )

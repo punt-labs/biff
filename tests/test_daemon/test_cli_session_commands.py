@@ -74,11 +74,19 @@ async def test_unregistered_agent_cannot_open_a_human_session(harness: Harness) 
     assert _pointed_id() is None
 
 
-@pytest.mark.usefixtures("repo")
+@pytest.mark.parametrize("allocate", [False, True])
 @pytest.mark.parametrize("has_default", [False, True])
 async def test_private_session_never_selects_even_its_bootstrap(
-    harness: Harness, monkeypatch: pytest.MonkeyPatch, *, has_default: bool
+    harness: Harness,
+    repo: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    has_default: bool,
+    allocate: bool,
 ) -> None:
+    identities = repo / ".punt-labs" / "ethos" / "identities"
+    identities.mkdir(parents=True)
+    (identities / "pi.yaml").write_text("name: Pi\nhandle: pi\nkind: agent\n")
     if has_default:
         human = await _command(harness).session_new("human")
         await human.deliver(lambda _result: None)
@@ -94,7 +102,11 @@ async def test_private_session_never_selects_even_its_bootstrap(
         run_dir=harness.run_dir,
         nudge=lambda: harness.daemon.port,
     )
-    answer = await agent.session_new("", make_default=False)
+    answer = (
+        await agent.allocate("a" * 32)
+        if allocate
+        else await agent.session_new("", make_default=False)
+    )
     await answer.deliver(lambda _result: None)
     assert not answer.result.error
     (record,) = (row for row in harness.sessions.list() if row.user == "pi")

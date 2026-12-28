@@ -12993,3 +12993,35 @@ The display reserves `Offline` for a lost connection and offers `/biff/status`
 when it cannot verify access. A denied preview shows no cached mailbox data.
 Detailed delivery checks belong in `biff doctor`. We rejected displaying
 transport states, retry schedules and raw permission errors in the sidebar.
+
+## DES-160: Biff owns Pi's agent mailbox, notices and optional wake
+
+**Decision.** Supersedes the Pi portion of DES-139. Pi uses the Biff CLI
+for authentication and commands. The plugin lives in `plugins/pi` and can
+run without Pi Tools or punt-panel. It does not send keystrokes into a REPL.
+A watch stays attached between commands so the daemon does not hang up Talk
+when a command exits. The panel consumes status over Pi's local event bus;
+it neither opens a session nor reads messages.
+
+**Ownership.** Connect requires the registered `pi` agent. The daemon assigns
+a free `ttyN`. The public address can change and never proves ownership.
+The plugin persists a private allocation key before asking for a session.
+The daemon scopes that key to the user, host and repository. A retry after a
+lost reply recovers the same session. Only a definite end permits a new key.
+After confirmation Pi uses the session ID, including for cleanup after a
+rename. Neither the allocation nor its temporary caller selects a default
+for bare CLI commands. Saving and restoring the default was rejected because
+it could overwrite a human's concurrent selection.
+
+**Delivery.** Connection intent belongs to the saved conversation and working
+directory. Wake is a separate, initially off choice for the conversation.
+`/biff:mesg` does not grant or revoke automatic turns. With wake enabled,
+new mail may start a billed turn. The notice carries no message body; Pi
+reads mail explicitly through the tool or command. Recovery retries the
+connection, not a write, a read, or a Talk line whose outcome is uncertain.
+A consuming read checks cancellation before dispatch and preserves the
+reply once started. Talk pages remain held until the CLI prints them.
+
+**Rollout.** The plugin requires matching CLI and daemon support. Keep the
+old bridge disabled when loading the native plugin: two providers would
+register the same tools and could consume mail in different sessions.

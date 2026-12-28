@@ -38,7 +38,7 @@ biffd offers three interfaces, and each one only calls an operation.
 | Events | Notices | The client class, over a WebSocket it opens. `biff watch` is the same interface on the command line: it prints one JSON line per notice |
 
 Pi uses neither `mcp-proxy` nor MCP. Its TypeScript extension runs `biff`
-commands with an explicit session ID (DES-139). It keeps `biff watch` attached
+commands with an explicit session ID (DES-160). It keeps `biff watch` attached
 for notices and to hold Talk open between commands. The CLI handles daemon
 authentication. Pi Tools and a running terminal are not required.
 

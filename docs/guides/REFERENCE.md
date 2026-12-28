@@ -254,6 +254,7 @@ for the exception to this rule.
 | `biff finger kai` | Show what kai is working on |
 | `biff write kai "review the PR"` | Send to Kai's account; use `kai:review` for the `review` session |
 | `biff read` | Check the selected CLI session's mail and shared account mail |
+| `biff read --page` | Read one batch as JSON with the displayed `text` and the remaining unread count `more` |
 | `biff plan "debugging websocket reconnect"` | Set your status (`--clear` removes it) |
 | `biff last kai --count 10` | NATS session history, optionally filtered by user (default 25 entries) |
 | `biff wall "deploy freeze" --duration 2h` | Broadcast to the team |

@@ -11,12 +11,13 @@ import {
   rmdirSync,
   readFileSync,
   readdirSync,
+  statSync,
   renameSync,
   rmSync,
   writeFileSync,
 } from 'node:fs'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { delimiter, isAbsolute, join } from 'node:path'
 import { stripVTControlCharacters, promisify } from 'node:util'
 import type { ExtensionAPI, ExtensionContext } from '@earendil-works/pi-coding-agent'
 import { Type, type Static, type TSchema } from 'typebox'
@@ -104,7 +105,8 @@ function commandArgs(input: string): string[] {
   throw new Error(usage)
 }
 
-class TalkOutcome extends Error {}
+class EndedAllocation extends Error {}
+class CommandRefusal extends Error {}
 class MissingCli extends Error {}
 class UnconfirmedSession extends Error {}
 class OwnerError extends Error {}
@@ -115,19 +117,55 @@ function plain(text: string): string {
     .trim()
 }
 
+// Resolve before setting the child directory. Empty and relative PATH entries
+// must never let a checkout supply biff or an interpreter from its shebang.
+function trustedPath(path: string, directory: boolean): boolean {
+  try {
+    const stat = statSync(path)
+    return (
+      (directory ? stat.isDirectory() : stat.isFile()) &&
+      (stat.uid === 0 || stat.uid === process.getuid?.()) &&
+      (stat.mode & 0o002) === 0 &&
+      (stat.mode & 0o111) !== 0
+    )
+  } catch {
+    return false
+  }
+}
+
+function executable(env: NodeJS.ProcessEnv): string | undefined {
+  for (const dir of (env.PATH ?? '').split(delimiter)) {
+    if (!dir) continue
+    const file = join(dir, 'biff')
+    if (trustedPath(file, false)) return file
+  }
+  return undefined
+}
+
 function environment(): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...process.env, NO_COLOR: '1' }
+  env.PATH = (env.PATH ?? '')
+    .split(delimiter)
+    .filter((dir: string) => isAbsolute(dir) && trustedPath(dir, true))
+    .join(delimiter)
   delete env.BIFF_SESSION
   delete env.CLAUDE_CODE_SESSION_ID
   return env
 }
 
-async function cli(cwd: string, args: string[], signal?: AbortSignal): Promise<string> {
+async function cli(
+  cwd: string,
+  args: string[],
+  signal?: AbortSignal,
+  unconfirmed?: () => void,
+): Promise<string> {
   const env = environment()
   signal?.throwIfAborted()
   try {
     // Allow a full 1 MiB daemon frame plus CLI formatting before ending a read.
-    const { stdout } = await run('biff', ['--user', 'pi', ...args], {
+    const binary = executable(env)
+    if (!binary) throw Object.assign(new Error('Missing Biff executable'), { code: 'ENOENT' })
+    const { stdout } = await run(binary, ['--user', 'pi', ...args], {
       cwd,
       env,
       signal,
@@ -137,6 +175,42 @@ async function cli(cwd: string, args: string[], signal?: AbortSignal): Promise<s
     return stdout
   } catch (error) {
     signal?.throwIfAborted()
+    if (
+      args[2] === 'allocate' &&
+      error instanceof Error &&
+      'code' in error &&
+      error.code === 1 &&
+      'stdout' in error &&
+      typeof error.stdout === 'string' &&
+      /^\s*\{\s*"code"\s*:\s*"allocation_ended"\s*\}\s*$/.test(error.stdout)
+    ) {
+      throw new EndedAllocation('Biff session ended. Retrying with a new allocation.')
+    }
+    // ResultPrinter flushes the batch before waiting for confirmation. Never
+    // retry that read or discard its complete output if the reply is lost.
+    if (
+      unconfirmed &&
+      error instanceof Error &&
+      'stdout' in error &&
+      typeof error.stdout === 'string' &&
+      error.stdout.endsWith('\n') &&
+      !('code' in error && error.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER')
+    ) {
+      unconfirmed()
+      return error.stdout
+    }
+    // A failed opening line can still leave the caller in the requested talk.
+    if (
+      args[4] === 'talk' &&
+      args[2] === '--json' &&
+      error instanceof Error &&
+      'code' in error &&
+      error.code === 1 &&
+      'stdout' in error &&
+      typeof error.stdout === 'string' &&
+      error.stdout
+    )
+      return error.stdout
     // Node's execFile error includes the entire command, potentially private mail.
     if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
       throw new MissingCli(
@@ -144,14 +218,20 @@ async function cli(cwd: string, args: string[], signal?: AbortSignal): Promise<s
       )
     }
     if (
-      args[2] === 'session' &&
-      args[3] === 'talk' &&
       error instanceof Error &&
+      'code' in error &&
+      typeof error.code === 'number' &&
       'stderr' in error &&
       typeof error.stderr === 'string'
     ) {
-      const diagnostic = plain(error.stderr)
-      if (diagnostic.endsWith('do not send it again.')) throw new TalkOutcome(diagnostic)
+      const diagnostic = plain(error.stderr).slice(0, 1024)
+      if (
+        diagnostic &&
+        !/connection (?:failed|refused|lost|closed|reset)|timed out|session (?:\S+ )?(?:has )?ended|daemon (?:unavailable|not running)|cannot connect/i.test(
+          diagnostic,
+        )
+      )
+        throw new CommandRefusal(diagnostic)
     }
     throw new Error('Biff command failed. Check biff doctor and biff session ls before retrying.')
   }
@@ -247,7 +327,7 @@ class Preferences {
         throw error
       }
     } catch {
-      throw new Error('Biff preference not saved. Check ~/.punt-labs/biff/pi and try again.')
+      throw new OwnerError('Biff preference not saved. Check ~/.punt-labs/biff/pi and try again.')
     }
   }
 }
@@ -256,6 +336,7 @@ const statusFields = Type.Object({
   user: Type.Literal('pi'),
   session_key: Type.String(),
   unread: Type.Integer({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER }),
+  arrival_mark: Type.Integer({ minimum: 0 }),
 })
 const rosterFields = Type.Array(
   Type.Object({
@@ -276,14 +357,14 @@ async function mailbox(
   cwd: string,
   id: string,
   signal: AbortSignal,
-  unread: (count: number) => void,
+  unread: (count: number, mark: number) => void,
 ): Promise<Snapshot> {
   const args = ['--json', '--session', id]
-  const status: unknown = JSON.parse(await cli(cwd, [...args, 'status'], signal))
+  const status: unknown = JSON.parse(await cli(cwd, [...args, 'status', '--passive'], signal))
   if (!Value.Check(statusFields, status)) throw new Error('Invalid Biff status')
   signal.throwIfAborted()
-  unread(status.unread)
-  const rows: unknown = JSON.parse(await cli(cwd, [...args, 'who'], signal))
+  unread(status.unread, status.arrival_mark)
+  const rows: unknown = JSON.parse(await cli(cwd, [...args, 'who', '--passive'], signal))
   if (!Value.Check(rosterFields, rows)) throw new Error('Invalid Biff roster')
   const mine = rows.find(
     (row: (typeof rows)[number]) =>
@@ -355,6 +436,7 @@ class Switch {
 
 class Inbox {
   private previous?: number
+  private mark?: number
   private pending = false
   private readonly pi: Host
   private readonly ctx: Context
@@ -384,8 +466,24 @@ class Inbox {
     )
   }
 
-  observe(count: number): void {
-    const increased = this.previous !== undefined && count > this.previous
+  read(raw: string): string {
+    const page: unknown = JSON.parse(raw)
+    if (!Value.Check(Type.Object({ text: Type.String(), more: Type.Integer({ minimum: 0 }) }), page)) {
+      throw new Error('Invalid mail page')
+    }
+    this.pending = false
+    this.previous = page.more
+    this.mark = undefined
+    return plain(page.text)
+  }
+
+  observe(count: number, mark: number): void {
+    if (this.previous === undefined && count > 0)
+      this.ctx.ui.notify(`Biff: ${count} unread. Use /biff:read.`, 'info')
+    const increased =
+      this.previous !== undefined &&
+      (count > this.previous || (count > 0 && this.mark !== undefined && mark > this.mark))
+    this.mark = mark
     this.previous = count
     if (count === 0) this.pending = false
     if (increased) {
@@ -418,6 +516,16 @@ class Inbox {
   }
 }
 
+const watchNotices = new Map([
+  ['talk_invite', 'Talk invitation. Use /biff:talk-read.'],
+  ['talk_accept', 'Talk accepted. Use /biff:talk-read.'],
+  ['talk_line', 'Talk activity. Use /biff:talk-read.'],
+  ['talk_end', 'Talk ended. Use /biff:talk-read for remaining lines.'],
+  ['wall', 'Biff wall updated. Use /biff:wall.'],
+  ['degraded', 'Biff relay unavailable. Retrying.'],
+  ['recovered', 'Biff relay recovered.'],
+])
+
 class Connection {
   private readonly preferences: Preferences
   private readonly ui: Context['ui']
@@ -437,6 +545,7 @@ class Connection {
   private retryWatch?: NodeJS.Timeout
   private watchDelay = 1000
   private listening = false
+  private watchFailure?: string
 
   private stopWatch(): void {
     clearTimeout(this.retryWatch)
@@ -450,12 +559,20 @@ class Connection {
   private watch(): void {
     if (!this.poll || this.stopped || !this.live || !this.id || this.watching) return
     clearTimeout(this.retryWatch)
+    const env = environment()
+    const binary = executable(env)
+    // The status read following watch startup reports a missing CLI and retries.
+    if (!binary) return
     const controller = new AbortController()
     this.watching = controller
-    const child = spawn('biff', ['--user', 'pi', '--session', this.id, 'watch'], {
+    const child = spawn(binary, ['--user', 'pi', '--session', this.id, 'watch'], {
       cwd: this.cwd,
-      env: environment(),
-      stdio: ['ignore', 'pipe', 'ignore'],
+      env,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    })
+    let diagnostic = ''
+    child.stderr.setEncoding('utf8').on('data', (chunk: string): void => {
+      diagnostic = (diagnostic + chunk).slice(-1024)
     })
     const lines = createInterface({ input: child.stdout })
     const deadline = setTimeout((): void => {
@@ -481,8 +598,26 @@ class Connection {
         return
       clearTimeout(deadline)
       this.listening = true
+      if (this.watchFailure) {
+        this.watchFailure = undefined
+        this.ui.notify('Biff listener restored.', 'info')
+      }
       this.watchDelay = 1000
-      if (notice.kind === 'unread') this.refresh()
+      if (notice.kind === 'mail') {
+        // Allow status to finish even under sustained traffic. Only the
+        // optional roster fetch can be interrupted by a newer arrival.
+        if (this.reading && !this.fetchingRoster) {
+          this.refreshQueued = true
+          return
+        }
+        this.reading?.abort()
+        this.reading = undefined
+        this.refresh()
+      } else if (notice.kind === 'unread') this.refresh()
+      else {
+        const message = watchNotices.get(notice.kind)
+        if (message) this.ui.notify(message, notice.kind === 'degraded' ? 'warning' : 'info')
+      }
     })
     child.once('error', (): void => {
       lines.close()
@@ -492,6 +627,14 @@ class Connection {
       if (controller.signal.aborted) return
       this.watching = undefined
       this.listening = false
+      const reason = plain(diagnostic) || 'Listener stopped.'
+      if (reason !== this.watchFailure) this.ui.notify(`Biff listener reconnecting. ${reason}`, 'warning')
+      this.watchFailure = reason
+      if (this.partner)
+        this.ui.notify(
+          'Talk interrupted. Check /biff:talk-read before starting another conversation.',
+          'warning',
+        )
       this.partner = undefined
       this.retryWatch = setTimeout((): void => {
         if (!this.live || this.stopped || !this.desired) return
@@ -515,6 +658,9 @@ class Connection {
     if (this.latest) this.panel?.({ connected: true, ...this.latest, wake: this.inbox.choice })
   }
   private reading?: AbortController
+  private consumingMail = false
+  private fetchingRoster = false
+  private refreshQueued = false
 
   observe(send: (facts: object) => void): void {
     this.panel = send
@@ -528,19 +674,29 @@ class Connection {
       this.reading = undefined
       this.latest = undefined
       if (!this.desired) this.inbox.reset()
-      this.panel?.({ connected: false })
+      this.panel?.(
+        this.desired && this.mailboxFailed ? { connected: true, unavailable: true } : { connected: false },
+      )
       return
     }
-    if (this.reading) return
+    if (this.reading || this.consumingMail) return
     const reading = new AbortController()
     this.reading = reading
+    this.fetchingRoster = false
+    this.refreshQueued = false
     const id = this.id
     let observed = false
-    const unread = (count: number): void => {
+    const unread = (count: number, mark: number): void => {
       if (reading.signal.aborted || id !== this.id) return
       observed = true
       this.mailboxFailed = false
-      this.inbox.observe(count)
+      this.inbox.observe(count, mark)
+      this.fetchingRoster = true
+      if (this.refreshQueued) {
+        reading.abort()
+        this.reading = undefined
+        this.refresh()
+      }
     }
     const finish = (snapshot?: Snapshot): void => {
       if (reading.signal.aborted || id !== this.id) return
@@ -587,7 +743,9 @@ class Connection {
         throw error
       }
       if (this.stopped || !this.desired || this.live) return ''
-      return this.ensureConnected()
+      const previous = this.id
+      const message = await this.ensureConnected()
+      return previous === this.id ? '' : message
     }).then(
       (message: string): void => {
         if (message) this.ui.notify(message, 'info')
@@ -649,7 +807,7 @@ class Connection {
         this.id = await this.preferences.exclusive(async (): Promise<string> => {
           if (!this.allocation) {
             const abandoned = this.preferences.abandoned()
-            if (abandoned?.startsWith('pending-')) this.allocation = abandoned.slice(8)
+            if (abandoned?.startsWith('pending-')) return this.connect(abandoned.slice(8))
             else if (abandoned && (await this.listed(abandoned))) {
               await cli(this.cwd, ['--session', abandoned, 'session', 'end', abandoned])
             }
@@ -667,7 +825,6 @@ class Connection {
           this.reading = undefined
           this.latest = undefined
           this.inbox.reset()
-          this.id = undefined
           this.id = await this.connect()
         }
       }
@@ -722,12 +879,20 @@ class Connection {
     )
   }
 
-  private async connect(): Promise<string> {
-    // Save the private request key before the CLI can create a public tty.
-    this.allocation ??= randomUUID().replaceAll('-', '')
-    this.preferences.owner(process.pid, `pending-${this.allocation}`)
+  private claim(key: string = randomUUID().replaceAll('-', '')): string {
+    // A failed write grants no right to skip the next owner check or release
+    // another process's receipt on shutdown.
+    this.preferences.owner(process.pid, `pending-${key}`)
+    this.allocation = key
+    return key
+  }
+
+  private async connect(key: string | undefined = this.allocation): Promise<string> {
+    const claimed = this.claim(key)
+    // Only the durable pending receipt supersedes our previous session ID.
+    this.id = undefined
     try {
-      const raw = await cli(this.cwd, ['--json', 'session', 'allocate', '--key', this.allocation])
+      const raw = await cli(this.cwd, ['--json', 'session', 'allocate', '--key', claimed])
       const record: unknown = JSON.parse(raw)
       if (
         typeof record !== 'object' ||
@@ -750,6 +915,11 @@ class Connection {
       return record.id
     } catch (error) {
       if (error instanceof MissingCli) throw error
+      if (error instanceof EndedAllocation) {
+        this.uncertain = false
+        this.claim()
+        throw error
+      }
       // A failed process or malformed reply can follow successful creation.
       // Reconcile only by the saved key, never a public name.
       this.uncertain = true
@@ -779,9 +949,32 @@ class Connection {
     return result
   }
 
+  private talkResult(output: string): string {
+    const reply: unknown = JSON.parse(output)
+    if (
+      !Value.Check(
+        Type.Object({
+          joined: Type.Boolean(),
+          phase: Type.Union([Type.Literal('connected'), Type.Literal('inviting'), Type.Literal('idle')]),
+          peer: Type.String(),
+          text: Type.String(),
+          error: Type.Boolean(),
+        }),
+        reply,
+      )
+    )
+      throw new Error('Invalid Talk response')
+    if (reply.joined && reply.phase !== 'idle' && reply.peer) this.partner = reply.peer
+    const text = plain(reply.text)
+    if (reply.error) throw new CommandRefusal(text)
+    return text
+  }
+
   private route(args: string[]): string[] {
     const [verb, value, opening] = args
-    if (verb === 'talk' && value) return ['session', 'talk', '--', value, ...(opening ? [opening] : [])]
+    if (verb === 'read') return ['read', '--page']
+    if (verb === 'talk' && value)
+      return ['--json', 'session', 'talk', '--', value, ...(opening ? [opening] : [])]
     if (verb === 'talk-read' || verb === 'talk-end') return ['session', verb]
     if (verb !== 'talk-send') return args
     if (!value || value.trim().toLowerCase() === 'end') throw new Error('Use /biff:talk-end to hang up.')
@@ -839,12 +1032,29 @@ class Connection {
       return `Talk timestamps ${this.inbox.timestamps.choice}.`
     }
     const routed = this.route(args)
-    if (routed[0] === 'session' && this.poll && !this.listening)
+    if ((routed[0] === 'session' || args[0] === 'talk') && this.poll && !this.listening)
       throw new Error('Biff talk is reconnecting. Wait for the listener before trying again.')
     signal?.throwIfAborted()
+    if (args[0] === 'read') {
+      this.consumingMail = true
+      this.reading?.abort()
+      this.reading = undefined
+    }
     try {
-      const result = plain(await cli(this.cwd, ['--session', this.id, ...routed], signal))
-      if (args[0] === 'talk') this.partner = args[1]
+      // Once started, a consuming CLI can confirm a batch before the process
+      // exits. Cancel before dispatch, never between confirmation and delivery.
+      const consuming = args[0] === 'read' || args[0] === 'talk-read'
+      const output = await cli(
+        this.cwd,
+        ['--session', this.id, ...routed],
+        consuming ? undefined : signal,
+        consuming
+          ? (): void =>
+              this.ui.notify('Biff read confirmation uncertain. These messages may appear again.', 'warning')
+          : undefined,
+      )
+      if (args[0] === 'talk') return this.talkResult(output)
+      const result = args[0] === 'read' ? this.inbox.read(output) : plain(output)
       if (args[0] === 'talk-end') this.partner = undefined
       if (args[0] === 'talk-read' && this.inbox.timestamps.choice === 'on') {
         const time = new Date().toTimeString().slice(0, 5)
@@ -853,18 +1063,17 @@ class Connection {
           .map((line: string) => `[${time}] ${line}`)
           .join('\n')
       }
-      // A successful read can leave another page. Establish the new baseline
-      // from status rather than billing a turn for the unread remainder.
-      if (args[0] === 'read') this.inbox.reset()
-      if ((this.panel || this.poll) && (args[0] === 'read' || args[0] === 'tty' || args[0] === 'mesg')) {
+      if ((this.panel || this.poll) && (args[0] === 'tty' || args[0] === 'mesg')) {
         this.reading?.abort()
         this.reading = undefined
         this.refresh()
       }
-      return args[0] === 'status' ? `Biff on; connected: ${this.id}\n${result}` : result
+      if (args[0] !== 'status') return result
+      const listener = this.poll ? `; listener ${this.listening ? 'ready' : 'reconnecting'}` : ''
+      return `Biff on; connected: ${this.id}${listener}\n${result}`
     } catch (error) {
       signal?.throwIfAborted()
-      if (error instanceof TalkOutcome) throw error
+      if (error instanceof CommandRefusal) throw error
       // A refused command is not a hangup. Preserve the attachment while
       // checking the session, or the daemon will end an active talk.
       this.live = false
@@ -873,6 +1082,11 @@ class Connection {
       throw new Error('Biff command failed; retrying connection only. Check delivery before resending.', {
         cause: error,
       })
+    } finally {
+      if (this.consumingMail) {
+        this.consumingMail = false
+        if (this.panel || this.poll) this.refresh()
+      }
     }
   }
 }

@@ -1792,11 +1792,11 @@
     "avg_lcom": 0.0
   },
   "packages/punt-biff-daemon/src/biff/daemon/operations/sessions.py": {
-    "efferent_coupling": 9.0,
+    "efferent_coupling": 10.0,
     "public_names": 3.0,
     "circular_imports": 0.0,
-    "max_lcom": 0.652,
-    "avg_lcom": 0.472
+    "max_lcom": 0.557,
+    "avg_lcom": 0.333
   },
   "packages/punt-biff-daemon/src/biff/daemon/operations/spill.py": {
     "efferent_coupling": 6.0,

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import {
+  chmodSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -128,12 +129,16 @@ await test('model tools use the same private session without parsing message tex
   const a = session('tools')
   const examples: [string, object, string[]][] = [
     ['who', {}, ['who']],
-    ['talk_start', { to: 'kai:tty2', opening: 'hello' }, ['session', 'talk', '--', 'kai:tty2', 'hello']],
+    [
+      'talk_start',
+      { to: 'kai:tty2', opening: 'hello' },
+      ['--json', 'session', 'talk', '--', 'kai:tty2', 'hello'],
+    ],
     ['talk_read', {}, ['session', 'talk-read']],
     ['talk_send', { message: '--hello' }, ['session', 'talk', '--line', '--', 'kai:tty2', '--hello']],
     ['talk_end', {}, ['session', 'talk-end']],
     ['status', {}, ['status']],
-    ['read', {}, ['read']],
+    ['read', {}, ['read', '--page']],
     ['finger', { user: 'kai:tty2' }, ['finger', '--', 'kai:tty2']],
     ['write', { to: 'kai', message: '--help; echo hello' }, ['write', '--', 'kai', '--help; echo hello']],
     ['last', { user: '123', count: 3 }, ['last', '--count', '3', '--', '123']],
@@ -202,6 +207,32 @@ await test('timestamps apply to talk only and survive a reload in either directi
   await c.shutdown()
 })
 
+await test('accept with queued opening keeps the resolved peer even after another invite is refused', async (t: TestContext) => {
+  const f = host(t)
+  const a = f.session('queued')
+  try {
+    await a.command('connect')
+    await assert.rejects(a.tool('biff_talk_start', { to: 'kai', opening: 'pending' }), /Opening line pending/)
+    await assert.rejects(a.tool('biff_talk_start', { to: 'alex', opening: 'busy' }), /Already in a talk/)
+    await a.command('talk-send next')
+    assert.deepEqual(f.calls().at(-1)?.slice(2), ['session', 'talk', '--line', '--', 'kai:tty2', 'next'])
+  } finally {
+    await a.shutdown()
+  }
+})
+
+await test('an unreadable Talk result never replays the invitation', async (t: TestContext) => {
+  const f = host(t)
+  const a = f.session('bad-talk')
+  try {
+    await a.command('connect')
+    await assert.rejects(a.tool('biff_talk_start', { to: 'kai', opening: 'malformed' }), /Check delivery/)
+    assert.equal(f.calls().filter((args: string[]) => args.includes('talk')).length, 1)
+  } finally {
+    await a.shutdown()
+  }
+})
+
 await test('talk cannot send into another conversation or invite after hangup', async (t: TestContext) => {
   const { session, calls, notices } = host(t)
   const a = session('a'),
@@ -209,7 +240,7 @@ await test('talk cannot send into another conversation or invite after hangup', 
   await a.command('connect')
   await b.command('connect')
   await a.command('talk kai:tty2 hello there')
-  assert.deepEqual(calls().at(-1)?.slice(2), ['session', 'talk', '--', 'kai:tty2', 'hello there'])
+  assert.deepEqual(calls().at(-1)?.slice(2), ['--json', 'session', 'talk', '--', 'kai:tty2', 'hello there'])
   await b.command('talk-send private')
   assert.equal(notices.at(-1)?.severity, 'error')
   await assert.rejects(a.tool('biff_talk_end', {}, AbortSignal.abort()), /abort/i)
@@ -283,11 +314,120 @@ await test('a panel requests facts for its own session without exposing mail or 
   await session.command('read')
   await waitFor(5)
   assert.deepEqual(facts.at(-1), facts[0])
+  await session.command('tty desk')
+  await waitFor(6)
+  await session.command('mesg y')
+  await waitFor(7)
   refresh({ session: 'alpha' })
   await session.command('disconnect')
   assert.deepEqual(facts.at(-1), { session: 'alpha', connected: false })
   await session.shutdown()
   assert.equal(listeners.size, 0)
+})
+
+await test('watch reports waiting mail, Talk, wall and relay state without consuming or waking', async (t: TestContext) => {
+  const sent: unknown[] = []
+  const f = host(t, undefined, { sent, idle: () => true })
+  writeFileSync(join(f.cwd, 'watch-mode'), 'ready')
+  const a = f.session('notices')
+  try {
+    await a.command('wake-on')
+    await a.command('connect')
+    const expectNotice = async (pattern: RegExp): Promise<void> => {
+      const found = () => f.notices.some((n: Notice) => pattern.test(n.message))
+      for (let i = 0; i < 100 && !found(); i++) await delay(25)
+      assert.ok(found(), String(pattern))
+    }
+    await expectNotice(/3 unread/)
+    for (const [kind, pattern] of [
+      ['talk_invite', /Talk invitation/],
+      ['talk_accept', /Talk accepted/],
+      ['talk_line', /Talk activity/],
+      ['talk_end', /Talk ended/],
+      ['wall', /biff:wall/],
+      ['degraded', /relay unavailable/],
+      ['recovered', /relay recovered/],
+    ] as const) {
+      writeFileSync(join(f.cwd, 'next'), kind)
+      renameSync(join(f.cwd, 'next'), join(f.cwd, 'push'))
+      await expectNotice(pattern)
+    }
+    assert.equal(sent.length, 0)
+    assert.ok(!f.calls().some((args: string[]) => args.includes('read') || args.includes('talk-read')))
+  } finally {
+    await a.shutdown()
+  }
+})
+
+await test('mail bursts do not starve a slow status request', async (t: TestContext) => {
+  const sent: unknown[] = []
+  const f = host(t, undefined, { sent, idle: () => true })
+  const a = f.session('burst')
+  const hold = join(f.cwd, 'hold-status')
+  const wait = async (probe: () => boolean): Promise<void> => {
+    for (let i = 0; i < 150 && !probe(); i++) await delay(25)
+    assert.ok(probe())
+  }
+  const status = (): number => f.calls().filter((args: string[]) => args[3] === 'status').length
+  try {
+    writeFileSync(join(f.cwd, 'watch-mode'), 'ready')
+    await a.command('connect')
+    await a.command('wake-on')
+    await wait(() => f.calls().some((args: string[]) => args[3] === 'who'))
+    writeFileSync(hold, '')
+    const before = status()
+    writeFileSync(join(f.cwd, 'count'), '4')
+    for (let i = 0; i < 3; i++) {
+      writeFileSync(join(f.cwd, 'push'), 'mail')
+      await wait(() => !readdirSync(f.cwd).includes('push'))
+      await wait(() => status() > before)
+    }
+    await delay(300)
+    assert.equal(status(), before + 1)
+    rmSync(hold)
+    await wait(() => sent.length === 1)
+    await wait(() => status() === before + 2)
+  } finally {
+    rmSync(hold, { force: true })
+    await a.shutdown()
+  }
+})
+
+await test('a mail push wakes once without a poll even when a roster read is pending', async (t: TestContext) => {
+  const sent: unknown[] = []
+  const f = host(t, undefined, { sent, idle: () => true })
+  t.mock.timers.enable({ apis: ['setInterval'] })
+  writeFileSync(join(f.cwd, 'watch-mode'), 'ready')
+  writeFileSync(join(f.cwd, 'hold-roster'), '')
+  const a = f.session('push')
+  try {
+    await a.command('wake-on')
+    await a.command('connect')
+    const waitFor = async (probe: () => boolean): Promise<void> => {
+      for (let i = 0; i < 120 && !probe(); i++) await delay(30)
+      assert.ok(probe())
+    }
+    await waitFor(() => f.calls().some((args: string[]) => args[3] === 'who'))
+    assert.deepEqual(
+      f
+        .calls()
+        .filter((args: string[]) => args[1] === '--session')
+        .map((args: string[]) => args.slice(3)),
+      [
+        ['status', '--passive'],
+        ['who', '--passive'],
+      ],
+    )
+    writeFileSync(join(f.cwd, 'count'), '4')
+    writeFileSync(join(f.cwd, 'push'), 'mail')
+    await waitFor(() => readdirSync(f.cwd).includes('pushed'))
+    rmSync(join(f.cwd, 'hold-roster'))
+    await waitFor(() => sent.length > 0)
+    assert.equal(sent.length, 1)
+    assert.ok(!f.calls().some((args: string[]) => args[2] === 'read'))
+  } finally {
+    await a.shutdown()
+  }
 })
 
 await test('wake is opt-in per conversation, survives reload and never replays a count', async (t: TestContext) => {
@@ -313,8 +453,6 @@ await test('wake is opt-in per conversation, survives reload and never replays a
   t.mock.timers.enable({ apis: ['setInterval'] })
   writeFileSync(join(f.cwd, 'watch-mode'), 'ready')
   const a = f.session('alpha')
-  t.mock.timers.tick(15000)
-  await a.command('connect')
   async function observe(n: number): Promise<void> {
     writeFileSync(join(f.cwd, 'count'), String(n))
     const before = counts.length
@@ -323,88 +461,165 @@ await test('wake is opt-in per conversation, survives reload and never replays a
     for (let i = 0; i < 120 && counts.length === before; i++) await delay(50)
     assert.ok(counts.length > before)
   }
-  await observe(3)
-  await observe(4)
-  assert.deepEqual(sent, [])
-  await a.command('wake-on')
-  await observe(4)
-  assert.equal(sent.length, 0)
-  await observe(5)
-  assert.equal(sent.length, 1)
-  assert.doesNotMatch(JSON.stringify(sent), /private/)
-  idle = false
-  await observe(6)
-  const id = required(f.calls().find((args: string[]) => args[2] === 'watch')?.[1])
-  writeFileSync(join(f.cwd, 'sessions'), JSON.stringify([{ id, user: 'pi', state: 'live' }]))
-  writeFileSync(join(f.cwd, 'fail'), '')
-  await a.command('plan rejected')
-  rmSync(join(f.cwd, 'fail'))
-  idle = true
-  await a.command('retry')
-  await observe(6)
-  assert.equal(sent.length, 2)
-  idle = false
-  await observe(7)
-  await a.command('wake-off')
-  idle = true
-  await observe(7)
-  assert.equal(sent.length, 2)
-  await a.command('wake')
-  await a.shutdown()
+  try {
+    t.mock.timers.tick(15000)
+    await a.command('connect')
+    await observe(3)
+    await observe(4)
+    assert.deepEqual(sent, [])
+    await a.command('wake-on')
+    await observe(4)
+    assert.equal(sent.length, 0)
+    await observe(5)
+    assert.equal(sent.length, 1)
+    assert.deepEqual(sent, [
+      {
+        customType: 'biff-inbox',
+        content: 'Biff inbox update. Call biff_read to retrieve new mail.',
+        display: true,
+        details: {},
+      },
+    ])
+    assert.ok(!f.calls().some((args: string[]) => args.includes('read')))
+    idle = false
+    await observe(6)
+    const id = required(f.calls().find((args: string[]) => args[2] === 'watch')?.[1])
+    writeFileSync(join(f.cwd, 'sessions'), JSON.stringify([{ id, user: 'pi', state: 'live' }]))
+    writeFileSync(join(f.cwd, 'fail'), '')
+    await a.command('plan rejected')
+    rmSync(join(f.cwd, 'fail'))
+    idle = true
+    await a.command('retry')
+    await observe(6)
+    assert.equal(sent.length, 2)
+    idle = false
+    await observe(7)
+    await a.command('wake-off')
+    idle = true
+    await observe(7)
+    assert.equal(sent.length, 2)
+    await a.command('wake')
+  } finally {
+    await a.shutdown()
+  }
   const b = f.session('beta')
   await b.command('wake-off')
   await b.shutdown()
   const resumed = f.session('alpha')
-  await resumed.who()
-  await observe(7)
-  await observe(8)
-  assert.equal(sent.length, 3)
-  await resumed.command('wake-off')
-  await resumed.shutdown()
+  try {
+    await resumed.who()
+    await observe(7)
+    await observe(8)
+    assert.equal(sent.length, 3)
+    await resumed.command('wake-off')
+  } finally {
+    await resumed.shutdown()
+  }
 })
 
-await test('watch and status losing the CLI after allocation recheck the old ID before reconnecting', async (t: TestContext) => {
-  let available: Listener | undefined
-  let unavailable = false
-  const f = host(
-    t,
-    {
-      on(name: string, listener: Listener): () => void {
-        if (name === 'punt-panel:ready') available = listener
-        return () => {
-          available = undefined
-        }
-      },
-      emit(_name: string, data: unknown): void {
-        if (data && typeof data === 'object' && 'unavailable' in data) unavailable = true
-      },
-    },
-    { sent: [], idle: () => true },
-  )
-  symlinkSync(process.execPath, join(f.cwd, 'node'))
-  process.env.PATH = f.cwd
-  const cli = join(f.cwd, 'biff')
-  const missing = join(f.cwd, 'vanish')
-  writeFileSync(missing, '')
-  t.mock.timers.enable({ apis: ['setTimeout'] })
-  const a = f.session('watch-error')
+await test('the checkout cannot supply the CLI or the watch through a relative PATH entry', async (t: TestContext) => {
+  const f = host(t, undefined, { sent: [], idle: () => true })
+  const bin = join(f.cwd, 'local-bin')
+  mkdirSync(bin)
+  writeFileSync(join(bin, 'biff'), '#!/bin/sh\necho wrong >> intercepted\nexit 1\n', { mode: 0o700 })
+  process.env.PATH = `local-bin::${required(process.env.PATH)}`
+  writeFileSync(join(f.cwd, 'watch-mode'), 'ready')
+  const a = f.session('trusted-path')
   try {
     await a.command('connect')
-    required(available)({ session: 'watch-error' })
-    for (let i = 0; i < 100 && !unavailable; i++) await delay(25)
-    assert.ok(unavailable)
-    await a.command('status')
-    assert.match(required(f.notices.at(-1)).message, /reconnecting/)
-    rmSync(missing)
-    renameSync(`${cli}.hidden`, cli)
-    writeFileSync(join(f.cwd, 'watch-mode'), 'ready')
-    t.mock.timers.tick(1000)
+    assert.ok(!readdirSync(f.cwd).includes('intercepted'))
     await a.who()
-    const requests = f.calls().filter((args: string[]) => args[1] === 'session')
-    assert.deepEqual(
-      requests.map((args: string[]) => args[2]),
-      ['allocate', 'ls', 'allocate'],
+    for (let i = 0; i < 100 && !f.calls().some((args: string[]) => args[2] === 'watch'); i++) await delay(25)
+    assert.ok(f.calls().some((args: string[]) => args[2] === 'watch'))
+    assert.ok(!readdirSync(f.cwd).includes('intercepted'))
+  } finally {
+    await a.shutdown()
+  }
+})
+
+for (const mode of ['missing', 'broken interpreter']) {
+  await test(`watch and status losing the CLI after allocation recheck the old ID before reconnecting: ${mode}`, async (t: TestContext) => {
+    let available: Listener | undefined
+    let unavailable = false
+    const f = host(
+      t,
+      {
+        on(name: string, listener: Listener): () => void {
+          if (name === 'punt-panel:ready') available = listener
+          return () => {
+            available = undefined
+          }
+        },
+        emit(_name: string, data: unknown): void {
+          if (data && typeof data === 'object' && 'unavailable' in data) unavailable = true
+        },
+      },
+      { sent: [], idle: () => true },
     )
+    symlinkSync(process.execPath, join(f.cwd, 'node'))
+    process.env.PATH = f.cwd
+    const cli = join(f.cwd, 'biff')
+    const missing = join(f.cwd, 'vanish')
+    writeFileSync(missing, mode)
+    t.mock.timers.enable({ apis: ['setTimeout'] })
+    const a = f.session('watch-error')
+    try {
+      await a.command('connect')
+      required(available)({ session: 'watch-error' })
+      for (let i = 0; i < 100 && !unavailable; i++) await delay(25)
+      assert.ok(unavailable)
+      await a.command('status')
+      assert.match(required(f.notices.at(-1)).message, /reconnecting/)
+      rmSync(missing)
+      renameSync(`${cli}.hidden`, cli)
+      writeFileSync(join(f.cwd, 'watch-mode'), 'ready')
+      t.mock.timers.tick(1000)
+      await a.who()
+      const requests = f.calls().filter((args: string[]) => args[1] === 'session')
+      assert.deepEqual(
+        requests.map((args: string[]) => args[2]),
+        ['allocate', 'ls', 'allocate'],
+      )
+    } finally {
+      await a.shutdown()
+    }
+  })
+}
+
+await test('listener failure warns once, reports lost Talk and recovers without repeated Connected notices', async (t: TestContext) => {
+  const f = host(t, undefined, { sent: [], idle: () => true })
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  writeFileSync(join(f.cwd, 'watch-mode'), 'ready')
+  const a = f.session('watch-loss')
+  const wait = async (probe: () => boolean): Promise<void> => {
+    for (let i = 0; i < 120 && !probe(); i++) await delay(25)
+    assert.ok(probe())
+  }
+  const notices = (text: string): number => f.notices.filter((n: Notice) => n.message.includes(text)).length
+  const watchers = (): number => f.calls().filter((args: string[]) => args[2] === 'watch').length
+  try {
+    await a.command('connect')
+    writeFileSync(
+      join(f.cwd, 'sessions'),
+      JSON.stringify([{ id: 'cli-0000000000000001', user: 'pi', state: 'live' }]),
+    )
+    await wait(() => watchers() === 1 && notices('3 unread') === 1)
+    await a.command('talk kai:tty2')
+    writeFileSync(join(f.cwd, 'watch-error'), '')
+    await wait(() => notices('Subscription refused') > 0)
+    assert.equal(notices('Talk interrupted'), 1)
+    await a.command('status')
+    assert.match(required(f.notices.at(-1)).message, /listener reconnecting/)
+    t.mock.timers.tick(1000)
+    await wait(() => watchers() === 2)
+    await delay(250)
+    rmSync(join(f.cwd, 'watch-error'))
+    t.mock.timers.tick(2000)
+    await wait(() => notices('listener restored') === 1)
+    assert.equal(notices('Subscription refused'), 1)
+    assert.equal(notices('Connected:'), 1)
+    await a.command('status')
+    assert.match(required(f.notices.at(-1)).message, /listener ready/)
   } finally {
     await a.shutdown()
   }
@@ -546,13 +761,25 @@ const args = process.argv.slice(2);
 if (args.shift() !== '--user' || args.shift() !== 'pi') process.exit(2);
 fs.appendFileSync('log', JSON.stringify(args) + '\\n');
 if(args[2]==='watch' && fs.existsSync('watch-mode')) {
+  function checkListener(){
+    if(fs.existsSync('watch-error')){console.error('\\x1b[31mSubscription refused\\x1b[0m');process.exit(1)}
+  }
+  checkListener();
   if(fs.readFileSync('watch-mode','utf8')==='ready') console.log(JSON.stringify({kind:'unread',data:{count:3}}));
   else {console.log('malformed'); console.log('null');}
-  setInterval(()=>{},1000);
+  setInterval(()=>{
+    checkListener();
+    if(!fs.existsSync('push'))return;
+    fs.renameSync('push','pushed');
+    const kind=fs.readFileSync('pushed','utf8');
+    console.log(JSON.stringify({seq:1,kind,data:{count:4,mark:1}}));
+  },30);
   await new Promise(()=>{});
 }
 if (args[0] === '--json' && args[1] === '--session') {
-  const report = {user:'pi',session_key:'pi:one',tty_name:'dev',unread:fs.existsSync('count') ? Number(fs.readFileSync('count','utf8')) : 3,wall:'private'};
+  if(args[3]==='status')while(fs.existsSync('hold-status'))await new Promise(resolve=>setTimeout(resolve,25));
+  if(args[3]==='who')while(fs.existsSync('hold-roster'))await new Promise(resolve=>setTimeout(resolve,25));
+  const report = {user:'pi',arrival_mark:fs.existsSync('mark')?Number(fs.readFileSync('mark','utf8')):0,session_key:'pi:one',tty_name:'dev',unread:fs.existsSync('count') ? Number(fs.readFileSync('count','utf8')) : 3,wall:'private'};
   const roster = [{user:'alex',tty:'two',tty_name:'dev',biff_enabled:true,repo:'other'},
     {user:'pi',tty:'one',tty_name:'dev',repo:'demo',biff_enabled:false,plan:'private'}];
   const fault=fs.existsSync('fault') ? fs.readFileSync('fault','utf8') : '';
@@ -560,21 +787,49 @@ if (args[0] === '--json' && args[1] === '--session') {
   console.log(JSON.stringify(args[3] === 'status' ? (fault==='status'?{}:report) : (fault==='roster'?{}:roster)));
   process.exit(0);
 }
+if (args[2] === 'allocate' && fs.existsSync('ended')) {
+  console.log(JSON.stringify({code:'allocation_ended'}));
+  process.exit(1);
+}
 if (args[2] === 'allocate' && fs.existsSync('lost')) {
   fs.appendFileSync('created', (args[4] ?? 'automatic') + '\\n');
   process.exit(1);
 }
+if(args[2]==='--json' && args[4]==='talk') {
+ if(args.includes('malformed')) {console.log('{}');process.exit(0)}
+ const pending=args.includes('pending'), busy=args.includes('busy');
+ console.log(JSON.stringify({joined:!busy,peer:busy?'other:tty2':'kai:tty2',phase:pending||busy?'connected':'inviting',error:pending||busy,text:pending?'Opening line pending':busy?'Already in a talk':'Invite sent'}));
+ process.exit(pending||busy?1:0);
+}
 if (args.includes('refused-line')) { console.error('Your line remains queued; do not send it again.'); process.exit(1) }
+if (fs.existsSync('diagnostic')) { console.error(fs.readFileSync('diagnostic','utf8')); process.exit(1) }
 if (fs.existsSync('fail')) process.exit(1);
 if (args[2] === 'ls') {
   console.log(fs.existsSync('sessions') ? fs.readFileSync('sessions','utf8') : '[]');
   process.exit(0);
 }
-if (args[2] === 'read' && fs.existsSync('large')) console.log('x'.repeat(300000));
+if(fs.existsSync('lost-ack') && (args.includes('read')||args.includes('talk-read'))) {
+ console.log(args.includes('read')?JSON.stringify({text:'printed batch',more:0}):'printed batch');
+ console.error('biffd HTTP connection failed');process.exit(1);
+}
+if(fs.existsSync('defer-exit') && (args.includes('read')||args.includes('talk-read'))) {
+  console.log(args.includes('--page') ? JSON.stringify({text:'confirmed line',more:0}) : 'confirmed line');
+  fs.writeFileSync('delivered','');
+  while(fs.existsSync('defer-exit'))await new Promise(resolve=>setTimeout(resolve,20));
+  process.exit(0);
+}
+if(args[2]==='read' && args.includes('--page')) {
+  const more=fs.existsSync('more')?Number(fs.readFileSync('more','utf8')):0;
+  if(fs.existsSync('after-read')) fs.copyFileSync('after-read','count');
+  console.log(JSON.stringify({text:fs.existsSync('large')?'x'.repeat(300000):'data',more}));
+} else if (args[2] === 'read' && fs.existsSync('large')) console.log('x'.repeat(300000));
 else if (args[0] === '--json' && !fs.existsSync('invalid')) {
   const n = fs.readFileSync('log','utf8').trim().split('\\n').length;
   const user = fs.existsSync('foreign') ? 'someone-else' : 'pi';
-  if(fs.existsSync('vanish'))fs.renameSync('biff','biff.hidden');
+  if(fs.existsSync('vanish')) {
+    fs.renameSync('biff','biff.hidden');
+    if(fs.readFileSync('vanish','utf8')==='broken interpreter')fs.writeFileSync('biff','#!/missing/biff-test-python\\n',{mode:0o700});
+  }
   const state = fs.existsSync('dormant') ? 'dormant' : 'live';
   console.log(JSON.stringify({id:'cli-'+String(n).padStart(16,'0'),state,user,name:'tty'+n}));
 } else console.log('\\x1b[31mdata\\x1b[0m');
@@ -594,6 +849,45 @@ else if (args[0] === '--json' && !fs.existsSync('invalid')) {
   return { session, calls, tools, notices, cwd }
 }
 
+await test('refusals preserve the connection and report only clean diagnostics, unlike outages', async (t: TestContext) => {
+  const f = host(t)
+  const a = f.session('refusal')
+  const path = join(f.cwd, 'diagnostic')
+  try {
+    await a.command('connect')
+    writeFileSync(path, '\x1b[31mOutbox full\x1b[0m')
+    await assert.rejects(a.tool('biff_write', { to: 'alex', message: 'secret' }), { message: 'Outbox full' })
+    rmSync(path)
+    await a.command('who')
+    assert.equal(required(f.notices.at(-1)).message, 'data')
+    writeFileSync(path, 'biffd HTTP connection failed')
+    await assert.rejects(a.tool('biff_write', { to: 'alex', message: 'secret' }), /retrying connection only/)
+    rmSync(path)
+    assert.equal(f.calls().filter((args: string[]) => args[2] === 'write').length, 2)
+  } finally {
+    await a.shutdown()
+  }
+})
+
+await test('only a confirmed ended allocation permits retry with another key', async (t: TestContext) => {
+  const f = host(t)
+  const a = f.session('expired')
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  writeFileSync(join(f.cwd, 'lost'), '')
+  await a.command('connect')
+  rmSync(join(f.cwd, 'lost'))
+  writeFileSync(join(f.cwd, 'ended'), '')
+  await a.command('retry')
+  assert.equal(f.calls()[0]?.[4], f.calls()[1]?.[4])
+  rmSync(join(f.cwd, 'ended'))
+  t.mock.timers.tick(1000)
+  await a.who()
+  const allocations = f.calls().filter((args: string[]) => args[2] === 'allocate')
+  assert.equal(allocations.length, 3)
+  assert.notEqual(allocations[2]?.[4], allocations[1]?.[4])
+  await a.shutdown()
+})
+
 await test('a lost replacement resumes its key after reload without touching the expired ID', async (t: TestContext) => {
   const f = host(t)
   const a = f.session('replace')
@@ -609,6 +903,41 @@ await test('a lost replacement resumes its key after reload without touching the
   assert.deepEqual(f.calls()[3], replacing)
   assert.deepEqual(f.calls()[1], ['--json', 'session', 'ls', '--here'])
   await next.shutdown()
+})
+
+await test('a push during an outstanding read reconciles once after the page returns', async (t: TestContext) => {
+  const sent: unknown[] = []
+  const f = host(t, undefined, { sent, idle: () => true })
+  const a = f.session('reading')
+  const hold = join(f.cwd, 'defer-exit')
+  const wait = async (probe: () => boolean): Promise<void> => {
+    for (let i = 0; i < 150 && !probe(); i++) await delay(25)
+    assert.ok(probe())
+  }
+  try {
+    writeFileSync(join(f.cwd, 'watch-mode'), 'ready')
+    writeFileSync(join(f.cwd, 'count'), '0')
+    await a.command('connect')
+    await a.command('wake-on')
+    await wait(() => f.calls().some((args: string[]) => args[3] === 'who'))
+    writeFileSync(hold, '')
+    const read = a.command('read')
+    await wait(() => readdirSync(f.cwd).includes('delivered'))
+    writeFileSync(join(f.cwd, 'count'), '1')
+    writeFileSync(join(f.cwd, 'push'), 'mail')
+    await wait(() => readdirSync(f.cwd).includes('pushed'))
+    await delay(500)
+    const early = sent.length
+    rmSync(hold)
+    await read
+    await wait(() => sent.length > 0)
+    await delay(350)
+    assert.equal(early, 0)
+    assert.equal(sent.length, 1)
+  } finally {
+    rmSync(hold, { force: true })
+    await a.shutdown()
+  }
 })
 
 await test('a partial read cannot wake on its own backlog and a missing roster cannot hide arrivals', async (t: TestContext) => {
@@ -633,12 +962,79 @@ await test('a partial read cannot wake on its own backlog and a missing roster c
     }
     await sample(3)
     await sample(3)
+    writeFileSync(join(f.cwd, 'mark'), '1')
+    await sample(3)
+    await sample(3)
+    assert.equal(sent.length, 1, 'a new arrival replacing shared mail wakes exactly once')
+    sent.length = 0
+    writeFileSync(join(f.cwd, 'more'), '5')
+    writeFileSync(join(f.cwd, 'after-read'), '5')
     await a.command('read')
-    await sample(2)
+    await sample(5)
     assert.deepEqual(sent, [])
     writeFileSync(join(f.cwd, 'fault'), 'roster')
-    await sample(3)
+    await sample(6)
     assert.equal(sent.length, 1)
+    writeFileSync(join(f.cwd, 'more'), '0')
+    writeFileSync(join(f.cwd, 'after-read'), '1')
+    await a.command('read')
+    await sample(1)
+    assert.equal(sent.length, 2, 'mail arriving after the read must wake even before the next refresh')
+  } finally {
+    await a.shutdown()
+  }
+})
+
+for (const action of ['retry', 'shutdown']) {
+  await test(`failed owner write cannot overwrite a live owner on ${action}`, async (t: TestContext) => {
+    const f = host(t)
+    const a = f.session('owner-write')
+    await a.command('disconnect')
+    const dir = join(f.cwd, '.punt-labs', 'biff', 'pi')
+    const path = join(dir, required(readdirSync(dir)[0]))
+    mkdirSync(`${path}.claims`)
+    const other = join(`${path}.claims`, `${process.pid}-other`)
+    writeFileSync(other, '')
+    await a.command('connect')
+    rmSync(other)
+    chmodSync(dir, '500')
+    try {
+      await a.command('retry')
+    } finally {
+      chmodSync(dir, '700')
+    }
+    const failure = required(f.notices.at(-1)).message
+    const owner = `${process.pid}:cli-aaaaaaaaaaaaaaaa`
+    writeFileSync(`${path}.owner`, owner)
+    if (action === 'retry') await a.command('retry')
+    await a.shutdown()
+    assert.equal(readFileSync(`${path}.owner`, 'utf8'), owner)
+    assert.deepEqual(f.calls(), [])
+    assert.match(failure, /preference not saved/)
+  })
+}
+
+await test('a failed replacement receipt can recover without surrendering the existing claim', async (t: TestContext) => {
+  const f = host(t)
+  const a = f.session('replace')
+  const dir = join(f.cwd, '.punt-labs', 'biff', 'pi')
+  try {
+    await a.command('connect')
+    writeFileSync(
+      join(f.cwd, 'sessions'),
+      JSON.stringify([{ id: 'cli-0000000000000001', user: 'alex', state: 'live' }]),
+    )
+    chmodSync(dir, '500')
+    try {
+      await a.command('retry')
+    } finally {
+      chmodSync(dir, '700')
+    }
+    assert.match(required(f.notices.at(-1)).message, /preference not saved/)
+    await a.command('retry')
+    assert.match(required(f.notices.at(-1)).message, /Connected:/)
+    assert.equal(f.calls().filter((args: string[]) => args[2] === 'allocate').length, 2)
+    assert.ok(!f.calls().some((args: string[]) => args.includes('end')))
   } finally {
     await a.shutdown()
   }
@@ -984,6 +1380,59 @@ await test('a mismatched response cannot authorize cleanup, even across reload',
   assert.deepEqual(calls()[0], calls()[1])
 })
 
+for (const name of ['biff_read', 'biff_talk_read']) {
+  await test(`cancelling ${name} after delivery does not discard confirmed output`, async (t: TestContext) => {
+    const f = host(t)
+    const a = f.session('cancel')
+    await a.command('connect')
+    try {
+      const early = AbortSignal.abort()
+      await assert.rejects(a.tool(name, {}, early), /abort/i)
+      assert.equal(f.calls().length, 1)
+      writeFileSync(join(f.cwd, 'defer-exit'), '')
+      const late = new AbortController()
+      const result = a.tool(name, {}, late.signal)
+      const checked = assert.doesNotReject(result)
+      for (let i = 0; i < 150 && !readdirSync(f.cwd).includes('delivered'); i++) await delay(25)
+      assert.ok(readdirSync(f.cwd).includes('delivered'))
+      late.abort()
+      rmSync(join(f.cwd, 'defer-exit'))
+      await checked
+      assert.equal(required((await result).content[0]).text, 'confirmed line')
+      assert.equal(f.calls().length, 2)
+    } finally {
+      await a.shutdown()
+    }
+  })
+}
+
+for (const name of ['biff_read', 'biff_talk_read']) {
+  await test(`lost acknowledgement preserves ${name} output without replay`, async (t: TestContext) => {
+    const f = host(t)
+    const a = f.session('ack')
+    try {
+      await a.command('connect')
+      writeFileSync(join(f.cwd, 'lost-ack'), '')
+      const reply = await a.tool(name, {})
+      assert.equal(required(reply.content[0]).text, 'printed batch')
+      assert.match(required(f.notices.at(-1)).message, /confirmation uncertain/)
+      assert.equal(f.calls().length, 2)
+    } finally {
+      await a.shutdown()
+    }
+  })
+}
+
+await test('a malformed mail page does not cause another consuming read', async (t: TestContext) => {
+  const f = host(t)
+  const a = f.session('malformed')
+  await a.command('connect')
+  writeFileSync(join(f.cwd, 'more'), '-1')
+  await assert.rejects(a.tool('biff_read', {}), /Check delivery/)
+  assert.equal(f.calls().filter((args: string[]) => args[2] === 'read').length, 1)
+  await a.shutdown()
+})
+
 await test('display a large mail batch without dropping acknowledged output', async (t: TestContext) => {
   const { session, notices, cwd } = host(t)
   const a = session('a')
@@ -1032,7 +1481,7 @@ await test('two Pi sessions share a process but never a Biff identity', async (t
     ['--json', 'session', 'allocate', '--key', first[4]],
     ['--json', 'session', 'allocate', '--key', second[4]],
     ['--session', one, 'who'],
-    ['--session', two, 'read'],
+    ['--session', two, 'read', '--page'],
     ['--session', one, 'write', '--', 'kai:tty2', '--help ; $(touch bad)'],
     ['--session', one, 'write', '--', 'kai:tty2', 'hello\nworld'],
     ['--session', one, 'plan', '--', 'line one\nline two'],
