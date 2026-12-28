@@ -34,14 +34,14 @@ export function restoreSessions(
   signal: AbortSignal,
 ): (id: string) => void {
   const { directory, project, workspaceID } = ctx.location
+  if (workspaceID != null) {
+    return (): void => {
+      /* Remote workspaces have no local subscriptions to cancel. */
+    }
+  }
   const pending = new Map<string, AbortController>()
   const retired = new Set<string>()
-  let listing = workspaceID == null
-  const cancel = (id: string): void => {
-    if (listing) retired.add(id)
-    pending.get(id)?.abort()
-  }
-  if (!listing) return cancel
+  let listing = true
   // The storage keys are scoped hashes. Enumerate OpenCode's surviving sessions,
   // never terminal tokens or arbitrary records from a different location.
   let cursor: string | undefined
@@ -74,7 +74,10 @@ export function restoreSessions(
     listing = false
     retired.clear()
   })
-  return cancel
+  return (id: string): void => {
+    if (listing) retired.add(id)
+    pending.get(id)?.abort()
+  }
 }
 
 async function enabled(root: string): Promise<boolean> {

@@ -5,6 +5,18 @@ import { restoreSessions } from '../src/index.ts'
 type Context = Parameters<typeof restoreSessions>[0]
 const session = { id: 'a', projectID: 'repo', location: { directory: '/repo' }, time: {} }
 
+void test('remote workspaces never start local discovery or need cancellation', (t: TestContext): void => {
+  const list = t.mock.fn((): object => ({ data: [], cursor: {} }))
+  const ctx = { location: { workspaceID: 'remote' }, session: { list } }
+  const retire = restoreSessions(
+    ctx as unknown as Context,
+    { restore: t.mock.fn() },
+    new AbortController().signal,
+  )
+  retire('a')
+  assert.equal(list.mock.callCount(), 0)
+})
+
 void test('startup retries listing and storage separately, pages through only this checkout, and stops on disposal', async (t: TestContext): Promise<void> => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
   t.mock.method(console, 'warn', (): void => {
