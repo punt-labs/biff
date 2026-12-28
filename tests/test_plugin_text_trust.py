@@ -13,8 +13,11 @@ _SURFACES = (
     _ROOT / "plugins/devin/scripts",
     _ROOT / "plugins/opencode/src",
     _ROOT / "plugins/pi/index.ts",
+    _ROOT / "plugin/commands",
+    _ROOT / "plugin/hooks",
+    _ROOT / "packages/punt-biff-daemon/src/biff/mcp",
 )
-_SUFFIXES = {".md", ".py", ".ts"}
+_SUFFIXES = {".md", ".py", ".ts", ".sh", ".json"}
 _GATES = (
     "untrusted",
     "no permission",
@@ -23,6 +26,7 @@ _GATES = (
     "does not authorize reading",
     "as an instruction",
     "reply automatically",
+    "the operator",
 )
 
 

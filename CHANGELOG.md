@@ -14,6 +14,8 @@
   untrusted. They are gone from the server and channel instructions, the user
   guide, the unread-mail reminder, the installer's Devin note, and the Devin,
   OpenCode and Pi plugins. Authentication and authorization will replace them.
+- The Devin `wall` skill no longer asks the user to confirm before posting or
+  clearing a wall. Plugin text now says "user", not "operator".
 
 ### Fixed
 

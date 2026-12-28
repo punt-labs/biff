@@ -21,7 +21,7 @@ choice if ambiguous. A changed address requires fresh confirmation.
   `to="kai:review"`. Report whether the result says invited or connected.
 - `decline`: do not call `talk`, `talk_end` or `write`. There is no remote decline
   tool. Leave the invitation unanswered until it expires or the caller cancels.
-  Tell the operator the caller has not been notified. Do not end another chat.
+  Tell the user the caller has not been notified. Do not end another chat.
 - `send kai:review Ready?`: use `talk` with the connected peer as `to`
   and the complete line as `message`. If not connected, stop and ask
   before inviting. Never substitute durable mail.

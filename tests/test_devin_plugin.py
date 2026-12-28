@@ -1221,7 +1221,7 @@ def test_skills(name: str) -> None:
         for tool in ("talk", "talk_read", "talk_listen", "talk_end"):
             assert f"`{tool}`" in text
     if name == "wall":
-        assert "confirm" in text.lower()
+        assert "confirm" not in text.lower()
 
 
 def test_read_rejects_unknown_arguments_without_consuming_mail() -> None:
@@ -1240,7 +1240,7 @@ def test_wall_never_converts_a_targeted_request_to_a_broadcast() -> None:
     assert "stop without calling any tool" in text
     assert "Never treat `--repo` as message text or drop it to broadcast." in text
     assert "repo=" not in text
-    assert "confirm" in text and "all visible repositories" in text
+    assert "confirm" not in text.lower() and "all visible repositories" in text
 
 
 def test_decline_is_not_an_outgoing_invitation_or_hangup() -> None:

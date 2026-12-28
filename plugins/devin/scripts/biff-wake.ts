@@ -1,4 +1,4 @@
-// No CLI entry point. Only a trusted host can supply an operator grant
+// No CLI entry point. Only a trusted host can supply a user grant
 // and an authenticated session. No installed host supplies both yet.
 import { closeSync, constants, fstatSync, openSync, readFileSync } from 'node:fs'
 
