@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
@@ -13,6 +14,8 @@ _SURFACES = (
     _ROOT / "plugins/devin/scripts",
     _ROOT / "plugins/opencode/src",
     _ROOT / "plugins/pi/index.ts",
+    _ROOT / "plugins/opencode/README.md",
+    _ROOT / "plugins/pi/README.md",
     _ROOT / "plugin/commands",
     _ROOT / "plugin/hooks",
     _ROOT / "packages/punt-biff-daemon/src/biff/mcp",
@@ -26,8 +29,8 @@ _GATES = (
     "does not authorize reading",
     "as an instruction",
     "reply automatically",
-    "the operator",
 )
+_WORDS = (re.compile(r"\boperator"),)
 
 
 def _files() -> list[Path]:
@@ -42,4 +45,5 @@ def _files() -> list[Path]:
 def test_plugin_file_has_no_read_gate(path: Path) -> None:
     lowered = path.read_text().lower()
     found = [phrase for phrase in _GATES if phrase in lowered]
+    found += [word.pattern for word in _WORDS if word.search(lowered)]
     assert not found, f"{path.relative_to(_ROOT)} carries {found}"
