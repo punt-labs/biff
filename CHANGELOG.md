@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [1.33.1] - 2026-12-27
+
 ### Added
 
 - `talk_read` text now ends with who the session is in a talk with ("In a talk
