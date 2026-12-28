@@ -54,6 +54,6 @@ jobs:
           uv venv --python 3.13 .tmp/cache-seed
           uv export --quiet --frozen --no-emit-workspace --no-dev --all-packages --format requirements-txt --output-file .tmp/seed-requirements.txt
           uv pip install --python .tmp/cache-seed/bin/python --require-hashes --only-binary :all: --no-binary nkeys -r .tmp/seed-requirements.txt
-          uv pip install --python .tmp/cache-seed/bin/python --no-deps --no-build dist/*.whl
+          uv pip install --no-deps --no-build --python .tmp/cache-seed/bin/python ./dist/*.whl
       - name: Verify fresh bootstrap, host selection and rollback
         run: make test-installer-core test-installer-acceptance PUNT_KIT="$GITHUB_WORKSPACE/.tmp/punt-kit"
