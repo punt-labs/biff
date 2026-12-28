@@ -20,7 +20,7 @@ _SURFACES = (
     _ROOT / "plugin/hooks",
     _ROOT / "packages/punt-biff-daemon/src/biff/mcp",
 )
-_SUFFIXES = {".md", ".py", ".ts", ".sh", ".json"}
+_SUFFIXES = {".md", ".py", ".ts", ".mjs", ".sh", ".json"}
 _GATES = (
     "untrusted",
     "no permission",
@@ -47,3 +47,10 @@ def test_plugin_file_has_no_read_gate(path: Path) -> None:
     found = [phrase for phrase in _GATES if phrase in lowered]
     found += [word.pattern for word in _WORDS if word.search(lowered)]
     assert not found, f"{path.relative_to(_ROOT)} carries {found}"
+
+
+@pytest.mark.parametrize("surface", _SURFACES, ids=str)
+def test_every_surface_contributes_files(surface: Path) -> None:
+    """A renamed or moved surface must fail here, not silently scan nothing."""
+    assert surface.exists(), f"{surface.relative_to(_ROOT)} no longer exists"
+    assert any(path.is_relative_to(surface) or path == surface for path in _files())

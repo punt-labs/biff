@@ -342,7 +342,7 @@ await test('a lost response blocks queued reconnects and never ends an unconfirm
   const a = session('a')
   writeFileSync(`${cwd}/lost`, '')
   await Promise.all([a.command('connect'), a.command('connect')])
-  await assert.rejects(a.who(), /unconfirmed.*operator/)
+  await assert.rejects(a.who(), /unconfirmed.*user/)
   await a.command('disconnect')
   assert.match(required(notices.at(-1)).message, /off.*unconfirmed/)
   assert.doesNotMatch(required(notices.at(-1)).message, /retry/)
