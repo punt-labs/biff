@@ -37,10 +37,10 @@ biffd offers three interfaces, and each one only calls an operation.
 | MCP | Tool calls from AI tools | `mcp-proxy` for Claude Code. Devin and opencode connect directly only if they can present a client certificate; otherwise they also go through `mcp-proxy` |
 | Events | Notices | The client class, over a WebSocket it opens. `biff watch` is the same interface on the command line: it prints one JSON line per notice |
 
-pi uses neither `mcp-proxy` nor MCP. Its extension is TypeScript running inside
-pi, and there is no TypeScript client class. It reaches biffd's REST and events
-interfaces either directly or by running `biff` commands, `biff watch` among
-them. Which of the two is not decided.
+Pi uses neither `mcp-proxy` nor MCP. Its TypeScript extension runs `biff`
+commands with an explicit session ID (DES-139). It keeps `biff watch` attached
+for notices and to hold Talk open between commands. The CLI handles daemon
+authentication. Pi Tools and a running terminal are not required.
 
 opencode needs a plugin as well as the MCP entry. One opencode server hosts
 many sessions and shares one MCP connection across them, so the connection
@@ -48,8 +48,9 @@ cannot say which session is calling. The plugin writes the session onto every
 tool call, reports session start and end, and turns a notice into a prompt in
 the right session.
 
-What is said here about opencode and pi comes from their documentation and has
-not been run.
+The [Pi plugin](../../plugins/pi/README.md) has been exercised in an isolated
+Pi session with a private daemon and relay. See [testing](../../TESTING.md)
+for the installed-host checks.
 
 ```mermaid
 flowchart LR
@@ -63,8 +64,8 @@ flowchart LR
     program["Program using the library"] --> client
     client -- "commands" --> rest
     events -- "notices" --> client
-    pi["pi extension (TypeScript)"] -- "commands, directly or through biff" --> rest
-    events -- "notices" --> pi
+    pi["Pi extension (TypeScript)"] -- "commands through biff" --> rest
+    events -- "notices through biff watch" --> pi
 
     subgraph biffd["biffd: local or remote, mutual TLS on every connection"]
         mcp["MCP"] --> ops["operations: all logic"]

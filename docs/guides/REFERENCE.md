@@ -25,7 +25,7 @@ either address for mail. OpenCode's `/biff/write` requires `user:tty`.
 | [Claude Code](#claude-code-connection) | `/read` | The Claude Code session connected through MCP |
 | [Devin](#devin) | `/biff:read` | The `devin` session shown by `/biff:status` |
 | [OpenCode](#opencode) | `/biff/read` | The `opencode` session paired with `/biff/connect` |
-| [Pi](#pi) | `/biff read` | The named CLI session Pi creates with `/biff connect` |
+| [Pi](#pi) | `/biff:read` | The agent session Pi creates with `/biff:connect` |
 | [Terminal](#named-sessions) | `biff read` | The selected CLI session; use `biff -s review read` to choose `review` |
 
 The examples show Biff's tool results for Claude Code (`> /…`) and terminal
@@ -359,12 +359,22 @@ Commands from one shell share one durable session with one `ttyN`: the session, 
 | Command | What it does |
 |---------|--------------|
 | `biff session new --tty main` | Create `main` and make it the default; fails if the name is taken |
+| `biff session new --no-default` | Create a session without selecting it |
+| `biff --user pi session allocate --key KEY` | Create or recover a registered agent's session with a private 32-digit lowercase hex key, without selecting it |
 | `biff session ls` | Show this machine's CLI sessions with name, user, repository, state and ID |
+| `biff session ls --here` | Limit the list to this repository |
+| `biff --user pi -s ID session talk kai:review` | Invite or accept without opening a prompt; keep `biff --user pi -s ID watch` attached |
+| `biff --user pi -s ID session talk --line kai:review "Ready"` | Send only to an active conversation |
+| `biff --user pi -s ID session talk-read` | Read the next page of invitations and lines |
+| `biff --user pi -s ID session talk-end` | Hang up or withdraw an invitation |
 | `biff session use main` | Select `main` as this repository's default without attaching |
 | `biff -s main write kai "hi"` | Run one command as `main` |
 | `biff session end main` | End the session and forward unread mail to your user mailbox |
 
-Without `-s`, a command runs as the first of: `BIFF_SESSION`; this repo's default (`biff session use`, or the last `session new`); a fresh session. The `session` verbs run as that session too; in a repo with no session a verb makes one to run as and ends it before the verb runs, so `session ls` there lists nothing and `session new --tty tty1` may take the first name. A shell is always a CLI session, even when run from Claude Code. An explicit `-s` naming an unknown or ended session is an error and never creates one; an ended session is never revived, but `biff session new --tty <name>` may reuse the name.
+The Talk examples use the session ID returned by `biff --user pi --json session allocate --key KEY`.
+The user must match the session owner. For your own CLI session, omit `--user pi`.
+
+Without `-s`, a command runs as the first of: `BIFF_SESSION`; this repo's default (`biff session use`, or the last `session new` without `--no-default`); a fresh session. The `session` verbs run as that session too; in a repo with no session a verb makes one to run as and ends it before the verb runs, so `session ls` there lists nothing and `session new --tty tty1` may take the first name. A shell is always a CLI session, even when run from Claude Code. An explicit `-s` naming an unknown or ended session is an error and never creates one; an ended session is never revived, but `biff session new --tty <name>` may reuse the name.
 
 ### Keys and Agent Attestation
 
@@ -696,16 +706,18 @@ Use `/biff/mesg off` or `/biff/mesg on` to control notifications separately.
 
 ### Pi
 
-Pi runs the Biff CLI. `/biff connect` creates a named CLI session under the
-CLI account and makes it the repository default. Check `/biff status` for
-the actual address. A bare `biff read` in another terminal can therefore
-read Pi's mail. Use `biff session ls` and `biff -s ID read` to select your
-own session. `/biff disconnect` ends Pi's session without restoring the
-previous default.
+Register `pi` as an agent in the checkout and use a matching Biff CLI and
+daemon. Disable the Pi Tools Biff bridge before loading the native plugin.
+Run `/biff:connect` and check `/biff:status` for the assigned address, such
+as `pi:tty1`. Connecting does not change your default CLI mailbox.
+`/biff:disconnect` ends Pi's session and stops reconnecting. The
+[Pi plugin](../../plugins/pi/README.md) remembers the connection choice for
+each saved conversation and working directory.
 
-Use `/biff who`, `/biff plan Reviewing tests`, `/biff write kai:tty2 Ready?`
-and `/biff read`. Sending and reading mail require manual commands. The
-[Pi plugin](../../plugins/pi/README.md) remembers your choice for each saved session and working directory.
+Use `/biff:who`, `/biff:plan Reviewing tests`, `/biff:write kai:tty2 Ready?`
+and `/biff:read`. Type `/biff:` to discover the other commands. Wake starts
+off. `/biff:wake-on` lets new mail start billed turns; `/biff:wake-off`
+stops future automatic turns. Changing wake does not change `/biff:mesg`.
 
 ### Other Clients
 

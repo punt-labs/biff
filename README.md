@@ -191,10 +191,14 @@ for the session you want. OpenCode's `/biff/write` requires the full `user:tty`.
 | [Claude Code](docs/guides/REFERENCE.md#claude-code-connection) | Start Claude Code | `/who` | `/read` |
 | [Devin](docs/guides/REFERENCE.md#devin) | Check `/biff:status` | `/biff:who` | `/biff:read` |
 | [OpenCode](docs/guides/REFERENCE.md#opencode) | `/biff/connect` | `/biff/who` | `/biff/read` |
-| [Pi](docs/guides/REFERENCE.md#pi) | `/biff connect` | `/biff who` | `/biff read` |
+| [Pi](docs/guides/REFERENCE.md#pi) | `/biff:connect` | `/biff:who` | `/biff:read` |
 
-Devin and OpenCode require agent identities in the checkout. Pi creates a
-named CLI session. In Claude Code, `/read` checks the current conversation;
+Devin, OpenCode and Pi require agent identities in the checkout. Pi uses a
+separate `pi:ttyN` mailbox without changing your terminal's default. Type
+`/biff:` to see the commands. Wake starts off. `/biff:wake-on` allows new
+mail to start billed turns and `/biff:wake-off` stops them.
+
+In Claude Code, `/read` checks the current conversation;
 running `biff read` in a shell checks the selected CLI session.
 
 ### Terminal
@@ -205,6 +209,8 @@ running `biff read` in a shell checks the selected CLI session.
 | `biff who` | List active sessions. |
 | `biff finger kai:review` | Show a session's details and plan. |
 | `biff tty review` | Name your session `review`. |
+| `biff session new --no-default` | Create a session without selecting it. |
+| `biff session ls --here` | List your sessions in this repository. |
 | `biff plan "Reviewing the auth fix"` | Tell teammates what you're working on. |
 | `biff write kai:review "Ready?"` | Send mail to a session. |
 | `biff read` | Read new mail. |
