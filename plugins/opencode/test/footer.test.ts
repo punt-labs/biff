@@ -193,7 +193,61 @@ void test('changing sessions resets snapshot backoff', async (t: TestContext): P
   view.dispose()
 })
 
-void test('the sidebar distinguishes active wake from stale read-only polling', () => {
+void test('roster expiry is silent and independent of the mailbox and wall', async (t: TestContext) => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1000000 })
+  let observedAt = Date.now()
+  let calls = 0
+  const watch = observe(
+    () => 'a',
+    async () => {
+      calls++
+      return JSON.stringify({
+        ...mailbox,
+        enabled: true,
+        wake: true,
+        delivery: 'push',
+        online: 21,
+        observedAt,
+        wallText: 'Announcement',
+        expiresAt: 1180000,
+      })
+    },
+  )
+  const paint = (placement: 'sidebar' | 'compact'): string =>
+    watch
+      .rows(placement, 64)
+      .flat()
+      .map((part: Segment) => part.text)
+      .join('')
+  await watch.refresh()
+  assert.match(paint('sidebar'), /21 sessions online/)
+  assert.doesNotMatch(paint('sidebar'), /\d\d:\d\d/)
+  t.mock.timers.tick(120000)
+  for (const placement of ['sidebar', 'compact'] as const) {
+    assert.doesNotMatch(paint(placement), /online|ago|polling|stale|offline|\d\d:\d\d/i)
+    assert.match(paint(placement), /4 unread/)
+    assert.equal(
+      watch
+        .rows(placement, 64)
+        .flat()
+        .find((p: Segment) => p.text === '• ')?.tone,
+      'success',
+    )
+  }
+  assert.match(paint('sidebar'), /Announcement/)
+  assert.equal(calls, 1)
+  await watch.refresh()
+  assert.doesNotMatch(paint('sidebar'), /online/)
+  observedAt = Date.now()
+  await watch.refresh()
+  assert.match(paint('sidebar'), /21 sessions online/)
+  t.mock.timers.tick(60000)
+  assert.doesNotMatch(paint('sidebar'), /Announcement/)
+  assert.match(paint('sidebar'), /21 sessions online/)
+  watch.dispose()
+})
+
+void test('an attached mailbox with interrupted push has no transport diagnostics', () => {
   const state: Parameters<typeof rows>[0] = { ...mailbox, wake: true, enabled: true, delivery: 'push' }
   const view = (): string =>
     rows(state, 'sidebar', 37)
@@ -203,7 +257,8 @@ void test('the sidebar distinguishes active wake from stale read-only polling', 
   assert.match(view(), /Wake on/)
   state.delivery = 'stale'
   assert.match(view(), /Wake paused/)
-  assert.match(view(), /polling/)
+  assert.doesNotMatch(view(), /polling|stale|offline|unknown/i)
+  assert.equal(rows(state, 'sidebar', 37)[1]?.[0]?.tone, 'success')
 })
 
 void test('footer shows mailbox metadata only, and clears denied or malformed replies', () => {
@@ -255,7 +310,8 @@ void test('events cannot bypass permission backoff but explicit actions can', as
     .rows('sidebar', 32)
     .flat()
     .map((part: Segment) => part.text.trim())
-  assert.match(hints.join(' '), /Check permissions/)
+  assert.doesNotMatch(hints.join(' '), /access denied|check permissions/i)
+  assert.match(hints.join(' '), /\/biff\/status/)
   const recovery = watch.refresh(true)
   void watch.refresh()
   await recovery
@@ -338,6 +394,7 @@ void test('sidebar shows only session totals, with a single compact fallback', (
     wall: false,
     delivery: 'push' as const,
     online: 8,
+    observedAt: Date.now(),
   }
   const lines = (parts: ReturnType<typeof rows>): string[] =>
     parts.map((line: Segment[]) => line.map((part: Segment) => part.text).join(''))
@@ -368,7 +425,9 @@ void test('sidebar shows only session totals, with a single compact fallback', (
   assert.deepEqual(lines(rows(busy, 'compact', 80)), ['• opencode:tty1 · 8 online · 3 unread · TALK · WALL'])
   assert.match(required(lines(rows(busy, 'compact', 25))[0]), /3 unread/)
   assert.doesNotMatch(lines(rows({ ...state, online: undefined }, 'sidebar', 34)).join(''), /online/)
-  assert.match(required(lines(rows({ ...state, delivery: 'offline' }, 'compact', 32))[0]), /offline/)
+  assert.doesNotMatch(required(lines(rows({ ...state, delivery: 'offline' }, 'compact', 32))[0]), /offline/)
+  assert.doesNotMatch(lines(rows({ ...state, observedAt: undefined }, 'sidebar', 34)).join(''), /online/)
+  assert.match(lines(rows('Biff unavailable. Reconnecting…', 'sidebar', 34)).join(''), /Offline/)
 })
 
 void test('the unread count fits even the smallest fallback without wrapping', () => {

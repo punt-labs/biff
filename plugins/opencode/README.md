@@ -128,13 +128,12 @@ activity. Medium adds a summary of Biff calls above the prompt. High shows
 the current turn's arguments and output there. Use Alt+↑ and Alt+↓ for long
 results. The panel and expanded agent results adapt tables to narrow screens.
 
-The sidebar shows the agent
-address, subscription state, unread count and active talk peer. A green dot
-means the subscription is live. `mesg off` means messaging is disabled.
-The unread count remains visible even when notifications are off.
-The online count excludes this session. The time beside it is the local
-time of the last roster snapshot, taken when attaching or running `/biff/who`.
-Opening the sidebar does not poll the roster or read private mail.
+The sidebar shows the agent address, unread count and active Talk peer.
+A green dot means the mailbox answered. `mesg off` mutes notifications
+while leaving the unread count visible. The online count excludes this
+session and disappears two minutes after connecting or running `/biff/who`.
+Run `/biff/who` for a new count. Opening the sidebar does not poll the
+roster, change your idle time or read private mail.
 
 Click the Biff heading to collapse or expand the section. The keyboard
 equivalents are `/biff/toggle` and **Toggle Biff sidebar section** in the
@@ -166,7 +165,7 @@ work first. Biff does not resume an interrupted session.
 
 If push disconnects, wake pauses. While opted in, Biff checks status at
 most once every 30 seconds during reconnect attempts. Polls cannot start
-turns. `/biff/status` shows delivery and retry times. `/biff/wake-off` stops
+turns. `biff doctor` reports delivery mode. `/biff/wake-off` stops
 both automatic turns and fallback polling. Background checks require
 noninteractive permission for `wake`, `snapshot` and `status`.
 

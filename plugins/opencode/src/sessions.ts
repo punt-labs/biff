@@ -563,18 +563,7 @@ export function sessions(host: Host): Sessions {
       : ''
     const text = (verb === 'talk_read' ? cleanPage(result.text) : clean(result.text)) + more + warning
     if (verb !== 'status') return text
-    const status = host.notices.status(id)
-    const mode = `automatic wake: ${waking.has(id) ? 'on' : 'off'}`
-    return [
-      text,
-      mode,
-      `delivery: ${status.mode}`,
-      status.lastSuccess && `last success: ${new Date(status.lastSuccess).toISOString()}`,
-      status.nextAttempt && `retry: ${new Date(status.nextAttempt).toISOString()}`,
-      waking.has(id) && status.nextPoll && `poll after: ${new Date(status.nextPoll).toISOString()}`,
-    ]
-      .filter(Boolean)
-      .join('\n')
+    return `${text}\nautomatic wake: ${waking.has(id) ? 'on' : 'off'}`
   }
   return {
     canResume,

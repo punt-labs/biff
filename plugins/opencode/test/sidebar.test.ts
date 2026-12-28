@@ -31,7 +31,8 @@ void test('the collapsed sidebar repaints after access returns without a click',
     watch.dispose()
   })
   await watch.refresh()
-  assert.match(painted, /access denied/)
+  assert.match(painted, /\/biff\/status/)
+  assert.doesNotMatch(painted, /access denied/i)
   t.mock.timers.tick(500)
   await new Promise<void>((resolve: () => void): void => {
     setImmediate(resolve)
