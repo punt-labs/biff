@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Changed
+
+- `biff doctor` reports CI relay settings as unverified when GitHub Actions
+  can supply them through repository or organization variables. A committed
+  configuration that blocks overrides still gets repair instructions.
+
 ### Added
 
 - `/biff:wake on` and `/biff:wake off` in Claude Code choose whether new

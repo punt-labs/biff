@@ -78,11 +78,7 @@ class LocalRelayCheck:
 
     @staticmethod
     def notify_warning(repo_root: Path) -> str | None:
-        """Return why an installed CI notify workflow cannot deliver, or ``None``.
-
-        It cannot when the repo resolves to the local relay: a CI runner is
-        another machine, so the notification would reach no one.
-        """
+        """Report blocked or unverified CI notification delivery from local files."""
         workflow = repo_root / ".github" / "workflows" / "biff-notify.yml"
         try:
             committed = RelayFile.parse("config.yaml", load_yaml_config(repo_root))
@@ -95,23 +91,20 @@ class LocalRelayCheck:
             return None  # CI reads the committed relay, nothing of yours
         if not workflow.is_file():
             return None
-        return LocalRelayCheck._silent_relay_note(committed)
+        return LocalRelayCheck._ci_relay_note(committed)
 
     @staticmethod
-    def _silent_relay_note(committed: RelayFile) -> str:
-        """Return why CI would reach no one, and the commits that would fix it."""
-        return (
-            "biff-notify.yml is installed but the committed config chooses no "
-            "network relay, so CI would use the local relay and reach no one "
-            "unless a repository variable supplies one: commit a demo or nats "
-            "relay in .punt-labs/biff/config.yaml, or set BIFF_RELAY_URL "
-            "(vars.BIFF_RELAY_URL)"
-            + (
-                " and relay.allow_env_override: true (a committed relay ignores "
-                "the variable otherwise)"
-                if committed.declares()
-                else ""
+    def _ci_relay_note(committed: RelayFile) -> str:
+        """Distinguish a blocked override from an unknown Actions variable."""
+        if committed.declares() and not committed.allows_env_override():
+            return (
+                "biff-notify.yml uses a local relay and ignores BIFF_RELAY_URL. "
+                "In .punt-labs/biff/config.yaml, choose a demo or nats relay "
+                "or set relay.allow_env_override: true to use the Actions variable."
             )
+        return (
+            "biff-notify.yml relay unverified outside GitHub Actions. "
+            "A repository or organization variable may supply BIFF_RELAY_URL."
         )
 
     @staticmethod
