@@ -12935,6 +12935,15 @@ retains each required failure and returns a failure exit code after the
 report. Installation still stops on a failed verification and rolls back.
 Doctor never rewrites a receipt to make a version mismatch disappear.
 
+The same distinction applies to CI notifications. A local checkout cannot
+establish which repository or organization variables GitHub Actions supplies.
+Doctor reports the relay as unverified when the workflow can receive its URL
+from Actions. It recommends a configuration change only when the committed
+settings block that override. Even `relay.url: null` counts as a declaration
+under the runtime override rule unless `allow_env_override` is true.
+We rejected assuming a missing variable or querying privileged GitHub settings
+from a local health check. The workflow log can confirm an actual wall post.
+
 Registration proves which files the host discovered. It cannot prove that
 the agent has a mailbox. Inside OpenCode, doctor queries the conversation's
 location, the MCP connection and a read-only session RPC. That RPC checks
