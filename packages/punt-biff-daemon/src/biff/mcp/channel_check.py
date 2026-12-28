@@ -37,7 +37,7 @@ class ChannelCheck:
     _clock: Callable[[], float]
     _last_accepted: float  # -inf until the first request is accepted
     _token: str | None  # absent when no check is pending
-    _reply: str
+    _subject: str
     _is_unsent: bool
     _owed: deque[str]  # the last 8 tokens owed, so a replayed request is not a new one
 
@@ -55,7 +55,7 @@ class ChannelCheck:
         inherits neither the old session's cooldown nor its pending token.
         """
         self._last_accepted = -math.inf
-        self._token, self._reply, self._is_unsent = None, "", False
+        self._token, self._subject, self._is_unsent = None, "", False
         self._owed = deque(maxlen=8)
 
     def request(self, reply: str) -> str | None:
@@ -71,7 +71,7 @@ class ChannelCheck:
             return None
         self._last_accepted = now
         self._token = secrets.token_hex(16)
-        self._reply = reply
+        self._subject = reply
         self._is_unsent = True
         return self._token
 
@@ -84,7 +84,7 @@ class ChannelCheck:
         if token in self._owed:
             return
         self._owed.append(token)
-        self._token, self._reply, self._is_unsent = token, "", True
+        self._token, self._subject, self._is_unsent = token, "", True
 
     def take_unsent(self) -> str | None:
         """Return the token whose event is owed, once; ``None`` if none is owed."""
@@ -120,4 +120,4 @@ class ChannelCheck:
         if not hmac.compare_digest(token.encode(), pending.encode()):
             return None
         self._token = None
-        return self._reply
+        return self._subject

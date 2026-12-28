@@ -66,3 +66,8 @@ def test_the_smallest_reply_with_every_field_at_its_bound_is_under_the_floor() -
     )
     batcher = ReadBatcher(10**9)
     assert batcher._render([batcher._clip(message, 0)]).size <= FLOOR_BYTES
+
+
+def test_a_row_value_json_cannot_carry_is_refused_not_stringified() -> None:
+    with pytest.raises(ValueError, match="Unable to serialize unknown type"):
+        read_batch_module._reject_unserializable(object())

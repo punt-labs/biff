@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- A REST handler cancelled while biffd was stopping, or at the moment its job
+  was cancelled, answered 503 or 410 instead of staying cancelled. It now
+  re-raises the cancellation and answers 503 or 410 only when the awaited task,
+  not the handler, was cancelled.
+- The pydantic serialization of a read reply names its refusal of a value JSON
+  cannot carry, and the channel-check reply subject no longer shares a name with
+  its pattern constant.
+
 ## [1.33.1] - 2026-12-27
 
 ### Added
