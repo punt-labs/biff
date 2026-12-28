@@ -670,6 +670,8 @@ and Talk. Connecting leaves your shell's default CLI session unchanged.
 
 The [OpenCode plugin](../../plugins/opencode/README.md) remembers the connection
 for this checkout and terminal profile and retries until connected.
+After a checkout reload, the server restores paired conversations and their
+wake settings without a terminal refresh. Disconnected sessions stay off.
 `/biff/detach` or `/biff/disconnect` stops retries and ends the
 current Biff session.
 

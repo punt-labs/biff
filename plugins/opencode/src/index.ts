@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
+import timers from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { Plugin } from '@opencode/plugin'
 import { sessions } from './sessions.ts'
@@ -9,6 +10,72 @@ import { mailNotice, setupNotices, type WakeKind } from './notices.ts'
 import { Biff } from './rpc.ts'
 import type { Action } from './mail.ts'
 import { managerEntry } from './results.ts'
+
+async function retryStartup(signal: AbortSignal, work: () => Promise<void>): Promise<void> {
+  let wait = 500
+  while (!signal.aborted) {
+    try {
+      await work()
+      return
+    } catch {
+      if (signal.aborted) return
+      if (wait === 500) console.warn('Biff: session recovery unavailable. Retrying automatically.')
+      await timers.setTimeout(wait, undefined, { signal, ref: false }).catch((): void => {
+        /* Plugin disposal cancels the wait. */
+      })
+      wait = Math.min(30000, wait * 2)
+    }
+  }
+}
+
+export function restoreSessions(
+  ctx: Plugin.Context,
+  agent: Pick<ReturnType<typeof sessions>, 'restore'>,
+  signal: AbortSignal,
+): (id: string) => void {
+  const { directory, project, workspaceID } = ctx.location
+  const pending = new Map<string, AbortController>()
+  const retired = new Set<string>()
+  let listing = workspaceID == null
+  const cancel = (id: string): void => {
+    if (listing) retired.add(id)
+    pending.get(id)?.abort()
+  }
+  if (!listing) return cancel
+  // The storage keys are scoped hashes. Enumerate OpenCode's surviving sessions,
+  // never terminal tokens or arbitrary records from a different location.
+  let cursor: string | undefined
+  void retryStartup(signal, async (): Promise<void> => {
+    do {
+      const page = await ctx.session.list(
+        { directory, archived: false, parentID: null, cursor, limit: 100 },
+        { signal },
+      )
+      for (const session of page.data) {
+        if (signal.aborted) return
+        if (
+          retired.has(session.id) ||
+          pending.has(session.id) ||
+          session.parentID ||
+          session.time.archived != null ||
+          ('workspaceID' in session.location && session.location.workspaceID != null) ||
+          session.projectID !== project.id ||
+          session.location.directory !== directory
+        )
+          continue
+        const controller = new AbortController()
+        pending.set(session.id, controller)
+        const lifetime = AbortSignal.any([signal, controller.signal])
+        void retryStartup(lifetime, () => agent.restore(session.id)).finally(() => pending.delete(session.id))
+      }
+      cursor = page.cursor.next ?? undefined
+    } while (cursor && !signal.aborted)
+  }).finally((): void => {
+    listing = false
+    retired.clear()
+  })
+  return cancel
+}
 
 async function enabled(root: string): Promise<boolean> {
   const file = async (name: string): Promise<boolean> => {
@@ -245,6 +312,7 @@ export default Plugin.define({
         }
       },
     )
+    const cancelRestore = restoreSessions(ctx, agent, stop.signal)
     void (async () => {
       for await (const event of ctx.event.subscribe({
         signal: stop.signal,
@@ -259,6 +327,7 @@ export default Plugin.define({
       })) {
         clearActivity(event.data.sessionID)
         if (event.type.startsWith('session.execution.')) continue
+        cancelRestore(event.data.sessionID)
         dirty.delete(event.data.sessionID)
         await agent.remove(event.data.sessionID).catch(() => console.warn('Biff: unable to end session'))
       }

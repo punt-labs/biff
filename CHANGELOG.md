@@ -19,6 +19,9 @@
 
 ### Fixed
 
+- OpenCode restores paired mailboxes and wake settings when a checkout
+  reloads, without waiting for a terminal. Commands and previews follow
+  the selected conversation when you switch checkouts.
 - OpenCode wake and next-prompt reminders now tell the agent to confirm the
   final mail batch with `biff.status` before going idle. Unconfirmed mail
   can appear again in the inbox.
