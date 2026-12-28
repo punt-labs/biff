@@ -173,13 +173,23 @@ class TalkReadout:
     def text(self) -> str:
         """Return :meth:`rendered` and the notes, or the no-activity notice.
 
-        An agent reads only this text, so the fate of its lines is told here:
-        the JSON fields reach only a client that draws them itself.
+        An agent reads only this text, so the fate of its lines and who it is
+        talking to are told here: the JSON fields reach only a client that draws
+        them itself.  Without the standing line a quiet read would look the same
+        whether a talk is open, an invite waits, or nothing is going on.
         """
         shown = self.rendered()
         return "\n".join(
-            [shown or LineNotes.NO_ACTIVITY, *self._notes(self._reading(shown))]
+            [
+                shown or LineNotes.NO_ACTIVITY,
+                *self._notes(self._reading(shown)),
+                *self._standing_line(),
+            ]
         )
+
+    def _standing_line(self) -> list[str]:
+        line = LineNotes.standing(self.standing.phase, visible_text(self.standing.peer))
+        return [line] if line else []
 
     def _notes(self, reading: TalkReading) -> list[str]:
         unjoined = [] if reading.accept_published else [self._unjoined_warning()]

@@ -190,6 +190,38 @@ class TestFormatAgentDrain:
         )
         assert owed in text.split("\n")
 
+    def test_a_quiet_read_names_the_connected_peer(self) -> None:
+        """An agent that cannot see the JSON must still learn who it talks to."""
+        text = TalkReadout(
+            AgentDrain(messages=(), pending={}),
+            standing=TalkStanding(phase="connected", peer="eric:tty2"),
+        ).text()
+        assert text.split("\n") == [
+            LineNotes.NO_ACTIVITY,
+            "In a talk with eric:tty2.",
+        ]
+
+    def test_a_quiet_read_names_the_peer_an_invite_waits_on(self) -> None:
+        text = TalkReadout(
+            AgentDrain(messages=(), pending={}),
+            standing=TalkStanding(phase="inviting", peer="eric:tty2"),
+        ).text()
+        assert text.split("\n") == [
+            LineNotes.NO_ACTIVITY,
+            "Invited eric:tty2; waiting for them to accept.",
+        ]
+
+    def test_an_idle_read_adds_no_standing_line(self) -> None:
+        text = TalkReadout(AgentDrain(messages=(), pending={})).text()
+        assert text == LineNotes.NO_ACTIVITY
+
+    def test_the_standing_line_does_not_pass_a_peer_name_through_unsafe(self) -> None:
+        text = TalkReadout(
+            AgentDrain(messages=(), pending={}),
+            standing=TalkStanding(phase="connected", peer="eric\x1b[31m:tty2"),
+        ).text()
+        assert "\x1b" not in text
+
 
 class TestResolveTalkTarget:
     """SessionAddress.talk_target maps a session address to a specific session key.

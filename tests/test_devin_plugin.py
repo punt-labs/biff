@@ -1221,8 +1221,8 @@ def test_skills(name: str) -> None:
         for tool in ("talk", "talk_read", "talk_listen", "talk_end"):
             assert f"`{tool}`" in text
         flat = " ".join(text.split())
-        assert "`talk_read` first" not in flat
-        assert "whichever" in flat
+        assert "`talk_read` first" in flat
+        assert "without calling `talk_end`" in flat
     if name in ("wall", "talk", "write"):
         assert "confirm" not in text.lower()
         assert "ask before" not in " ".join(text.lower().split())

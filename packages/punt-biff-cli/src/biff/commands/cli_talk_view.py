@@ -76,10 +76,13 @@ class TalkView:
         may be lost.  A reply that fails the same way again leaves out the
         reason, already shown (*reason_shown*), and keeps only what biffd took
         this time: empty when it took nothing.  biffd's "nothing to read" line
-        is not something it took, so it is never shown.
+        and its standing line (who the talk is with) are not something it took,
+        so they are never shown.
         """
         taken = "\n".join(
-            line for line in error.taken.split("\n") if line != LineNotes.NO_ACTIVITY
+            line
+            for line in error.taken.split("\n")
+            if line != LineNotes.NO_ACTIVITY and not LineNotes.is_standing(line)
         ).strip("\n")
         if reason_shown:
             parts = [taken]
