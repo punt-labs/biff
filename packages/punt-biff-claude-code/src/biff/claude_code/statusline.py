@@ -176,7 +176,7 @@ def install(
     if _is_biff_statusline(original):
         logger.warning(
             "install: current statusLine is already biff; stashing null "
-            "to prevent self-referential loop (was: %r)",
+            "to prevent self-referential loop (was: %s)",
             original,
         )
         original = None

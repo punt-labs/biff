@@ -747,25 +747,6 @@ class TestInstallSelfReferenceGuard:
         assert result.installed
         assert read_stash(stash_path) is None
 
-    def test_log_escapes_control_characters_from_settings(
-        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
-    ):
-        """A statusLine value from the file cannot forge a log line."""
-        settings_path = tmp_path / "settings.json"
-        write_settings(
-            settings_path,
-            {
-                "statusLine": {
-                    "type": "command",
-                    "command": "biff statusline\nFORGED log line",
-                }
-            },
-        )
-        with caplog.at_level("WARNING"):
-            install(settings_path, tmp_path / "stash.json")
-        assert caplog.records
-        assert all("\n" not in r.getMessage() for r in caplog.records)
-
     def test_stashes_original_when_not_biff(self, tmp_path: Path):
         settings_path = tmp_path / "settings.json"
         stash_path = tmp_path / "stash.json"

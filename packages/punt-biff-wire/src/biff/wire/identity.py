@@ -111,7 +111,7 @@ class _Unreadable:
         logger.warning(
             bad_utf8 if isinstance(self.exc, UnicodeDecodeError) else other,
             subject,
-            str(self.exc).encode("unicode_escape").decode("ascii"),
+            self.exc,
         )
 
 

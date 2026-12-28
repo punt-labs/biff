@@ -17,7 +17,6 @@ from biff.wire.identity import (
     _known_agent_github_logins,
     _read_identity_yaml,
     _SubmoduleDeclaration,
-    _Unreadable,
     get_github_identity,
     get_os_user,
     owner_name,
@@ -438,17 +437,6 @@ class TestEthosSubmoduleDeclared:
             result = _ethos_submodule_declared(tmp_path)
         assert result is _SubmoduleDeclaration.UNVERIFIABLE
         assert any("not valid UTF-8" in r.getMessage() for r in caplog.records)
-
-
-class TestUnreadableWarnEscapesControlCharacters:
-    def test_exception_text_cannot_forge_a_log_line(
-        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
-    ) -> None:
-        exc = OSError("denied\nFORGED log line")
-        with caplog.at_level(logging.WARNING, logger=_IDENTITY_LOGGER):
-            _Unreadable(exc).warn("bad %s: %s", "other %s: %s", tmp_path / "x.yaml")
-        assert caplog.records
-        assert all("\n" not in r.getMessage() for r in caplog.records)
 
 
 # -- _known_agent_github_logins --

@@ -214,9 +214,6 @@
 
 ### Security
 
-- Log lines that quote file content (identity read failures, the statusLine
-  stash warning) escape control characters, so a crafted file cannot forge a
-  log entry.
 - The Kubernetes relay example mounts no service account token and sets
   ephemeral-storage requests and limits.
 - The Devin wake helper no longer resumes a session from a display file
