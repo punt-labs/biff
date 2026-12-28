@@ -92,7 +92,13 @@ def _run_step(
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     _stub(bin_dir, "gh", gh_body)
-    _stub(bin_dir, "uv", f'shift 2; exec "{sys.executable}" "$@"')
+    # ``uv run [flags] python ARGS``: drop everything up to and including python.
+    _stub(
+        bin_dir,
+        "uv",
+        'while [ "$1" != python ]; do shift; done; shift; '
+        f'exec "{sys.executable}" "$@"',
+    )
     _stub(bin_dir, "make", "printf 'ARG:%s\\n' \"$@\"")
     env = {
         "PATH": f"{bin_dir}:/usr/bin:/bin",

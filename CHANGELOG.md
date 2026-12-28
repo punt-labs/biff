@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### Security
+
+- CI workflows install from the lockfile without running package build
+  scripts: every `uv sync`, `uv run` and `uvx` call carries `--frozen` or a
+  pinned version plus `--no-build`, with `nkeys` (which ships no wheel) the one
+  named exception. The installer cache seed installs hash-checked wheels from
+  `uv export`, and the nats-server download in the nightly workflow refuses
+  non-HTTPS redirects.
+- The Kubernetes relay example mounts no service account token and sets
+  ephemeral-storage requests and limits.
+
 ## [1.33.1] - 2026-12-27
 
 ### Added

@@ -94,7 +94,7 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 1
-      - run: uvx twine check dist/*
+      - run: uvx --no-build --from twine==7.0.0 twine check dist/*
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist
@@ -218,8 +218,8 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - run: docker pull "$BIFF_RELAY_IMAGE"
-      - run: uv sync --frozen --extra dev
-      - run: uv run pytest -m 'nats_docker and not quarantine' tests/test_relay_image
+      - run: uv sync --frozen --no-build --no-binary-package nkeys --extra dev
+      - run: uv run --frozen --no-build --no-binary-package nkeys pytest -m 'nats_docker and not quarantine' tests/test_relay_image
 
   docker:
     # Gated on pypi, so a tag can never end up with a Docker image published
@@ -384,7 +384,7 @@ jobs:
             exit 1
           fi
           echo "BIFF_RELAY_IMAGE=$image" >> "$GITHUB_ENV"
-      - run: uv sync --frozen --extra dev
+      - run: uv sync --frozen --no-build --no-binary-package nkeys --extra dev
       # The full tier ran on this digest before promotion; post-release only
       # needs one real operation against the published tag (TST-8, <2 min).
-      - run: uv run pytest -m 'nats_docker and not quarantine' tests/test_relay_image -k TestPresenceAndMessaging
+      - run: uv run --frozen --no-build --no-binary-package nkeys pytest -m 'nats_docker and not quarantine' tests/test_relay_image -k TestPresenceAndMessaging
