@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from typing import TYPE_CHECKING, NamedTuple, Self, final
+from typing import TYPE_CHECKING, NamedTuple, NoReturn, Self, final
 
 from pydantic import JsonValue, TypeAdapter
 from pydantic_core import to_jsonable_python
@@ -29,6 +29,12 @@ _ENVELOPE_BYTES = 512
 """What a reply adds around its messages: ids, keys, the ``more`` count."""
 
 _CLIPPED = "[clipped]"
+
+
+def _reject_unserializable(value: object) -> NoReturn:
+    """Refuse a row value JSON cannot carry, as pydantic does by default."""
+    msg = f"Unable to serialize unknown type: {type(value)}"
+    raise ValueError(msg)
 
 
 class ReadBatch(NamedTuple):
@@ -91,7 +97,9 @@ class ReadBatcher:
     def _render(messages: list[Message]) -> ReadBatch:
         """Return *messages* as wire rows and text, with the size of the reply."""
         rows = [m.model_dump(mode="json") for m in messages]
-        data = _JSON.validate_python(to_jsonable_python(rows))
+        data = _JSON.validate_python(
+            to_jsonable_python(rows, fallback=_reject_unserializable)
+        )
         text = format_read(messages) if messages else "No new messages."
         reply = {"data": data, "error": False, "text": text}
         size = len(json.dumps(reply, ensure_ascii=False).encode())
