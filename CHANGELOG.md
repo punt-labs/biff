@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [1.33.0] - 2026-12-27
+
 ### Added
 
 - `/biff:wake on` and `/biff:wake off` in Claude Code choose whether new
