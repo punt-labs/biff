@@ -36,6 +36,9 @@ spec:
       labels:
         app: biff-relay
     spec:
+      # The relay never calls the Kubernetes API, so it gets no service
+      # account token.
+      automountServiceAccountToken: false
       containers:
         - name: biff-relay
           image: ghcr.io/punt-labs/biff-relay:X.Y.Z # pin to your biff version, never :latest
@@ -75,9 +78,11 @@ spec:
             requests:
               cpu: 100m
               memory: 128Mi
+              ephemeral-storage: 100Mi
             limits:
               cpu: 500m
               memory: 512Mi
+              ephemeral-storage: 1Gi
         # Optional: scrape the same :8222 monitoring port with upstream
         # NATS's own Prometheus exporter -- no biff-specific format to
         # learn. Uncomment and point your existing Prometheus at this
