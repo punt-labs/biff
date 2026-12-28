@@ -103,6 +103,9 @@ export function textNode(ctx: Context, rows: () => Rows): Node {
   return node
 }
 
+// The host can remount a populated sidebar before the next layout event.
+const sidebarWidths = new WeakMap<Context['renderer'], number>()
+
 export function statusNode(
   ctx: Context,
   placement: Placement,
@@ -110,7 +113,7 @@ export function statusNode(
   toggle: () => void,
 ): ReturnType<typeof createElement> {
   const node = createElement('text')
-  const [width, setWidth] = createSignal(placement === 'sidebar' ? 30 : 55)
+  const [width, setWidth] = createSignal(placement === 'sidebar' ? sidebarWidths.get(ctx.renderer) : 55)
   setProp(node, 'wrapMode', 'none')
   setProp(node, 'width', '100%')
   if (placement === 'sidebar') {
@@ -119,14 +122,19 @@ export function statusNode(
     })
   }
   const measure = (): void => {
-    if (isLayoutNode(node) && node.width > 0) setWidth(Math.floor(node.width))
+    if (!isLayoutNode(node) || node.width < 1) return
+    const measured = Math.floor(node.width)
+    if (placement === 'sidebar') sidebarWidths.set(ctx.renderer, measured)
+    setWidth(measured)
   }
   ctx.renderer.root.on('layout-changed', measure)
   onCleanup((): void => {
     ctx.renderer.root.off('layout-changed', measure)
   })
   paint(ctx, node, () => {
-    const lines = rows(width())
+    const measured = width()
+    if (measured === undefined) return []
+    const lines = rows(measured)
     setProp(node, 'height', lines.length)
     return lines
   })

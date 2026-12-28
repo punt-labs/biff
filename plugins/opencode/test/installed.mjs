@@ -363,6 +363,23 @@ async function checkTerminal(sessionID, historyID, freshID, detachedID, daemon) 
     await until(wakeIndicator)
     await reopen(sessionID)
     await until(() => address() === to && wakeIndicator())
+    const edge = () =>
+      required(
+        screen()
+          .split('\n')
+          .find((line) => line.includes('• biff') && line.includes('Connected')),
+      ).trimEnd().length
+    const expectedEdge = edge()
+    tmux('resize-window', '-x', '90')
+    await until(() => !wakeIndicator() && screen().includes(to))
+    tmux('resize-window', '-x', '145')
+    await until(() => {
+      const lines = screen()
+        .split('\n')
+        .filter((line) => /Wake on +\/biff\/wake$|• opencode:tty\d+ +\d+ unread$/.test(line.trimEnd()))
+      for (const line of lines) assert.equal(line.trimEnd().length, expectedEdge)
+      return lines.length === 2
+    })
     console.log('Terminal restart restored the same mailbox and explicit automatic wake')
     await command('wake', 'Toggle automatic agent wake')
     await until(() => screen().includes('Automatic wake off.') && !wakeIndicator())

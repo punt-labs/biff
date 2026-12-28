@@ -12,6 +12,8 @@
 
 ### Fixed
 
+- OpenCode keeps the unread count and `/biff/wake` aligned with the right
+  edge when the sidebar reappears.
 - OpenCode restores paired mailboxes and wake settings when a checkout
   reloads, without waiting for a terminal. Commands and previews follow
   the selected conversation when you switch checkouts.

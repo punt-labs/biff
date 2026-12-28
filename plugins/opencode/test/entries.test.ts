@@ -138,6 +138,23 @@ void test('renderer honors measured width and toggles only on the live heading',
     assert.equal(root.off.mock.callCount(), 1)
   })
   node.isDestroyed = false
+  // A remount reuses this renderer's measurement; a new terminal has none.
+  createRoot((dispose: () => void): void => {
+    const initialLayout = root.on
+    root.on = (): void => undefined
+    const delayed = { renderer: { root: { on: t.mock.fn(), off: t.mock.fn() } } }
+    const widths: number[] = []
+    const labels = (width: number): { text: string }[][] => {
+      widths.push(width)
+      return [[{ text: '0 unread' }], [{ text: '/biff/wake' }]]
+    }
+    statusNode(delayed as unknown as typeof ctx, 'sidebar', labels, toggle)
+    assert.deepEqual(widths, [])
+    statusNode(ctx, 'sidebar', labels, toggle)
+    assert.deepEqual(widths, [50])
+    root.on = initialLayout
+    dispose()
+  })
   const measured = t.mock.fn()
   const remove = t.mock.fn()
   const tool = {
@@ -187,6 +204,6 @@ void test('renderer honors measured width and toggles only on the live heading',
     detach()
     dispose()
     assert.equal(remove.mock.callCount(), 1)
-    assert.equal(root.off.mock.callCount(), 3)
+    assert.equal(root.off.mock.callCount(), 4)
   })
 })
