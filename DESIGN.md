@@ -12976,3 +12976,20 @@ We rejected requiring a terminal to poll, keeping every project loaded,
 and creating new mailboxes for historical conversations. The installed
 test reloads a private server with wake on, wake off and detached sessions.
 It observes the original addresses and grants without a terminal action.
+
+## DES-159: Separate mailbox health from the age of the roster
+
+The OpenCode sidebar displayed a wall clock next to an online count long
+after the roster had aged out. That time described the last roster query,
+not the health of the mailbox. A successful mailbox snapshot now supplies
+the green dot. An interruption to push delivery can pause wake independently.
+
+The sidebar and compact line show the count for the daemon's two-minute
+presence window, then drop it silently. A new roster refreshes the count.
+Neither view displays a timestamp or an age warning. The timer does not
+call `who`, which would reset the user's idle time. Wall expiry is independent.
+
+The display reserves `Offline` for a lost connection and offers `/biff/status`
+when it cannot verify access. A denied preview shows no cached mailbox data.
+Detailed delivery checks belong in `biff doctor`. We rejected displaying
+transport states, retry schedules and raw permission errors in the sidebar.
