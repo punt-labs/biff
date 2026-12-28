@@ -10,6 +10,8 @@
   named exception. The installer cache seed installs hash-checked wheels from
   `uv export`, and the nats-server download in the nightly workflow refuses
   non-HTTPS redirects.
+- The Kubernetes relay example mounts no service account token and sets
+  ephemeral-storage requests and limits.
 
 ## [1.33.1] - 2026-12-27
 
