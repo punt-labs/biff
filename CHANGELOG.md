@@ -12,6 +12,17 @@
   cannot carry, and the channel-check reply subject no longer shares a name with
   its pattern constant.
 
+### Security
+
+- CI workflows install from the lockfile without running package build
+  scripts: every `uv sync`, `uv run` and `uvx` call carries `--frozen` or a
+  pinned version plus `--no-build`, with `nkeys` (which ships no wheel) the one
+  named exception. The installer cache seed installs hash-checked wheels from
+  `uv export`, and the nats-server download in the nightly workflow refuses
+  non-HTTPS redirects.
+- The Kubernetes relay example mounts no service account token and sets
+  ephemeral-storage requests and limits.
+
 ## [1.33.1] - 2026-12-27
 
 ### Added
@@ -485,6 +496,7 @@
 
 ### Removed
 
+- An unreachable assertion in the daemon refusal test helper.
 - `plugin/hooks/git-post-commit.sh` and `plugin/hooks/git-pre-push.sh`: nothing
   ran them; `biff enable --scope project` writes the git hook dispatchers itself.
 - The hint to refresh a Lux beads board after a `bd` command. It named

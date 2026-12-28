@@ -24,7 +24,7 @@ echo "Building biff-relay from docker/ and running the push-vs-poll demo..."
 echo
 
 cd "$REPO_ROOT"
-uv run pytest -m nats_docker tests/test_relay_image/test_push_demo.py -k prompt -v -s
+uv run --frozen --no-build --no-binary-package nkeys pytest -m nats_docker tests/test_relay_image/test_push_demo.py -k prompt -v -s
 
 echo
 echo "Demo complete. The comparison table is above; the same run also"

@@ -29,8 +29,8 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
-      - run: uv sync --frozen --extra dev
-      - run: uv run pytest -m 'subprocess and not quarantine'
+      - run: uv sync --frozen --no-build --no-binary-package nkeys --extra dev
+      - run: uv run --frozen --no-build --no-binary-package nkeys pytest -m 'subprocess and not quarantine'
 
   relay-image:
     # Tier 3b (tests/test_relay_image/): builds ghcr.io/punt-labs/biff-relay
@@ -51,5 +51,5 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
-      - run: uv sync --frozen --extra dev
-      - run: uv run pytest -m 'nats_docker and not quarantine'
+      - run: uv sync --frozen --no-build --no-binary-package nkeys --extra dev
+      - run: uv run --frozen --no-build --no-binary-package nkeys pytest -m 'nats_docker and not quarantine'

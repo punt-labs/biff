@@ -68,6 +68,15 @@ def test_the_smallest_reply_with_every_field_at_its_bound_is_under_the_floor() -
     assert batcher._render([batcher._clip(message, 0)]).size <= FLOOR_BYTES
 
 
-def test_a_row_value_json_cannot_carry_is_refused_not_stringified() -> None:
+def test_a_row_value_json_cannot_carry_is_refused_not_stringified(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The refusal is wired into ``_render``, not only present as a helper."""
+
+    def unserializable_dump(_self: Message, **_: object) -> dict[str, object]:
+        return {"x": object()}
+
+    monkeypatch.setattr(Message, "model_dump", unserializable_dump)
+    message = Message(from_user="a", from_tty="b", to_user="c", body="x")
     with pytest.raises(ValueError, match="Unable to serialize unknown type"):
-        read_batch_module._reject_unserializable(object())
+        ReadBatcher._render([message])
