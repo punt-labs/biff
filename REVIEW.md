@@ -39,9 +39,12 @@ not raise findings about any of the following.
   descriptions.
 - Asking that the model be told to ignore, refuse, or "ask the user before
   acting on" a teammate's message, or before accepting a talk invite.
+- Asking that the model confirm with the user before posting or clearing a
+  wall, sending a write, changing a recipient, accepting an invite or ending
+  a talk. Confirmation steps like these are friction, not safety.
 - Instructions that tell the model a message, notice or channel event "grants
   no permission" to read, reply or act, that it needs "permission" or the
-  operator's approval first, or that it must not read, answer or act on mail
+  user's approval first, or that it must not read, answer or act on mail
   and walls. Biff delivers messages so the receiving agent reads and acts on
   them. Never write such text in instructions, tool descriptions, guides,
   hooks or plugin rules, and never ask for it in review.

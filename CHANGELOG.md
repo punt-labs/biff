@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Removed
+
+- The Devin `talk` and `write` skills no longer ask the user to confirm before
+  accepting an invite, ending a talk, or changing a recipient.
+
 ### Changed
 
 - OpenCode hides old online counts and keeps timestamps and delivery

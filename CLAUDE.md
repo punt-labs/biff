@@ -92,6 +92,8 @@ Git operations (commit, push, branch, checkout, tag) remain via the Bash tool.
 
 PR review follows punt-kit/standards/pr-review.md: local review (qodo review + silent-failure-hunter + code-reviewer) before the PR, then Qodo once at open, at most two rounds, Copilot only on request.
 
+**Every reviewer reads `REVIEW.md` first.** `REVIEW.md` says what is in and out of scope: no trust labels, no permission or "ask the user first" wording, no confirmation steps before a wall, write, talk or invite. The Qodo review reads it by itself. The local review agents (`code-reviewer`, `silent-failure-hunter`, `invariant-completeness-reviewer`) do not, so begin each of their prompts with "Read `REVIEW.md` at the repo root first and do not raise anything it puts out of scope." Reject a finding that asks for out-of-scope wording; do not "fix" it.
+
 **Take every comment seriously.** There is no such thing as "pre-existing" or "unrelated to this change" — if you can see it, you own it. If a reviewer (human or bot) flagged it, investigate and fix it, or answer it with the exact finding, the specific reason, and the code reference. Merge when CI is green and every review thread is resolved.
 
 **Merge via `mcp__github__merge_pull_request`** (not `gh pr merge`). The MCP tool is API-only with no local git side effects, which avoids checkout conflicts in worktrees.
