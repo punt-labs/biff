@@ -252,19 +252,27 @@ class TestHandlePostPr:
 class TestHandleSessionStart:
     """SessionStart(startup) handler — nudges."""
 
-    def test_includes_tty_nudge(self) -> None:
-        assert "/tty" in handle_session_start()
+    def test_includes_tty_nudge(self, tmp_path: Path) -> None:
+        m_home, m_wt = _hint_mocks(tmp_path)
+        with m_home, m_wt:
+            assert "/tty" in handle_session_start()
 
-    def test_includes_read_nudge(self) -> None:
-        assert "/read" in handle_session_start()
+    def test_includes_read_nudge(self, tmp_path: Path) -> None:
+        m_home, m_wt = _hint_mocks(tmp_path)
+        with m_home, m_wt:
+            assert "/read" in handle_session_start()
 
-    def test_nudges_the_agent_to_set_its_own_plan(self) -> None:
-        result = handle_session_start()
+    def test_nudges_the_agent_to_set_its_own_plan(self, tmp_path: Path) -> None:
+        m_home, m_wt = _hint_mocks(tmp_path)
+        with m_home, m_wt:
+            result = handle_session_start()
         assert "Biff session starting" in result
         assert "Set your plan with /plan" in result
 
-    def test_does_not_set_a_plan_from_the_branch(self) -> None:
-        result = handle_session_start()
+    def test_does_not_set_a_plan_from_the_branch(self, tmp_path: Path) -> None:
+        m_home, m_wt = _hint_mocks(tmp_path)
+        with m_home, m_wt:
+            result = handle_session_start()
         assert "→" not in result
         assert 'source="auto"' not in result
 
