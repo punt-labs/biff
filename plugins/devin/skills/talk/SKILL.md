@@ -26,8 +26,8 @@ choice if ambiguous.
   invite; `invite` starts one. Never substitute durable mail.
 - `cancel` withdraws this session's outgoing invitation. `end` hangs up
   its active conversation. `talk_end` cannot be undone, so call `talk_read`
-  first: its last line says "Invited <peer>; waiting for them to accept." or
-  "In a talk with <peer>." and nothing when idle. If that state does not match
+  first: its last line says "Invited PEER; waiting for them to accept." or
+  "In a talk with PEER." and nothing when idle. If that state does not match
   the verb (cancel needs an invitation, end needs a talk) or the named peer,
   say so without calling `talk_end`. Otherwise call `talk_end` with `{}`.
 

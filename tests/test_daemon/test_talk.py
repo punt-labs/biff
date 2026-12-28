@@ -174,7 +174,9 @@ async def test_oversized_talk_batch_advances_only_after_each_display(
             break
     assert len(received) > 1
     data = json.loads("".join(fragments))
-    shown = "".join(received).removesuffix(f"\nIn a talk with {pair.kai_at}.")
+    standing = f"\nIn a talk with {pair.kai_at}."
+    assert "".join(received).endswith(standing)
+    shown = "".join(received).removesuffix(standing)
     assert "\n".join(data["lines"]) == shown
     assert len(data["messages"]) == len(lines)
     assert data["phase"] == "connected"
@@ -223,6 +225,16 @@ async def test_either_side_can_end_the_talk(pair: _Pair, hangs_up: str) -> None:
     assert _data(ended) == {"ended": True, "notes": []}
     seen = await pair.read(stayer)
     assert (seen["ended"], seen["lines"]) == (True, [format_talk_end(label)])
+
+
+async def test_a_read_after_the_hangup_ends_with_it_and_names_no_talk(
+    pair: _Pair,
+) -> None:
+    await pair.connect()
+    await pair.eric.request("talk_end")
+    text = (await _read_text(pair.kai)).split("\n")
+    assert text[-1] == format_talk_end(pair.eric_at)
+    assert not any(line.startswith("In a talk with") for line in text)
 
 
 async def test_ending_with_no_talk_says_so(pair: _Pair) -> None:
@@ -671,7 +683,8 @@ async def test_an_opening_line_the_accept_could_not_send_goes_with_the_next_read
     assert (await pair.read(pair.eric))["lines"] == []
     assert _waiting(pair) in (await _read_text(pair.kai)).split("\n")  # refused too
     bus.refused_types = set()
-    assert (await _read_text(pair.kai)).split("\n")[-2] == _sent(pair)
+    told = (await _read_text(pair.kai)).split("\n")
+    assert told[-2:] == [_sent(pair), f"In a talk with {pair.eric_at}."]
     assert (await pair.read(pair.eric))["lines"] == [
         f"{HEADER_PREFIX}{pair.kai_at}: opening line"
     ]
@@ -681,7 +694,8 @@ async def test_an_agent_is_told_its_opening_line_went_once(pair: _Pair) -> None:
     await pair.say(pair.kai, pair.eric_at, "opening line")
     await pair.read(pair.eric)
     await pair.say(pair.eric, pair.kai_at, "")
-    assert (await _read_text(pair.kai)).split("\n")[-2] == _sent(pair)
+    told = (await _read_text(pair.kai)).split("\n")
+    assert told[-2:] == [_sent(pair), f"In a talk with {pair.eric_at}."]
     assert _sent(pair) not in await _read_text(pair.kai)
     assert (await pair.read(pair.eric))["lines"] == [
         f"{HEADER_PREFIX}{pair.kai_at}: opening line"
