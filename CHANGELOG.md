@@ -214,6 +214,8 @@
 
 ### Security
 
+- The Kubernetes relay example mounts no service account token and sets
+  ephemeral-storage requests and limits.
 - The Devin wake helper no longer resumes a session from a display file
   or guesses Cloud access from a session name. Automatic turns stay off.
   Upgrading does not stop a watcher already running from an older version.
