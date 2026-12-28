@@ -37,12 +37,12 @@ jobs:
       - name: Install the pinned nats-server
         run: |
           archive="nats-server-${NATS_SERVER_VERSION}-linux-amd64"
-          curl -fsSLo "$RUNNER_TEMP/$archive.tar.gz" \
+          curl --proto '=https' --tlsv1.2 -fsSLo "$RUNNER_TEMP/$archive.tar.gz" \
             "https://github.com/nats-io/nats-server/releases/download/${NATS_SERVER_VERSION}/$archive.tar.gz"
           echo "$NATS_SERVER_SHA256  $RUNNER_TEMP/$archive.tar.gz" | sha256sum --check
           tar -xzf "$RUNNER_TEMP/$archive.tar.gz" -C "$RUNNER_TEMP"
           printf '%s\n' "$RUNNER_TEMP/$archive" >> "$GITHUB_PATH"
-      - run: uv sync --frozen --extra dev
+      - run: uv sync --frozen --no-build --no-binary-package nkeys --extra dev
       - name: Run subprocess and local NATS suites
         run: make test-nightly
       - name: List quarantines and reject expired entries
@@ -72,7 +72,7 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
-      - run: uv sync --frozen --extra dev
+      - run: uv sync --frozen --no-build --no-binary-package nkeys --extra dev
       - name: Run hosted NATS tests against the demo relay
         run: make test-live
 
@@ -92,7 +92,7 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
-      - run: uv sync --frozen --extra dev
+      - run: uv sync --frozen --no-build --no-binary-package nkeys --extra dev
       - name: Drive real Claude sessions through biff's MCP tools
         # Each query is capped at three turns and $0.05 (tests/test_sdk/_client.py).
         run: |
@@ -121,6 +121,6 @@ jobs:
           BIFF_RELAY_TOKEN: ${{ secrets.BIFF_RELAY_TOKEN }}
           BIFF_RELAY_TLS_HANDSHAKE_FIRST: ${{ vars.BIFF_RELAY_TLS_HANDSHAKE_FIRST }}
         run: >-
-          uvx --from punt-biff biff --user github-actions wall
+          uvx --no-build --no-binary-package nkeys --from punt-biff biff --user github-actions wall
           "Nightly QA failed on biff — ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
           --duration 24h
