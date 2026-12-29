@@ -59,7 +59,11 @@ class FakeResolver:
             )
             return without_checkout(config=config, data_dir=self._base / "nats")
         return without_checkout(
-            config=BiffConfig(user=hello.user or "kai", repo_name="test"),
+            config=BiffConfig(
+                user=hello.user or "kai",
+                repo_name="test",
+                kind="agent" if hello.user == "pi" else "",
+            ),
             data_dir=self._base / name,
         )
 

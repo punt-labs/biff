@@ -58,6 +58,9 @@ def _host(
 
 async def test_retry_reclaims_an_unrecorded_reservation(tmp_path: Path) -> None:
     host = _host(tmp_path)
+    host = dataclasses.replace(
+        host, config=host.config.model_copy(update={"kind": "agent"})
+    )
     key = "a" * 32
     original = await host.allocate(key)
     # Simulate the daemon dying after reserving the name but before storing it.
@@ -140,7 +143,9 @@ class TestResolve:
     ) -> None:
         host = _host(tmp_path)
         old = await host.create("alpha")
+        host.selector.pointer.write(host.selector.repo_root, old.session_id)
         await host.end(old)
+        assert host.selector.pointer.read(host.selector.repo_root) == old.session_id
         fresh = await host.resolve(None)
         assert fresh.record is not None
         assert fresh.record.session_id != old.session_id

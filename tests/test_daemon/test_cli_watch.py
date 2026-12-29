@@ -82,6 +82,15 @@ async def test_reconnecting_watcher_skips_old_wall_but_receives_new_mail(
     eric = await harness.connect("s-eric", "eric", cwd=str(repo))
     await eric.request("wall", message="first", duration="1h")
     for number, watcher in enumerate(("pi-one", "pi-one", "pi-two")):
+        if number == 1:
+            command = DaemonCommand(
+                user_override="kai",
+                session_ref=None,
+                run_dir=harness.run_dir,
+                nudge=lambda: harness.daemon.port,
+            )
+            reply = await command.call("talk_read", hold=True)
+            await reply.deliver(lambda _result: None)
         lines = Lines()
         task = asyncio.create_task(_watcher(harness, lines).run(client_id=watcher))
         try:

@@ -70,6 +70,14 @@ and checks that shutdown ends only Pi's session. The missing CLI diagnostic
 is covered by a separate test.
 Cross-harness delivery and published release tiers remain unverified.
 
+## Finding the CLI
+
+Pi uses absolute `PATH` entries owned by you or root. It skips shared
+writable directories and executables. For a `~/.local/bin/biff` install,
+group write is allowed when the local account and group files show your
+own private, same-name primary group. If Pi cannot verify the group, use a
+directory and executable without group or world write permission.
+
 ## Session ownership
 
 The extension records the daemon-issued ID and the Pi process ID separately

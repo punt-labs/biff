@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import { syncBuiltinESMExports } from 'node:module'
 import {
   chmodSync,
   mkdirSync,
@@ -12,7 +14,7 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { setTimeout as delay } from 'node:timers/promises'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import test, { type TestContext } from 'node:test'
 import { Type } from 'typebox'
 import { Value } from 'typebox/value'
@@ -95,6 +97,7 @@ await test('commands keep options separate from text and never guess a quoted nu
     ['wall', ['wall']],
     ['wall clear', ['wall', '--clear']],
     ['wall "clear"', ['wall', '--', 'clear']],
+    ['wall hello', ['wall', '--', 'hello']],
     ['wall "Meet in 2h"', ['wall', '--', 'Meet in 2h']],
     ['wall "Meet in 2h" 1d', ['wall', '--duration', '1d', '--', 'Meet in 2h']],
     ['wall --clear 30m', ['wall', '--duration', '30m', '--', '--clear']],
@@ -540,6 +543,159 @@ await test('the checkout cannot supply the CLI or the watch through a relative P
   }
 })
 
+await test(
+  'Linux USERGROUPS resolves a real 0775 user install',
+  { skip: process.platform !== 'linux' },
+  async (t: TestContext) => {
+    const uid = process.getuid?.()
+    const gid = process.getgid?.()
+    const accounts = readFileSync('/etc/passwd', 'utf8')
+      .split('\n')
+      .map((row: string) => row.split(':'))
+      .filter((row: string[]) => row[3] === String(gid))
+    const groups = readFileSync('/etc/group', 'utf8')
+      .split('\n')
+      .map((row: string) => row.split(':'))
+      .filter((row: string[]) => row[2] === String(gid))
+    const user = accounts[0]?.[0]
+    if (
+      !uid ||
+      !user ||
+      accounts.length !== 1 ||
+      accounts[0]?.[2] !== String(uid) ||
+      groups.length !== 1 ||
+      groups[0]?.[0] !== user ||
+      (groups[0]?.[3] !== '' && groups[0]?.[3] !== user)
+    ) {
+      t.skip('Requires a non-root account with a private same-name primary group')
+      return
+    }
+    const f = host(t)
+    const bin = join(f.cwd, '.local', 'bin')
+    mkdirSync(bin, { recursive: true })
+    const candidate = join(bin, 'biff')
+    renameSync(join(f.cwd, 'biff'), candidate)
+    for (const path of [bin, candidate]) {
+      chmodSync(path, '775')
+      const stat = fs.statSync(path)
+      assert.deepEqual([stat.uid, stat.gid, stat.mode & 0o777], [uid, gid, 0o775])
+    }
+    process.env.PATH = `${bin}:${dirname(process.execPath)}:/usr/bin:/bin`
+    const a = f.session('linux-usergroups')
+    try {
+      await a.command('connect')
+      await a.who()
+      assert.deepEqual(
+        f.calls().map((args: string[]) => args[2]),
+        ['allocate', 'who'],
+      )
+    } finally {
+      await a.shutdown()
+    }
+  },
+)
+
+for (const membership of [
+  'private',
+  'private trailing slash',
+  'explicit member',
+  'other primary',
+  'world writable',
+  'missing database',
+]) {
+  await test(`group-writable user install: ${membership}`, async (t: TestContext) => {
+    const f = host(t)
+    const bin = join(f.cwd, '.local', 'bin')
+    mkdirSync(bin, { recursive: true })
+    const candidate = join(bin, 'biff')
+    renameSync(join(f.cwd, 'biff'), candidate)
+    chmodSync(bin, '775')
+    chmodSync(candidate, membership === 'world writable' ? '777' : '775')
+    const { uid, gid } = fs.statSync(candidate)
+    assert.equal(gid, process.getgid?.())
+    const original = fs.readFileSync
+    const reader = t.mock.method(fs, 'readFileSync', (path: unknown, ...args: unknown[]) => {
+      if (path === '/etc/group') {
+        if (membership === 'missing database') throw new Error('unavailable')
+        return `tester:x:${gid}:${membership === 'explicit member' ? 'other' : ''}\n`
+      }
+      if (path === '/etc/passwd')
+        return (
+          `tester:x:${uid}:${gid}::/home/tester:/bin/sh\n` +
+          (membership === 'other primary' ? `other:x:${uid + 1}:${gid}::/home/other:/bin/sh\n` : '')
+        )
+      return Reflect.apply(original, fs, [path, ...args]) as unknown
+    })
+    syncBuiltinESMExports()
+    process.env.PATH = `${bin}${membership === 'private trailing slash' ? '/' : ''}:${dirname(process.execPath)}:/usr/bin:/bin`
+    const a = f.session('private-group')
+    try {
+      await a.command('connect')
+      if (membership.startsWith('private')) {
+        assert.equal(f.calls().length, 1)
+        await a.who()
+      } else assert.deepEqual(f.calls(), [])
+    } finally {
+      await a.shutdown()
+      reader.mock.restore()
+      syncBuiltinESMExports()
+    }
+  })
+}
+
+await test('the Node interpreter fallback cannot supply an excluded CLI', async (t: TestContext) => {
+  const f = host(t)
+  const original = process.execPath
+  symlinkSync(original, join(f.cwd, 'node'))
+  process.env.PATH = join(f.cwd, 'missing')
+  const a = f.session('node-fallback')
+  try {
+    process.execPath = join(f.cwd, 'node')
+    await a.command('connect')
+    assert.deepEqual(f.calls(), [])
+  } finally {
+    process.execPath = original
+    await a.shutdown()
+  }
+})
+
+await test('missing CLI during disconnect does not promise a reconnect', async (t: TestContext) => {
+  const f = host(t)
+  const a = f.session('missing-end')
+  await a.command('connect')
+  const path = required(process.env.PATH)
+  try {
+    process.env.PATH = join(f.cwd, 'missing')
+    await a.command('disconnect')
+    const message = required(f.notices.at(-1)).message
+    assert.match(message, /Biff off.*install Biff/)
+    assert.doesNotMatch(message, /retrying connection/)
+  } finally {
+    process.env.PATH = path
+    await a.shutdown()
+  }
+})
+
+for (const entry of ['directory', 'file']) {
+  await test(`a group-writable ${entry} cannot supply Biff`, async (t: TestContext) => {
+    const f = host(t)
+    const bin = join(f.cwd, 'shared-bin')
+    mkdirSync(bin, { mode: 0o755 })
+    const candidate = join(bin, 'biff')
+    writeFileSync(candidate, '#!/bin/sh\necho wrong >> intercepted\nexit 1\n', { mode: 0o755 })
+    chmodSync(entry === 'file' ? candidate : bin, '775')
+    process.env.PATH = `${bin}:${required(process.env.PATH)}`
+    const a = f.session('shared')
+    try {
+      await a.command('connect')
+      assert.ok(!readdirSync(f.cwd).includes('intercepted'))
+      await a.who()
+    } finally {
+      await a.shutdown()
+    }
+  })
+}
+
 for (const mode of ['missing', 'broken interpreter']) {
   await test(`watch and status losing the CLI after allocation recheck the old ID before reconnecting: ${mode}`, async (t: TestContext) => {
     let available: Listener | undefined
@@ -787,7 +943,7 @@ if(args[2]==='watch' && fs.existsSync('watch-mode')) {
     if(fs.existsSync('watch-error')){console.error('\\x1b[31mSubscription refused\\x1b[0m');process.exit(1)}
   }
   checkListener();
-  if(fs.readFileSync('watch-mode','utf8')==='ready') console.log(JSON.stringify({kind:'unread',data:{count:3}}));
+  if(fs.readFileSync('watch-mode','utf8')==='ready') console.log(JSON.stringify({seq:0,kind:'unread',data:{count:3}}));
   else {console.log('malformed'); console.log('null');}
   setInterval(()=>{
     checkListener();
@@ -836,7 +992,7 @@ if(args[2]==='--json' && args[4]==='talk') {
  process.exit(pending||busy?3:0);
 }
 if (args.includes('refused-line')) { console.error('Your line remains queued; do not send it again.'); process.exit(3) }
-if (fs.existsSync('diagnostic')) { console.error(fs.readFileSync('diagnostic','utf8')); process.exit(fs.existsSync('outage') ? 1 : 3) }
+if (fs.existsSync('diagnostic')) { console.error('Error: '+fs.readFileSync('diagnostic','utf8')); process.exit(fs.existsSync('outage') ? 1 : 3) }
 if (fs.existsSync('fail')) process.exit(1);
 if (args[2] === 'ls') {
   console.log(fs.existsSync('sessions') ? fs.readFileSync('sessions','utf8') : '[]');
@@ -919,7 +1075,9 @@ await test('refusals preserve the connection and report only clean diagnostics, 
   try {
     await a.command('connect')
     writeFileSync(path, '\x1b[31mOutbox full\x1b[0m')
-    await assert.rejects(a.tool('biff_write', { to: 'alex', message: 'secret' }), { message: 'Outbox full' })
+    await assert.rejects(a.tool('biff_write', { to: 'alex', message: 'secret' }), {
+      message: 'Error: Outbox full',
+    })
     rmSync(path)
     await a.command('who')
     assert.equal(required(f.notices.at(-1)).message, 'data')
@@ -1063,23 +1221,36 @@ await test('a push during an outstanding read reconciles once after the page ret
 
 await test('a partial read cannot wake on its own backlog and a missing roster cannot hide arrivals', async (t: TestContext) => {
   const sent: unknown[] = []
-  const f = host(t, undefined, { sent, idle: () => true })
+  let ready: Listener | undefined
+  let completions = 0
+  const f = host(
+    t,
+    {
+      on(name: string, listener: Listener): () => void {
+        if (name === 'punt-panel:ready') ready = listener
+        return () => {
+          ready = undefined
+        }
+      },
+      emit(name: string): void {
+        if (name === 'punt-panel:biff') completions++
+      },
+    },
+    { sent, idle: () => true },
+  )
   t.mock.timers.enable({ apis: ['setInterval'] })
   writeFileSync(join(f.cwd, 'watch-mode'), 'ready')
   const a = f.session('partial')
+  required(ready)({ session: 'partial' })
   try {
     await a.command('connect')
     await a.command('wake-on')
     async function sample(n: number): Promise<void> {
-      const requests = (): number => f.calls().filter((args: string[]) => args[3] === 'who').length
-      const before = requests()
+      const before = completions
       writeFileSync(join(f.cwd, 'count'), String(n))
-      for (let i = 0; i < 100 && requests() === before; i++) {
-        t.mock.timers.tick(15000)
-        await delay(50)
-      }
-      assert.ok(requests() > before)
-      await delay(100)
+      t.mock.timers.tick(15000)
+      for (let i = 0; i < 300 && completions === before; i++) await delay(25)
+      assert.ok(completions > before)
     }
     await sample(3)
     await sample(3)
@@ -1398,6 +1569,57 @@ await test('an inaccessible owner PID is not evidence of exit', async (t: TestCo
   assert.deepEqual(f.calls(), [])
   assert.match(required(f.notices.at(-1)).message, /permissions/)
 })
+
+for (const action of ['shutdown', 'disconnect']) {
+  for (const writable of [true, false]) {
+    for (const outage of [true, false]) {
+      await test(`cleanup reason on ${action}, writable=${writable}, outage=${outage}`, async (t: TestContext) => {
+        const f = host(t)
+        const a = f.session('reason')
+        const dir = join(f.cwd, '.punt-labs', 'biff', 'pi')
+        const diagnostic = join(f.cwd, 'diagnostic')
+        await a.command('connect')
+        writeFileSync(diagnostic, 'end request rejected by daemon')
+        if (outage) writeFileSync(join(f.cwd, 'outage'), '')
+        if (!writable) chmodSync(dir, '500')
+        try {
+          if (action === 'shutdown') await a.shutdown()
+          else await a.command('disconnect')
+          const message = required(f.notices.at(-1)).message
+          assert.match(message, /end request rejected by daemon/)
+          if (!writable) assert.match(message, action === 'shutdown' ? /receipt/ : /restart/)
+        } finally {
+          chmodSync(dir, '700')
+          rmSync(diagnostic)
+          if (action === 'disconnect') await a.shutdown()
+        }
+      })
+    }
+  }
+}
+for (const retry of [false, true]) {
+  await test(
+    retry ? 'reconnect reason survives a failed listing' : 'allocation reason survives an unknown outcome',
+    async (t: TestContext) => {
+      const f = host(t)
+      const a = f.session('connection')
+      if (retry) await a.command('connect')
+      const file = join(f.cwd, 'diagnostic')
+      writeFileSync(file, 'biffd did not answer')
+      writeFileSync(join(f.cwd, 'outage'), '')
+      try {
+        await a.command(retry ? 'retry' : 'connect')
+        assert.match(
+          required(f.notices.at(-1)).message,
+          retry ? /reconnecting.*did not answer/ : /unconfirmed.*did not answer/,
+        )
+      } finally {
+        rmSync(file)
+        await a.shutdown()
+      }
+    },
+  )
+}
 
 await test('failed shutdown reports both the live session risk and unsaved receipt', async (t: TestContext) => {
   const f = host(t)

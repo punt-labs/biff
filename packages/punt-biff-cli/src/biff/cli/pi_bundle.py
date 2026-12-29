@@ -61,10 +61,14 @@ class PiBundle:
                 r"\d+\.\d+\.\d+(?:[-+][\w.-]+)?-[a-f0-9]{64}", path.name
             )
             or path.is_symlink()
-            or {p.name for p in path.iterdir()} != set(self.FILES)
-            or not path.name.endswith("-" + self._digest(path))
+            or not self._matches_bundle(path)
         ):
             raise RuntimeError(f"Pi package integrity check failed: {path}")
+
+    @classmethod
+    def _matches_bundle(cls, path: Path) -> bool:
+        names = {p.name for p in path.iterdir()}
+        return names == set(cls.FILES) and path.name.endswith("-" + cls._digest(path))
 
     def stage(self, target: str) -> None:
         """Publish a complete directory before asking Pi to register it."""
@@ -124,21 +128,58 @@ class PiInstallation:
         path = self._root / "npm/node_modules/@punt-labs/biff-pi/package.json"
         return NativePackage.metadata(path).get("version") == target.rsplit("@", 1)[1]
 
-    @staticmethod
-    def sources(inventory: str, managed: str) -> str:
+    def sources(self, inventory: str, managed: str, *, preflight: bool) -> str:
         """Include the resolved path of relative local packages, once per source."""
         sources: list[str] = []
-        relative = False
+        for source, installed in self._entries(inventory):
+            if preflight:
+                self.check_bridge(source, installed)
+            sources.append(source)
+            if source.startswith(("./", "../", "~/")):
+                sources.append(installed)
+        return "\n".join(s for s in sources if s not in ("", managed))
+
+    @staticmethod
+    def _entries(inventory: str) -> list[tuple[str, str]]:
+        entries: list[tuple[str, str]] = []
         for line in inventory.splitlines():
-            source = line.strip().removesuffix(" (filtered)")
-            if line.startswith("    "):
-                if not relative:
-                    continue
+            value = line.strip().removesuffix(" (filtered)")
+            if line.startswith("    ") and entries and not entries[-1][1]:
+                entries[-1] = (entries[-1][0], value)
             else:
-                relative = source.startswith(("./", "../", "~/"))
-            if source != managed:
-                sources.append(source)
-        return "\n".join(sources)
+                entries.append((value, ""))
+        return entries
+
+    @staticmethod
+    def _package_path(source: str, installed: str) -> Path:
+        if source.startswith("file:/"):
+            return Path.from_uri(source)
+        if source.startswith("/"):
+            return Path(source)
+        return Path(installed)
+
+    @staticmethod
+    def _bridge_free(root: Path) -> bool:
+        """Recognize an installed Pi Tools tree, not a version or remote name."""
+        if not root.is_absolute() or not (root / "extensions").is_dir():
+            return False
+        manifest = NativePackage.metadata(root / "package.json")
+        match manifest:
+            case {
+                "name": "@punt-labs/pi-tools",
+                "pi": {"extensions": ["extensions" | "./extensions"]},
+            }:
+                return PiInstallation._utilities_only(root / "extensions")
+            case _:
+                return False
+
+    @staticmethod
+    def _utilities_only(directory: Path) -> bool:
+        # Missing files or a dangling bridge symlink are not proof of migration.
+        names = {entry.stem for entry in directory.iterdir()}
+        if names.intersection({"biff", "biff-bridge"}):
+            return False
+        return any(path.is_file() for path in directory.glob("*.ts"))
 
     def migrate(self, undo: list[Callable[[], None]], *, restore: bool) -> None:
         """Move only pi-tools Biff symlinks, keeping relative links intact."""
@@ -157,19 +198,24 @@ class PiInstallation:
             raise RuntimeError(f"pi: restore {src} to {dst} manually")
         src.rename(dst)
 
-    def check_bridge(self, source: str, name: str) -> None:
-        """Require a confirmed per-extension exclusion for an existing pi-tools."""
+    def check_bridge(self, source: str, installed: str) -> None:
+        """Match filters by registration, but inspect the resolved package."""
+        root = self._package_path(source, installed)
+        name = NativePackage.name(str(root))
         if name not in ("pi-tools", "@punt-labs/pi-tools") and not re.search(
             r"(?:^|/)pi-tools(?:\.git)?(?:@.*)?$", source
         ):
             return
-        packages = NativePackage.metadata(self._root / "settings.json").get("packages")
-        if isinstance(packages, list) and any(
-            self._disabled(p, source) for p in packages
-        ):
+        if self._bridge_free(root) or self._excluded(source):
             return
         raise NativePackage.UserInstallationError(
             "pi: preserved pi config with pi-tools' biff-bridge.ts enabled"
+        )
+
+    def _excluded(self, source: str) -> bool:
+        packages = NativePackage.metadata(self._root / "settings.json").get("packages")
+        return isinstance(packages, list) and any(
+            self._disabled(p, source) for p in packages
         )
 
     @staticmethod

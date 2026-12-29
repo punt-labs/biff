@@ -56,10 +56,10 @@ class _Package:
             raise _HostUnavailableError(
                 "Pi: kept npm installation; inspect pi list before switching sources"
             )
-        if self.name == "claude" and current and current != self.target:
+        if self.name == "claude" and current not in ("", self.target):
             raise _HostUnavailableError(f"Claude: kept {current} (no pinned rollback)")
 
-    def pin(self, text: str, *, preflight: bool = False) -> str:
+    def pin(self, text: str) -> str:
         """Check for manual packages before matching the manager pin."""
         package = (
             "npm:@punt-labs/biff-pi"
@@ -73,8 +73,6 @@ class _Package:
                 raise _HostUnavailableError(
                     f"{self.name}: preserve user installation of local {name}"
                 )
-            if preflight:
-                PiInstallation().check_bridge(source, name)
         return self._exact_pin(text, package)
 
     def _exact_pin(self, text: str, package: str) -> str:
@@ -119,8 +117,7 @@ class _Native:
             ).require_text()
         except (OSError, subprocess.SubprocessError) as exc:
             if (
-                self._package.name == "devin"
-                and args == ("auth", "status")
+                (self._package.name, *args) == ("devin", "auth", "status")
                 and isinstance(exc, subprocess.CalledProcessError)
                 and DevinUpgrade.signed_out(f"{exc.stdout}\n{exc.stderr}")
             ):
@@ -162,8 +159,8 @@ class _Native:
     def _pi(self, *, preflight: bool) -> str:
         text = self.run("list", "--no-approve").split("Project packages:")[0]
         local = self._package.bundle.registered(text) if self._package.bundle else ""
-        text = PiInstallation.sources(text, local)
-        return self._package.pin(text, preflight=preflight) or local
+        text = PiInstallation().sources(text, local, preflight=preflight)
+        return self._package.pin(text) or local
 
     def _inventory(self, *, preflight: bool, rollback: bool) -> str:
         raw = self.run("debug", "config", "--standalone")
@@ -246,17 +243,18 @@ class _Native:
         """Undo a command even when it failed after changing host state."""
         now = self._cleanup_target(rollback=True)
         if now != before:
-            if now and (
-                now != self._package.target
-                or (before and self._package.name == "claude")
-            ):
-                raise RuntimeError(
-                    f"{self._package.name}: unexpected {now}; "
-                    f"restore {before or 'absence'}"
-                )
+            self._check_restore_target(now, before)
             self._restore_registration(now, before)
             self.check(before)
         self._receipt.record(owned)
+
+    def _check_restore_target(self, now: str, before: str) -> None:
+        if not now:
+            return
+        if now != self._package.target or (before and self._package.name == "claude"):
+            raise RuntimeError(
+                f"{self._package.name}: unexpected {now}; restore {before or 'absence'}"
+            )
 
     def _restore_registration(self, now: str, before: str) -> None:
         if now and (not before or self._package.bundle):
@@ -296,10 +294,7 @@ class _Native:
 
     def _install(self, undo: list[Callable[[], None]], before: str, owned: str) -> None:
         self._package.check_upgrade(before)
-        if before and before != owned:
-            raise RuntimeError(
-                f"{self._package.name}: preserve user installation {before}"
-            )
+        self._require_owned(before, owned)
         if self._package.name == "claude":
             ClaudeRegistration(self.run).ensure_market(undo)
         undo.append(partial(self.restore, before, owned))
@@ -314,6 +309,12 @@ class _Native:
         self.verify()
         self._receipt.record(self._package.target)
 
+    def _require_owned(self, before: str, owned: str) -> None:
+        if before not in ("", owned):
+            raise RuntimeError(
+                f"{self._package.name}: preserve user installation {before}"
+            )
+
     def _retire_pi(self, before: str) -> None:
         if self._package.bundle and before and before != self._package.target:
             self.discard(before)
@@ -325,10 +326,7 @@ class _Native:
             return "", ""
         # A native reinstall cannot restore an inactive Devin registration.
         before = self.current()
-        if before and before != owned:
-            raise RuntimeError(
-                f"{self._package.name}: preserve user installation {before}"
-            )
+        self._require_owned(before, owned)
         return before, owned
 
     def remove(self, undo: list[Callable[[], None]]) -> None:
@@ -377,8 +375,10 @@ class HarnessInstall:
         ):
             raise RuntimeError("Expected explicit Biff and Claude release versions")
         self = super().__new__(cls)
-        paths = {n: n for n in selected} if executables is None else executables
-        self._hosts = tuple(_Native(n, targets[n], paths[n]) for n in selected)
+        self._hosts = tuple(
+            _Native(n, targets[n], n if executables is None else executables[n])
+            for n in selected
+        )
         self._release = version
         self._undo = []
         return self

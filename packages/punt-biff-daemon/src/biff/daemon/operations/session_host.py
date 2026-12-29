@@ -109,14 +109,22 @@ class SessionHost:
             now=datetime.now(UTC),
         )
 
-    async def allocate(self, token: str) -> CliSessionRecord:
-        """Resolve one automatic allocation even if the caller lost the reply."""
+    def _allocation_digest(self, token: str) -> str:
+        """Validate the agent and key before touching session or relay state."""
+        if self.config.kind != "agent":
+            msg = "session allocation requires a registered agent"
+            raise ValueError(msg)
         if not re.fullmatch(r"[0-9a-f]{32}", token):
             msg = "allocation must contain 32 lowercase hexadecimal digits"
             raise ValueError(msg)
         sel = self.selector
         scope = [sel.user, sel.repo, str(sel.repo_root), self.hostname, token]
-        digest = hashlib.sha256(json.dumps(scope).encode()).hexdigest()
+        return hashlib.sha256(json.dumps(scope).encode()).hexdigest()
+
+    async def allocate(self, token: str) -> CliSessionRecord:
+        """Resolve one automatic allocation even if the caller lost the reply."""
+        digest = self._allocation_digest(token)
+        sel = self.selector
         session_id = f"cli-{digest[:16]}"
         async with sel.store.lifecycle(session_id):
             try:

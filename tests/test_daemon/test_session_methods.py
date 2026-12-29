@@ -69,11 +69,21 @@ async def test_session_new_creates_a_record_and_prints_the_name(
     }
 
 
+async def test_direct_client_cannot_allocate_as_an_unregistered_user(
+    harness: Harness,
+) -> None:
+    client = await harness.connect("s-human", "kai")
+    result = await _call(client, "session_new", allocation="a" * 32)
+    assert result["error"] is True
+    assert "registered agent" in str(result["text"])
+    assert not harness.sessions.list()
+
+
 async def test_concurrent_allocation_retries_return_one_session(
     harness: Harness,
 ) -> None:
-    first = await harness.connect("s-first")
-    second = await harness.connect("s-second")
+    first = await harness.connect("s-first", "pi")
+    second = await harness.connect("s-second", "pi")
     token = "1234567890abcdef" * 2
     a, b = await asyncio.gather(
         _call(first, "session_new", allocation=token),

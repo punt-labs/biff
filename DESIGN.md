@@ -13024,6 +13024,12 @@ connection, not a write, a read, or a Talk line whose outcome is uncertain.
 A consuming read checks cancellation before dispatch and preserves the
 reply once started. Talk pages remain held until the CLI prints them.
 
+**Selection.** In `docs/specs/cli-session.tex`, `New` selects the new record
+only when `choose?` is true. Ordinary creation and stale-default recovery
+select it; `session new --no-default` and `session allocate` preserve all
+pointers. The daemon checks the resolved agent kind before allocation, even
+when a client bypasses the CLI.
+
 **Watch identity.** Pi gives each connection a random `watch --client-id`
 and reuses it when the listener restarts. The daemon retains that listener's
 cursor for the same session and run. This avoids announcing the same active

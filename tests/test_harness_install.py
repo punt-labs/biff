@@ -1165,6 +1165,73 @@ def test_pi_tools_default_bridge(hosts: Hosts, tmp_path: Path, source: str) -> N
     assert hosts.mutations == [f"pi install {PI} --no-approve"]
 
 
+@pytest.mark.parametrize(
+    "source",
+    [
+        "absolute",
+        "uri",
+        "../../pi-tools",
+        "git:github.com/punt-labs/pi-tools",
+        "npm:@punt-labs/pi-tools",
+    ],
+)
+def test_unfiltered_pi_tools_without_bridge_can_coexist(
+    hosts: Hosts, tmp_path: Path, source: str
+) -> None:
+    root = tmp_path / "pi-tools"
+    extensions = root / "extensions"
+    extensions.mkdir(parents=True)
+    (extensions / "keep.ts").write_text("export default function keep() {}")
+    manifest = {"name": "@punt-labs/pi-tools", "pi": {"extensions": ["extensions"]}}
+    (root / "package.json").write_text(json.dumps(manifest))
+    source = {"absolute": str(root), "uri": root.as_uri()}.get(source, source)
+    settings = tmp_path / ".pi/agent/settings.json"
+    settings.parent.mkdir(parents=True)
+    settings.write_text(json.dumps({"packages": [source]}))
+    hosts.installed["pi"] = f"{source}\n    {root}"
+    before = settings.read_bytes()
+    bridge = extensions / "biff-bridge.ts"
+    bridge.write_text("export default function bridge() {}")
+    with pytest.raises(RuntimeError, match="biff-bridge"):
+        installer("pi").install()
+    assert not hosts.mutations
+    bridge.rename(tmp_path / "old-bridge.ts")
+    installer("pi").install()
+    assert hosts.mutations == [f"pi install {PI} --no-approve"]
+    assert settings.read_bytes() == before
+
+
+@pytest.mark.parametrize(
+    "source", ["../../pi-tools", "git:github.com/team/agent-tools"]
+)
+def test_pi_tools_checks_the_original_filter_and_resolved_package(
+    hosts: Hosts, tmp_path: Path, source: str
+) -> None:
+    root = tmp_path / "renamed"
+    extensions = root / "extensions"
+    extensions.mkdir(parents=True)
+    manifest = {"name": "@punt-labs/pi-tools", "pi": {"extensions": ["./extensions"]}}
+    (root / "package.json").write_text(json.dumps(manifest))
+    (extensions / "every.ts").write_text("export default function every() {}")
+    bridge = extensions / "biff-bridge.ts"
+    bridge.write_text("export default function bridge() {}")
+    hosts.installed["pi"] = f"{source}\n    {root}"
+    with pytest.raises(RuntimeError, match="biff-bridge"):
+        installer("pi").install()
+    assert not hosts.mutations
+    settings = tmp_path / ".pi/agent/settings.json"
+    settings.parent.mkdir(parents=True, exist_ok=True)
+    entry = {"source": source, "extensions": ["-extensions/biff-bridge.ts"]}
+    settings.write_text(json.dumps({"packages": [entry]}))
+    hosts.installed["pi"] = f"{source} (filtered)\n    {root}"
+    assert "biff-bridge" not in installer("pi").preflight(automatic=True)
+    settings.write_text(json.dumps({"packages": [source]}))
+    hosts.installed["pi"] = f"{source}\n    {root}"
+    bridge.rename(tmp_path / "removed.ts")
+    installer("pi").install()
+    assert hosts.mutations == [f"pi install {PI} --no-approve"]
+
+
 def test_pi_bridge_symlink_after_verification(hosts: Hosts, tmp_path: Path) -> None:
     link = tmp_path / ".pi/agent/extensions/biff-bridge.ts"
     link.parent.mkdir(parents=True)

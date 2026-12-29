@@ -7,6 +7,11 @@
 - `biff session new --no-default` leaves the CLI default alone. Registered
   agents can use `biff session allocate --key` with a 32-digit lowercase hex
   key to recover an automatically named session after a lost reply.
+- `biff watch --client-id ID` lets a restarted listener resume its notification
+  cursor without repeating an acknowledged wall post after a Talk read.
+- Adapters can set `BIFF_CLI_OUTCOMES=1` to distinguish an error answer
+  (exit 3, including partial delivery) from an unknown outcome (exit 1).
+  Without this setting both cases still exit 1.
 - `biff session talk`, `talk-read` and `talk-end` let noninteractive clients
   use talk while they keep a watch attached.
 - Biff for Pi connects as `pi:ttyN`, publishes unread and online session
@@ -15,6 +20,8 @@
 
 ### Changed
 
+- The Pi installer accepts Pi Tools checkouts without the old bridge. If the
+  bridge is present, disable it with `pi config` before installing native Biff.
 - Type `/biff:` in Pi to discover individual commands. Use `/biff:connect`
   instead of `/biff connect`. The native plugin requires a matching CLI and
   daemon and a registered `pi` agent.

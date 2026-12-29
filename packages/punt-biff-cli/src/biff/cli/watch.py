@@ -83,7 +83,9 @@ class WatchCommand:
     async def run(self, *, client_id: str | None = None) -> int:
         """Watch until the end and return the exit status."""
         try:
-            client, _ = await self._command.open()
+            # A held Talk read joins this same run. Establish it before the
+            # first cursor is keyed so a later read cannot strand the cursor.
+            client, _ = await self._command.open(hold_talk=client_id is not None)
         except DaemonCommand.FAILURES as exc:
             return self._failed(f"Error: {exc}")
         try:

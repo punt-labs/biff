@@ -17,7 +17,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { homedir } from 'node:os'
-import { delimiter, isAbsolute, join } from 'node:path'
+import { delimiter, dirname, isAbsolute, join } from 'node:path'
 import { stripVTControlCharacters, promisify } from 'node:util'
 import type { ExtensionAPI, ExtensionContext } from '@earendil-works/pi-coding-agent'
 import { Type, type Static, type TSchema } from 'typebox'
@@ -110,7 +110,9 @@ class CommandRefusal extends Error {}
 class CommandOutage extends Error {}
 
 function outageReason(error: unknown): string {
-  return error instanceof CommandOutage ? ` ${error.message}` : ''
+  return error instanceof CommandOutage || error instanceof CommandRefusal || error instanceof MissingCli
+    ? ` ${error.message}`
+    : ''
 }
 class MissingCli extends Error {}
 class UnconfirmedSession extends Error {}
@@ -124,6 +126,38 @@ function plain(text: string): string {
 
 // Resolve before setting the child directory. Empty and relative PATH entries
 // must never let a checkout supply biff or an interpreter from its shebang.
+function privateInstall(path: string, uid: number, gid: number): boolean {
+  // USERGROUPS installations commonly use 0775. The primary group alone
+  // is not sufficient: other accounts can share it without explicit membership.
+  const bin = join(process.env.HOME || homedir(), '.local', 'bin')
+  if (
+    (path !== bin && path !== join(bin, 'biff')) ||
+    uid !== process.getuid?.() ||
+    gid !== process.getgid?.()
+  )
+    return false
+  const accounts = readFileSync('/etc/passwd', 'utf8')
+    .split('\n')
+    .map((line: string) => line.split(':'))
+    .filter((fields: string[]) => fields[3] === String(gid))
+  const groups = readFileSync('/etc/group', 'utf8')
+    .split('\n')
+    .map((line: string) => line.split(':'))
+    .filter((fields: string[]) => fields[2] === String(gid))
+  const [user] = accounts
+  const [group] = groups
+  return (
+    accounts.length === 1 &&
+    groups.length === 1 &&
+    !!user &&
+    !!group &&
+    !!user[0] &&
+    user[2] === String(uid) &&
+    user[0] === group[0] &&
+    (group[3] === '' || group[3] === user[0])
+  )
+}
+
 function trustedPath(path: string, directory: boolean): boolean {
   try {
     const stat = statSync(path)
@@ -131,6 +165,7 @@ function trustedPath(path: string, directory: boolean): boolean {
       (directory ? stat.isDirectory() : stat.isFile()) &&
       (stat.uid === 0 || stat.uid === process.getuid?.()) &&
       (stat.mode & 0o002) === 0 &&
+      ((stat.mode & 0o020) === 0 || privateInstall(path, stat.uid, stat.gid)) &&
       (stat.mode & 0o111) !== 0
     )
   } catch {
@@ -147,15 +182,20 @@ function executable(env: NodeJS.ProcessEnv): string | undefined {
   return undefined
 }
 
-function environment(): NodeJS.ProcessEnv {
+function environment(): { env: NodeJS.ProcessEnv; binary: string | undefined } {
   const env: NodeJS.ProcessEnv = { ...process.env, NO_COLOR: '1', BIFF_CLI_OUTCOMES: '1' }
-  env.PATH = (env.PATH ?? '')
+  const dirs = (env.PATH ?? '')
     .split(delimiter)
+    .map((dir: string) => dir.replace(/\/+$/, ''))
     .filter((dir: string) => isAbsolute(dir) && trustedPath(dir, true))
-    .join(delimiter)
+  env.PATH = dirs.join(delimiter)
+  const binary = executable(env)
+  // Only the child interpreter may use Node's private bin as a fallback.
+  const nodeBin = dirname(process.execPath)
+  if (!dirs.includes(nodeBin) && trustedPath(nodeBin, true)) env.PATH = [...dirs, nodeBin].join(delimiter)
   delete env.BIFF_SESSION
   delete env.CLAUDE_CODE_SESSION_ID
-  return env
+  return { env, binary }
 }
 
 async function cli(
@@ -164,11 +204,10 @@ async function cli(
   signal?: AbortSignal,
   unconfirmed?: () => void,
 ): Promise<string> {
-  const env = environment()
+  const { env, binary } = environment()
   signal?.throwIfAborted()
   try {
     // Allow a full 1 MiB daemon frame plus CLI formatting before ending a read.
-    const binary = executable(env)
     if (!binary) throw Object.assign(new Error('Missing Biff executable'), { code: 'ENOENT' })
     const { stdout } = await run(binary, ['--user', 'pi', ...args], {
       cwd,
@@ -218,7 +257,7 @@ async function cli(
     // Node's execFile error includes the entire command, potentially private mail.
     if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
       throw new MissingCli(
-        'Biff unavailable; retrying connection. Check the working directory, install Biff and make sure `biff` is on PATH.',
+        'Biff unavailable. Check the working directory, install Biff and make sure `biff` is on PATH. Use a private executable and directory, not a shared writable location.',
       )
     }
     if (
@@ -584,8 +623,7 @@ class Connection {
   private watch(): void {
     if (!this.poll || this.stopped || !this.live || !this.id || this.watching) return
     clearTimeout(this.retryWatch)
-    const env = environment()
-    const binary = executable(env)
+    const { env, binary } = environment()
     // The status read following watch startup reports a missing CLI and retries.
     if (!binary) return
     const controller = new AbortController()
@@ -911,7 +949,8 @@ class Connection {
           if (this.id) this.preferences.owner(0, this.id)
         } catch {
           throw new OwnerError(
-            'Biff session may still be live and its ownership receipt could not be saved. Inspect biff session ls and ~/.punt-labs/biff/pi.',
+            `Biff session may still be live and its ownership receipt could not be saved.${outageReason(error)} Inspect biff session ls and ~/.punt-labs/biff/pi.`,
+            { cause: error },
           )
         }
         throw error
@@ -1083,7 +1122,9 @@ class Connection {
         } catch (error) {
           if (this.released) this.schedule()
           if (error instanceof UnconfirmedSession || error instanceof OwnerError) throw error
-          throw new Error('Biff off; cleanup failed. Inspect biff session ls.')
+          throw new Error(`Biff off; cleanup failed.${outageReason(error)} Inspect biff session ls.`, {
+            cause: error,
+          })
         }
       }
       if (this.uncertain) {
@@ -1246,7 +1287,7 @@ function biff(pi: Host): void {
       ctx.ui.notify(
         error instanceof UnconfirmedSession || error instanceof OwnerError
           ? error.message
-          : 'Biff cleanup failed. Inspect biff session ls.',
+          : `Biff cleanup failed.${outageReason(error)} Inspect biff session ls.`,
         'warning',
       )
     }

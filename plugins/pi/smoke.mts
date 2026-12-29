@@ -168,6 +168,7 @@ process.exit(result.status || 1);
           assert.ok(Value.Check(notify, event))
           if (/^Biff: \d+ unread\. Use \/biff:read\.$/.test(event.message)) continue
           if (event.message === 'Biff wall updated. Use /biff:wall.') continue
+          assert.notEqual(event.notifyType, 'warning', `${message ?? type}: ${event.message}`)
           assert.equal(event.notifyType === 'error', expectError, event.message)
           return event.message
         }
@@ -239,7 +240,7 @@ process.exit(result.status || 1);
       JSON.stringify(biff('--session', peer.id, 'finger', `${own.user}:${own.name}`)),
       /pilot-plan/,
     )
-    await command(`write ${peer.user}:${peer.name} --hello peer`)
+    assert.match(await command(`write ${peer.user}:${peer.name} --hello peer`), /Message sent to/)
     assert.match(JSON.stringify(biff('--session', peer.id, 'read')), /--hello peer/)
     biff('--session', peer.id, 'write', `${own.user}:${own.name}`, 'hello Pi')
     assert.match(await command('read'), /hello Pi/)

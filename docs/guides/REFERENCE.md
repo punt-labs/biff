@@ -730,6 +730,7 @@ means a refusal or error answer, which can include partial delivery. It does
 not mean nothing was sent. Exit 1 means the outcome is unknown. Do not infer
 that a retry is safe from either status or from diagnostic wording. Without
 this opt-in, both cases exit 1.
+
 Remove old `biff mcp` entries from the agent's configuration. A harness
 integrating directly over HTTP must send its own session ID and checkout on
 each call. Never assign one fixed session ID to a shared OpenCode server.

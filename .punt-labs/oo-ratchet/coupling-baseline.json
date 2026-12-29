@@ -416,8 +416,8 @@
     "efferent_coupling": 9.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
-    "max_lcom": 0.143,
-    "avg_lcom": 0.071
+    "max_lcom": 0.071,
+    "avg_lcom": 0.035
   },
   "packages/punt-biff-cli/src/biff/cli/harness_receipt.py": {
     "efferent_coupling": 1.0,
