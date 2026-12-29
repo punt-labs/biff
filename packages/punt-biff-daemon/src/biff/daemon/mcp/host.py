@@ -184,9 +184,11 @@ class _State:
             raise ToolError(msg)
         await self.binding.follow(self.checkout)
         await self.binding.confirm_previous()
-        yield
-        if self.checkout.off != self.checkout.renewed():
-            await self.binding.follow(self.checkout)
+        try:
+            yield
+        finally:
+            if self.checkout.off != self.checkout.renewed():
+                await self.binding.follow(self.checkout)
 
 
 @final

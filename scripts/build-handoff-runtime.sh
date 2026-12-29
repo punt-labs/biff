@@ -60,7 +60,7 @@ for notice in LICENSE-APACHE LICENSE-MIT; do
     "$curl_tool" --proto '=https' --proto-redir '=https' --fail --silent --show-error \
         --location --connect-timeout 15 --max-time 180 --output "$runtime/licenses/uv-$notice" \
         "https://raw.githubusercontent.com/astral-sh/uv/$uv_version/$notice"
-    test -s "$runtime/licenses/uv-$notice"
+    [[ -s "$runtime/licenses/uv-$notice" ]]
 done
 
 isolated=(env -i "HOME=$work/home" "TMPDIR=$work/tmp"

@@ -4,9 +4,12 @@
 
 ### Fixed
 
-- The events WebSocket's attachment helper no longer ends with a bare `return`
-  after yielding (SonarQube python:S7514), and the router's idle-cursor
-  expiry is its own method.
+- A tool call that fails after the checkout was switched on or off now still
+  re-binds the MCP host to the checkout, instead of waiting for the next call.
+- The `finger` panel summary and the Linear "in progress" state check no
+  longer backtrack super-linearly on long input (SonarQube python:S8786); the
+  events WebSocket attachment helper drops a bare `return` after its yield
+  (python:S7514).
 - A REST handler cancelled while biffd was stopping, or at the moment its job
   was cancelled, answered 503 or 410 instead of staying cancelled. It now
   re-raises the cancellation and answers 503 or 410 only when the awaited task,

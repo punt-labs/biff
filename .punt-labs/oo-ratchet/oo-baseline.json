@@ -123,8 +123,8 @@
     "encapsulation_ratio": 1.0,
     "avg_params": 0.73,
     "max_complexity": 6.0,
-    "avg_complexity": 2.18,
-    "module_size": 115.0,
+    "complexity_excess": 1.0,
+    "module_size": 116.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -441,10 +441,10 @@
   },
   "packages/punt-biff-claude-code/src/biff/claude_code/tool_panel.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.38,
+    "avg_params": 0.44,
     "max_complexity": 8.0,
-    "avg_complexity": 4.5,
-    "module_size": 93.0,
+    "complexity_excess": 5.0,
+    "module_size": 97.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -1893,8 +1893,8 @@
     "encapsulation_ratio": 1.0,
     "avg_params": 0.64,
     "max_complexity": 7.0,
-    "avg_complexity": 2.32,
-    "module_size": 270.0,
+    "complexity_excess": 4.0,
+    "module_size": 272.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
