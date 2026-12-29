@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -34,6 +35,8 @@ from biff.mcp.server_instructions import SERVER_INSTRUCTIONS
 from biff.wire._stdlib import effective_marker
 from biff.wire.git_repo import get_repo_common_root
 from biff.wire.session_routing import SessionRouting
+
+logger = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Coroutine
@@ -186,9 +189,28 @@ class _State:
         await self.binding.confirm_previous()
         try:
             yield
-        finally:
-            if self.checkout.off != self.checkout.renewed():
-                await self.binding.follow(self.checkout)
+        except BaseException:
+            await self._refollow_after_failure()
+            raise
+        else:
+            await self._refollow()
+
+    async def _refollow(self) -> None:
+        if self.checkout.off != self.checkout.renewed():
+            await self.binding.follow(self.checkout)
+
+    async def _refollow_after_failure(self) -> None:
+        """Follow the checkout again without hiding the error already in flight.
+
+        The next call opens with a follow of its own, so a failure here only
+        delays the attachment.
+        """
+        try:
+            await self._refollow()
+        except Exception:
+            logger.warning(
+                "could not follow the checkout after a failed tool", exc_info=True
+            )
 
 
 @final
