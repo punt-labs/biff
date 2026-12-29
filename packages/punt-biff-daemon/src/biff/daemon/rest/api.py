@@ -22,6 +22,7 @@ if TYPE_CHECKING:
 
     from biff.daemon.operations.attachment import Attachment
     from biff.daemon.operations.request_answerer import RequestAnswerer
+    from biff.daemon.rest.jobs import Job
 
 type Binding = tuple[Attachment, RequestAnswerer]
 _ASYNC = frozenset({"write", "channel_check"})
@@ -36,6 +37,12 @@ async def body(request: Request) -> bytes:
                 raise BufferError("request too large")
             data.extend(chunk)
     return bytes(data)
+
+
+def _is_cancelled_by_caller() -> bool:
+    """Return whether the running handler itself was cancelled, not a task it awaits."""
+    task = asyncio.current_task()
+    return task is not None and task.cancelling() > 0
 
 
 def _result(reply: Reply) -> Response:
@@ -104,6 +111,22 @@ class Rest:
         """Derive the caller from the binding, never the request body."""
         if not self.binding(request.headers):
             return Response(status_code=401)
+        call = await self._read_call(request)
+        if isinstance(call, Response):
+            return call
+        binding = self.binding(request.headers)
+        if binding is None:
+            return Response(status_code=410)
+        if (
+            call.method != request.path_params["method"]
+            or call.version != PROTOCOL_VERSION
+        ):
+            return Response(status_code=400)
+        return await self._execute(request, call, binding)
+
+    @staticmethod
+    async def _read_call(request: Request) -> Call | Response:
+        """Decode the body into a call, or the refusal that answers it."""
         try:
             call = Frames.decode((await body(request)).decode())
         except (FrameError, UnicodeDecodeError):
@@ -112,16 +135,7 @@ class Rest:
             return Response(status_code=413)
         except TimeoutError:
             return Response(status_code=408)
-        binding = self.binding(request.headers)
-        if binding is None:
-            return Response(status_code=410)
-        if (
-            not isinstance(call, Call)
-            or call.method != request.path_params["method"]
-            or call.version != PROTOCOL_VERSION
-        ):
-            return Response(status_code=400)
-        return await self._execute(request, call, binding)
+        return call if isinstance(call, Call) else Response(status_code=400)
 
     async def _execute(
         self, request: Request, call: Call, binding: Binding
@@ -132,7 +146,7 @@ class Rest:
             try:
                 return _result(await task)
             except asyncio.CancelledError:
-                if self._stopping:
+                if self._stopping and not _is_cancelled_by_caller():
                     return Response(status_code=503)
                 raise
             finally:
@@ -140,12 +154,27 @@ class Rest:
         return await self._change(request, call, binding)
 
     async def _change(self, request: Request, call: Call, binding: Binding) -> Response:
+        job = self._start(request, call, binding)
+        if isinstance(job, Response):
+            return job
+        if call.method in _ASYNC:
+            return JSONResponse(job.receipt(), status_code=202)
+        try:
+            reply = await asyncio.shield(job.task)
+        except asyncio.CancelledError:
+            if job.task.cancelled() and not _is_cancelled_by_caller():
+                return Response(status_code=410)
+            raise
+        return _result(reply.model_copy(update={"id": call.id}))
+
+    def _start(self, request: Request, call: Call, binding: Binding) -> Job | Response:
+        """Reserve the call's job, or return the refusal that answers it."""
         attachment, answerer = binding
         ids = request.headers.getlist("idempotency-key")
         if len(ids) != 1 or not 1 <= len(ids[0].strip()) <= 128:
             return Response(status_code=400)
         try:
-            job = self._jobs.start(
+            return self._jobs.start(
                 (Jobs.owner(attachment), ids[0]),
                 call.id,
                 (call.method, call.params),
@@ -157,15 +186,6 @@ class Rest:
             return Response(status_code=409)
         except BufferError:
             return Response(status_code=503)
-        if call.method in _ASYNC:
-            return JSONResponse(job.receipt(), status_code=202)
-        try:
-            reply = await asyncio.shield(job.task)
-        except asyncio.CancelledError:
-            if job.task.cancelled():
-                return Response(status_code=410)
-            raise
-        return _result(reply.model_copy(update={"id": call.id}))
 
     async def job(self, request: Request) -> Response:
         """Poll an accepted operation without repeating it."""

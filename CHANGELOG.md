@@ -19,6 +19,27 @@
   instead of `/biff connect`. The native plugin requires a matching CLI and
   daemon and a registered `pi` agent.
 
+### Fixed
+
+- A REST handler cancelled while biffd was stopping, or at the moment its job
+  was cancelled, answered 503 or 410 instead of staying cancelled. It now
+  re-raises the cancellation and answers 503 or 410 only when the awaited task,
+  not the handler, was cancelled.
+- The pydantic serialization of a read reply names its refusal of a value JSON
+  cannot carry, and the channel-check reply subject no longer shares a name with
+  its pattern constant.
+
+### Security
+
+- CI workflows install from the lockfile without running package build
+  scripts: every `uv sync`, `uv run` and `uvx` call carries `--frozen` or a
+  pinned version plus `--no-build`, with `nkeys` (which ships no wheel) the one
+  named exception. The installer cache seed installs hash-checked wheels from
+  `uv export`, and the nats-server download in the nightly workflow refuses
+  non-HTTPS redirects.
+- The Kubernetes relay example mounts no service account token and sets
+  ephemeral-storage requests and limits.
+
 ## [1.33.1] - 2026-12-27
 
 ### Added
@@ -231,6 +252,8 @@
 
 ### Security
 
+- The Kubernetes relay example mounts no service account token and sets
+  ephemeral-storage requests and limits.
 - The Devin wake helper no longer resumes a session from a display file
   or guesses Cloud access from a session name. Automatic turns stay off.
   Upgrading does not stop a watcher already running from an older version.
@@ -490,6 +513,7 @@
 
 ### Removed
 
+- An unreachable assertion in the daemon refusal test helper.
 - `plugin/hooks/git-post-commit.sh` and `plugin/hooks/git-pre-push.sh`: nothing
   ran them; `biff enable --scope project` writes the git hook dispatchers itself.
 - The hint to refresh a Lux beads board after a `bd` command. It named

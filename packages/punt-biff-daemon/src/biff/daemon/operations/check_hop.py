@@ -40,12 +40,12 @@ class CheckHop:
 
     _REPLY: ClassVar[re.Pattern[str]] = re.compile(r"_INBOX\.[A-Za-z0-9_.-]{1,120}")
 
-    __slots__ = ("_clock", "_last_accepted", "_listeners", "_reply", "_token")
+    __slots__ = ("_clock", "_last_accepted", "_listeners", "_subject", "_token")
 
     _clock: Callable[[], float]
     _last_accepted: float  # minus infinity until the first request is accepted
     _token: str  # empty when no check is pending
-    _reply: str
+    _subject: str
     _listeners: set[asyncio.Queue[str]]
 
     def __new__(cls, clock: Callable[[], float] = time.monotonic) -> Self:
@@ -54,7 +54,7 @@ class CheckHop:
         self._clock = clock
         self._last_accepted = float("-inf")
         self._token = ""
-        self._reply = ""
+        self._subject = ""
         self._listeners = set()
         return self
 
@@ -75,7 +75,7 @@ class CheckHop:
             raise CheckRefusedError(msg)
         self._last_accepted = now
         self._token = secrets.token_hex(16)
-        self._reply = reply
+        self._subject = reply
         for queue in self._listeners:
             queue.put_nowait(self._token)
         return self._token
@@ -89,7 +89,7 @@ class CheckHop:
         if not pending or not hmac.compare_digest(token.encode(), pending):
             return ""
         self._token = ""
-        return self._reply
+        return self._subject
 
     def restore(self, token: str, reply: str) -> None:
         """Make *token* pending again, if no newer request replaced it.
@@ -99,7 +99,7 @@ class CheckHop:
         """
         if not self._token:
             self._token = token
-            self._reply = reply
+            self._subject = reply
 
     @contextmanager
     def listen(self) -> Generator[asyncio.Queue[str]]:

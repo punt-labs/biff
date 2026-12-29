@@ -27,7 +27,7 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
-      - run: uv sync --frozen --extra dev
+      - run: uv sync --frozen --no-build --no-binary-package nkeys --extra dev
       - run: make lint type
       - name: Ratchets (PR, merge-base compare)
         if: github.event_name == 'pull_request'
@@ -49,7 +49,7 @@ jobs:
             # Moved modules have new names the base table does not list; the
             # layers check reads the base table from a revision, so it gets the
             # base with the head's new prefixes added (tools/base_layers.py).
-            SYNTHETIC="$(uv run python tools/base_layers.py --commit "${BASE}" pyproject.toml)"
+            SYNTHETIC="$(uv run --frozen --no-build --no-binary-package nkeys python tools/base_layers.py --commit "${BASE}" pyproject.toml)"
             LAYERS_ARGS="--base-ref ${SYNTHETIC} --require-base --allow-config-change"
           fi
           make check-oo check-coupling check-suppressions check-layers \
@@ -69,9 +69,9 @@ jobs:
           # read, the layers check stays strict; the other ratchets still run.
           LAYERS_ARGS="${BASE_ARGS}"
           if pulls="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/pulls")" \
-            && allow="$(printf '%s' "${pulls}" | uv run python tools/layers_allowance.py "${GITHUB_SHA}")"; then
+            && allow="$(printf '%s' "${pulls}" | uv run --frozen --no-build --no-binary-package nkeys python tools/layers_allowance.py "${GITHUB_SHA}")"; then
             if [ -n "${allow}" ]; then
-              SYNTHETIC="$(uv run python tools/base_layers.py --commit "${BEFORE_SHA}" pyproject.toml)"
+              SYNTHETIC="$(uv run --frozen --no-build --no-binary-package nkeys python tools/base_layers.py --commit "${BEFORE_SHA}" pyproject.toml)"
               LAYERS_ARGS="--base-ref ${SYNTHETIC} --require-base --tripwire ${allow}"
             fi
           else
@@ -102,7 +102,7 @@ jobs:
             base="$(git merge-base "${DESIGN_BASE}" HEAD)"
             layers="${RUNNER_TEMP}/base-layers.toml"
             git show "${base}:pyproject.toml" > "${layers}"
-            uv run python tools/base_layers.py "${layers}" pyproject.toml
+            uv run --frozen --no-build --no-binary-package nkeys python tools/base_layers.py "${layers}" pyproject.toml
           fi
           {
             echo '### Design ratchet (PR, enforced)'
