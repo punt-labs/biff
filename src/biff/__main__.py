@@ -305,11 +305,18 @@ def status(
 
 
 @app.command()
-def watch(ctx: typer.Context) -> None:
+def watch(
+    ctx: typer.Context,
+    client_id: Annotated[
+        str | None, typer.Option("--client-id", help="Reuse this watcher's cursor.")
+    ] = None,
+) -> None:
     """Print one JSON line per arrival summary (mail, wall) until interrupted."""
     options = GlobalOptions.from_context(ctx)
     raise typer.Exit(
-        code=asyncio.run(WatchCommand.watch_this_process(options.user, options.session))
+        code=asyncio.run(
+            WatchCommand.watch_this_process(options.user, options.session, client_id)
+        )
     )
 
 

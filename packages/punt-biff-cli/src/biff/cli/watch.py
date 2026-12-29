@@ -67,16 +67,20 @@ class WatchCommand:
 
     @classmethod
     async def watch_this_process(
-        cls, user_override: str | None, session_ref: str | None
+        cls,
+        user_override: str | None,
+        session_ref: str | None,
+        client_id: str | None = None,
     ) -> int:
         """Watch as this process's session, printing to stdout; return the status."""
         try:
             command = DaemonCommand.for_this_process(user_override, session_ref)
         except DaemonCommand.FAILURES as exc:
             return cls._failed(f"Error: {exc}")
-        return await cls(command, cls._write_stdout, cls._stdout_has_reader).run()
+        watcher = cls(command, cls._write_stdout, cls._stdout_has_reader)
+        return await watcher.run(client_id=client_id)
 
-    async def run(self) -> int:
+    async def run(self, *, client_id: str | None = None) -> int:
         """Watch until the end and return the exit status."""
         try:
             client, _ = await self._command.open()
@@ -84,7 +88,7 @@ class WatchCommand:
             return self._failed(f"Error: {exc}")
         try:
             try:
-                stream = await client.watch()
+                stream = await client.watch(client_id=client_id)
             except DaemonCommand.FAILURES as exc:
                 return self._failed(f"Error: {exc}")
             stop = asyncio.Event()

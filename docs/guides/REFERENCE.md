@@ -264,6 +264,7 @@ for the exception to this rule.
 | `biff tty dev` | Name this session `dev` |
 | `biff status` | Connection state and unread count |
 | `biff watch` | Print one JSON line per arrival (unread count, mail, wall) until interrupted |
+| `biff watch --client-id ID` | Reuse the same listener's delivery cursor across reconnects. Give independent listeners different IDs. |
 | `biff talk kai:review "can you review?"` | Real-time conversation over NATS |
 
 Setup and maintenance commands:
@@ -723,6 +724,12 @@ stops future automatic turns. Changing wake does not change `/biff:mesg`.
 ### Other Clients
 
 For shell-capable agents, use `biff who`, `biff write` and `biff read`.
+
+Adapters can set `BIFF_CLI_OUTCOMES=1` for daemon-backed commands. Exit 3
+means a refusal or error answer, which can include partial delivery. It does
+not mean nothing was sent. Exit 1 means the outcome is unknown. Do not infer
+that a retry is safe from either status or from diagnostic wording. Without
+this opt-in, both cases exit 1.
 Remove old `biff mcp` entries from the agent's configuration. A harness
 integrating directly over HTTP must send its own session ID and checkout on
 each call. Never assign one fixed session ID to a shared OpenCode server.

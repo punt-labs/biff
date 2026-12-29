@@ -76,6 +76,28 @@ async def test_a_wall_arrives_as_a_wall_line(harness: Harness, repo: Path) -> No
     assert kinds == ["unread", "wall"]
 
 
+async def test_reconnecting_watcher_skips_old_wall_but_receives_new_mail(
+    harness: Harness, repo: Path
+) -> None:
+    eric = await harness.connect("s-eric", "eric", cwd=str(repo))
+    await eric.request("wall", message="first", duration="1h")
+    for number, watcher in enumerate(("pi-one", "pi-one", "pi-two")):
+        lines = Lines()
+        task = asyncio.create_task(_watcher(harness, lines).run(client_id=watcher))
+        try:
+            assert (await lines.next())["kind"] == "unread"
+            if number == 1:
+                # A replay would occupy the next sequence, blocking this mail.
+                await eric.request("write", to="kai", message="after reconnect")
+                assert await lines.next() == {"seq": 2, "kind": "mail", "data": None}
+            else:
+                assert await lines.next() == {"seq": 1, "kind": "wall", "data": None}
+            await asyncio.sleep(0.1)
+        finally:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
+
 async def test_watch_never_prints_wall_content(harness: Harness, repo: Path) -> None:
     eric = await harness.connect("s-eric", "eric", cwd=str(repo))
     await eric.request("wall", message="private wall", duration="1h")

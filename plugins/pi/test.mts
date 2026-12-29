@@ -631,10 +631,13 @@ await test('listener failure warns once, reports lost Talk and recovers without 
     rmSync(join(f.cwd, 'watch-error'))
     t.mock.timers.tick(2000)
     await wait(() => notices('listener restored') === 1)
+    const subscriptions = f.calls().filter((args: string[]) => args[2] === 'watch')
+    assert.equal(subscriptions.length, 3)
+    const watcher = required(subscriptions[0]?.[4])
+    assert.match(watcher, /^[a-f0-9-]{36}$/)
+    for (const args of subscriptions) assert.deepEqual(args.slice(3), ['--client-id', watcher])
     writeFileSync(join(f.cwd, 'push'), 'wall')
-    await wait(() => !readdirSync(f.cwd).includes('push'))
-    await delay(100)
-    assert.equal(notices('Biff wall updated'), 1)
+    await wait(() => notices('Biff wall updated') === 2)
     assert.equal(notices('Subscription refused'), 1)
     assert.equal(notices('Connected:'), 1)
     await a.command('status')
@@ -791,7 +794,7 @@ if(args[2]==='watch' && fs.existsSync('watch-mode')) {
     if(!fs.existsSync('push'))return;
     fs.renameSync('push','pushed');
     const kind=fs.readFileSync('pushed','utf8');
-    console.log(JSON.stringify({seq:1,kind,data:{count:4,mark:1,posted_at:'2026-12-28T00:00:00Z'}}));
+    console.log(JSON.stringify({seq:1,kind,data:null}));
   },30);
   await new Promise(()=>{});
 }
@@ -802,6 +805,9 @@ if (args[0] === '--json' && args[1] === '--session') {
   const roster = [{user:'alex',tty:'two',tty_name:'dev',biff_enabled:true,repo:'other'},
     {user:'pi',tty:'one',tty_name:'dev',repo:'demo',biff_enabled:false,plan:'private'}];
   const fault=fs.existsSync('fault') ? fs.readFileSync('fault','utf8') : '';
+  if(fault==='unreachable'||fault==='denied') {
+    console.log(JSON.stringify({error:fault==='denied'?'no usable config':'biffd is not answering; start it with: biff daemon serve'}));process.exit(fault==='denied'?3:1);
+  }
   if (fault==='foreign') report.session_key='alex:absent';
   console.log(JSON.stringify(args[3] === 'status' ? (fault==='status'?{}:report) : (fault==='roster'?{}:roster)));
   process.exit(0);
@@ -937,9 +943,14 @@ await test('JSON refusals explain registration and Talk without claiming uncerta
   const a = f.session('json-refusal')
   const file = join(f.cwd, 'refusal')
   try {
+    t.mock.timers.enable({ apis: ['setTimeout'] })
     writeFileSync(file, 'pi is not a registered agent in this checkout')
     await a.command('connect')
     assert.match(required(f.notices.at(-1)).message, /not a registered agent/)
+    t.mock.timers.tick(1000)
+    await a.command('status')
+    assert.equal(f.calls().filter((args: string[]) => args.includes('allocate')).length, 2)
+    assert.equal(f.notices.filter((n: Notice) => n.message.includes('not a registered agent')).length, 1)
     await a.command('disconnect')
     assert.equal(required(f.notices.at(-1)).message, 'Disconnected')
     rmSync(file)
@@ -1280,6 +1291,128 @@ for (const action of ['disconnect', 'shutdown']) {
     }
   })
 }
+
+await test('disconnect reports both a failed end and an unsaved preference', async (t: TestContext) => {
+  const f = host(t)
+  const a = f.session('off-outage')
+  await a.command('connect')
+  const dir = join(f.cwd, '.punt-labs', 'biff', 'pi')
+  const diagnostic = join(f.cwd, 'diagnostic')
+  writeFileSync(diagnostic, 'biffd is not answering')
+  writeFileSync(join(f.cwd, 'outage'), '')
+  chmodSync(dir, '500')
+  try {
+    await a.command('disconnect')
+    assert.match(
+      required(f.notices.at(-1)).message,
+      /Biff off; cleanup incomplete.*not answering.*not saved.*restart/i,
+    )
+    await assert.rejects(a.who(), /connect/)
+    assert.equal(f.calls().filter((args: string[]) => args.includes('end')).length, 1)
+  } finally {
+    chmodSync(dir, '700')
+    rmSync(diagnostic)
+    await a.shutdown()
+  }
+})
+
+await test('unwritable before disconnect reports successful end and both unsaved choices', async (t: TestContext) => {
+  const f = host(t)
+  const a = f.session('off-before')
+  await a.command('connect')
+  const dir = join(f.cwd, '.punt-labs', 'biff', 'pi')
+  chmodSync(dir, '500')
+  try {
+    await a.command('disconnect')
+    assert.match(required(f.notices.at(-1)).message, /Biff off.*session ended.*receipt.*restart/i)
+    assert.equal(f.calls().filter((args: string[]) => args.includes('end')).length, 1)
+  } finally {
+    chmodSync(dir, '700')
+    await a.shutdown()
+  }
+})
+
+await test('exit one preserves the plan marker diagnostic without disclosing the command', async (t: TestContext) => {
+  const f = host(t)
+  const a = f.session('plan-error')
+  await a.command('connect')
+  const file = join(f.cwd, 'diagnostic')
+  writeFileSync(file, 'cannot write the plan marker; the edit gate will deny edits')
+  writeFileSync(join(f.cwd, 'outage'), '')
+  try {
+    await a.command('plan sensitive-text')
+    const text = required(f.notices.at(-1)).message
+    assert.match(text, /the edit gate will deny edits/)
+    assert.match(text, /Check delivery/)
+    assert.doesNotMatch(text, /sensitive-text/)
+  } finally {
+    rmSync(file)
+    await a.shutdown()
+  }
+})
+
+for (const [fault, reason] of [
+  ['unreachable', /biff daemon serve/],
+  ['denied', /no usable config/],
+] as const) {
+  await test(`mail probe reports ${fault} reason`, async (t: TestContext) => {
+    const f = host(t, undefined, { sent: [], idle: () => true })
+    const a = f.session('probe')
+    writeFileSync(join(f.cwd, 'watch-mode'), 'ready')
+    writeFileSync(join(f.cwd, 'fault'), fault)
+    try {
+      await a.command('connect')
+      for (
+        let i = 0;
+        i < 100 && !f.notices.some((n: Notice) => n.message.includes('Cannot check Biff mail'));
+        i++
+      )
+        await delay(30)
+      assert.match(
+        required(f.notices.find((n: Notice) => n.message.includes('Cannot check Biff mail'))).message,
+        reason,
+      )
+    } finally {
+      await a.shutdown()
+    }
+  })
+}
+
+await test('an inaccessible owner PID is not evidence of exit', async (t: TestContext) => {
+  const f = host(t)
+  const a = f.session('eperm')
+  await a.command('disconnect')
+  const dir = join(f.cwd, '.punt-labs', 'biff', 'pi')
+  const receipt = join(dir, required(readdirSync(dir)[0]) + '.owner')
+  writeFileSync(receipt, '1:cli-aaaaaaaaaaaaaaaa')
+  const kill = t.mock.method(process, 'kill', () => {
+    throw Object.assign(new Error('denied'), { code: 'EPERM', syscall: 'kill' })
+  })
+  try {
+    await a.command('connect')
+  } finally {
+    kill.mock.restore()
+    await a.shutdown()
+  }
+  assert.equal(readFileSync(receipt, 'utf8'), '1:cli-aaaaaaaaaaaaaaaa')
+  assert.deepEqual(f.calls(), [])
+  assert.match(required(f.notices.at(-1)).message, /permissions/)
+})
+
+await test('failed shutdown reports both the live session risk and unsaved receipt', async (t: TestContext) => {
+  const f = host(t)
+  const a = f.session('double-fault')
+  await a.command('connect')
+  const dir = join(f.cwd, '.punt-labs', 'biff', 'pi')
+  writeFileSync(join(f.cwd, 'fail'), '')
+  chmodSync(dir, '500')
+  try {
+    await a.shutdown()
+  } finally {
+    chmodSync(dir, '700')
+  }
+  assert.match(required(f.notices.at(-1)).message, /session may still be live.*receipt/i)
+})
 
 await test('an interrupted session end on reload releases the old PID for verified cleanup', async (t: TestContext) => {
   const f = host(t)

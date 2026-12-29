@@ -781,10 +781,10 @@
   },
   "packages/punt-biff-cli/src/biff/cli/watch.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.11,
+    "avg_params": 1.33,
     "max_complexity": 7.0,
-    "avg_complexity": 2.56,
-    "module_size": 119.0,
+    "complexity_excess": 2.0,
+    "module_size": 123.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -1184,7 +1184,7 @@
     "avg_params": 0.0,
     "max_complexity": 1.0,
     "complexity_excess": 0.0,
-    "module_size": 37.0,
+    "module_size": 38.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -5001,10 +5001,10 @@
   },
   "src/biff/__main__.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 2.06,
+    "avg_params": 2.09,
     "max_complexity": 5.0,
     "complexity_excess": 0.0,
-    "module_size": 384.0,
+    "module_size": 391.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

@@ -107,6 +107,11 @@ function commandArgs(input: string): string[] {
 
 class EndedAllocation extends Error {}
 class CommandRefusal extends Error {}
+class CommandOutage extends Error {}
+
+function outageReason(error: unknown): string {
+  return error instanceof CommandOutage ? ` ${error.message}` : ''
+}
 class MissingCli extends Error {}
 class UnconfirmedSession extends Error {}
 class OwnerError extends Error {}
@@ -225,6 +230,20 @@ async function cli(
     ) {
       const diagnostic = plain(error.stderr).slice(0, 1024)
       if (diagnostic) throw new CommandRefusal(diagnostic)
+    }
+    if (error instanceof Error && 'code' in error && error.code === 1) {
+      if (
+        (args[0] === '--json' || args[2] === '--json') &&
+        'stdout' in error &&
+        typeof error.stdout === 'string' &&
+        error.stdout.trim()
+      ) {
+        const response: unknown = JSON.parse(error.stdout)
+        if (Value.Check(Type.Object({ error: Type.String() }), response))
+          throw new CommandOutage(plain(response.error).slice(0, 1024))
+      }
+      if ('stderr' in error && typeof error.stderr === 'string' && error.stderr.trim())
+        throw new CommandOutage(plain(error.stderr).slice(0, 1024))
     }
     throw new Error('Biff command failed. Check biff doctor and biff session ls before retrying.')
   }
@@ -551,7 +570,7 @@ class Connection {
   private watchDelay = 1000
   private listening = false
   private watchFailure?: string
-  private lastWallPost?: string
+  private readonly watcherId = randomUUID()
 
   private stopWatch(): void {
     clearTimeout(this.retryWatch)
@@ -571,11 +590,15 @@ class Connection {
     if (!binary) return
     const controller = new AbortController()
     this.watching = controller
-    const child = spawn(binary, ['--user', 'pi', '--session', this.id, 'watch'], {
-      cwd: this.cwd,
-      env,
-      stdio: ['ignore', 'pipe', 'pipe'],
-    })
+    const child = spawn(
+      binary,
+      ['--user', 'pi', '--session', this.id, 'watch', '--client-id', this.watcherId],
+      {
+        cwd: this.cwd,
+        env,
+        stdio: ['ignore', 'pipe', 'pipe'],
+      },
+    )
     let diagnostic = ''
     child.stderr.setEncoding('utf8').on('data', (chunk: string): void => {
       diagnostic = (diagnostic + chunk).slice(-1024)
@@ -621,15 +644,6 @@ class Connection {
         this.refresh()
       } else if (notice.kind === 'unread') this.refresh()
       else {
-        // Each subscription replays the currently active wall post.
-        if (
-          notice.kind === 'wall' &&
-          'data' in notice &&
-          Value.Check(Type.Object({ posted_at: Type.String() }), notice.data)
-        ) {
-          if (this.lastWallPost === notice.data.posted_at) return
-          this.lastWallPost = notice.data.posted_at
-        }
         const message = watchNotices.get(notice.kind)
         if (message) this.ui.notify(message, notice.kind === 'degraded' ? 'warning' : 'info')
       }
@@ -722,7 +736,9 @@ class Connection {
         if (!observed && !this.mailboxFailed) {
           this.mailboxFailed = true
           const reason =
-            failure instanceof MissingCli || failure instanceof CommandRefusal
+            failure instanceof MissingCli ||
+            failure instanceof CommandRefusal ||
+            failure instanceof CommandOutage
               ? failure.message
               : 'Check biff doctor.'
           this.ui.notify(`Cannot check Biff mail. ${reason} Retrying automatically.`, 'warning')
@@ -874,7 +890,7 @@ class Connection {
         error instanceof CommandRefusal
       )
         throw error
-      throw new Error('Biff on; reconnecting. Check biff doctor.')
+      throw new Error(`Biff on; reconnecting.${outageReason(error)} Check biff doctor.`)
     }
   }
 
@@ -891,7 +907,13 @@ class Connection {
       } catch (error) {
         // The process can survive /reload. Release this instance's PID but
         // retain the ID so the successor has to verify it before cleanup.
-        if (this.id) this.preferences.owner(0, this.id)
+        try {
+          if (this.id) this.preferences.owner(0, this.id)
+        } catch {
+          throw new OwnerError(
+            'Biff session may still be live and its ownership receipt could not be saved. Inspect biff session ls and ~/.punt-labs/biff/pi.',
+          )
+        }
         throw error
       }
     })
@@ -916,9 +938,9 @@ class Connection {
     return 'Disconnected'
   }
 
-  private recovery(): Error {
+  private recovery(failure?: unknown): Error {
     return new UnconfirmedSession(
-      `Biff ${this.desired ? 'on' : 'off'}; connection unconfirmed. Check biff doctor and the pi agent registration.` +
+      `Biff ${this.desired ? 'on' : 'off'}; connection unconfirmed.${outageReason(failure)} Check biff doctor and the pi agent registration.` +
         (this.desired ? ' Retrying the same allocation. Use /biff:retry to try now.' : ''),
     )
   }
@@ -967,17 +989,23 @@ class Connection {
       // A failed process or malformed reply can follow successful creation.
       // Reconcile only by the saved key, never a public name.
       this.uncertain = true
-      throw this.recovery()
+      throw this.recovery(error)
     }
   }
 
   // Serialize creation and shutdown with mail delivery, including across failed calls.
   request(input: string | string[], signal?: AbortSignal): Promise<string> {
+    const command = typeof input === 'string' ? input.trim() : input
     return this.enqueue(async (): Promise<string> => {
       try {
-        return await this.perform(typeof input === 'string' ? input.trim() : input, signal)
+        return await this.perform(command, signal)
       } catch (error) {
-        if (error instanceof UnconfirmedSession || error instanceof MissingCli || error instanceof OwnerError)
+        if (
+          error instanceof UnconfirmedSession ||
+          error instanceof MissingCli ||
+          error instanceof OwnerError ||
+          (error instanceof CommandRefusal && (command === 'connect' || command === 'retry'))
+        )
           this.lastFailure = error.message
         throw error
       }
@@ -1040,8 +1068,12 @@ class Connection {
         if (enabled) throw new Error(`Biff on; connection pending. ${warning}`)
         try {
           await this.end()
-        } catch {
-          throw new Error(`Biff off; cleanup incomplete. Check biff session ls. ${warning}`)
+        } catch (error) {
+          if (error instanceof OwnerError || error instanceof UnconfirmedSession)
+            throw new Error(`Biff off. ${error.message} ${warning}`)
+          throw new Error(
+            `Biff off; cleanup incomplete.${outageReason(error)} Check biff session ls. ${warning}`,
+          )
         }
         throw new Error(`Biff off. ${warning}`)
       }
@@ -1125,9 +1157,12 @@ class Connection {
       this.live = false
       this.refresh()
       this.schedule()
-      throw new Error('Biff command failed; retrying connection only. Check delivery before resending.', {
-        cause: error,
-      })
+      throw new Error(
+        `Biff command failed; retrying connection only.${outageReason(error)} Check delivery before resending.`,
+        {
+          cause: error,
+        },
+      )
     } finally {
       if (this.consumingMail) {
         this.consumingMail = false

@@ -13024,6 +13024,17 @@ connection, not a write, a read, or a Talk line whose outcome is uncertain.
 A consuming read checks cancellation before dispatch and preserves the
 reply once started. Talk pages remain held until the CLI prints them.
 
+**Watch identity.** Pi gives each connection a random `watch --client-id`
+and reuses it when the listener restarts. The daemon retains that listener's
+cursor for the same session and run. This avoids announcing the same active
+wall again without exposing the wall text or timestamp in notices.
+
+**Command outcomes.** Pi sets `BIFF_CLI_OUTCOMES=1` for its CLI children.
+Exit 3 means a refusal or error answer, not proof of non-delivery: a partial
+relay delivery can also exit 3. Exit 1 leaves the outcome unknown. Matching
+prose was rejected because diagnostics can quote user text. Callers that do
+not opt in keep exit 1 for both cases.
+
 **Rollout.** The plugin requires matching CLI and daemon support. Keep the
 old bridge disabled when loading the native plugin: two providers would
 register the same tools and could consume mail in different sessions.

@@ -31,6 +31,7 @@ from biff.wire.config import ResolvedConfig
 from biff.wire.frame_reply import ErrorCode
 from biff.wire.logging_config import configure_logging
 from biff.wire.models import BiffConfig
+from biff.wire.session_record import CliSessionEndedError
 from biff.wire.unreadable_reply import UnreadableReplyError
 from tests._state import create_state
 from tests._stdio import stdio_app
@@ -144,7 +145,10 @@ def test_noninteractive_talk_uses_the_invoking_session(
         (ConnectionError("biffd closed the connection"), 1),
         (ValueError("not a registered agent"), 3),
         (DaemonError(ErrorCode.INVALID_PARAMS, "connection failed"), 3),
+        (DaemonError(ErrorCode.BAD_HELLO, "no usable config"), 3),
+        (DaemonError(ErrorCode.SESSION_CONFLICT, "conflicting read"), 1),
         (DaemonError(ErrorCode.SESSION_ENDED, "session binding lost"), 1),
+        (CliSessionEndedError("session tty1 ended"), 1),
         (DaemonError(ErrorCode.INTERNAL, "unknown outcome"), 1),
         (CommandResult(text="staging says connection refused", error=True), 3),
     ],
