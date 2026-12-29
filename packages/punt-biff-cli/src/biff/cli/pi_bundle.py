@@ -158,10 +158,11 @@ class PiInstallation:
         if source.startswith("file:/"):
             try:
                 # Python 3.13 accepts remote authorities as double-slash paths.
-                if urlsplit(source).netloc.lower() not in ("", "localhost"):
+                authority = urlsplit(source).netloc
+                if authority.lower() not in ("", "localhost"):
                     msg = "non-local authority"
                     raise ValueError(msg)
-                return Path.from_uri(source)
+                return Path.from_uri(source.replace(authority, authority.lower(), 1))
             except ValueError:
                 raise RuntimeError("Pi: invalid local package file URI") from None
         if source.startswith("/"):
@@ -202,7 +203,15 @@ class PiInstallation:
         names = {entry.stem for entry in entries}
         if names.intersection({"biff", "biff-bridge"}):
             return False
-        return any(stat.S_ISREG(p.stat().st_mode) for p in entries if p.suffix == ".ts")
+        return any(PiInstallation._utility_file(p) for p in entries)
+
+    @staticmethod
+    def _utility_file(path: Path) -> bool:
+        try:
+            return path.suffix == ".ts" and stat.S_ISREG(path.stat().st_mode)
+        except FileNotFoundError:
+            # A dangling utility link says nothing about the other entries.
+            return False
 
     def migrate(self, undo: list[Callable[[], None]], *, restore: bool) -> None:
         """Move only pi-tools Biff symlinks, keeping relative links intact."""
@@ -236,6 +245,7 @@ class PiInstallation:
     def _is_tools(source: str, root: Path) -> bool:
         if re.search(r"(?:^|/)pi-tools(?:\.git)?(?:@.*)?$", source):
             return True
+        PiInstallation._check_access(root)
         try:
             name = NativePackage.name(str(root))
         except RuntimeError:
@@ -248,6 +258,17 @@ class PiInstallation:
                 "Pi: could not inspect an installed package; check pi list"
             )
         return name in ("pi-tools", "@punt-labs/pi-tools")
+
+    @staticmethod
+    def _check_access(root: Path) -> None:
+        if not root.is_absolute():
+            return
+        try:
+            (root / "package.json").stat()
+        except (FileNotFoundError, NotADirectoryError):
+            return
+        except OSError:
+            raise RuntimeError(f"Pi: could not inspect {root}") from None
 
     @staticmethod
     def _metadata(path: Path) -> dict[str, JsonValue]:

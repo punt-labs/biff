@@ -1314,27 +1314,77 @@ def test_pi_bridge_inspection_names_the_unreadable_path(
     assert not hosts.mutations
 
 
-@pytest.mark.parametrize(("folder", "mode"), [("pi-tools", 0), ("extensions", 0o400)])
+@pytest.mark.parametrize(
+    ("folder", "mode"), [("pi-tools", 0), ("extensions", 0o400), ("renamed", 0)]
+)
 def test_pi_tools_permission_failure_names_directory(
     hosts: Hosts, tmp_path: Path, folder: str, mode: int
 ) -> None:
-    root = tmp_path / "pi-tools"
+    root = tmp_path / ("renamed" if folder == "renamed" else "pi-tools")
     extensions = root / "extensions"
     extensions.mkdir(parents=True)
     manifest = {"name": "@punt-labs/pi-tools", "pi": {"extensions": ["extensions"]}}
     (root / "package.json").write_text(json.dumps(manifest))
     (extensions / "every.ts").touch()
     hosts.installed["pi"] = str(root)
-    blocked = root if folder == "pi-tools" else extensions
+    blocked = extensions if folder == "extensions" else root
     blocked.chmod(mode)
     try:
         if os.access(blocked, os.X_OK):
             pytest.skip("process can traverse mode-restricted directories")
-        with pytest.raises(RuntimeError, match="pi-tools"):
+        with pytest.raises(RuntimeError, match=root.name):
             installer("pi").install()
         assert not hosts.mutations
     finally:
         blocked.chmod(0o700)
+
+
+@pytest.mark.parametrize("dangling_first", [True, False])
+def test_pi_tools_dangling_utility_is_order_independent(
+    hosts: Hosts,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    dangling_first: bool,
+) -> None:
+    root = tmp_path / "pi-tools"
+    directory = root / "extensions"
+    directory.mkdir(parents=True)
+    manifest = {"name": "@punt-labs/pi-tools", "pi": {"extensions": ["extensions"]}}
+    (root / "package.json").write_text(json.dumps(manifest))
+    utility = directory / "every.ts"
+    utility.touch()
+    link = directory / "old.ts"
+    link.symlink_to(directory / "missing")
+    hosts.installed["pi"] = str(root)
+    original = Path.iterdir
+
+    def ordered(path: Path) -> Iterator[Path]:
+        if path != directory:
+            return original(path)
+        return iter((link, utility) if dangling_first else (utility, link))
+
+    monkeypatch.setattr(Path, "iterdir", ordered)
+    assert not installer("pi").preflight(automatic=True)
+    link = link.rename(directory / "biff-bridge.ts")
+    assert "biff-bridge" in installer("pi").preflight(automatic=True)
+    assert not hosts.mutations
+
+
+@pytest.mark.parametrize("authority", ["localhost", "LOCALHOST", "LocalHost"])
+def test_local_pi_uri_checks_the_resolved_bridge(
+    hosts: Hosts, tmp_path: Path, authority: str
+) -> None:
+    root = tmp_path / "agent tools"
+    directory = root / "extensions"
+    directory.mkdir(parents=True)
+    manifest = {"name": "@punt-labs/pi-tools", "pi": {"extensions": ["extensions"]}}
+    (root / "package.json").write_text(json.dumps(manifest))
+    (directory / "biff-bridge.ts").touch()
+    hosts.installed["pi"] = root.as_uri().replace("file://", f"file://{authority}")
+    with pytest.raises(RuntimeError, match="biff-bridge"):
+        installer("pi").install()
+    assert not hosts.mutations
 
 
 def test_invalid_pi_package_uri_is_actionable(hosts: Hosts) -> None:
