@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 from collections.abc import Callable, Iterator
@@ -64,6 +65,7 @@ class Hosts:
     def __init__(self, claude_version: str = "4.5.6") -> None:
         self.claude_version = claude_version
         self.installed: dict[str, str] = {}
+        self.pi_extra = ""
         self.market = False
         self.auth = "Logged in as tester"
         self.mutations: list[str] = []
@@ -105,7 +107,7 @@ class Hosts:
         if cmd in {"devin plugins list", "opencode plugin list --standalone"}:
             return value
         if cmd == "pi list --no-approve":
-            return f"User packages:\n  {value}"
+            return f"User packages:\n  {value}{self.pi_extra}"
         return self.mutate(argv)
 
     def mutate(self, argv: tuple[str, ...]) -> str:
@@ -507,6 +509,19 @@ def test_failed_remove_restores_receipts(hosts: Hosts) -> None:
     assert hosts.installed == original
     hosts.fail = ""
     installer(*HOSTS).remove()
+    assert not hosts.installed
+
+
+def test_removal_rollback_restores_pi_receipt_despite_new_bridge(hosts: Hosts) -> None:
+    installer("pi", "opencode").install()
+    hosts.pi_extra = "\n  git:github.com/punt-labs/pi-tools"
+    hosts.fail = "opencode plugin remove"
+    with pytest.raises(RuntimeError, match="offline") as failure:
+        installer("pi", "opencode").remove()
+    assert "Rollback incomplete" not in str(failure.value)
+    assert hosts.installed["pi"] == HarnessReceipt("pi").owned() == PI
+    hosts.fail = ""
+    installer("pi", "opencode").remove()
     assert not hosts.installed
 
 
@@ -1297,6 +1312,29 @@ def test_pi_bridge_inspection_names_the_unreadable_path(
         installer("pi").install()
     assert "private-data" not in str(error.value)
     assert not hosts.mutations
+
+
+@pytest.mark.parametrize(("folder", "mode"), [("pi-tools", 0), ("extensions", 0o400)])
+def test_pi_tools_permission_failure_names_directory(
+    hosts: Hosts, tmp_path: Path, folder: str, mode: int
+) -> None:
+    root = tmp_path / "pi-tools"
+    extensions = root / "extensions"
+    extensions.mkdir(parents=True)
+    manifest = {"name": "@punt-labs/pi-tools", "pi": {"extensions": ["extensions"]}}
+    (root / "package.json").write_text(json.dumps(manifest))
+    (extensions / "every.ts").touch()
+    hosts.installed["pi"] = str(root)
+    blocked = root if folder == "pi-tools" else extensions
+    blocked.chmod(mode)
+    try:
+        if os.access(blocked, os.X_OK):
+            pytest.skip("process can traverse mode-restricted directories")
+        with pytest.raises(RuntimeError, match="pi-tools"):
+            installer("pi").install()
+        assert not hosts.mutations
+    finally:
+        blocked.chmod(0o700)
 
 
 def test_invalid_pi_package_uri_is_actionable(hosts: Hosts) -> None:

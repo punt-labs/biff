@@ -5,8 +5,10 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import select
 import signal
 from typing import TYPE_CHECKING, cast
+from unittest.mock import Mock
 
 import pytest
 
@@ -176,11 +178,14 @@ async def test_sigterm_ends_the_watch_with_exit_zero(harness: Harness) -> None:
 def test_watch_detects_reader_departure_without_another_write(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    poller = Mock(wraps=select.poll())
+    monkeypatch.setattr(select, "poll", lambda: poller)
     reader, writer = os.pipe()
     with os.fdopen(writer, "w") as output:
         monkeypatch.setattr("sys.stdout", output)
         try:
             assert WatchCommand._stdout_has_reader()
+            poller.register.assert_called_once_with(writer, select.POLLOUT)
         finally:
             os.close(reader)
         assert not WatchCommand._stdout_has_reader()

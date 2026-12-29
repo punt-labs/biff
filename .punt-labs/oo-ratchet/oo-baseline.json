@@ -591,7 +591,7 @@
   },
   "packages/punt-biff-cli/src/biff/cli/harness_install.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.38,
+    "avg_params": 1.41,
     "max_complexity": 7.0,
     "complexity_excess": 4.0,
     "module_size": 391.0,
@@ -691,10 +691,10 @@
   },
   "packages/punt-biff-cli/src/biff/cli/pi_bundle.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.29,
+    "avg_params": 1.32,
     "max_complexity": 6.0,
-    "complexity_excess": 5.0,
-    "module_size": 213.0,
+    "complexity_excess": 3.0,
+    "module_size": 226.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

@@ -181,9 +181,9 @@ class _Native:
             configured, listed, self._package.target, rollback=rollback
         )
 
-    def check(self, expected: str) -> None:
-        """Require the host to confirm the requested version or absence."""
-        actual = self.current(preflight=self._package.name == "pi" and bool(expected))
+    def check(self, expected: str, *, preflight: bool = False) -> None:
+        """Confirm registration without applying upgrade policy during rollback."""
+        actual = self.current(preflight=preflight)
         if actual != expected:
             raise RuntimeError(
                 f"{self._package.name}: expected {expected or 'absent'}, "
@@ -278,7 +278,7 @@ class _Native:
         """Return the verified target after checking any claimed ownership."""
         if managed:
             self._receipt.require_target(self._package.target)
-        self.check(self._package.target)
+        self.check(self._package.target, preflight=self._package.name == "pi")
         if self._package.missing():
             raise RuntimeError(f"pi: missing or stale {self._package.target}")
         return self._package.target

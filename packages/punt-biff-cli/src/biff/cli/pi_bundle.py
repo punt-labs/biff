@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import os
 import re
+import stat
 from collections.abc import Callable
 from dataclasses import dataclass
 from functools import partial
@@ -12,6 +13,7 @@ from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING, ClassVar, Self, final
+from urllib.parse import urlsplit
 
 from biff.cli.native_package import NativePackage
 
@@ -155,6 +157,10 @@ class PiInstallation:
     def _package_path(source: str, installed: str) -> Path:
         if source.startswith("file:/"):
             try:
+                # Python 3.13 accepts remote authorities as double-slash paths.
+                if urlsplit(source).netloc.lower() not in ("", "localhost"):
+                    msg = "non-local authority"
+                    raise ValueError(msg)
                 return Path.from_uri(source)
             except ValueError:
                 raise RuntimeError("Pi: invalid local package file URI") from None
@@ -165,29 +171,38 @@ class PiInstallation:
     @staticmethod
     def _bridge_free(root: Path) -> bool:
         """Recognize an installed Pi Tools tree, not a version or remote name."""
-        if not root.is_absolute() or not (root / "extensions").is_dir():
+        if not root.is_absolute():
             return False
+        directory = root / "extensions"
+        try:
+            if not stat.S_ISDIR(directory.stat().st_mode):
+                return False
+            return PiInstallation._utility_package(root, directory)
+        except (FileNotFoundError, NotADirectoryError):
+            return False
+        except OSError:
+            raise RuntimeError(f"Pi: could not inspect {directory}") from None
+
+    @staticmethod
+    def _utility_package(root: Path, directory: Path) -> bool:
         manifest = PiInstallation._metadata(root / "package.json")
         match manifest:
             case {
                 "name": "@punt-labs/pi-tools",
                 "pi": {"extensions": ["extensions" | "./extensions"]},
             }:
-                return PiInstallation._utilities_only(root / "extensions")
+                return PiInstallation._utilities_only(directory)
             case _:
                 return False
 
     @staticmethod
     def _utilities_only(directory: Path) -> bool:
         # Missing files or a dangling bridge symlink are not proof of migration.
-        try:
-            entries = tuple(directory.iterdir())
-        except OSError:
-            raise RuntimeError(f"Pi: could not inspect {directory}") from None
+        entries = tuple(directory.iterdir())
         names = {entry.stem for entry in entries}
         if names.intersection({"biff", "biff-bridge"}):
             return False
-        return any(p.is_file() for p in entries if p.suffix == ".ts")
+        return any(stat.S_ISREG(p.stat().st_mode) for p in entries if p.suffix == ".ts")
 
     def migrate(self, undo: list[Callable[[], None]], *, restore: bool) -> None:
         """Move only pi-tools Biff symlinks, keeping relative links intact."""
