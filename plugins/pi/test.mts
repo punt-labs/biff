@@ -598,6 +598,7 @@ await test(
 for (const membership of [
   'private',
   'private trailing slash',
+  'private Linuxbrew',
   'explicit member',
   'other primary',
   'world writable',
@@ -605,7 +606,7 @@ for (const membership of [
 ]) {
   await test(`group-writable user install: ${membership}`, async (t: TestContext) => {
     const f = host(t)
-    const bin = join(f.cwd, '.local', 'bin')
+    const bin = join(f.cwd, membership === 'private Linuxbrew' ? 'linuxbrew/.linuxbrew' : '.local', 'bin')
     mkdirSync(bin, { recursive: true })
     const candidate = join(bin, 'biff')
     renameSync(join(f.cwd, 'biff'), candidate)
@@ -634,7 +635,14 @@ for (const membership of [
       if (membership.startsWith('private')) {
         assert.equal(f.calls().length, 1)
         await a.who()
-      } else assert.deepEqual(f.calls(), [])
+      } else {
+        assert.deepEqual(f.calls(), [])
+        const message = required(f.notices.at(-1)).message
+        assert.match(message, /Found .*biff.*refused/i)
+        assert.ok(message.includes(bin))
+        assert.match(message, membership === 'world writable' ? /0777/ : /0775/)
+        assert.match(message, /retrying/i)
+      }
     } finally {
       await a.shutdown()
       reader.mock.restore()
@@ -659,6 +667,21 @@ await test('the Node interpreter fallback cannot supply an excluded CLI', async 
   }
 })
 
+await test('a timed out session end reports the CLI deadline', async (t: TestContext) => {
+  const f = host(t)
+  const a = f.session('deadline')
+  await a.command('connect')
+  const marker = join(f.cwd, 'timeout-end')
+  writeFileSync(marker, '')
+  try {
+    await a.command('disconnect')
+    assert.match(required(f.notices.at(-1)).message, /Biff off.*timed out after 15 seconds/)
+  } finally {
+    rmSync(marker)
+    await a.shutdown()
+  }
+})
+
 await test('missing CLI during disconnect does not promise a reconnect', async (t: TestContext) => {
   const f = host(t)
   const a = f.session('missing-end')
@@ -679,6 +702,12 @@ await test('missing CLI during disconnect does not promise a reconnect', async (
 for (const entry of ['directory', 'file']) {
   await test(`a group-writable ${entry} cannot supply Biff`, async (t: TestContext) => {
     const f = host(t)
+    const gid = process.getgid
+    assert.ok(gid)
+    process.getgid = () => -1
+    t.after((): void => {
+      process.getgid = gid
+    })
     const bin = join(f.cwd, 'shared-bin')
     mkdirSync(bin, { mode: 0o755 })
     const candidate = join(bin, 'biff')
@@ -992,7 +1021,13 @@ if(args[2]==='--json' && args[4]==='talk') {
  process.exit(pending||busy?3:0);
 }
 if (args.includes('refused-line')) { console.error('Your line remains queued; do not send it again.'); process.exit(3) }
-if (fs.existsSync('diagnostic')) { console.error('Error: '+fs.readFileSync('diagnostic','utf8')); process.exit(fs.existsSync('outage') ? 1 : 3) }
+if (fs.existsSync('timeout-end') && args[3]==='end') await new Promise(resolve=>setTimeout(resolve,30000));
+if (fs.existsSync('diagnostic')) {
+  const error=fs.readFileSync('diagnostic','utf8');
+  if(args[0]==='--json') console.log(JSON.stringify({error}));
+  else console.error('Error: '+error);
+  process.exit(fs.existsSync('outage') ? 1 : 3);
+}
 if (fs.existsSync('fail')) process.exit(1);
 if (args[2] === 'ls') {
   console.log(fs.existsSync('sessions') ? fs.readFileSync('sessions','utf8') : '[]');
@@ -2004,6 +2039,7 @@ await test('a missing Biff binary reports the setup requirement without binding'
   const a = session('a')
   await a.command('connect')
   assert.match(required(notices.at(-1)).message, /install Biff and make sure `biff` is on PATH/)
+  assert.match(required(notices.at(-1)).message, /Biff on; retrying/)
   await assert.rejects(a.who(), /connect/)
   await a.shutdown()
 })

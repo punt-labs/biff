@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import re
 from collections.abc import Callable
@@ -153,7 +154,10 @@ class PiInstallation:
     @staticmethod
     def _package_path(source: str, installed: str) -> Path:
         if source.startswith("file:/"):
-            return Path.from_uri(source)
+            try:
+                return Path.from_uri(source)
+            except ValueError:
+                raise RuntimeError("Pi: invalid local package file URI") from None
         if source.startswith("/"):
             return Path(source)
         return Path(installed)
@@ -163,7 +167,7 @@ class PiInstallation:
         """Recognize an installed Pi Tools tree, not a version or remote name."""
         if not root.is_absolute() or not (root / "extensions").is_dir():
             return False
-        manifest = NativePackage.metadata(root / "package.json")
+        manifest = PiInstallation._metadata(root / "package.json")
         match manifest:
             case {
                 "name": "@punt-labs/pi-tools",
@@ -176,10 +180,14 @@ class PiInstallation:
     @staticmethod
     def _utilities_only(directory: Path) -> bool:
         # Missing files or a dangling bridge symlink are not proof of migration.
-        names = {entry.stem for entry in directory.iterdir()}
+        try:
+            entries = tuple(directory.iterdir())
+        except OSError:
+            raise RuntimeError(f"Pi: could not inspect {directory}") from None
+        names = {entry.stem for entry in entries}
         if names.intersection({"biff", "biff-bridge"}):
             return False
-        return any(path.is_file() for path in directory.glob("*.ts"))
+        return any(p.is_file() for p in entries if p.suffix == ".ts")
 
     def migrate(self, undo: list[Callable[[], None]], *, restore: bool) -> None:
         """Move only pi-tools Biff symlinks, keeping relative links intact."""
@@ -201,10 +209,7 @@ class PiInstallation:
     def check_bridge(self, source: str, installed: str) -> None:
         """Match filters by registration, but inspect the resolved package."""
         root = self._package_path(source, installed)
-        name = NativePackage.name(str(root))
-        if name not in ("pi-tools", "@punt-labs/pi-tools") and not re.search(
-            r"(?:^|/)pi-tools(?:\.git)?(?:@.*)?$", source
-        ):
+        if not self._is_tools(source, root):
             return
         if self._bridge_free(root) or self._excluded(source):
             return
@@ -212,16 +217,43 @@ class PiInstallation:
             "pi: preserved pi config with pi-tools' biff-bridge.ts enabled"
         )
 
-    def _excluded(self, source: str) -> bool:
-        packages = NativePackage.metadata(self._root / "settings.json").get("packages")
-        return isinstance(packages, list) and any(
-            self._disabled(p, source) for p in packages
-        )
+    @staticmethod
+    def _is_tools(source: str, root: Path) -> bool:
+        if re.search(r"(?:^|/)pi-tools(?:\.git)?(?:@.*)?$", source):
+            return True
+        try:
+            name = NativePackage.name(str(root))
+        except RuntimeError:
+            logging.getLogger(__name__).warning(
+                "Pi: could not inspect %s", root / "package.json"
+            )
+            return False
+        if not name and source.startswith(("git:", "npm:")):
+            logging.getLogger(__name__).warning(
+                "Pi: could not inspect an installed package; check pi list"
+            )
+        return name in ("pi-tools", "@punt-labs/pi-tools")
 
     @staticmethod
-    def _disabled(item: JsonValue, source: str) -> bool:
-        if not isinstance(item, dict) or item.get("source") != source:
+    def _metadata(path: Path) -> dict[str, JsonValue]:
+        try:
+            return NativePackage.metadata(path)
+        except RuntimeError:
+            raise RuntimeError(f"Pi: could not verify {path}") from None
+
+    def _excluded(self, source: str) -> bool:
+        packages = self._metadata(self._root / "settings.json").get("packages")
+        if not isinstance(packages, list):
             return False
+        for item in packages:
+            if item == source:
+                return False
+            if isinstance(item, dict) and item.get("source") == source:
+                return self._disabled(item)
+        return False
+
+    @staticmethod
+    def _disabled(item: dict[str, JsonValue]) -> bool:
         filters = item.get("extensions")
         return isinstance(filters, list) and (
             not filters or "-extensions/biff-bridge.ts" in filters

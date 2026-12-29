@@ -16,6 +16,7 @@ from biff.daemon.operations.relays import ResolvedSession
 from biff.daemon.operations.resolver import ResolveError
 from biff.daemon.stores.server import BiffDaemon
 from biff.relay import LocalRelay
+from biff.wire.identity import resolve_human_identity
 from biff.wire.models import BiffConfig
 from biff.wire.relay_seed import RelaySeed
 from biff.wire.run_dir import RunDir
@@ -62,7 +63,7 @@ class FakeResolver:
             config=BiffConfig(
                 user=hello.user or "kai",
                 repo_name="test",
-                kind="agent" if hello.user == "pi" else "",
+                kind=resolve_human_identity(hello.user or "kai", Path(hello.cwd))[2],
             ),
             data_dir=self._base / name,
         )

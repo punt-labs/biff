@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import sys
@@ -18,11 +19,13 @@ pytestmark = pytest.mark.subprocess
 _TIMEOUT = 30
 
 
-def _biff(repo: Path, home: Path, *args: str) -> tuple[int, str, str]:
-    """Run ``biff --user kai *args`` in *repo*; return its status, stdout, stderr."""
+def _biff(
+    repo: Path, home: Path, *args: str, user: str = "kai"
+) -> tuple[int, str, str]:
+    """Run biff for *user* in *repo*; return its status, stdout, stderr."""
     env = {**os.environ, "HOME": str(home), "PUNT_TELEMETRY": "off"}
     proc = subprocess.Popen(  # noqa: S603
-        [sys.executable, "-m", "biff", "--user", "kai", *args],
+        [sys.executable, "-m", "biff", "--user", user, *args],
         cwd=repo,
         env=env,
         stdout=subprocess.PIPE,
@@ -45,6 +48,22 @@ def test_a_session_is_made_listed_and_ended_through_the_daemon(
     assert "main" in listed[1]
     assert ended[:2] == (0, "ended main\n")
     assert "ended" in after[1]
+
+
+@pytest.mark.usefixtures("run_dir")
+def test_register_agent_after_status_without_restarting_daemon(
+    repo: Path, tmp_path: Path
+) -> None:
+    status = _biff(repo, tmp_path, "status", user="pi")
+    assert status[0] == 0, status
+    identity = repo / ".punt-labs/ethos/identities/pi.yaml"
+    identity.parent.mkdir(parents=True, exist_ok=True)
+    identity.write_text("name: Pi\nhandle: pi\nkind: agent\n")
+    allocated = _biff(
+        repo, tmp_path, "--json", "session", "allocate", "--key", "a" * 32, user="pi"
+    )
+    assert allocated[0] == 0, allocated
+    assert json.loads(allocated[1])["user"] == "pi"
 
 
 @pytest.mark.usefixtures("run_dir")

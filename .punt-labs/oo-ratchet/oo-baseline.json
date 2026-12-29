@@ -691,10 +691,10 @@
   },
   "packages/punt-biff-cli/src/biff/cli/pi_bundle.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.32,
+    "avg_params": 1.29,
     "max_complexity": 6.0,
-    "complexity_excess": 3.0,
-    "module_size": 183.0,
+    "complexity_excess": 5.0,
+    "module_size": 213.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -783,8 +783,8 @@
     "encapsulation_ratio": 1.0,
     "avg_params": 1.33,
     "max_complexity": 7.0,
-    "complexity_excess": 2.0,
-    "module_size": 123.0,
+    "complexity_excess": 3.0,
+    "module_size": 124.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -2271,10 +2271,10 @@
   },
   "packages/punt-biff-daemon/src/biff/daemon/operations/methods.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 2.0,
+    "avg_params": 2.07,
     "max_complexity": 8.0,
     "complexity_excess": 3.0,
-    "module_size": 142.0,
+    "module_size": 144.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -2491,10 +2491,10 @@
   },
   "packages/punt-biff-daemon/src/biff/daemon/operations/session_methods.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 2.14,
+    "avg_params": 2.29,
     "max_complexity": 2.0,
     "complexity_excess": 0.0,
-    "module_size": 85.0,
+    "module_size": 93.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -2551,10 +2551,10 @@
   },
   "packages/punt-biff-daemon/src/biff/daemon/operations/session_verbs.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.4,
+    "avg_params": 1.33,
     "max_complexity": 10.0,
     "complexity_excess": 5.0,
-    "module_size": 67.0,
+    "module_size": 82.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -3221,10 +3221,10 @@
   },
   "packages/punt-biff-daemon/src/biff/daemon/stores/relay_wiring.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.0,
+    "avg_params": 1.12,
     "max_complexity": 2.0,
-    "avg_complexity": 1.29,
-    "module_size": 49.0,
+    "complexity_excess": 0.0,
+    "module_size": 53.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -3253,8 +3253,8 @@
     "encapsulation_ratio": 1.0,
     "avg_params": 1.09,
     "max_complexity": 3.0,
-    "avg_complexity": 1.55,
-    "module_size": 221.0,
+    "complexity_excess": 0.0,
+    "module_size": 222.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

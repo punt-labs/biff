@@ -18,6 +18,7 @@ if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
     from biff.daemon.domain.params import Params
+    from biff.daemon.operations.session_verbs import IdentityLookup
     from biff.daemon.operations.sessions import Session, SessionTable
     from biff.wire.session_store_port import SessionStore
 
@@ -36,20 +37,28 @@ class SessionMethods:
     method.  The repo pointer stays with the caller, so no verb writes it.
     """
 
-    __slots__ = ("_ender", "_live", "_store", "_table")
+    __slots__ = ("_ender", "_live", "_lookup", "_store", "_table")
+
+    _lookup: IdentityLookup | None
 
     _store: SessionStore
     _ender: SessionEnd
     _live: SessionTable
     _table: dict[str, Handler]
 
-    def __new__(cls, store: SessionStore, live: SessionTable) -> Self:
+    def __new__(
+        cls,
+        store: SessionStore,
+        live: SessionTable,
+        lookup: IdentityLookup | None = None,
+    ) -> Self:
         """Serve the verbs over the records in *store*.
 
         *live* holds the sessions connections are attached to; ending a session
         retires its entry there.
         """
         self = super().__new__(cls)
+        self._lookup = lookup
         self._store = store
         self._live = live
         self._ender = SessionEnd(live)
@@ -99,7 +108,7 @@ class SessionMethods:
             hostname=hostname,
             pwd=session.cwd,
         )
-        return SessionVerbs(host)
+        return SessionVerbs(host, self._lookup)
 
     @staticmethod
     async def _new(_session: Session, verbs: SessionVerbs, p: Params) -> CommandResult:

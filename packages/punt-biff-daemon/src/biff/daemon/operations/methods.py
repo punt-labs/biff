@@ -23,6 +23,7 @@ if TYPE_CHECKING:
 
     from biff.daemon.operations.attachment import Attachment
     from biff.daemon.operations.cli_context import CliContext
+    from biff.daemon.operations.session_verbs import IdentityLookup
     from biff.daemon.operations.sessions import SessionTable
     from biff.wire.command_result import CommandResult
     from biff.wire.session_store_port import SessionStore
@@ -53,6 +54,7 @@ class Methods:
         read_budget: int | None = None,
         *,
         annotate_status: Callable[[CommandResult], CommandResult],
+        lookup: IdentityLookup | None = None,
     ) -> Self:
         """Create the table of every served method.
 
@@ -61,7 +63,7 @@ class Methods:
         unread for the next ``read``.
         """
         self = super().__new__(cls)
-        self._sessions = SessionMethods(records, live)
+        self._sessions = SessionMethods(records, live, lookup)
         self._read = ReadMethod(read_budget)
         self._talk_read = ReadMethod.Talk(Methods._read_talk)
         self._annotate_status = annotate_status

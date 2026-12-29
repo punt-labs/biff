@@ -79,11 +79,49 @@ async def test_direct_client_cannot_allocate_as_an_unregistered_user(
     assert not harness.sessions.list()
 
 
-async def test_concurrent_allocation_retries_return_one_session(
-    harness: Harness,
+async def test_held_agent_cannot_allocate_after_registration_is_removed(
+    harness: Harness, repo: Path
 ) -> None:
-    first = await harness.connect("s-first", "pi")
-    second = await harness.connect("s-second", "pi")
+    identity = repo / ".punt-labs/ethos/identities/pi.yaml"
+    identity.parent.mkdir(parents=True)
+    identity.write_text("name: Pi\nhandle: pi\nkind: agent\n")
+    held = await harness.connect("s-held", "pi", cwd=str(repo))
+    identity.rename(repo / "retired.yaml")
+    attached = await harness.connect("s-held", "pi", cwd=str(repo))
+    for client in (held, attached):
+        assert (await _call(client, "session_new", allocation="c" * 32))["error"]
+    assert not harness.sessions.list()
+
+
+async def test_held_session_rechecks_registration_on_each_allocation(
+    harness: Harness, repo: Path
+) -> None:
+    first = await harness.connect("s-held", "pilot", cwd=str(repo))
+    token = "b" * 32
+    assert (await _call(first, "session_new", allocation=token))["error"]
+    identity = repo / ".punt-labs/ethos/identities/pilot.yaml"
+    identity.parent.mkdir(parents=True)
+    identity.write_text("name: Pilot\nhandle: pilot\nkind: agent\n")
+    second = await harness.connect("s-held", "pilot", cwd=str(repo))
+    created = await _call(second, "session_new", allocation=token)
+    assert not created["error"]
+    identity.rename(repo / "retired.yaml")
+    third = await harness.connect("s-held", "pilot", cwd=str(repo))
+    for client in (first, second, third):
+        for key in (token, "c" * 32):
+            refused = await _call(client, "session_new", allocation=key)
+            assert refused["error"] and "registered agent" in str(refused["text"])
+    assert len(harness.sessions.list()) == 1
+
+
+async def test_concurrent_allocation_retries_return_one_session(
+    harness: Harness, repo: Path
+) -> None:
+    identity = repo / ".punt-labs/ethos/identities/pi.yaml"
+    identity.parent.mkdir(parents=True)
+    identity.write_text("name: Pi\nhandle: pi\nkind: agent\n")
+    first = await harness.connect("s-first", "pi", cwd=str(repo))
+    second = await harness.connect("s-second", "pi", cwd=str(repo))
     token = "1234567890abcdef" * 2
     a, b = await asyncio.gather(
         _call(first, "session_new", allocation=token),

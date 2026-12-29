@@ -73,10 +73,15 @@ Cross-harness delivery and published release tiers remain unverified.
 ## Finding the CLI
 
 Pi uses absolute `PATH` entries owned by you or root. It skips shared
-writable directories and executables. For a `~/.local/bin/biff` install,
-group write is allowed when the local account and group files show your
-own private, same-name primary group. If Pi cannot verify the group, use a
-directory and executable without group or world write permission.
+writable directories and executables. Group write is allowed for files and
+directories you own when local account records show a private, same-name
+primary group. This includes private Linuxbrew and `~/.local/bin` installs.
+
+On macOS a Homebrew directory writable by the shared `admin` group is
+excluded, including from the search path inherited by Biff. Put a private
+bin directory on `PATH` with links to the trusted, non-writable executables
+for Biff and any required helpers such as `gh`, `git` and `ethos`. Do not
+change permissions on a shared installation.
 
 ## Session ownership
 

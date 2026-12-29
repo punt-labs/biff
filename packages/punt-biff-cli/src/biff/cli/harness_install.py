@@ -183,7 +183,7 @@ class _Native:
 
     def check(self, expected: str) -> None:
         """Require the host to confirm the requested version or absence."""
-        actual = self.current()
+        actual = self.current(preflight=self._package.name == "pi" and bool(expected))
         if actual != expected:
             raise RuntimeError(
                 f"{self._package.name}: expected {expected or 'absent'}, "

@@ -28,6 +28,13 @@
 
 ### Fixed
 
+- `biff watch` exits on macOS when its reader closes the pipe, even if no
+  further notice arrives. A duplicate watcher ID now gets a diagnostic.
+- Agent allocation checks the current checkout registration even when the
+  daemon already holds a session opened before registration or revocation.
+- Pi accepts private group-writable Linuxbrew directories and explains why
+  a shared writable installation was refused. The installer rechecks the
+  active bridge at verification and respects the first matching registration.
 - A REST handler cancelled while biffd was stopping, or at the moment its job
   was cancelled, answered 503 or 410 instead of staying cancelled. It now
   re-raises the cancellation and answers 503 or 410 only when the awaited task,

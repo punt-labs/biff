@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from importlib.metadata import version as pkg_version
 from pathlib import Path
 
@@ -1222,7 +1222,9 @@ def test_pi_tools_checks_the_original_filter_and_resolved_package(
     settings = tmp_path / ".pi/agent/settings.json"
     settings.parent.mkdir(parents=True, exist_ok=True)
     entry = {"source": source, "extensions": ["-extensions/biff-bridge.ts"]}
-    settings.write_text(json.dumps({"packages": [entry]}))
+    settings.write_text(json.dumps({"packages": [source, entry]}))
+    assert "biff-bridge" in installer("pi").preflight(automatic=True)
+    settings.write_text(json.dumps({"packages": [entry, source]}))
     hosts.installed["pi"] = f"{source} (filtered)\n    {root}"
     assert "biff-bridge" not in installer("pi").preflight(automatic=True)
     settings.write_text(json.dumps({"packages": [source]}))
@@ -1230,6 +1232,78 @@ def test_pi_tools_checks_the_original_filter_and_resolved_package(
     bridge.rename(tmp_path / "removed.ts")
     installer("pi").install()
     assert hosts.mutations == [f"pi install {PI} --no-approve"]
+
+
+def test_verify_rechecks_pi_tools_after_a_checkout_switch(
+    hosts: Hosts, tmp_path: Path
+) -> None:
+    installer("pi").install()
+    root = tmp_path / "pi-tools"
+    folder = root / "extensions"
+    folder.mkdir(parents=True)
+    (folder / "every.ts").touch()
+    manifest = {"name": "@punt-labs/pi-tools", "pi": {"extensions": ["extensions"]}}
+    (root / "package.json").write_text(json.dumps(manifest))
+    hosts.installed["pi"] = f"{PI}\n  {root}"
+    installer("pi").verify()
+    (folder / "biff-bridge.ts").touch()
+    with pytest.raises(RuntimeError, match="biff-bridge"):
+        installer("pi").verify()
+
+
+def test_unrelated_broken_remote_package_warns_without_blocking_pi(
+    hosts: Hosts, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    root = tmp_path / "other"
+    root.mkdir()
+    (root / "package.json").write_text("{")
+    hosts.installed["pi"] = f"git:github.com/team/other\n    {root}"
+    assert not installer("pi").preflight(automatic=True)
+    assert "package.json" in caplog.text
+
+
+def test_missing_remote_package_warns_without_blocking_pi(
+    hosts: Hosts, caplog: pytest.LogCaptureFixture
+) -> None:
+    hosts.installed["pi"] = "git:github.com/team/unknown"
+    assert not installer("pi").preflight(automatic=True)
+    assert "could not inspect" in caplog.text
+
+
+@pytest.mark.parametrize("broken", ["package.json", "settings.json", "extensions"])
+def test_pi_bridge_inspection_names_the_unreadable_path(
+    hosts: Hosts, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, broken: str
+) -> None:
+    root = tmp_path / "pi-tools"
+    directory = root / "extensions"
+    directory.mkdir(parents=True)
+    hosts.installed["pi"] = str(root)
+    manifest = {"name": "@punt-labs/pi-tools", "pi": {"extensions": ["extensions"]}}
+    (root / "package.json").write_text(json.dumps(manifest))
+    if broken == "extensions":
+        original = Path.iterdir
+
+        def denied(path: Path) -> Iterator[Path]:
+            if path == directory:
+                raise PermissionError("private-data")
+            return original(path)
+
+        monkeypatch.setattr(Path, "iterdir", denied)
+    else:
+        parent = root if broken == "package.json" else tmp_path / ".pi/agent"
+        parent.mkdir(parents=True, exist_ok=True)
+        (parent / broken).write_text("{private-data")
+    with pytest.raises(RuntimeError, match=broken) as error:
+        installer("pi").install()
+    assert "private-data" not in str(error.value)
+    assert not hosts.mutations
+
+
+def test_invalid_pi_package_uri_is_actionable(hosts: Hosts) -> None:
+    hosts.installed["pi"] = "file://remote-host/other"
+    with pytest.raises(RuntimeError, match="file URI"):
+        installer("pi").install()
+    assert not hosts.mutations
 
 
 def test_pi_bridge_symlink_after_verification(hosts: Hosts, tmp_path: Path) -> None:

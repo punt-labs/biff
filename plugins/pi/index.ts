@@ -126,16 +126,10 @@ function plain(text: string): string {
 
 // Resolve before setting the child directory. Empty and relative PATH entries
 // must never let a checkout supply biff or an interpreter from its shebang.
-function privateInstall(path: string, uid: number, gid: number): boolean {
+function privateInstall(uid: number, gid: number): boolean {
   // USERGROUPS installations commonly use 0775. The primary group alone
   // is not sufficient: other accounts can share it without explicit membership.
-  const bin = join(process.env.HOME || homedir(), '.local', 'bin')
-  if (
-    (path !== bin && path !== join(bin, 'biff')) ||
-    uid !== process.getuid?.() ||
-    gid !== process.getgid?.()
-  )
-    return false
+  if (uid !== process.getuid?.() || gid !== process.getgid?.()) return false
   const accounts = readFileSync('/etc/passwd', 'utf8')
     .split('\n')
     .map((line: string) => line.split(':'))
@@ -165,7 +159,7 @@ function trustedPath(path: string, directory: boolean): boolean {
       (directory ? stat.isDirectory() : stat.isFile()) &&
       (stat.uid === 0 || stat.uid === process.getuid?.()) &&
       (stat.mode & 0o002) === 0 &&
-      ((stat.mode & 0o020) === 0 || privateInstall(path, stat.uid, stat.gid)) &&
+      ((stat.mode & 0o020) === 0 || privateInstall(stat.uid, stat.gid)) &&
       (stat.mode & 0o111) !== 0
     )
   } catch {
@@ -180,6 +174,19 @@ function executable(env: NodeJS.ProcessEnv): string | undefined {
     if (trustedPath(file, false)) return file
   }
   return undefined
+}
+
+function missingReason(): string {
+  for (const dir of (process.env.PATH ?? '').split(delimiter)) {
+    if (!isAbsolute(dir)) continue
+    const file = join(dir, 'biff')
+    if (!existsSync(file)) continue
+    const rejected = trustedPath(dir, true) ? file : dir
+    const stat = statSync(rejected, { throwIfNoEntry: false })
+    const mode = stat ? ` (0${(stat.mode & 0o777).toString(8)})` : ''
+    return `Found ${plain(file)} but refused ${plain(rejected)}${mode}. Check ownership and permissions or use a private bin directory on PATH.`
+  }
+  return 'Biff unavailable. Check the working directory, install Biff and make sure `biff` is on PATH. Use a private executable and directory, not a shared writable location.'
 }
 
 function environment(): { env: NodeJS.ProcessEnv; binary: string | undefined } {
@@ -254,10 +261,14 @@ async function cli(
       unconfirmed()
       return error.stdout
     }
+    if (error instanceof Error && 'killed' in error && error.killed === true)
+      throw new CommandOutage('Biff CLI timed out after 15 seconds.')
     // Node's execFile error includes the entire command, potentially private mail.
     if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
       throw new MissingCli(
-        'Biff unavailable. Check the working directory, install Biff and make sure `biff` is on PATH. Use a private executable and directory, not a shared writable location.',
+        binary
+          ? 'Cannot launch Biff. Check the working directory and interpreter or install Biff again.'
+          : missingReason(),
       )
     }
     if (
@@ -921,8 +932,8 @@ class Connection {
       return `Connected: ${this.id}. Use /biff:status for your address.`
     } catch (error) {
       this.schedule()
+      if (error instanceof MissingCli) throw new MissingCli(`Biff on; retrying connection. ${error.message}`)
       if (
-        error instanceof MissingCli ||
         error instanceof UnconfirmedSession ||
         error instanceof OwnerError ||
         error instanceof CommandRefusal

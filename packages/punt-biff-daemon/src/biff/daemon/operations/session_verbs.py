@@ -2,11 +2,16 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+import asyncio
+from collections.abc import Callable
+from dataclasses import dataclass, replace
+from pathlib import Path
 
 from biff.daemon.operations.session_host import SessionHost
 from biff.wire.command_result import CommandResult
 from biff.wire.session_record import CliSessionEndedError, CliSessionRecord
+
+type IdentityLookup = Callable[[str, Path], tuple[str, str, str]]
 
 
 @dataclass(frozen=True, slots=True)
@@ -14,6 +19,20 @@ class SessionVerbs:
     """The four ``session`` verbs, run against one :class:`SessionHost`."""
 
     host: SessionHost
+    lookup: IdentityLookup | None = None
+
+    async def _allocate(self, key: str) -> CliSessionRecord:
+        # A held session can predate registration or revocation. Look up its
+        # bound user in its own checkout without mutating any other attachment.
+        if self.lookup is None:
+            msg = "cannot verify agent registration"
+            raise ValueError(msg)
+        config = self.host.config
+        _, display, kind = await asyncio.to_thread(
+            self.lookup, config.user, self.host.selector.repo_root
+        )
+        current = config.model_copy(update={"kind": kind, "display_name": display})
+        return await replace(self.host, config=current).allocate(key)
 
     async def new(self, tty: str | None, *, allocation: str = "") -> CommandResult:
         """Create a session and reserve its name; the caller points the repo at it."""
@@ -22,7 +41,7 @@ class SessionVerbs:
             raise ValueError(msg)
         try:
             record = (
-                await self.host.allocate(allocation)
+                await self._allocate(allocation)
                 if allocation
                 else await self.host.create(tty)
             )

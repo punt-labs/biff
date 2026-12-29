@@ -159,6 +159,7 @@ class BiffDaemon:
                 live,
                 timings.read_budget,
                 annotate_status=spill.annotate,
+                lookup=wiring.identity,
             ),
             seq=count(1),
             poll_interval=timings.poll_interval,

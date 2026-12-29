@@ -92,7 +92,8 @@ class WatchCommand:
             try:
                 stream = await client.watch(client_id=client_id)
             except DaemonCommand.FAILURES as exc:
-                return self._failed(f"Error: {exc}")
+                hint = "; watcher ID may be already in use" if client_id else ""
+                return self._failed(f"Error: {exc}{hint}")
             stop = asyncio.Event()
             loop = asyncio.get_running_loop()
             for sig in _STOP_SIGNALS:
@@ -149,7 +150,9 @@ class WatchCommand:
         """Whether stdout still has a reader: a pipe whose read end closed has none."""
         poller = select.poll()
         try:
-            poller.register(sys.stdout.fileno(), 0)  # an error is always reported
+            # macOS reports a closed pipe's HUP only when watching for writes.
+            # Ignore ordinary writability: a full pipe still has a reader.
+            poller.register(sys.stdout.fileno(), select.POLLOUT)
             events = poller.poll(0)
         except (ValueError, OSError):
             return False  # stdout itself is closed
