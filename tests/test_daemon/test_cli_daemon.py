@@ -65,6 +65,42 @@ async def test_a_command_prints_the_text_biffd_rendered(harness: Harness) -> Non
 
 
 @pytest.mark.usefixtures("repo")
+async def test_passive_status_distinguishes_replacement_mail(
+    harness: Harness, repo: Path
+) -> None:
+    async def snapshot() -> tuple[int, int]:
+        answer = await _command(harness).call("status", passive=True)
+        await answer.deliver(lambda _result: None)
+        data = cast("dict[str, int]", answer.result.json_data)
+        return data["unread"], data["arrival_mark"]
+
+    await _leave_mail(harness, repo)
+    before, first = await snapshot()
+    await _text(_command(harness), "read")
+    await _leave_mail(harness, repo)
+    after, second = await snapshot()
+    assert before == after == 1
+    assert second > first
+
+
+@pytest.mark.usefixtures("repo")
+async def test_passive_cli_polls_preserve_mail_routing(harness: Harness) -> None:
+    async def clock(*, passive: bool) -> str:
+        cmd = _command(harness)
+        answer = (
+            await cmd.call("who", passive=True) if passive else await cmd.call("who")
+        )
+        await answer.deliver(lambda _result: None)
+        rows = cast("list[dict[str, str]]", answer.result.json_data)
+        return rows[0]["last_tool_at"]
+
+    before = await clock(passive=False)
+    await _text(_command(harness), "status", passive=True)
+    assert await clock(passive=True) == before
+    assert await clock(passive=False) > before
+
+
+@pytest.mark.usefixtures("repo")
 async def test_consecutive_commands_share_one_session(harness: Harness) -> None:
     assert await _text(_command(harness), "status") == await _text(
         _command(harness), "status"

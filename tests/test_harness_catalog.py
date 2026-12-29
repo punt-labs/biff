@@ -187,12 +187,16 @@ def test_catalog(host: str) -> None:
         assert entry["transport"] == ("native-cli" if host == "pi" else "native-mcp")
         if host == "opencode":
             assert "per-call-session" in catalog["required_capabilities"]["native-mcp"]
-            assert "agent-tools" in entry["features"]
+        else:
+            assert {"panel", "notices", "wake", "talk"} <= set(entry["features"])
+        assert "agent-tools" in entry["features"]
         assert entry["tested_capabilities"] == ["npm-pack", "entry-points"]
         assert entry["node_minimum"] == ("22.19.0" if host == "pi" else "22.23.0")
         assert set(catalog["required_capabilities"]["native-cli"]) == {
             "biff-on-path",
-            "session-new",
+            "session-allocate",
+            "session-ls-here",
+            "watch",
             "explicit-session",
             "cwd",
         }

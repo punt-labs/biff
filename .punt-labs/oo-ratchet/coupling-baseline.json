@@ -344,7 +344,7 @@
   },
   "packages/punt-biff-cli/src/biff/cli/app.py": {
     "efferent_coupling": 2.0,
-    "public_names": 1.0,
+    "public_names": 2.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,
     "avg_lcom": 0.0
@@ -367,8 +367,8 @@
     "efferent_coupling": 10.0,
     "public_names": 4.0,
     "circular_imports": 0.0,
-    "max_lcom": 0.792,
-    "avg_lcom": 0.397
+    "max_lcom": 0.2,
+    "avg_lcom": 0.106
   },
   "packages/punt-biff-cli/src/biff/cli/daemon_doctor.py": {
     "efferent_coupling": 8.0,
@@ -416,8 +416,8 @@
     "efferent_coupling": 9.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
-    "max_lcom": 0.143,
-    "avg_lcom": 0.071
+    "max_lcom": 0.071,
+    "avg_lcom": 0.035
   },
   "packages/punt-biff-cli/src/biff/cli/harness_receipt.py": {
     "efferent_coupling": 1.0,
@@ -549,8 +549,8 @@
     "efferent_coupling": 3.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
-    "max_lcom": 0.333,
-    "avg_lcom": 0.333
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
   },
   "packages/punt-biff-cli/src/biff/commands/attestation_verdict.py": {
     "efferent_coupling": 0.0,
@@ -829,8 +829,8 @@
     "efferent_coupling": 3.0,
     "public_names": 5.0,
     "circular_imports": 0.0,
-    "max_lcom": 0.0,
-    "avg_lcom": 0.0
+    "max_lcom": 0.333,
+    "avg_lcom": 0.333
   },
   "packages/punt-biff-client/src/biff/client/failures.py": {
     "efferent_coupling": 0.0,
@@ -1226,6 +1226,13 @@
   },
   "packages/punt-biff-daemon/src/biff/daemon/domain/session_key.py": {
     "efferent_coupling": 1.0,
+    "public_names": 1.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
+  "packages/punt-biff-daemon/src/biff/daemon/domain/shared_reads.py": {
+    "efferent_coupling": 0.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,
@@ -1693,6 +1700,13 @@
     "max_lcom": 0.0,
     "avg_lcom": 0.0
   },
+  "packages/punt-biff-daemon/src/biff/daemon/operations/session_admission.py": {
+    "efferent_coupling": 3.0,
+    "public_names": 2.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
   "packages/punt-biff-daemon/src/biff/daemon/operations/session_drain.py": {
     "efferent_coupling": 3.0,
     "public_names": 2.0,
@@ -1732,8 +1746,8 @@
     "efferent_coupling": 8.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
-    "max_lcom": 0.333,
-    "avg_lcom": 0.333
+    "max_lcom": 0.167,
+    "avg_lcom": 0.167
   },
   "packages/punt-biff-daemon/src/biff/daemon/operations/session_registrar.py": {
     "efferent_coupling": 9.0,
@@ -1778,11 +1792,11 @@
     "avg_lcom": 0.0
   },
   "packages/punt-biff-daemon/src/biff/daemon/operations/sessions.py": {
-    "efferent_coupling": 9.0,
+    "efferent_coupling": 10.0,
     "public_names": 3.0,
     "circular_imports": 0.0,
-    "max_lcom": 0.652,
-    "avg_lcom": 0.472
+    "max_lcom": 0.557,
+    "avg_lcom": 0.333
   },
   "packages/punt-biff-daemon/src/biff/daemon/operations/spill.py": {
     "efferent_coupling": 6.0,
@@ -2240,7 +2254,7 @@
     "avg_lcom": 0.0
   },
   "packages/punt-biff-daemon/src/biff/daemon/stores/relay_wiring.py": {
-    "efferent_coupling": 7.0,
+    "efferent_coupling": 8.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
     "max_lcom": 0.3,
@@ -2264,8 +2278,8 @@
     "efferent_coupling": 10.0,
     "public_names": 2.0,
     "circular_imports": 0.0,
-    "max_lcom": 0.357,
-    "avg_lcom": 0.357
+    "max_lcom": 0.071,
+    "avg_lcom": 0.071
   },
   "packages/punt-biff-daemon/src/biff/daemon/stores/spill_file.py": {
     "efferent_coupling": 2.0,
@@ -3487,7 +3501,7 @@
   },
   "src/biff/__main__.py": {
     "efferent_coupling": 14.0,
-    "public_names": 29.0,
+    "public_names": 24.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,
     "avg_lcom": 0.0

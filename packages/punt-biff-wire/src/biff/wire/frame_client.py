@@ -46,6 +46,8 @@ class Hello(FrameBase):
     expected_session_key: str | None = None
     # A prompt may observe the current run but must never start one.
     current_run_only: Literal[True] | None = None
+    # A background CLI poll is not user activity for idle time or mail routing.
+    passive: Literal[True] | None = None
     # The client only means to end this session: biffd attaches it to the session
     # it already holds, on the relay that session lives on, and never creates or
     # revives one.  ``main_agent_id`` then names the run the client ends for.

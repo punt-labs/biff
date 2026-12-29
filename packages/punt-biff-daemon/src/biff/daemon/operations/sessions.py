@@ -435,7 +435,7 @@ class SessionTable:
                 session.check_same(resolved, named=bool(hello.user))
                 if session.is_dormant:
                     await session.revive()
-            if hello.client == "cli":
+            if hello.client == "cli" and not hello.passive:
                 await session.touch()
             attachment = session.attach(hello.main_agent_id)
             if reopened and key.role != CLI_ROLE:

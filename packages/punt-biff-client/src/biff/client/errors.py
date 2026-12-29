@@ -35,6 +35,16 @@ class DaemonError(UnloggableError):
         super().__init__(self.code, self._message)
 
     @property
+    def rejected_request(self) -> bool:
+        """Whether biffd rejected the request before executing the command."""
+        return self.code in {
+            ErrorCode.BAD_HELLO,
+            ErrorCode.INVALID_PARAMS,
+            ErrorCode.UNKNOWN_METHOD,
+            ErrorCode.UNSUPPORTED_VERSION,
+        }
+
+    @property
     def message(self) -> str:
         """The daemon's words, with relay secrets masked."""
         return self._message

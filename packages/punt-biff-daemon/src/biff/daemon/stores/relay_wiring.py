@@ -11,6 +11,7 @@ from biff.daemon.stores.harness_records import HarnessRecords
 from biff.daemon.stores.relay_select import RelaySelector
 from biff.daemon.stores.seed_record import SeedRecord
 from biff.daemon.stores.spill_wiring import SpillWiring
+from biff.wire.identity import resolve_human_identity
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -53,6 +54,11 @@ class RelayWiring:
     def resolver(self) -> CredentialsHomeResolver:
         """Return the resolver every path that opens a relay resolves through."""
         return CredentialsHomeResolver(self._resolver or DiskResolver(), self._seed)
+
+    @staticmethod
+    def identity(user: str, root: Path) -> tuple[str, str, str]:
+        """Resolve a bound CLI user against the checkout at allocation time."""
+        return resolve_human_identity(user, root)
 
     def pool(self) -> RelayPool:
         """Return the pool that opens relays with the factory."""

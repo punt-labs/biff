@@ -20,7 +20,7 @@
   "required_capabilities": {
     "stdio-websocket": ["run-directory", "daemon-proof", "one-use-binding", "session", "cwd", "http-hooks"],
     "streamable-http": ["loopback", "daemon-proof", "one-use-binding", "session", "cwd"],
-    "native-cli": ["biff-on-path", "session-new", "explicit-session", "cwd"],
+    "native-cli": ["biff-on-path", "session-allocate", "session-ls-here", "watch", "explicit-session", "cwd"],
     "native-mcp": ["loopback", "daemon-proof", "one-use-binding", "per-call-session", "cwd", "events"]
   },
   "harnesses": {
@@ -66,7 +66,7 @@
       "dependencies": ["punt-biff", "typebox"],
       "profile": null,
       "transport": "native-cli",
-      "features": ["manual-mail", "presence", "plan", "who-tool"],
+      "features": ["commands", "agent-tools", "presence", "plan", "notices", "wake", "talk", "panel"],
       "target_tier": 3,
       "verified_tier": null,
       "artifact_check": true,

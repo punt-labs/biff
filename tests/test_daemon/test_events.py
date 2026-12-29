@@ -171,6 +171,17 @@ async def test_mail_ack_does_not_block_wall_observation(
             seen.set()
         return changed
 
+    acknowledge = Delivery.acknowledge
+
+    def acknowledged(self: Delivery, number: int) -> bool:
+        # Advance only after the daemon accepts the ack. Advancing on the
+        # client first can legitimately trigger a retry of the previous notice.
+        accepted = acknowledge(self, number)
+        if accepted:
+            clock.now += 31
+        return accepted
+
+    monkeypatch.setattr(Delivery, "acknowledge", acknowledged)
     monkeypatch.setattr(Delivery, "new_wall", observed)
     with client.websocket_connect("/events", headers=_HEADERS) as ws:
         _hello(ws)
@@ -182,7 +193,6 @@ async def test_mail_ack_does_not_block_wall_observation(
             await eric.request("wall", message=message, duration="1h")
             assert await asyncio.to_thread(seen.wait, 2)
         for number in (1, 2):
-            clock.now += 31
             ws.send_json({"type": "ack", "seq": number})
             assert ws.receive_json() == {
                 "type": "notice",

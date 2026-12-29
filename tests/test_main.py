@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import io
+import json
 import logging
 import subprocess
 import sys
@@ -30,6 +31,7 @@ from biff.wire.config import ResolvedConfig
 from biff.wire.frame_reply import ErrorCode
 from biff.wire.logging_config import configure_logging
 from biff.wire.models import BiffConfig
+from biff.wire.session_record import CliSessionEndedError
 from biff.wire.unreadable_reply import UnreadableReplyError
 from tests._state import create_state
 from tests._stdio import stdio_app
@@ -104,6 +106,91 @@ class _FakeDaemon:
 
 def _patched_daemon(daemon: _FakeDaemon) -> AbstractContextManager[MagicMock]:
     return patch("biff.__main__.DaemonCommand.for_this_process", return_value=daemon)
+
+
+@pytest.mark.parametrize(
+    ("args", "method", "params"),
+    [
+        (
+            ["talk", "kai:tty2"],
+            "talk",
+            {"to": "kai:tty2", "message": "", "line": False},
+        ),
+        (
+            ["talk", "--line", "--", "kai:tty2", "--help"],
+            "talk",
+            {"to": "kai:tty2", "message": "--help", "line": True},
+        ),
+        (["talk-read"], "talk_read", {"hold": True}),
+        (["talk-end"], "talk_end", {}),
+    ],
+)
+def test_noninteractive_talk_uses_the_invoking_session(
+    args: list[str], method: str, params: dict[str, object]
+) -> None:
+    daemon = _FakeDaemon(CommandResult(text="ok"))
+    with _patched_daemon(daemon) as made:
+        result = runner.invoke(
+            app, ["--user", "pi", "--session", "id", "session", *args]
+        )
+    assert result.exit_code == 0, result.output
+    made.assert_called_once_with("pi", "id", None)
+    assert daemon.calls == [(method, params)]
+
+
+@pytest.mark.parametrize(
+    ("failure", "code"),
+    [
+        (TimeoutError("write got no reply from biffd within 10s"), 1),
+        (ConnectionError("biffd closed the connection"), 1),
+        (ValueError("not a registered agent"), 3),
+        (DaemonError(ErrorCode.INVALID_PARAMS, "connection failed"), 3),
+        (DaemonError(ErrorCode.BAD_HELLO, "no usable config"), 3),
+        (DaemonError(ErrorCode.SESSION_CONFLICT, "conflicting read"), 1),
+        (DaemonError(ErrorCode.SESSION_ENDED, "session binding lost"), 1),
+        (CliSessionEndedError("session tty1 ended"), 1),
+        (DaemonError(ErrorCode.INTERNAL, "unknown outcome"), 1),
+        (CommandResult(text="staging says connection refused", error=True), 3),
+    ],
+)
+def test_cli_outcome_is_independent_of_diagnostic_text(
+    failure: Exception | CommandResult, code: int
+) -> None:
+    with _patched_daemon(_FakeDaemon(failure)):
+        assert runner.invoke(app, ["who"]).exit_code == 1
+        result = runner.invoke(app, ["who"], env={"BIFF_CLI_OUTCOMES": "1"})
+        assert result.exit_code == code
+
+
+def test_talk_json_preserves_the_diagnostic_when_accepting_with_a_queued_line() -> None:
+    standing = {"joined": True, "phase": "connected", "peer": "kai:tty2"}
+    text = "Connected to kai:tty2. Opening line pending."
+    daemon = _FakeDaemon(CommandResult(text=text, json_data=standing, error=True))
+    with _patched_daemon(daemon):
+        result = runner.invoke(app, ["--json", "session", "talk", "kai", "hello"])
+    assert result.exit_code == 1
+    assert json.loads(result.stdout) == {**standing, "text": text, "error": True}
+
+
+def test_quiet_page_is_rejected_before_reading_private_mail() -> None:
+    daemon = _FakeDaemon(CommandResult(text="private mail"))
+    with _patched_daemon(daemon):
+        result = runner.invoke(app, ["--quiet", "read", "--page"])
+    assert result.exit_code == 2
+    assert not daemon.calls
+    assert "private mail" not in result.output
+
+
+@pytest.mark.parametrize("more", [0, 2])
+def test_read_page_pairs_rendered_text_with_the_actual_remainder(more: int) -> None:
+    text = "literal 88 more unread; run biff read again"
+    answer = CommandResult(text=text, json_data={"more": more} if more else [])
+    daemon = _FakeDaemon(answer)
+    with _patched_daemon(daemon):
+        result = runner.invoke(app, ["read", "--page"])
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout) == {"text": text, "more": more}
+    assert daemon.calls == [("read", {})]
 
 
 class TestGlobalFlags:

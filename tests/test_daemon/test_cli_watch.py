@@ -5,8 +5,10 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import select
 import signal
 from typing import TYPE_CHECKING, cast
+from unittest.mock import Mock
 
 import pytest
 
@@ -76,6 +78,55 @@ async def test_a_wall_arrives_as_a_wall_line(harness: Harness, repo: Path) -> No
     assert kinds == ["unread", "wall"]
 
 
+async def test_reconnecting_watcher_skips_old_wall_but_receives_new_mail(
+    harness: Harness, repo: Path
+) -> None:
+    eric = await harness.connect("s-eric", "eric", cwd=str(repo))
+    await eric.request("wall", message="first", duration="1h")
+    for number, watcher in enumerate(("pi-one", "pi-one", "pi-two")):
+        if number == 1:
+            command = DaemonCommand(
+                user_override="kai",
+                session_ref=None,
+                run_dir=harness.run_dir,
+                nudge=lambda: harness.daemon.port,
+            )
+            reply = await command.call("talk_read", hold=True)
+            await reply.deliver(lambda _result: None)
+        lines = Lines()
+        task = asyncio.create_task(_watcher(harness, lines).run(client_id=watcher))
+        try:
+            assert (await lines.next())["kind"] == "unread"
+            if number == 1:
+                # A replay would occupy the next sequence, blocking this mail.
+                await eric.request("write", to="kai", message="after reconnect")
+                assert await lines.next() == {"seq": 2, "kind": "mail", "data": None}
+            else:
+                assert await lines.next() == {"seq": 1, "kind": "wall", "data": None}
+            await asyncio.sleep(0.1)
+        finally:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
+
+@pytest.mark.usefixtures("repo")
+async def test_duplicate_watch_explains_possible_cursor_conflict(
+    harness: Harness, capsys: pytest.CaptureFixture[str]
+) -> None:
+    lines = Lines()
+    first = asyncio.create_task(_watcher(harness, lines).run(client_id="shared"))
+    try:
+        await lines.next()
+        code = await asyncio.wait_for(
+            _watcher(harness, Lines()).run(client_id="shared"), _WAIT
+        )
+        assert code == 1
+        assert "already in use" in capsys.readouterr().err
+    finally:
+        first.cancel()
+        await asyncio.gather(first, return_exceptions=True)
+
+
 async def test_watch_never_prints_wall_content(harness: Harness, repo: Path) -> None:
     eric = await harness.connect("s-eric", "eric", cwd=str(repo))
     await eric.request("wall", message="private wall", duration="1h")
@@ -122,6 +173,22 @@ async def test_sigterm_ends_the_watch_with_exit_zero(harness: Harness) -> None:
     await lines.next()
     os.kill(os.getpid(), signal.SIGTERM)
     assert await asyncio.wait_for(task, timeout=_WAIT) == 0
+
+
+def test_watch_detects_reader_departure_without_another_write(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    poller = Mock(wraps=select.poll())
+    monkeypatch.setattr(select, "poll", lambda: poller)
+    reader, writer = os.pipe()
+    with os.fdopen(writer, "w") as output:
+        monkeypatch.setattr("sys.stdout", output)
+        try:
+            assert WatchCommand._stdout_has_reader()
+            poller.register.assert_called_once_with(writer, select.POLLOUT)
+        finally:
+            os.close(reader)
+        assert not WatchCommand._stdout_has_reader()
 
 
 @pytest.mark.usefixtures("repo")

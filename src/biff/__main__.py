@@ -30,7 +30,7 @@ from typing import Annotated
 import typer
 
 from biff.cli.admin import AdminCommands
-from biff.cli.app import build_app
+from biff.cli.app import SessionCli, build_app
 from biff.cli.daemon import Answer, DaemonCommand, Delivery, ResultPrinter
 from biff.cli.global_options import GlobalOptions
 from biff.cli.install import MachineScope
@@ -76,8 +76,6 @@ def _suppress_nats_noise() -> None:
 
 
 app = build_app()
-session_app = typer.Typer(help="Create, list, select and end named CLI sessions.")
-app.add_typer(session_app, name="session")
 
 
 @app.callback(invoke_without_command=True)
@@ -131,6 +129,7 @@ def _run(
     *,
     user: str | None = None,
     repo: Path | None = None,
+    page: bool = False,
 ) -> None:
     """Run one command as a client of biffd; print its text or JSON.
 
@@ -140,39 +139,53 @@ def _run(
     def make(invocation_user: str | None, session: str | None) -> DaemonCommand:
         return DaemonCommand.for_this_process(user or invocation_user, session, repo)
 
-    _drive(ctx, call, make)
+    _drive(ctx, call, make, page=page)
 
 
 def _drive[C](
     ctx: typer.Context,
     call: Callable[[C], Awaitable[Delivery]],
     make: Callable[[str | None, str | None], C],
+    *,
+    page: bool = False,
 ) -> None:
     """Build the command with *make*, run *call* on it, and print the result."""
     options = GlobalOptions.from_context(ctx)
+    # Native adapters opt into a distinct refusal code. Ordinary callers keep
+    # exit 1, and an unclassified process failure never implies non-delivery.
+    refusal = 3 if os.environ.get("BIFF_CLI_OUTCOMES") == "1" else 1
 
     async def _inner() -> None:
         try:
             answer = await call(make(options.user, options.session))
             await answer.deliver(
-                ResultPrinter(json_output=options.json_output, quiet=options.quiet)
+                ResultPrinter(
+                    json_output=options.json_output, quiet=options.quiet, page=page
+                )
             )
         except DaemonCommand.FAILURES as exc:
             if options.json_output:
                 _print_json({"error": str(exc)})
             else:
                 SafeLines.failed(exc)
-            raise typer.Exit(code=1) from None
+            code = refusal if DaemonCommand.refused(exc) else 1
+            raise typer.Exit(code=code) from None
         if answer.result.error:
-            raise typer.Exit(code=1)
+            raise typer.Exit(code=refusal)
 
     asyncio.run(_inner())
 
 
 @app.command()
-def who(ctx: typer.Context) -> None:
+def who(
+    ctx: typer.Context,
+    *,
+    passive: Annotated[
+        bool, typer.Option("--passive", help="Do not reset idle time.")
+    ] = False,
+) -> None:
     """List active team members and what they're working on."""
-    _run(ctx, lambda d: d.call("who"))
+    _run(ctx, lambda d: d.call("who", passive=True) if passive else d.call("who"))
 
 
 @app.command()
@@ -195,9 +208,17 @@ def write_cmd(
 
 
 @app.command("read")
-def read_cmd(ctx: typer.Context) -> None:
-    """Check inbox for new messages. Marks all as read."""
-    _run(ctx, lambda d: d.call("read"))
+def read_cmd(
+    ctx: typer.Context,
+    *,
+    page: Annotated[
+        bool, typer.Option("--page", help="Return JSON with text and remaining count.")
+    ] = False,
+) -> None:
+    """Read one batch of mail and mark the delivered messages read."""
+    if page and GlobalOptions.from_context(ctx).quiet:
+        raise typer.BadParameter("--page cannot be combined with --quiet")
+    _run(ctx, lambda d: d.call("read"), page=page)
 
 
 @app.command()
@@ -272,77 +293,35 @@ def tty_cmd(
 
 
 @app.command()
-def status(ctx: typer.Context) -> None:
+def status(
+    ctx: typer.Context,
+    *,
+    passive: Annotated[
+        bool, typer.Option("--passive", help="Do not reset idle time.")
+    ] = False,
+) -> None:
     """Show connection state, session info, and pending messages."""
-    _run(ctx, lambda d: d.call("status"))
+    _run(ctx, lambda d: d.call("status", passive=True) if passive else d.call("status"))
 
 
 @app.command()
-def watch(ctx: typer.Context) -> None:
+def watch(
+    ctx: typer.Context,
+    client_id: Annotated[
+        str | None, typer.Option("--client-id", help="Reuse this watcher's cursor.")
+    ] = None,
+) -> None:
     """Print one JSON line per arrival summary (mail, wall) until interrupted."""
     options = GlobalOptions.from_context(ctx)
     raise typer.Exit(
-        code=asyncio.run(WatchCommand.watch_this_process(options.user, options.session))
+        code=asyncio.run(
+            WatchCommand.watch_this_process(options.user, options.session, client_id)
+        )
     )
 
 
 app.add_typer(KeyCli.on_this_machine().typer_app(), name="key")
-
-
-# ---------------------------------------------------------------------------
-# Session verbs
-# ---------------------------------------------------------------------------
-
-
-@session_app.command("new")
-def session_new(
-    ctx: typer.Context,
-    tty: Annotated[
-        str | None,
-        typer.Option("--tty", help="Exact session name; errors if taken."),
-    ] = None,
-    repo: Annotated[
-        Path | None,
-        typer.Option("--repo", help="Repo for the session (default: current)."),
-    ] = None,
-    as_user: Annotated[
-        str | None,
-        typer.Option("--as", help="Identity for this session only."),
-    ] = None,
-) -> None:
-    """Create a session and make it this repo's default."""
-    _run(ctx, lambda d: d.session_new(tty or ""), user=as_user, repo=repo)
-
-
-@session_app.command("ls")
-def session_ls(
-    ctx: typer.Context,
-    *,
-    all_flag: Annotated[
-        bool,
-        typer.Option("--all", help="Include ended sessions still retained."),
-    ] = False,
-) -> None:
-    """List this host's sessions."""
-    _run(ctx, lambda d: d.session_ls(include_ended=all_flag))
-
-
-@session_app.command("use")
-def session_use(
-    ctx: typer.Context,
-    name: Annotated[str, typer.Argument(help="Session name or id")],
-) -> None:
-    """Make a session this repo's default without attaching to it."""
-    _run(ctx, lambda d: d.session_use(name))
-
-
-@session_app.command("end")
-def session_end(
-    ctx: typer.Context,
-    name: Annotated[str, typer.Argument(help="Session name or id")],
-) -> None:
-    """End a session; its unread mail moves to your user mailbox."""
-    _run(ctx, lambda d: d.session_end(name))
+app.add_typer(SessionCli(_run).typer_app(), name="session")
 
 
 # ---------------------------------------------------------------------------

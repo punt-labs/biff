@@ -69,6 +69,81 @@ async def test_session_new_creates_a_record_and_prints_the_name(
     }
 
 
+async def test_direct_client_cannot_allocate_as_an_unregistered_user(
+    harness: Harness,
+) -> None:
+    client = await harness.connect("s-human", "kai")
+    result = await _call(client, "session_new", allocation="a" * 32)
+    assert result["error"] is True
+    assert "registered agent" in str(result["text"])
+    assert not harness.sessions.list()
+
+
+async def test_held_agent_cannot_allocate_after_registration_is_removed(
+    harness: Harness, repo: Path
+) -> None:
+    identity = repo / ".punt-labs/ethos/identities/pi.yaml"
+    identity.parent.mkdir(parents=True)
+    identity.write_text("name: Pi\nhandle: pi\nkind: agent\n")
+    held = await harness.connect("s-held", "pi", cwd=str(repo))
+    identity.rename(repo / "retired.yaml")
+    attached = await harness.connect("s-held", "pi", cwd=str(repo))
+    for client in (held, attached):
+        assert (await _call(client, "session_new", allocation="c" * 32))["error"]
+    assert not harness.sessions.list()
+
+
+async def test_held_session_rechecks_registration_on_each_allocation(
+    harness: Harness, repo: Path
+) -> None:
+    first = await harness.connect("s-held", "pilot", cwd=str(repo))
+    token = "b" * 32
+    assert (await _call(first, "session_new", allocation=token))["error"]
+    identity = repo / ".punt-labs/ethos/identities/pilot.yaml"
+    identity.parent.mkdir(parents=True)
+    identity.write_text("name: Pilot\nhandle: pilot\nkind: agent\n")
+    second = await harness.connect("s-held", "pilot", cwd=str(repo))
+    created = await _call(second, "session_new", allocation=token)
+    assert not created["error"]
+    identity.rename(repo / "retired.yaml")
+    third = await harness.connect("s-held", "pilot", cwd=str(repo))
+    for client in (first, second, third):
+        for key in (token, "c" * 32):
+            refused = await _call(client, "session_new", allocation=key)
+            assert refused["error"] and "registered agent" in str(refused["text"])
+    assert len(harness.sessions.list()) == 1
+
+
+async def test_concurrent_allocation_retries_return_one_session(
+    harness: Harness, repo: Path
+) -> None:
+    identity = repo / ".punt-labs/ethos/identities/pi.yaml"
+    identity.parent.mkdir(parents=True)
+    identity.write_text("name: Pi\nhandle: pi\nkind: agent\n")
+    first = await harness.connect("s-first", "pi", cwd=str(repo))
+    second = await harness.connect("s-second", "pi", cwd=str(repo))
+    token = "1234567890abcdef" * 2
+    a, b = await asyncio.gather(
+        _call(first, "session_new", allocation=token),
+        _call(second, "session_new", allocation=token),
+    )
+    assert not a["error"] and not b["error"]
+    assert a["data"] == b["data"]
+    (record,) = harness.sessions.list()
+    assert record.tty.startswith("tty")
+    assert token not in str(a)
+    assert token not in str(await _call(first, "session_ls"))
+    harness.sessions.rename(record.session_id, "renamed")
+    recovered = await _call(first, "session_new", allocation=token)
+    assert recovered["text"] == "renamed"
+    assert cast("Reply", recovered["data"])["id"] == record.session_id
+    await _call(first, "session_end", ref=record.session_id)
+    refused = await _call(second, "session_new", allocation=token)
+    assert refused["error"] is True
+    assert refused["data"] == {"code": "allocation_ended"}
+    assert len(harness.sessions.list()) == 1
+
+
 async def test_session_new_lists_the_new_session_in_who(harness: Harness) -> None:
     kai = await harness.connect("s-kai")
     await _call(kai, "session_new", tty="main")
@@ -85,6 +160,17 @@ async def test_a_taken_session_name_is_an_error_and_creates_nothing(
     assert reply["error"] is True
     assert "already in use" in str(reply["text"])
     assert [r.tty for r in harness.sessions.list()] == ["main"]
+
+
+async def test_scoped_list_skips_a_replaced_checkout(harness: Harness) -> None:
+    kai = await harness.connect("s-kai")
+    await _call(kai, "session_new", tty="foreign")
+    (old,) = harness.sessions.list()
+    foreign = replace(old, session_id="cli-0123456789abcdef", repo="other")
+    harness.sessions.create(foreign)
+    here = await _call(kai, "session_ls", here=True)
+    assert [row["id"] for row in cast("list[Reply]", here["data"])] == [old.session_id]
+    assert len(harness.sessions.list()) == 2
 
 
 async def test_session_ls_prints_the_table_of_this_hosts_sessions(
