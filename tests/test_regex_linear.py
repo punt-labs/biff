@@ -6,6 +6,7 @@ import re
 import time
 from collections.abc import Callable
 from itertools import product
+from typing import cast
 
 import pytest
 
@@ -52,8 +53,7 @@ def test_state_matches_as_before() -> None:
 
 def _finger_summary(line: str) -> object:
     output = ToolPanel("finger", line).render()["hookSpecificOutput"]
-    assert isinstance(output, dict)
-    return output["updatedMCPToolOutput"]
+    return cast("dict[str, object]", output)["updatedMCPToolOutput"]
 
 
 def test_login_matches_as_before() -> None:
