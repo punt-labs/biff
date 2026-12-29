@@ -2,11 +2,16 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+import asyncio
+from collections.abc import Callable
+from dataclasses import dataclass, replace
+from pathlib import Path
 
 from biff.daemon.operations.session_host import SessionHost
 from biff.wire.command_result import CommandResult
-from biff.wire.session_record import CliSessionRecord
+from biff.wire.session_record import CliSessionEndedError, CliSessionRecord
+
+type IdentityLookup = Callable[[str, Path], tuple[str, str, str]]
 
 
 @dataclass(frozen=True, slots=True)
@@ -14,13 +19,41 @@ class SessionVerbs:
     """The four ``session`` verbs, run against one :class:`SessionHost`."""
 
     host: SessionHost
+    lookup: IdentityLookup | None = None
 
-    async def new(self, tty: str | None) -> CommandResult:
+    async def _allocate(self, key: str) -> CliSessionRecord:
+        # A held session can predate registration or revocation. Look up its
+        # bound user in its own checkout without mutating any other attachment.
+        if self.lookup is None:
+            msg = "cannot verify agent registration"
+            raise ValueError(msg)
+        config = self.host.config
+        _, display, kind = await asyncio.to_thread(
+            self.lookup, config.user, self.host.selector.repo_root
+        )
+        current = config.model_copy(update={"kind": kind, "display_name": display})
+        return await replace(self.host, config=current).allocate(key)
+
+    async def new(self, tty: str | None, *, allocation: str = "") -> CommandResult:
         """Create a session and reserve its name; the caller points the repo at it."""
-        record = await self.host.create(tty)
+        if allocation and tty is not None:
+            msg = "an allocation requires an automatic terminal name"
+            raise ValueError(msg)
+        try:
+            record = (
+                await self._allocate(allocation)
+                if allocation
+                else await self.host.create(tty)
+            )
+        except CliSessionEndedError:
+            return CommandResult(
+                text="This allocation has ended. Use a fresh key for a new session.",
+                json_data={"code": "allocation_ended"},
+                error=True,
+            )
         return CommandResult(text=record.tty, json_data=self._row(record))
 
-    async def ls(self, *, include_ended: bool) -> CommandResult:
+    async def ls(self, *, include_ended: bool, here: bool = False) -> CommandResult:
         """List this user's sessions on this host; *include_ended* adds ended."""
         host = self.host
         rows = [
@@ -28,6 +61,7 @@ class SessionVerbs:
             for r in host.selector.store.list()
             if r.user == host.config.user
             and r.hostname == host.hostname
+            and (not here or r.repo == host.selector.repo)
             and (include_ended or r.state != "ended")
         ]
         if not rows:

@@ -1,7 +1,7 @@
 {
   "name": "@punt-labs/biff-pi",
   "version": "1.33.1",
-  "description": "Manual team messaging through a dedicated Biff CLI session in Pi",
+  "description": "Biff mail, presence, Talk and optional inbox wake for Pi",
   "license": "MIT",
   "type": "module",
   "keywords": [

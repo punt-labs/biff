@@ -2,6 +2,30 @@
 
 ## [Unreleased]
 
+### Added
+
+- `biff session new --no-default` leaves the CLI default alone. Registered
+  agents can use `biff session allocate --key` with a 32-digit lowercase hex
+  key to recover an automatically named session after a lost reply.
+- `biff watch --client-id ID` lets a restarted listener resume its notification
+  cursor without repeating an acknowledged wall post after a Talk read.
+- Adapters can set `BIFF_CLI_OUTCOMES=1` to distinguish an error answer
+  (exit 3, including partial delivery) from an unknown outcome (exit 1).
+  Without this setting both cases still exit 1.
+- `biff session talk`, `talk-read` and `talk-end` let noninteractive clients
+  use talk while they keep a watch attached.
+- Biff for Pi connects as `pi:ttyN`, publishes unread and online session
+  counts to punt-panel, and provides fifteen model tools. `/biff:wake-on`
+  allows new mail to start billed turns. `/biff:wake-off` stops them.
+
+### Changed
+
+- The Pi installer accepts Pi Tools checkouts without the old bridge. If the
+  bridge is present, disable it with `pi config` before installing native Biff.
+- Type `/biff:` in Pi to discover individual commands. Use `/biff:connect`
+  instead of `/biff connect`. The native plugin requires a matching CLI and
+  daemon and a registered `pi` agent.
+
 ### Fixed
 
 - A tool call that fails after the checkout was switched on or off now still
@@ -10,6 +34,13 @@
   longer backtrack super-linearly on long input (SonarQube python:S8786); the
   events WebSocket attachment helper drops a bare `return` after its yield
   (python:S7514).
+- `biff watch` exits on macOS when its reader closes the pipe, even if no
+  further notice arrives. A duplicate watcher ID now gets a diagnostic.
+- Agent allocation checks the current checkout registration even when the
+  daemon already holds a session opened before registration or revocation.
+- Pi accepts private group-writable Linuxbrew directories and explains why
+  a shared writable installation was refused. The installer rechecks the
+  active bridge at verification and respects the first matching registration.
 - A REST handler cancelled while biffd was stopping, or at the moment its job
   was cancelled, answered 503 or 410 instead of staying cancelled. It now
   re-raises the cancellation and answers 503 or 410 only when the awaited task,

@@ -8,7 +8,7 @@ import sys
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Protocol, Self, final
+from typing import TYPE_CHECKING, Protocol, Self, cast, final
 
 from biff.client.connection import DaemonClient
 from biff.client.errors import DaemonError
@@ -56,23 +56,44 @@ class Delivery(Protocol):
 class ResultPrinter:
     """Prints a result as text or JSON, flushing so a closed pipe fails here."""
 
-    __slots__ = ("_json", "_quiet")
+    __slots__ = ("_json", "_page", "_quiet")
 
     _json: bool
+    _page: bool
     _quiet: bool
 
-    def __new__(cls, *, json_output: bool, quiet: bool) -> Self:
+    def __new__(cls, *, json_output: bool, quiet: bool, page: bool = False) -> Self:
         """Print JSON when *json_output*, nothing but errors when *quiet*."""
         self = super().__new__(cls)
         self._json = json_output
+        self._page = page
         self._quiet = quiet
         return self
 
+    @staticmethod
+    def _mail_page(result: CommandResult) -> str:
+        payload = result.json_data
+        fields = cast("dict[str, object]", payload) if isinstance(payload, dict) else {}
+        page = {"text": result.text, "more": fields.get("more", 0)}
+        return json.dumps(page, ensure_ascii=False)
+
+    @staticmethod
+    def _json_result(result: CommandResult) -> str:
+        data = result.json_data if result.json_data is not None else result.text
+        if isinstance(data, dict) and "joined" in data:
+            data = {
+                **cast("dict[str, object]", data),
+                "text": result.text,
+                "error": result.error,
+            }
+        return json.dumps(data, indent=2, default=str)
+
     def __call__(self, result: CommandResult) -> None:
         """Print *result* and flush stdout."""
-        if self._json:
-            data = result.json_data if result.json_data is not None else result.text
-            sys.stdout.write(json.dumps(data, indent=2, default=str) + "\n")
+        if self._page and not result.error:
+            sys.stdout.write(self._mail_page(result) + "\n")
+        elif self._json:
+            sys.stdout.write(self._json_result(result) + "\n")
         elif result.error:
             sys.stderr.write(result.text + "\n")
         elif not self._quiet:
@@ -142,6 +163,15 @@ class DaemonCommand:
     FAILURES = (ValueError, OSError, TimeoutError, DaemonError)
     """What a command fails with: a bad session, an absent or refusing biffd, or a
     plan-gate marker that cannot be written."""
+
+    @staticmethod
+    def refused(failure: Exception) -> bool:
+        """Distinguish a rejected request from a lost connection or session."""
+        if isinstance(failure, DaemonError):
+            return failure.rejected_request
+        return isinstance(failure, ValueError) and not isinstance(
+            failure, CliSessionEndedError
+        )
 
     @staticmethod
     def words_of(failure: Exception) -> str:
@@ -218,7 +248,8 @@ class DaemonCommand:
             ConnectionError: biffd is absent, cannot start, or sent an unreadable reply.
             DaemonError: biffd refused the request.
         """
-        client, _ = await self.open()
+        passive = method in ("who", "status") and params.get("passive") is True
+        client, _ = await self.open(hold_talk=method == "talk_read", passive=passive)
         return await self._answer(client, method, params)
 
     async def plan(self, message: str) -> Answer:
@@ -251,20 +282,31 @@ class DaemonCommand:
             raise
         return answer
 
-    async def session_new(self, tty: str) -> Answer:
-        """Have biffd create a session, then point this repository at it.
+    async def allocate(self, key: str) -> Answer:
+        """Require a registered agent and keep the caller's default unchanged."""
+        if self._selector.kind != "agent":
+            msg = f"{self._selector.user} is not a registered agent in this checkout"
+            raise ValueError(msg)
+        if not key:
+            msg = "missing allocation key"
+            raise ValueError(msg)
+        return await self._verb("session_new", {"allocation": key})
 
-        The session is named *tty*, or the next free name when *tty* is empty.
-        """
-        return await self._pointing("session_new", {"tty": tty} if tty else {})
+    async def session_new(self, tty: str, *, make_default: bool = True) -> Answer:
+        """Create a session and optionally select it as the repository default."""
+        run = self._pointing if make_default else self._verb
+        return await run("session_new", {"tty": tty} if tty else {})
 
     async def session_use(self, ref: str) -> Answer:
         """Have biffd name the session *ref*, then point this repository at it."""
         return await self._pointing("session_use", {"ref": ref})
 
-    async def session_ls(self, *, include_ended: bool) -> Answer:
-        """Have biffd list this host's sessions."""
-        return await self._verb("session_ls", {"include_ended": include_ended})
+    async def session_ls(self, *, include_ended: bool, here: bool = False) -> Answer:
+        """List this host's sessions, optionally scoped to the current repository."""
+        params: dict[str, JsonValue] = {"include_ended": include_ended}
+        if here:
+            params["here"] = True
+        return await self._verb("session_ls", params)
 
     async def session_end(self, ref: str) -> Answer:
         """Have biffd end the session *ref*."""
@@ -277,7 +319,8 @@ class DaemonCommand:
         ended and forgotten first: the verb then sees just the sessions the user made
         (`ls --all` included), and a name the user asks for is not already taken.
         """
-        client, record = await self.open()
+        # A temporary caller is never a valid default, even during allocation.
+        client, record = await self.open(select_new=False)
         try:
             if self._bootstrapped:
                 ended = WireResult.parse(
@@ -330,7 +373,9 @@ class DaemonCommand:
             await client.request("tty", name=record.tty)
             raise
 
-    async def open(self) -> tuple[DaemonClient, CliSessionRecord]:
+    async def open(
+        self, *, select_new: bool = True, hold_talk: bool = False, passive: bool = False
+    ) -> tuple[DaemonClient, CliSessionRecord]:
         """Start biffd if down, connect as this session, and store it if new."""
         record, is_stored = await self._attach()
         port = await asyncio.to_thread(self._nudge)
@@ -339,7 +384,9 @@ class DaemonCommand:
             port=port,
             identity=ClientIdentity(
                 client="cli",
+                passive=True if passive else None,
                 session_id=record.session_id,
+                main_agent_id=record.session_id if hold_talk else "",
                 cwd=self._cwd,
                 user=record.user,
             ),
@@ -347,6 +394,9 @@ class DaemonCommand:
         try:
             if not is_stored:
                 record = await self._store_named(record, client)
+                if select_new:
+                    sel = self._selector
+                    sel.pointer.write(sel.repo_root, record.session_id)
         except BaseException:
             await client.close()
             raise
@@ -389,14 +439,12 @@ class DaemonCommand:
     async def _store_named(
         self, draft: CliSessionRecord, client: DaemonClient
     ) -> CliSessionRecord:
-        """Store *draft* under the tty name biffd claimed for it, and point at it."""
+        """Store *draft* under the tty name biffd claimed for it."""
         status = WireResult.parse(await client.request("status"))
         data = status.data
         name = data.get("tty_name") if isinstance(data, dict) else None
         if status.error or not isinstance(name, str) or name in ("", _PENDING_TTY):
             raise UnreadableReplyError(_NOT_NAMED)
-        sel = self._selector
         record = replace(draft, tty=name)
-        sel.store.create(record)
-        sel.pointer.write(sel.repo_root, record.session_id)
+        self._selector.store.create(record)
         return record

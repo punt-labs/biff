@@ -28,6 +28,7 @@ class SessionSelector:
     repo: str
     repo_root: Path
     hostname: str
+    kind: str = ""
 
     def lookup(self, ref: str) -> CliSessionRecord:
         """Return this user's record named *ref* (tty name or id) on this host.
@@ -37,11 +38,17 @@ class SessionSelector:
         record wins over an ended one that reused the name.
         """
         here = self._named(ref)
+        mine = self._owned(ref, here)
+        for record in mine:
+            if record.session_id == ref:
+                return record
+        return self._pick(ref, mine)
+
+    def _owned(self, ref: str, here: list[CliSessionRecord]) -> list[CliSessionRecord]:
         mine = [r for r in here if r.user == self.user]
         if not mine:
             raise self._not_found(ref, here)
-        by_id = [r for r in mine if r.session_id == ref]
-        return by_id[0] if by_id else self._pick(ref, mine)
+        return mine
 
     def _named(self, ref: str) -> list[CliSessionRecord]:
         return [
@@ -104,10 +111,9 @@ class SessionSelector:
             record = self.store.read(session_id)
         except (FileNotFoundError, ValueError):
             return None
-        usable = (
-            record.state != "ended"
-            and record.user == self.user
-            and record.repo == self.repo
-            and record.hostname == self.hostname
-        )
-        return record if usable else None
+        return record if self._usable(record) else None
+
+    def _usable(self, record: CliSessionRecord) -> bool:
+        owner = (record.user, record.repo, record.hostname)
+        expected = (self.user, self.repo, self.hostname)
+        return record.state != "ended" and owner == expected

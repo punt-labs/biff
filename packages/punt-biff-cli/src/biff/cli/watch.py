@@ -67,26 +67,33 @@ class WatchCommand:
 
     @classmethod
     async def watch_this_process(
-        cls, user_override: str | None, session_ref: str | None
+        cls,
+        user_override: str | None,
+        session_ref: str | None,
+        client_id: str | None = None,
     ) -> int:
         """Watch as this process's session, printing to stdout; return the status."""
         try:
             command = DaemonCommand.for_this_process(user_override, session_ref)
         except DaemonCommand.FAILURES as exc:
             return cls._failed(f"Error: {exc}")
-        return await cls(command, cls._write_stdout, cls._stdout_has_reader).run()
+        watcher = cls(command, cls._write_stdout, cls._stdout_has_reader)
+        return await watcher.run(client_id=client_id)
 
-    async def run(self) -> int:
+    async def run(self, *, client_id: str | None = None) -> int:
         """Watch until the end and return the exit status."""
         try:
-            client, _ = await self._command.open()
+            # A held Talk read joins this same run. Establish it before the
+            # first cursor is keyed so a later read cannot strand the cursor.
+            client, _ = await self._command.open(hold_talk=client_id is not None)
         except DaemonCommand.FAILURES as exc:
             return self._failed(f"Error: {exc}")
         try:
             try:
-                stream = await client.watch()
+                stream = await client.watch(client_id=client_id)
             except DaemonCommand.FAILURES as exc:
-                return self._failed(f"Error: {exc}")
+                hint = "; watcher ID may be already in use" if client_id else ""
+                return self._failed(f"Error: {exc}{hint}")
             stop = asyncio.Event()
             loop = asyncio.get_running_loop()
             for sig in _STOP_SIGNALS:
@@ -143,7 +150,9 @@ class WatchCommand:
         """Whether stdout still has a reader: a pipe whose read end closed has none."""
         poller = select.poll()
         try:
-            poller.register(sys.stdout.fileno(), 0)  # an error is always reported
+            # macOS reports a closed pipe's HUP only when watching for writes.
+            # Ignore ordinary writability: a full pipe still has a reader.
+            poller.register(sys.stdout.fileno(), select.POLLOUT)
             events = poller.poll(0)
         except (ValueError, OSError):
             return False  # stdout itself is closed

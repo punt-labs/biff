@@ -317,8 +317,11 @@ $u?$ holds alias $a?$.  By invariant~1 there is then exactly one.
 \subsection{New}
 
 A new record takes an identifier outside $usedids$ and an alias that no
-non-ended record holds, starts $live$, has an empty inbox, and becomes
-the pointer for its repository.
+non-ended record holds, starts $live$ and has an empty inbox. Ordinary
+creation sets $choose? = ztrue$ and selects the record for its repository.
+With \texttt{session new --no-default} or a fresh registered-agent
+\texttt{session allocate}, $choose? = zfalse$ leaves every pointer unchanged.
+Recovering an existing allocation does not create another record.
 
 \begin{schema}{New}
   \Delta CliWorld \\
@@ -329,7 +332,8 @@ the pointer for its repository.
   a? : ALIAS \\
   u? : USER \\
   r? : REPO \\
-  t? : TIME
+  t? : TIME \\
+  choose? : ZBOOL
   \where
   s? \notin usedids \\
   \lnot (\exists h : \dom state @
@@ -341,9 +345,25 @@ the pointer for its repository.
   state' = state \oplus \{ s? \mapsto live \} \\
   usedids' = usedids \cup \{ s? \} \\
   endedids' = endedids \\
-  current' = current \oplus \{ r? \mapsto s? \} \\
+  (choose? = ztrue \land current' = current \oplus \{ r? \mapsto s? \})
+    \lor (choose? = zfalse \land current' = current) \\
   inbox' = inbox \oplus \{ s? \mapsto \emptyset \} \\
   usermail' = usermail
+\end{schema}
+
+ProB treats included schemas as helpers. Expose both choices as operations
+so that a private creation is reachable even with a live default.
+
+\begin{schema}{NewSelected}
+  New
+  \where
+  choose? = ztrue
+\end{schema}
+
+\begin{schema}{NewPrivate}
+  New
+  \where
+  choose? = zfalse
 \end{schema}
 
 \subsection{Attach}
@@ -476,6 +496,7 @@ target or none, falls through to $New$.
 \begin{schema}{SelectStale}
   New
   \where
+  choose? = ztrue \\
   r? \notin \dom current \lor state~(current~r?) = ended
 \end{schema}
 
@@ -647,8 +668,10 @@ probcli docs/specs/cli-session.tex -model_check -strict \
 \end{verbatim}
 
 The primary run is exhaustive at two identifiers, two aliases, one user,
-one repository, and one message: 5514 states analysed, no invariant
-violation, no deadlock.  Two identifiers suffice to exercise a recycled alias (end one,
+one repository, and one message: 18354 states analysed and 190706
+transitions fired, no invariant violation, no deadlock.  $NewSelected$
+and $NewPrivate$ each fired 5328 times.  Two identifiers suffice to
+exercise a recycled alias (end one,
 then $New$ the other on the same alias).  Because the invariant is
 stated as an implication on $routeMode$, it holds in both branches; the
 question the controls answer is whether the latches can fire at all:
@@ -661,7 +684,7 @@ probcli ... -goal "(wrongF=ztrue or lostF=ztrue) & routeMode=rmRule"
 
 The first two goals are found, so the check is not vacuous: the latches
 are reachable when the defect is selected.  The third reports no such
-state after visiting all 5514 states: under the rule neither latch can
+state after exhaustive exploration: under the rule neither latch can
 fire.
 
 \end{document}
