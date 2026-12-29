@@ -35,6 +35,10 @@
 - Pi accepts private group-writable Linuxbrew directories and explains why
   a shared writable installation was refused. The installer rechecks the
   active bridge at verification and respects the first matching registration.
+- `biff enable` now deposits a `biff-notify.yml` whose `uvx` call runs with
+  `--no-build --no-binary-package nkeys`, so the notify job builds no source
+  package except `nkeys`, which ships no wheel. The next `biff enable` no
+  longer overwrites this repo's own copy of that line.
 - A REST handler cancelled while biffd was stopping, or at the moment its job
   was cancelled, answered 503 or 410 instead of staying cancelled. It now
   re-raises the cancellation and answers 503 or 410 only when the awaited task,
