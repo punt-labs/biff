@@ -165,6 +165,15 @@ class DaemonCommand:
     plan-gate marker that cannot be written."""
 
     @staticmethod
+    def refused(failure: Exception) -> bool:
+        """Distinguish a rejected request from a lost connection or session."""
+        if isinstance(failure, DaemonError):
+            return failure.rejected_request
+        return isinstance(failure, ValueError) and not isinstance(
+            failure, CliSessionEndedError
+        )
+
+    @staticmethod
     def words_of(failure: Exception) -> str:
         """Say why a command failed, in words a log may carry."""
         return DaemonError.loggable(failure)

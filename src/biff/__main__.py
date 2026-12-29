@@ -151,6 +151,9 @@ def _drive[C](
 ) -> None:
     """Build the command with *make*, run *call* on it, and print the result."""
     options = GlobalOptions.from_context(ctx)
+    # Native adapters opt into a distinct refusal code. Ordinary callers keep
+    # exit 1, and an unclassified process failure never implies non-delivery.
+    refusal = 3 if os.environ.get("BIFF_CLI_OUTCOMES") == "1" else 1
 
     async def _inner() -> None:
         try:
@@ -165,9 +168,10 @@ def _drive[C](
                 _print_json({"error": str(exc)})
             else:
                 SafeLines.failed(exc)
-            raise typer.Exit(code=1) from None
+            code = refusal if DaemonCommand.refused(exc) else 1
+            raise typer.Exit(code=code) from None
         if answer.result.error:
-            raise typer.Exit(code=1)
+            raise typer.Exit(code=refusal)
 
     asyncio.run(_inner())
 

@@ -1017,3 +1017,5 @@
 {"ts":"2026-12-28T19:01:32Z","commit":"9db9c5bf","source":null,"files_scored":501,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
 {"ts":"2026-12-28T19:08:37Z","commit":"9db9c5bf","source":null,"files_scored":501,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
 {"ts":"2026-12-28T19:17:21Z","commit":"9db9c5bf","source":null,"files_scored":501,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
+{"ts":"2026-12-29T01:36:43Z","commit":"92708f51","source":null,"files_scored":501,"files_improved":0,"files_regressed":1,"verdict":"fail","reason":null,"deltas":{}}
+{"ts":"2026-12-29T01:38:05Z","commit":"92708f51","source":null,"files_scored":501,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{"packages/punt-biff-client/src/biff/client/errors.py":{"max_lcom":[0.0,0.333],"avg_lcom":[0.0,0.333]}}}

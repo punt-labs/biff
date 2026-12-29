@@ -137,6 +137,27 @@ def test_noninteractive_talk_uses_the_invoking_session(
     assert daemon.calls == [(method, params)]
 
 
+@pytest.mark.parametrize(
+    ("failure", "code"),
+    [
+        (TimeoutError("write got no reply from biffd within 10s"), 1),
+        (ConnectionError("biffd closed the connection"), 1),
+        (ValueError("not a registered agent"), 3),
+        (DaemonError(ErrorCode.INVALID_PARAMS, "connection failed"), 3),
+        (DaemonError(ErrorCode.SESSION_ENDED, "session binding lost"), 1),
+        (DaemonError(ErrorCode.INTERNAL, "unknown outcome"), 1),
+        (CommandResult(text="staging says connection refused", error=True), 3),
+    ],
+)
+def test_cli_outcome_is_independent_of_diagnostic_text(
+    failure: Exception | CommandResult, code: int
+) -> None:
+    with _patched_daemon(_FakeDaemon(failure)):
+        assert runner.invoke(app, ["who"]).exit_code == 1
+        result = runner.invoke(app, ["who"], env={"BIFF_CLI_OUTCOMES": "1"})
+        assert result.exit_code == code
+
+
 def test_talk_json_preserves_the_diagnostic_when_accepting_with_a_queued_line() -> None:
     standing = {"joined": True, "phase": "connected", "peer": "kai:tty2"}
     text = "Connected to kai:tty2. Opening line pending."

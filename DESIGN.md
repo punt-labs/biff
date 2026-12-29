@@ -12210,6 +12210,8 @@ read until the next tool call from that run. See [the protocol](docs/design/biff
 
 ## DES-139: Pi and OpenCode use explicit Biff CLI sessions
 
+**Superseded by DES-140 (OpenCode) and DES-160 (Pi).**
+
 **Decision.** Each native package creates a Biff session on explicit connect
 and supplies its daemon-issued ID to subsequent CLI commands. Pi maps that ID
 to a Pi session. OpenCode routes terminal actions through its server RPC,

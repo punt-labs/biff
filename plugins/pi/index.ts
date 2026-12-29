@@ -143,7 +143,7 @@ function executable(env: NodeJS.ProcessEnv): string | undefined {
 }
 
 function environment(): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = { ...process.env, NO_COLOR: '1' }
+  const env: NodeJS.ProcessEnv = { ...process.env, NO_COLOR: '1', BIFF_CLI_OUTCOMES: '1' }
   env.PATH = (env.PATH ?? '')
     .split(delimiter)
     .filter((dir: string) => isAbsolute(dir) && trustedPath(dir, true))
@@ -176,15 +176,26 @@ async function cli(
   } catch (error) {
     signal?.throwIfAborted()
     if (
-      args[2] === 'allocate' &&
       error instanceof Error &&
       'code' in error &&
-      error.code === 1 &&
+      error.code === 3 &&
       'stdout' in error &&
       typeof error.stdout === 'string' &&
-      /^\s*\{\s*"code"\s*:\s*"allocation_ended"\s*\}\s*$/.test(error.stdout)
+      error.stdout &&
+      (args[0] === '--json' || args[2] === '--json')
     ) {
-      throw new EndedAllocation('Biff session ended. Retrying with a new allocation.')
+      const response: unknown = JSON.parse(error.stdout)
+      if (
+        args[2] === 'allocate' &&
+        Value.Check(
+          Type.Object({ code: Type.Literal('allocation_ended') }, { additionalProperties: false }),
+          response,
+        )
+      )
+        throw new EndedAllocation('Biff session ended. Retrying with a new allocation.')
+      if (Value.Check(Type.Object({ error: Type.String() }), response))
+        throw new CommandRefusal(plain(response.error).slice(0, 1024))
+      if (args[4] === 'talk') return error.stdout
     }
     // ResultPrinter flushes the batch before waiting for confirmation. Never
     // retry that read or discard its complete output if the reply is lost.
@@ -199,18 +210,6 @@ async function cli(
       unconfirmed()
       return error.stdout
     }
-    // A failed opening line can still leave the caller in the requested talk.
-    if (
-      args[4] === 'talk' &&
-      args[2] === '--json' &&
-      error instanceof Error &&
-      'code' in error &&
-      error.code === 1 &&
-      'stdout' in error &&
-      typeof error.stdout === 'string' &&
-      error.stdout
-    )
-      return error.stdout
     // Node's execFile error includes the entire command, potentially private mail.
     if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
       throw new MissingCli(
@@ -220,18 +219,12 @@ async function cli(
     if (
       error instanceof Error &&
       'code' in error &&
-      typeof error.code === 'number' &&
+      error.code === 3 &&
       'stderr' in error &&
       typeof error.stderr === 'string'
     ) {
       const diagnostic = plain(error.stderr).slice(0, 1024)
-      if (
-        diagnostic &&
-        !/connection (?:failed|refused|lost|closed|reset)|timed out|session (?:\S+ )?(?:has )?ended|daemon (?:unavailable|not running)|cannot connect/i.test(
-          diagnostic,
-        )
-      )
-        throw new CommandRefusal(diagnostic)
+      if (diagnostic) throw new CommandRefusal(diagnostic)
     }
     throw new Error('Biff command failed. Check biff doctor and biff session ls before retrying.')
   }
@@ -271,6 +264,18 @@ class Preferences {
   // Publish a unique claim before reading the receipt. Two simultaneous
   // contenders either both back off or one observes the other's claim.
   async exclusive<T>(work: () => Promise<T>): Promise<T> {
+    try {
+      return await this.withClaim(work)
+    } catch (error) {
+      if (error instanceof Error && 'code' in error && 'syscall' in error)
+        throw new OwnerError(
+          'Cannot verify Biff ownership. Check ~/.punt-labs/biff/pi and process permissions. Retrying.',
+        )
+      throw error
+    }
+  }
+
+  private async withClaim<T>(work: () => Promise<T>): Promise<T> {
     const dir = `${this.path}.claims`
     mkdirSync(dir, { recursive: true, mode: 0o700 })
     const mine = `${process.pid}-${randomUUID()}`
@@ -546,6 +551,7 @@ class Connection {
   private watchDelay = 1000
   private listening = false
   private watchFailure?: string
+  private lastWallPost?: string
 
   private stopWatch(): void {
     clearTimeout(this.retryWatch)
@@ -615,11 +621,21 @@ class Connection {
         this.refresh()
       } else if (notice.kind === 'unread') this.refresh()
       else {
+        // Each subscription replays the currently active wall post.
+        if (
+          notice.kind === 'wall' &&
+          'data' in notice &&
+          Value.Check(Type.Object({ posted_at: Type.String() }), notice.data)
+        ) {
+          if (this.lastWallPost === notice.data.posted_at) return
+          this.lastWallPost = notice.data.posted_at
+        }
         const message = watchNotices.get(notice.kind)
         if (message) this.ui.notify(message, notice.kind === 'degraded' ? 'warning' : 'info')
       }
     })
-    child.once('error', (): void => {
+    child.once('error', (error: NodeJS.ErrnoException): void => {
+      diagnostic = `Cannot start biff watch (${error.code ?? 'unknown error'}). Check the Biff executable.`
       lines.close()
     })
     child.once('close', (): void => {
@@ -698,14 +714,18 @@ class Connection {
         this.refresh()
       }
     }
-    const finish = (snapshot?: Snapshot): void => {
+    const finish = (snapshot?: Snapshot, failure?: unknown): void => {
       if (reading.signal.aborted || id !== this.id) return
       this.reading = undefined
       this.latest = snapshot
       if (!snapshot) {
         if (!observed && !this.mailboxFailed) {
           this.mailboxFailed = true
-          this.ui.notify('Cannot check Biff mail. Retrying automatically.', 'warning')
+          const reason =
+            failure instanceof MissingCli || failure instanceof CommandRefusal
+              ? failure.message
+              : 'Check biff doctor.'
+          this.ui.notify(`Cannot check Biff mail. ${reason} Retrying automatically.`, 'warning')
         }
         if (this.poll && !this.listening) {
           this.live = false
@@ -716,7 +736,9 @@ class Connection {
       }
       this.panel?.({ connected: true, ...snapshot, wake: this.inbox.choice })
     }
-    void mailbox(this.cwd, id, reading.signal, unread).then(finish, () => finish())
+    void mailbox(this.cwd, id, reading.signal, unread).then(finish, (failure: unknown) =>
+      finish(undefined, failure),
+    )
   }
 
   constructor(ctx: Context, sessionId: string, pi: Host) {
@@ -774,8 +796,14 @@ class Connection {
 
   private releaseOwner(): void {
     if (!this.released) return
-    this.preferences.owner(0, this.released)
-    this.released = undefined
+    try {
+      this.preferences.owner(0, this.released)
+      this.released = undefined
+    } catch {
+      throw new OwnerError(
+        'Biff session ended but the ownership receipt was not saved. Check ~/.punt-labs/biff/pi.',
+      )
+    }
   }
 
   private cancel(): void {
@@ -828,8 +856,10 @@ class Connection {
           this.id = await this.connect()
         }
       }
-      if (!this.live) this.preferences.owner(process.pid, this.id)
+      // A confirmed ID supersedes the pending key even if saving the ID fails.
+      // Disconnect must never release both receipts.
       this.allocation = undefined
+      if (!this.live) this.preferences.owner(process.pid, this.id)
       this.live = true
       this.watch()
       if (this.panel || this.poll) this.refresh()
@@ -837,7 +867,12 @@ class Connection {
       return `Connected: ${this.id}. Use /biff:status for your address.`
     } catch (error) {
       this.schedule()
-      if (error instanceof MissingCli || error instanceof UnconfirmedSession || error instanceof OwnerError)
+      if (
+        error instanceof MissingCli ||
+        error instanceof UnconfirmedSession ||
+        error instanceof OwnerError ||
+        error instanceof CommandRefusal
+      )
         throw error
       throw new Error('Biff on; reconnecting. Check biff doctor.')
     }
@@ -850,7 +885,16 @@ class Connection {
     clearInterval(this.poll)
     this.reading?.abort()
     this.cancel()
-    return this.enqueue((): Promise<string> => this.end())
+    return this.enqueue(async (): Promise<string> => {
+      try {
+        return await this.end()
+      } catch (error) {
+        // The process can survive /reload. Release this instance's PID but
+        // retain the ID so the successor has to verify it before cleanup.
+        if (this.id) this.preferences.owner(0, this.id)
+        throw error
+      }
+    })
   }
 
   private async end(): Promise<string> {
@@ -914,7 +958,7 @@ class Connection {
       this.uncertain = false
       return record.id
     } catch (error) {
-      if (error instanceof MissingCli) throw error
+      if (error instanceof MissingCli || error instanceof CommandRefusal) throw error
       if (error instanceof EndedAllocation) {
         this.uncertain = false
         this.claim()
@@ -1006,7 +1050,7 @@ class Connection {
           return await this.end()
         } catch (error) {
           if (this.released) this.schedule()
-          if (error instanceof UnconfirmedSession) throw error
+          if (error instanceof UnconfirmedSession || error instanceof OwnerError) throw error
           throw new Error('Biff off; cleanup failed. Inspect biff session ls.')
         }
       }
@@ -1040,14 +1084,16 @@ class Connection {
       this.reading?.abort()
       this.reading = undefined
     }
+    // Only observations can safely discard their result after dispatch. A
+    // write, invite or read may already have committed before the CLI exits.
+    const cancellable = ['who', 'status', 'finger', 'last'].includes(args[0] ?? '')
+    const requestSignal = cancellable ? signal : undefined
     try {
-      // Once started, a consuming CLI can confirm a batch before the process
-      // exits. Cancel before dispatch, never between confirmation and delivery.
       const consuming = args[0] === 'read' || args[0] === 'talk-read'
       const output = await cli(
         this.cwd,
         ['--session', this.id, ...routed],
-        consuming ? undefined : signal,
+        requestSignal,
         consuming
           ? (): void =>
               this.ui.notify('Biff read confirmation uncertain. These messages may appear again.', 'warning')
@@ -1072,7 +1118,7 @@ class Connection {
       const listener = this.poll ? `; listener ${this.listening ? 'ready' : 'reconnecting'}` : ''
       return `Biff on; connected: ${this.id}${listener}\n${result}`
     } catch (error) {
-      signal?.throwIfAborted()
+      requestSignal?.throwIfAborted()
       if (error instanceof CommandRefusal) throw error
       // A refused command is not a hangup. Preserve the attachment while
       // checking the session, or the daemon will end an active talk.
@@ -1163,7 +1209,9 @@ function biff(pi: Host): void {
       await connection?.shutdown()
     } catch (error) {
       ctx.ui.notify(
-        error instanceof UnconfirmedSession ? error.message : 'Biff cleanup failed. Inspect biff session ls.',
+        error instanceof UnconfirmedSession || error instanceof OwnerError
+          ? error.message
+          : 'Biff cleanup failed. Inspect biff session ls.',
         'warning',
       )
     }
