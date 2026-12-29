@@ -8,7 +8,7 @@ export const root = resolve(fileURLToPath(new URL('../../', import.meta.url)))
 export const hosts = ['opencode', 'pi', 'devin'] as const
 export type Host = (typeof hosts)[number]
 export const source = /\.[cm]?[jt]sx?$/
-export const metric = z.object({ pct: z.number().min(0).max(100), covered: z.number().int().nonnegative() })
+const metric = z.object({ pct: z.number().min(0).max(100), covered: z.number().int().nonnegative() })
 const counters = z.object({ statements: metric, branches: metric, functions: metric })
 export const floor = z.object({
   statements: z.number().positive(),
