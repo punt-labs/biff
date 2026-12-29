@@ -98,6 +98,15 @@ class TestTemplateHardening:
         content = _template_content()
         assert "persist-credentials: false" in content
 
+    def test_uvx_runs_no_build_scripts_except_nkeys(self) -> None:
+        """``nkeys`` ships no wheel, so it is the one named source build.
+
+        Every other package must come from a wheel, so a sdist build script
+        never runs in the notify job.
+        """
+        content = _template_content()
+        assert "uvx --no-build --no-binary-package nkeys --from punt-biff" in content
+
     def test_biff_package_floats_to_latest(self) -> None:
         """The notify job is fire-and-forget, so it runs the latest release.
 
@@ -107,7 +116,7 @@ class TestTemplateHardening:
         """
         content = _template_content()
         assert "punt-biff==" not in content
-        assert re.search(r"uvx --from punt-biff biff --user github-actions", content)
+        assert re.search(r"--from punt-biff biff --user github-actions", content)
 
     def test_timeout_survives_cold_uv_install(self) -> None:
         """2 minutes is too tight for ``setup-uv`` + a cold ``uvx`` install of
