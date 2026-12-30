@@ -234,16 +234,10 @@ class NativePackage:
         link = next((p for p in links if str(p.readlink()) == owned), links[0])
         path = link.readlink()
         if verify:
-            self._require_discovered(inventory, link)
+            _require_discovered(inventory, link)
             self._verify(path)
-            self._integrity(path)
+            _check_integrity(path)
         return str(path)
-
-    @staticmethod
-    def _require_discovered(inventory: str, link: Path) -> None:
-        if not any(row.rstrip().endswith(str(link)) for row in inventory.splitlines()):
-            msg = f"OpenCode did not discover {link}"
-            raise RuntimeError(msg)
 
     def _verify(self, path: Path) -> None:
         version = path.name.removeprefix("github-").rsplit("-", 1)[0]
@@ -251,22 +245,6 @@ class NativePackage:
             path, "@punt-labs/biff-opencode", version
         ):
             msg = f"Incomplete OpenCode release package at {path}"
-            raise RuntimeError(msg)
-
-    @staticmethod
-    def _integrity(path: Path) -> None:
-        tree = sha256()
-        for entry in sorted(path.rglob("*")):
-            if entry.is_symlink():
-                msg = "OpenCode integrity check refused a symbolic link"
-                raise RuntimeError(msg)
-            if not entry.is_dir():
-                name = entry.relative_to(path).as_posix()
-                with entry.open("rb") as stream:
-                    data = file_digest(stream, "sha256").digest()
-                tree.update(name.encode() + b"\0" + data)
-        if not path.name.endswith("-" + tree.hexdigest()):
-            msg = f"OpenCode cache integrity check failed: {path}"
             raise RuntimeError(msg)
 
     def _fetch(self, archive: Path) -> None:
@@ -324,7 +302,7 @@ class NativePackage:
                 msg = "Invalid OpenCode release archive"
                 raise RuntimeError(msg) from exc
             self._verify(staged)
-            self._integrity(staged)
+            _check_integrity(staged)
             staged.rename(target)
 
     def _ensure_release(self, path: Path) -> None:
@@ -332,7 +310,7 @@ class NativePackage:
             self._unpack(path)
         else:
             self._verify(path)
-            self._integrity(path)
+            _check_integrity(path)
 
     def activate(self, target: str) -> None:
         """Replace the discovery link only after the complete package is available."""
@@ -358,6 +336,28 @@ class NativePackage:
             raise RuntimeError(msg)
         for link in self._links():
             link.unlink()
+
+
+def _require_discovered(inventory: str, link: Path) -> None:
+    if not any(row.rstrip().endswith(str(link)) for row in inventory.splitlines()):
+        msg = f"OpenCode did not discover {link}"
+        raise RuntimeError(msg)
+
+
+def _check_integrity(path: Path) -> None:
+    tree = sha256()
+    for entry in sorted(path.rglob("*")):
+        if entry.is_symlink():
+            msg = "OpenCode integrity check refused a symbolic link"
+            raise RuntimeError(msg)
+        if not entry.is_dir():
+            name = entry.relative_to(path).as_posix()
+            with entry.open("rb") as stream:
+                data = file_digest(stream, "sha256").digest()
+            tree.update(name.encode() + b"\0" + data)
+    if not path.name.endswith("-" + tree.hexdigest()):
+        msg = f"OpenCode cache integrity check failed: {path}"
+        raise RuntimeError(msg)
 
 
 class _SessionState(BaseModel):
