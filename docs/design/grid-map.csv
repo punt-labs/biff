@@ -59,7 +59,6 @@ biff.cli.claude_install,cli,entry,yes,"verify Claude Code marketplace identity a
 biff.cli.devin_install,cli,entry,yes,"validate native Devin scope and activation state"
 biff.cli.devin_upgrade,cli,entry,yes,"verify Devin account and plugin updates"
 biff.cli.harness_install,cli,entry,yes,"install and verify selected plugins through native host commands"
-biff.cli.install_recovery,cli,entry,yes,"journal managed profile and preference changes"
 biff.cli.install_updates,cli,entry,yes,"coordinate confirmation and updates before registration"
 biff.cli.install_output,cli,entry,yes,"render the installation preview and verification results"
 biff.cli.harness_receipt,cli,entry,yes,"store native host ownership receipts"
@@ -345,13 +344,9 @@ biff.daemon.stores.spill_wiring,daemon,adapters,yes,builds the spill over its fi
 biff.daemon.stores.unread_files,daemon,adapters,yes,writes per-session files through the stdlib helpers
 biff.daemon.stores.wtmp_reader,daemon,adapters,no,
 biff.harness,setup,domain,yes,the plugin contract: protocols and a registry that every adapter implements
-biff.harness.activation_journal,setup,domain,no,
 biff.harness.artifacts_port,setup,domain,no,
 biff.harness.contract,setup,domain,no,
 biff.harness.deployments_port,setup,domain,no,
-biff.harness.incomplete_restores,setup,domain,no,
-biff.harness.rollback,setup,adapters,no,
-biff.harness.rollback.undo,setup,adapters,no,
 biff.mcp,mcp,entry,no,
 biff.mcp.app,mcp,application,yes,"builds the FastMCP application the `biff mcp` process serves, binds the caller's session and asks biffd for the tty name; DES-109 filed it under daemon, though biffd never imports it"
 biff.mcp.arrivals_snapshot,mcp,application,no,
