@@ -254,34 +254,44 @@ Use ethos missions for structured delegation. Every non-trivial change goes thro
 | `report` | Gather info and summarize (read-only) | 1 round | Empty allowed |
 | `task` | Execute a specific instruction | 3 rounds | Any path |
 
-**Pipeline selection** — match the pipeline to the nature of the work, not just its size:
+**Pipeline selection** — match the pipeline to the situation, not just the size. `ethos pipeline list` prints each template's stages, `when` line and ending; `ethos pipeline show <name>` prints one in full:
 
-| Pipeline | Stages | Use when |
-|----------|--------|----------|
-| `quick` | implement → review | Small, well-understood change |
-| `standard` | design → implement → test → review → document | Default feature work |
-| `full` | prfaq → spec → design → implement → test → coverage → review → document → retro | Large or cross-cutting work |
-| `product` | prfaq → design → implement → test → review → document | New user-facing feature |
-| `formal` | spec → design → implement → test → coverage → review → document | Protocol or state machine |
-| `docs` | design → review | Documentation-only change |
-| `coe` | investigate → root-cause → fix → test → document | Bug that keeps coming back |
-| `coverage` | measure → test → verify | Targeted test improvement |
+| Pipeline | Use when | Ends with |
+|----------|----------|-----------|
+| `build` | What to change is known: a ready task, or a bug whose cause is known. Needs a ticket | A verified merge and a closed issue |
+| `diagnose` | A bug whose cause is unknown (a bug that keeps coming back). Needs a ticket | The cause recorded, the fix merged, the issue closed |
+| `design` | How it works inside is undecided: architecture, a protocol or a state machine | An accepted, merged decision record or specification, and issues to build it |
+| `conceive` | A new product or feature idea nobody has decided to pursue | A PR/FAQ ruled on and merged, and issues for what was approved |
+| `prototype` | How it should look or behave is undecided and a person must see it to rule | Approved screenshots attached to issues as the specification |
+| `document` | Documentation of what already exists; no behavior change. Needs a ticket | Merged documentation |
+| `shape` | One issue lacks acceptance criteria or an estimate. Needs a ticket | An issue with a story, criteria and an estimate |
+| `spike` | One factual question blocks an estimate or a decision. Needs a ticket | The answer recorded on the issue |
+| `accept` | A story split into several tasks, all merged. Needs a ticket | Each acceptance criterion shown met, and the story closed or reopened |
+| `groom` | The whole backlog is stale or unranked | Every open issue checked, ranked and updated |
+| `iterate` | One iteration is ending and the next must be chosen | The last iteration closed and the next one's issues ready |
+| `release` | Merged work is ready to publish as a version | A published release and its issues closed |
 
-**Instantiate a pipeline:**
+A typo or a one-line fix needs no pipeline: commit it.
+
+**Start a pipeline:**
 
 ```bash
-ethos mission pipeline instantiate standard \
+ethos pipeline start build \
   --leader claude --worker rmh --evaluator djb \
-  --var feature=zero-config --var target=src/biff/config.py
+  --ticket PL-1234 \
+  --var feature=zero-config --var target=src/biff/config.py \
+  --dry-run
 ```
+
+Drop `--dry-run` to create the missions. `--dry-run` runs every stage check and prints the contracts without saving. Use `--stage-worker stage=handle` and `--stage-evaluator stage=handle` to override one stage; a stage's worker and evaluator must differ. The `pipeline` MCP tool does the same (list, show, start).
 
 This creates one mission per stage, wired with `depends_on` edges. The worker picks up stage 1, submits a result, the leader reflects and advances.
 
 **Contract field notes:**
 
 - Use `inputs.ticket`.
-- `ethos mission lint` suggests a pipeline and flags common contract issues.
-- Escalation only goes up. If `quick` reveals unexpected scope, escalate to `standard`. Never demote mid-flight.
+- `ethos mission lint <contract.yaml>` flags common contract issues (advisory only).
+- Escalation only goes up. If `build` reveals the cause is unknown, escalate to `diagnose`; if it reveals the internals are undecided, escalate to `design`. Never demote mid-flight.
 
 **Worker pool for biff** — Python with a NATS-backed relay. Each domain has a primary specialist plus alternates for overlapping areas; within each row, the worker and evaluator must be distinct handles.
 
