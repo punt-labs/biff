@@ -277,12 +277,12 @@ async def _attached(
 ) -> AsyncGenerator[Attachment]:
     if bound is not None:
         yield bound
-        return
-    attachment = await wire.authenticate(core, token)
-    try:
-        yield attachment
-    finally:
-        core.sessions.release(attachment)
+    else:
+        attachment = await wire.authenticate(core, token)
+        try:
+            yield attachment
+        finally:
+            core.sessions.release(attachment)
 
 
 @dataclass(slots=True)
@@ -317,11 +317,14 @@ class EventRouter:
         self._entries = {}
         return self
 
-    def _open(self, key: tuple[object, str, str]) -> _Entry | None:
+    def _expire_idle(self) -> None:
         now = self._clock()
         for old, entry in tuple(self._entries.items()):
             if entry.idle_since is not None and entry.idle_since + 3600 <= now:
                 del self._entries[old]
+
+    def _open(self, key: tuple[object, str, str]) -> _Entry | None:
+        self._expire_idle()
         if key in self._entries:
             entry = self._entries[key]
             if entry.idle_since is None:

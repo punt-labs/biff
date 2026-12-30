@@ -15,8 +15,11 @@ __all__ = ["ClaimReminder", "ClaimRule", "HookScript", "PostToolHooks"]
 # The plugin hook script that receives a rule's tool calls (plugin/hooks/).
 type HookScript = Literal["post-bash.sh", "post-claim.sh"]
 
+# Possessive quantifiers and the single lookahead keep the match linear: the
+# line's tail is judged once, not once per "in progress" candidate.
 _LINEAR_IN_PROGRESS = re.compile(
-    r"^\s*(started|.*\bin[ _-]?progress\b.*)\s*$", re.IGNORECASE
+    r"^\s*+(?:started\s*+$|(?=[^\n]*+(?:\n\s*+)?$)[^\n]*?\bin[ _-]?progress\b)",
+    re.IGNORECASE,
 )
 
 

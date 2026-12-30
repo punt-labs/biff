@@ -28,6 +28,12 @@
 
 ### Fixed
 
+- A tool call that fails after the checkout was switched on or off now still
+  re-binds the MCP host to the checkout, instead of waiting for the next call.
+- The `finger` panel summary and the Linear "in progress" state check no
+  longer backtrack super-linearly on long input (SonarQube python:S8786); the
+  events WebSocket attachment helper drops a bare `return` after its yield
+  (python:S7514).
 - `biff watch` exits on macOS when its reader closes the pipe, even if no
   further notice arrives. A duplicate watcher ID now gets a diagnostic.
 - Agent allocation checks the current checkout registration even when the

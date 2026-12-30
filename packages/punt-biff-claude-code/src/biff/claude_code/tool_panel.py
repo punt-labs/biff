@@ -76,7 +76,7 @@ class ToolPanel:
         if self.text in ("No sessions.", "No session history.", "No new messages."):
             return self.text, False
         if self.tool == "finger":
-            return re.sub(r".*Login: *([^ ]*).*", r"\1", first), True
+            return self._login(first), True
         if self.tool == "read_messages":
             return self._mail(), True
         table = self.text
@@ -87,6 +87,12 @@ class ToolPanel:
             )[0]
             label = "online"
         return f"{len(re.findall(r'(?m)^   [^ ]', table))} {label}", True
+
+    @staticmethod
+    def _login(first: str) -> str:
+        """Return the word after the last ``Login:``, or *first* without one."""
+        _, found, tail = first.rpartition("Login:")
+        return tail.lstrip(" ").partition(" ")[0] if found else first
 
     def _delivery(self) -> str:
         if "has no active session; delivered to " in self.text:

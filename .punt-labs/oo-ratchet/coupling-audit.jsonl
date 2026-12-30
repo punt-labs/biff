@@ -1035,3 +1035,4 @@
 {"ts":"2026-12-29T08:51:24Z","commit":"176e373b","source":null,"files_scored":501,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
 {"ts":"2026-12-29T09:46:51Z","commit":"419a639c","source":null,"files_scored":501,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
 {"ts":"2026-12-29T10:45:51Z","commit":"8dc4849d","source":null,"files_scored":501,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
+{"ts":"2026-12-29T11:56:28Z","commit":"79b7d29f","source":null,"files_scored":501,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{"packages/punt-biff-daemon/src/biff/daemon/mcp/host.py":{"public_names":[1.0,2.0]}}}
