@@ -38,17 +38,15 @@ touch them.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Self, final
 
 from biff.commands.enablement_plugins import CheckoutPlugins
-from biff.harness.incomplete_restores import IncompleteRestores
 from biff.wire.marker_paths import Scope, enabled_marker_path, scope_dir
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from biff.harness.activation_journal import ActivationJournal
     from biff.harness.artifacts_port import CheckoutArtifactStore
     from biff.harness.contract import PermissionReport, PluginRegistry
     from biff.harness.deployments_port import CheckoutDeployments
@@ -81,6 +79,7 @@ class EnablementChange:
     do) from "could not deploy anything" -- so ``enable`` never reports success
     while silently deploying zero hooks.  ``permissions`` reports the
     allow rules each registered tool's installer added or removed, or why not.
+    ``notes`` carries what the run left for the user to deal with.
     """
 
     ci_workflow_changed: bool
@@ -88,11 +87,11 @@ class EnablementChange:
     git_hooks_resolved: bool
     permissions: tuple[PermissionReport, ...] = ()
     closing: str = ""
-    incomplete: IncompleteRestores = field(default_factory=IncompleteRestores)
+    notes: tuple[str, ...] = ()
 
-    def tell_incomplete(self, lines: list[str]) -> list[str]:
-        """Return *lines*, then the rollback-incomplete line if the run left one."""
-        return [*lines, self.incomplete.summary()] if self.incomplete else lines
+    def with_notes(self, lines: list[str]) -> list[str]:
+        """Return *lines*, then the notes the run left for the user."""
+        return [*lines, *self.notes]
 
     @property
     def failed(self) -> bool:
@@ -164,7 +163,8 @@ class RepoEnablement:
     ) -> EnablementChange:
         """Fully activate this clone: permissions, CI workflow, git hooks, marker.
 
-        Fails safe three ways, so a half-activated repo is never left behind:
+        A failed step stops the run and leaves every step that completed; nothing
+        is reversed, and running the same command again repairs the rest:
 
         1. **Unresolvable hooks dir.** If the git hooks directory cannot be
            resolved (not a git repo, or ``git`` not on ``PATH``), enable writes
@@ -175,16 +175,10 @@ class RepoEnablement:
            deploying the CI workflow or the git hooks leaves the marker absent
            and the repo cleanly OFF. (``deploy_ci_workflow`` returning ``False``
            is a no-op "already current", not a failure -- real failures raise.)
-           Every settings file the grant wrote is journaled, so the failure
-           restores each one's content and mode. The empty lock file stays,
-           because other processes may hold or open it. A file edited since is
-           put right rule by rule; anything that cannot be restored is logged
-           and returned in ``EnablementChange.incomplete``, which both the CLI
-           and the MCP tool report.
         3. **Permissions refused.** Each tool's grant runs first; if one is
            refused (malformed file, symlink, home directory) the earlier
-           grants are restored from the journal, nothing else is written, and
-           the change reports ``failed``.
+           grants stay, nothing else is written, and the change reports
+           ``failed``.
         """
         local = self._scope == Scope.LOCAL
         opt_out = scope_dir(self._root, Scope.PROJECT) / "opt-out"
@@ -217,57 +211,32 @@ class RepoEnablement:
     def _activate(
         self, artifacts: CheckoutArtifactStore, *, refresh: bool, clear: Path | None
     ) -> EnablementChange:
-        writes = self._deployments.activation_journal()
         try:
-            with writes.recording():
-                result = self._apply_activation(
-                    artifacts, writes, refresh=refresh, clear=clear
-                )
-                if not result.failed:
-                    writes.pop_all()
+            result = self._apply_activation(artifacts, refresh=refresh, clear=clear)
         except BaseException as exc:
-            if writes.incomplete:
-                exc.add_note(writes.incomplete.summary())
             if note := artifacts.ignore_stray_locks():
                 exc.add_note(note)
             raise
         # A refusal or a failed change returns instead of raising, and can leave a
         # lock file too; one step covers every outcome.
-        left = writes.incomplete.plus(artifacts.ignore_stray_locks())
-        return replace(result, incomplete=left)
+        note = artifacts.ignore_stray_locks()
+        return replace(result, notes=(note,) if note else ())
 
     def _apply_activation(
-        self,
-        artifacts: CheckoutArtifactStore,
-        writes: ActivationJournal,
-        *,
-        refresh: bool,
-        clear: Path | None,
+        self, artifacts: CheckoutArtifactStore, *, refresh: bool, clear: Path | None
     ) -> EnablementChange:
         local = self._plugins.local
-        claude = self._root / ".claude"
-        # Every settings file a grant may write is journaled, so a later failure
-        # restores each byte for byte.
-        files = [claude / "settings.local.json"]
-        if not local:
-            files.insert(0, claude / "settings.json")
-        grants, refusals = writes.apply_locked(self._plugins.grant, *files)
-        if refusals:
+        permissions = self._plugins.grant()
+        if any(c.error for c in permissions):
             return EnablementChange(
                 ci_workflow_changed=False,
                 git_hooks_changed=(),
                 git_hooks_resolved=True,
-                permissions=refusals,
+                permissions=permissions,
             )
-        permissions = tuple(c for _, c in grants)
-        try:
-            ci_changed, hooks_changed, changes = self._deploy(
-                artifacts, writes, refresh=refresh, clear=clear
-            )
-        except BaseException:
-            # Journaled, so the revoke is undone before the grant it follows.
-            writes.apply_locked(lambda: self._plugins.rollback(grants), *files)
-            raise
+        ci_changed, hooks_changed, changes = self._deploy(
+            artifacts, refresh=refresh, clear=clear
+        )
         artifacts.report(
             "enable",
             {
@@ -291,12 +260,7 @@ class RepoEnablement:
         )
 
     def _deploy(
-        self,
-        artifacts: CheckoutArtifactStore,
-        writes: ActivationJournal,
-        *,
-        refresh: bool,
-        clear: Path | None,
+        self, artifacts: CheckoutArtifactStore, *, refresh: bool, clear: Path | None
     ) -> tuple[bool, tuple[str, ...], dict[str, bool]]:
         """Write the CI workflow, hooks and artifacts a grant is followed by.
 
@@ -306,10 +270,10 @@ class RepoEnablement:
         local = self._plugins.local
         ci_changed = False if local else self._deployments.deploy_workflow(self._root)
         hooks_changed = () if local else self._deployments.deploy_hooks(self._root)
-        changes = self._enable_artifacts(artifacts, writes, refresh=refresh)
+        # The marker is written last, so a failure before it leaves the checkout off.
         if local:
-            disabled = artifacts.disabled
-            writes.apply(lambda: disabled.unlink(missing_ok=True), disabled)
+            artifacts.disabled.unlink(missing_ok=True)
+        changes = self._enable_artifacts(artifacts, refresh=refresh)
         if clear is not None:
             clear.unlink(missing_ok=True)
         return ci_changed, hooks_changed, changes
@@ -457,31 +421,12 @@ class RepoEnablement:
         self._deployments.verify_personal_targets(base, *targets)
 
     def _enable_artifacts(
-        self,
-        artifacts: CheckoutArtifactStore,
-        writes: ActivationJournal,
-        *,
-        refresh: bool,
+        self, artifacts: CheckoutArtifactStore, *, refresh: bool
     ) -> dict[str, bool]:
         local = self._scope == Scope.LOCAL
-        guide = artifacts.guide
-        guide_paths = (
-            guide.paths
-            if local and (refresh or not artifacts.present(guide.paths[0]))
-            else ()
-        )
-        host = self._root / "CLAUDE.local.md"
-        imports = (host.resolve(),) if local else ()
-        marker = (artifacts.directory / "enabled",) if local else ()
         return {
-            "guide": writes.apply(lambda: guide.deposit(refresh=refresh), *guide_paths),
-            "guide_import": writes.apply(
-                self._plugins.register_guides,
-                *imports,
-                lock=host.with_name(f".{host.name}.punt-import.lock")
-                if local
-                else None,
-            ),
+            "guide": artifacts.guide.deposit(refresh=refresh),
+            "guide_import": self._plugins.register_guides(),
             "ignore": not local and artifacts.ignore_locks(),
-            "marker": writes.apply(artifacts.write_marker, *marker),
+            "marker": artifacts.write_marker(),
         }

@@ -1,5 +1,7 @@
 """The real enable command's end state when an activation step fails.
 
+A failed step stops the run and keeps every step that completed; a rerun repairs.
+
 Each case runs the CLI app against a real git repo with a rule already in both
 settings files. HOME is redirected so nothing outside the temp directory is read
 or written.
@@ -23,8 +25,6 @@ from biff.claude_code.installer import ClaudeCodeInstaller
 from biff.cli.runtime import CliInvocation
 from biff.commands.enablement import RepoEnablement
 from biff.commands.repo_toggle import EnablementToggle
-from biff.harness.rollback import ActivationWrites
-from biff.harness.rollback.undo import FileState
 from biff.wire.marker_paths import Scope
 from tests._deployed_registry import deployed_registry
 from tests.test_enablement import _make_repo  # pyright: ignore[reportPrivateUsage]
@@ -34,9 +34,9 @@ from tests.test_plugins.test_contract import (
 
 if TYPE_CHECKING:
     from pathlib import Path
-    from types import TracebackType
 
 _SEED = {"permissions": {"ask": ["Bash(ls:*)"]}}
+_BIFF_RULE = "Bash(biff:*)"
 _SHARED = "settings.json"
 _LOCAL = "settings.local.json"
 
@@ -69,7 +69,6 @@ def _file(root: Path, name: str) -> Path:
 
 def _assert_no_lock_ignore_note(output: str) -> None:
     assert "not ignored by git" not in output
-    assert "rollback incomplete" not in output
 
 
 @dataclass(frozen=True)
@@ -79,7 +78,6 @@ class _RefusedProjectEnable:
     bare: Path
     exit_code: int
     output: str
-    exit_types: list[type[BaseException] | None]
     exclude_before: bytes
 
     @classmethod
@@ -110,19 +108,6 @@ class _RefusedProjectEnable:
             exclude.parent.mkdir(parents=True, exist_ok=True)
             exclude.write_text(exclude_rules)
         exclude_before = exclude.read_bytes() if exclude.exists() else b""
-        seen: list[type[BaseException] | None] = []
-        real_exit = ActivationWrites.__exit__
-
-        def spy(
-            self: ActivationWrites,
-            exc_type: type[BaseException] | None,
-            exc: BaseException | None,
-            tb: TracebackType | None,
-        ) -> bool | None:
-            seen.append(exc_type)
-            return real_exit(self, exc_type, exc, tb)
-
-        monkeypatch.setattr(ActivationWrites, "__exit__", spy)
         claude.chmod(0o500)  # the lock opens, but the settings write is refused
         try:
             result = runner.invoke(
@@ -130,7 +115,7 @@ class _RefusedProjectEnable:
             )
         finally:
             claude.chmod(0o755)
-        return cls(bare, result.exit_code, result.output, seen, exclude_before)
+        return cls(bare, result.exit_code, result.output, exclude_before)
 
     def status(self) -> str:
         return subprocess.run(  # noqa: S603
@@ -163,25 +148,27 @@ class TestFailureEndState:
             "biff.commands.checkout_deployments.deploy_ci_workflow",
         ],
     )
-    def test_project_failure_restores_both_files(
+    def test_project_failure_keeps_the_grants_and_writes_no_marker(
         self, repo: Path, failing: str
     ) -> None:
-        before = {n: _file(repo, n).read_bytes() for n in (_SHARED, _LOCAL)}
         with patch(failing, side_effect=OSError("boom")):
             result = runner.invoke(
                 app, ["enable", "--scope", "project", "--start", str(repo)]
             )
         assert result.exit_code != 0
-        assert {n: _file(repo, n).read_bytes() for n in (_SHARED, _LOCAL)} == before
+        assert "boom" in result.output
+        assert _BIFF_RULE in _file(repo, _SHARED).read_text()
+        assert not (repo / ".punt-labs" / "biff" / "enabled").exists()
 
-    def test_a_later_installers_refusal_restores_both_files(self, repo: Path) -> None:
-        before = {n: _file(repo, n).read_bytes() for n in (_SHARED, _LOCAL)}
+    def test_a_later_installers_refusal_keeps_the_earlier_grant(
+        self, repo: Path
+    ) -> None:
         registry = deployed_registry()
         registry.register("claude", ClaudeCodeInstaller())
         registry.register("refuser", _Tool("refuser", [], refuses=True))
         change = RepoEnablement(repo, registry, Scope.PROJECT).enable()
         assert change.failed
-        assert {n: _file(repo, n).read_bytes() for n in (_SHARED, _LOCAL)} == before
+        assert _BIFF_RULE in _file(repo, _SHARED).read_text()
 
     def test_a_clean_local_file_gets_no_lock_file(self, repo: Path) -> None:
         _file(repo, _LOCAL).write_text("{}\n")
@@ -191,7 +178,7 @@ class TestFailureEndState:
         assert result.exit_code == 0, result.output
         assert not (repo / ".claude" / ".settings.local.json.punt-import.lock").exists()
 
-    def test_a_failed_project_enable_leaves_no_settings_file_behind(
+    def test_a_failed_project_enable_keeps_the_settings_it_wrote(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         home = tmp_path / "home"
@@ -206,77 +193,41 @@ class TestFailureEndState:
                 app, ["enable", "--scope", "project", "--start", str(bare)]
             )
         assert result.exit_code != 0
-        assert not (bare / ".claude" / "settings.json").exists()
+        assert _BIFF_RULE in (bare / ".claude" / "settings.json").read_text()
 
-    def test_an_incomplete_rollback_reaches_stderr_and_fails_the_exit(
-        self, repo: Path
-    ) -> None:
-        registry = deployed_registry()
-        registry.register("claude", ClaudeCodeInstaller())
-        registry.register("refuser", _Tool("refuser", [], refuses=True))
-        with (
-            patch.object(CliInvocation, "plugin_registry", return_value=registry),
-            patch.object(
-                FileState, "restore", side_effect=PermissionError(13, "denied")
-            ),
+    def test_a_rerun_after_a_failed_enable_completes_it(self, repo: Path) -> None:
+        with patch(
+            "biff.commands.checkout_deployments.deploy_git_hooks",
+            side_effect=OSError("boom"),
         ):
-            result = runner.invoke(
+            failed = runner.invoke(
                 app, ["enable", "--scope", "project", "--start", str(repo)]
             )
-        assert result.exit_code == 1
-        assert "rollback incomplete:" in result.stderr
-        assert "rollback incomplete:" not in result.stdout
+        assert failed.exit_code != 0
+        repaired = runner.invoke(
+            app, ["enable", "--scope", "project", "--start", str(repo)]
+        )
+        assert repaired.exit_code == 0, repaired.output
+        assert (repo / ".punt-labs" / "biff" / "enabled").is_file()
 
-    def test_a_failure_with_an_incomplete_rollback_names_it_in_the_message(
+    def test_the_mcp_toggle_returns_the_note_when_enable_raises(
         self, repo: Path
     ) -> None:
-        with (
-            patch(
-                "biff.commands.checkout_deployments.deploy_git_hooks",
-                side_effect=OSError("boom"),
-            ),
-            patch.object(
-                FileState, "restore", side_effect=PermissionError(13, "denied")
-            ),
-        ):
-            result = runner.invoke(
-                app, ["enable", "--scope", "project", "--start", str(repo)]
-            )
-        assert result.exit_code != 0
-        assert "boom" in result.output
-        assert "rollback incomplete:" in result.output
-
-    def test_the_mcp_toggle_returns_the_incomplete_rollback_in_its_text(
-        self, repo: Path
-    ) -> None:
-        registry = deployed_registry()
-        registry.register("claude", ClaudeCodeInstaller())
-        registry.register("refuser", _Tool("refuser", [], refuses=True))
-        with patch.object(
-            FileState, "restore", side_effect=PermissionError(13, "denied")
-        ):
-            text = EnablementToggle(registry).enable(repo, scope=Scope.PROJECT)
-        assert text.splitlines()[-1].startswith("rollback incomplete: ")
-
-    def test_the_mcp_toggle_returns_an_incomplete_rollback_when_enable_raises(
-        self, repo: Path
-    ) -> None:
-        with (
-            patch(
-                "biff.commands.checkout_deployments.deploy_git_hooks",
-                side_effect=OSError("boom"),
-            ),
-            patch.object(
-                FileState, "restore", side_effect=PermissionError(13, "denied")
-            ),
+        if os.geteuid() == 0:
+            pytest.skip("root ignores file permissions")
+        (repo / ".gitignore").write_text("")
+        (repo / ".gitignore").chmod(0o444)
+        with patch(
+            "biff.commands.checkout_deployments.deploy_git_hooks",
+            side_effect=OSError("boom"),
         ):
             text = EnablementToggle(CliInvocation.plugin_registry()).enable(
                 repo, scope=Scope.PROJECT
             )
         assert text.splitlines()[0] == "Error: boom"
-        assert "rollback incomplete:" in text
+        assert "settings lock file is not ignored by git" in text
 
-    def test_the_mcp_toggle_still_raises_when_the_rollback_was_complete(
+    def test_the_mcp_toggle_still_raises_when_the_run_left_no_note(
         self, repo: Path
     ) -> None:
         with (
@@ -313,7 +264,7 @@ class TestFailureEndState:
             text=True,
         ).stdout
         assert "punt-import.lock" not in status
-        assert ".claude" not in status
+        assert ".claude/settings.json" in status
 
     def test_an_unwritable_gitignore_does_not_mask_the_activation_failure(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -326,21 +277,15 @@ class TestFailureEndState:
         bare = _make_repo(tmp_path / "bare")
         (bare / ".gitignore").write_text("")
         (bare / ".gitignore").chmod(0o444)
-        with (
-            patch(
-                "biff.commands.checkout_deployments.deploy_git_hooks",
-                side_effect=OSError("boom"),
-            ),
-            patch.object(
-                FileState, "restore", side_effect=PermissionError(13, "denied")
-            ),
+        with patch(
+            "biff.commands.checkout_deployments.deploy_git_hooks",
+            side_effect=OSError("boom"),
         ):
             result = runner.invoke(
                 app, ["enable", "--scope", "project", "--start", str(bare)]
             )
         assert result.exit_code != 0
         assert "boom" in result.output
-        assert "rollback incomplete:" in result.output
         assert "settings lock file is not ignored by git" in result.output
 
     def test_a_failing_gitignore_step_is_reported_with_its_note(
@@ -372,8 +317,7 @@ class TestFailureEndState:
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         refused = _RefusedProjectEnable.run(tmp_path, monkeypatch, gitignore=None)
-        # The journal exited without an exception: the installer returned the refusal.
-        assert refused.exit_types == [None]
+        # The installer returned the refusal; nothing raised.
         assert "Permissions not changed:" in refused.output
         assert "biff not enabled." in refused.output
         assert "Error:" not in refused.output
@@ -430,6 +374,10 @@ class TestFailureEndState:
     def test_a_closed_stderr_does_not_replace_the_enable_failure(
         self, repo: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
+        if os.geteuid() == 0:
+            pytest.skip("root ignores file permissions")
+        (repo / ".gitignore").write_text("")
+        (repo / ".gitignore").chmod(0o444)
         registry = deployed_registry()
         registry.register("claude", ClaudeCodeInstaller())
         registry.register("refuser", _Tool("refuser", [], refuses=True))
@@ -441,23 +389,17 @@ class TestFailureEndState:
             real_echo(*args, **kwargs)  # type: ignore[arg-type]
 
         monkeypatch.setattr("biff.cli.runtime.typer.echo", echo)
-        with (
-            patch.object(CliInvocation, "plugin_registry", return_value=registry),
-            patch.object(
-                FileState, "restore", side_effect=PermissionError(13, "denied")
-            ),
-        ):
+        with patch.object(CliInvocation, "plugin_registry", return_value=registry):
             result = runner.invoke(
                 app, ["enable", "--scope", "project", "--start", str(repo)]
             )
         assert result.exit_code == 1
         assert result.exception is None or isinstance(result.exception, SystemExit)
 
-    def test_local_failure_restores_the_whole_file(self, repo: Path) -> None:
-        before = {n: _file(repo, n).read_bytes() for n in (_SHARED, _LOCAL)}
+    def test_local_failure_keeps_the_grants(self, repo: Path) -> None:
         with patch.object(
             RepoEnablement, "_enable_artifacts", side_effect=OSError("boom")
         ):
             result = runner.invoke(app, ["enable", "--start", str(repo)])
         assert result.exit_code != 0
-        assert {n: _file(repo, n).read_bytes() for n in (_SHARED, _LOCAL)} == before
+        assert _BIFF_RULE in _file(repo, _LOCAL).read_text()

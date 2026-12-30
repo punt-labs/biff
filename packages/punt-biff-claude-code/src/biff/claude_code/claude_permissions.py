@@ -21,13 +21,11 @@ import os
 import secrets
 import stat
 from dataclasses import replace
-from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Final, Self, final
 
 from biff.claude_code.permission_change import SETTINGS_FILE, PermissionChange
 from biff.claude_code.settings_rules import SettingsRules
-from biff.harness.rollback import ActivationWrites
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Generator, Mapping
@@ -134,25 +132,6 @@ class ProjectPermissions:
                 for rule in rules
             )
 
-    def undo(
-        self, added: Collection[str], removed: Collection[str]
-    ) -> PermissionChange:
-        """Take *added* rules back out and put *removed* ones back."""
-        restore = {
-            tier: tuple(r for r in owned if r in removed)
-            for tier, owned in _OWNED.items()
-        }
-        return self._update(restore, added)
-
-    def _undo(self, added: tuple[str, ...], removed: tuple[str, ...]) -> None:
-        """Run :meth:`undo` for the activation journal.
-
-        Raises:
-            ValueError: the settings file refuses the edit.
-        """
-        if error := self.undo(added, removed).error:
-            raise ValueError(error)
-
     def _update(
         self, add: Mapping[str, tuple[str, ...]], drop: Collection[str]
     ) -> PermissionChange:
@@ -253,7 +232,6 @@ class ProjectPermissions:
         for tier in _OWNED:
             SettingsRules.rule_list(settings, tier, create=False)
         lock_name = f".{self._settings}.punt-import.lock"
-        claude = self._root / ".claude"
         try:
             lock = os.open(
                 lock_name, os.O_RDWR | os.O_CREAT | _NOFOLLOW, 0o600, dir_fd=dir_fd
@@ -265,10 +243,7 @@ class ProjectPermissions:
                 msg = f".claude/{lock_name} is not a regular file"
                 raise ValueError(msg)
             fcntl.flock(lock, fcntl.LOCK_EX)
-            with ActivationWrites.capture_locked(claude / self._settings) as capture:
-                added, removed = self._apply(dir_fd, add, drop)
-                capture.on_edit(partial(self._undo, added, removed))
-                return added, removed
+            return self._apply(dir_fd, add, drop)
         finally:
             os.close(lock)
 

@@ -7,7 +7,6 @@ from typing import TYPE_CHECKING, Protocol
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from biff.harness.activation_journal import ActivationJournal
     from biff.harness.artifacts_port import CheckoutArtifactStore
     from biff.harness.contract import CheckResult
     from biff.wire.marker_paths import Scope
@@ -64,10 +63,6 @@ class CheckoutDeployments(Protocol):
 
     def checkout_artifacts(self, root: Path, scope: Scope) -> CheckoutArtifactStore:
         """Return the flags, markers and guide of *scope* in *root*."""
-        ...
-
-    def activation_journal(self) -> ActivationJournal:
-        """Return an empty journal for one activation's writes."""
         ...
 
     def resolve_relay_config(

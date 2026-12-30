@@ -26,7 +26,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Self, final
 
 from biff.claude_code.claude_md_lines import UNCLOSED_FENCE, ImportLines, MarkdownText
-from biff.harness.rollback import ActivationWrites
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -100,7 +99,7 @@ class ClaudeMdImport:
         Raises :class:`ValueError` instead of appending an inert line after a
         fence that never closes.
         """
-        with self._locked(), ActivationWrites.capture_locked(self._host.resolve()):
+        with self._locked():
             text = self._read()
             if self._lines.present(text):
                 return False

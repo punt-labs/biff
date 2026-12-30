@@ -284,19 +284,17 @@ class TestRevoke:
     def test_lines_empty_when_unchanged(self, tmp_path: Path) -> None:
         assert ProjectPermissions(tmp_path).revoke().lines("removed from") == []
 
-    def test_undo_takes_out_the_added_and_restores_the_removed(
-        self, tmp_path: Path
-    ) -> None:
-        _write(tmp_path, {"permissions": {"ask": ["Bash(ls:*)", *_RETIRED]}})
-        permissions = ProjectPermissions(tmp_path)
-        granted = permissions.grant()
-        permissions.undo(granted.changed, granted.retired)
-        assert _tier(tmp_path, "ask") == sorted(["Bash(ls:*)", *_RETIRED])
-        assert _allow(tmp_path) == []
 
-    def test_undo_of_nothing_writes_nothing(self, tmp_path: Path) -> None:
-        assert ProjectPermissions(tmp_path).undo((), ()) == PermissionChange()
-        assert not (tmp_path / ".claude").exists()
+class TestFileMode:
+    def test_a_created_settings_file_is_world_readable(self, tmp_path: Path) -> None:
+        ProjectPermissions(tmp_path).grant()
+        assert _settings(tmp_path).stat().st_mode & 0o777 == 0o644
+
+    def test_an_edit_keeps_a_private_mode(self, tmp_path: Path) -> None:
+        _write(tmp_path, {"permissions": {"ask": ["Bash(ls:*)"]}})
+        _settings(tmp_path).chmod(0o600)
+        ProjectPermissions(tmp_path).grant()
+        assert _settings(tmp_path).stat().st_mode & 0o777 == 0o600
 
 
 class TestHardening:

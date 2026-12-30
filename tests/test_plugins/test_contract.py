@@ -20,8 +20,6 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
     from pathlib import Path
 
-    from biff.harness.contract import PermissionReport
-
 
 @dataclass(frozen=True, slots=True)
 class _Report:
@@ -72,13 +70,6 @@ class _Tool:
     ) -> _Report:
         unused(root, prepare, local)
         self.log.append(f"{self.name}:retire")
-        return _Report()
-
-    def rollback(
-        self, root: Path, granted: PermissionReport, *, local: bool = False
-    ) -> _Report:
-        unused(root, local)
-        self.log.append(f"{self.name}:rollback:{sorted(granted.changed)}")
         return _Report()
 
     def register_guide(self, root: Path, *, local: bool = False) -> bool:
@@ -169,7 +160,7 @@ class TestEnableThroughRegistry:
             "b:register",
         ]
 
-    def test_refusal_revokes_earlier_grants_and_writes_nothing(
+    def test_refusal_keeps_earlier_grants_and_writes_no_marker(
         self, tmp_path: Path
     ) -> None:
         log: list[str] = []
@@ -177,7 +168,8 @@ class TestEnableThroughRegistry:
         tools = _registry(_Tool("a", log), _Tool("b", log, refuses=True))
         result = RepoEnablement(repo, tools, Scope.PROJECT).enable()
         assert result.failed
-        assert "a:rollback:['a-rule']" in log
+        assert [c.changed for c in result.permissions] == [("a-rule",), ()]
+        assert not any(entry.endswith(":revoke") for entry in log)
         assert not (repo / ".punt-labs" / "biff" / "enabled").exists()
 
     def test_refusal_report_names_the_tools_fix(self, tmp_path: Path) -> None:

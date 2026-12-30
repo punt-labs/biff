@@ -50,20 +50,20 @@ class EnablementToggle:
             notes = getattr(exc, "__notes__", ())
             if not notes:
                 raise
-            # A rollback that could not finish is part of the answer, not a log line.
+            # A note the run left is part of the answer, not a log line.
             return "\n".join([f"Error: {exc}", *notes])
         if not change.git_hooks_resolved:
             # Fail loud, identical to the CLI `biff enable` surface: enable
             # wrote nothing (marker included), so never claim success.
             return HOOKS_DIR_UNRESOLVED_NOTICE
-        return "\n".join(change.tell_incomplete(change.enable_report()))
+        return "\n".join(change.with_notes(change.enable_report()))
 
     def disable(
         self, root: Path, *, scope: Scope = Scope.LOCAL, opt_out: bool = False
     ) -> str:
         """Disable biff in *root* and return the report."""
         change = RepoEnablement(root, self._plugins, scope).disable(opt_out=opt_out)
-        return "\n".join(change.tell_incomplete(change.disable_report()))
+        return "\n".join(change.with_notes(change.disable_report()))
 
     def status(self, root: Path) -> str:
         """Describe whether biff is on in *root* and which marker decided it."""

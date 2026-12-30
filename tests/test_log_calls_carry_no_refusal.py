@@ -197,9 +197,6 @@ type _Key = tuple[str, str, str]
 # traceback request, ``exception()``, ``**...`` of a spread argument, or
 # ``message: ...`` of a message argument that names the caught exception.
 _ALLOWED: dict[_Key, str] = {
-    ("harness/rollback/undo.py", "UndoWrite.restore", "exception()"): (
-        "restores local files"
-    ),
     ("wire/session_store.py", "CliSessionStore.list", "exc_info=True"): (
         "reads local session record files"
     ),

@@ -386,7 +386,7 @@ class TestPermissions:
         assert not (tmp_path / ".punt-labs" / "biff" / "enabled").exists()
         assert (tmp_path / "CLAUDE.md").read_text() == "```text\nnever closed\n"
 
-    def test_later_failure_rolls_back_granted_rules(
+    def test_later_failure_keeps_granted_rules(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         _make_repo(tmp_path)
@@ -407,7 +407,8 @@ class TestPermissions:
                 tmp_path, CliInvocation.plugin_registry(), Scope.PROJECT
             ).enable()
         allow = json.loads(settings.read_text())["permissions"]["allow"]
-        assert allow == ["Skill(biff:plan)"]
+        assert "Skill(biff:plan)" in allow
+        assert "Bash(biff:*)" in allow
 
     def test_disable_revokes_even_when_hook_removal_fails(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -469,7 +470,7 @@ _REPO_IMPORT = "@.punt-labs/biff/CLAUDE.md"
 
 
 class TestCheckoutScope:
-    def test_rollback_preserves_settings_changed_before_grant_lock(
+    def test_settings_changed_before_grant_lock_are_kept_by_the_grant(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         repo = _make_repo(tmp_path)
@@ -498,10 +499,12 @@ class TestCheckoutScope:
                 ).enable()
             assert refused.value.errno in _UNLINK_DIRECTORY_ERRNOS
 
-        assert settings.read_text() == edited
+        kept = json.loads(settings.read_text())
+        assert kept["unrelated"] is True
+        assert "Bash(biff:*)" in kept["permissions"]["allow"]
 
     @pytest.mark.parametrize("existing", [False, True])
-    def test_local_enable_restores_files_after_marker_failure(
+    def test_local_enable_stops_at_the_failed_step_and_writes_no_marker(
         self, tmp_path: Path, *, existing: bool
     ) -> None:
         repo = _make_repo(tmp_path)
@@ -531,7 +534,10 @@ class TestCheckoutScope:
 
         assert blocked.is_dir()
         assert not (directory / "enabled").exists()
+        assert "Bash(biff:*)" in settings.read_text()
         for path, data in previous.items():
+            if path == settings:
+                continue
             if existing:
                 assert path.read_bytes() == data
             else:

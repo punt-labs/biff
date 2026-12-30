@@ -97,12 +97,6 @@ class Installer(Protocol):
         """
         ...
 
-    def rollback(
-        self, root: Path, granted: PermissionReport, *, local: bool = False
-    ) -> PermissionReport:
-        """Reverse what :meth:`grant` reported in *granted*."""
-        ...
-
     def register_guide(self, root: Path, *, local: bool = False) -> bool:
         """Import biff's agent guide in the tool's instruction file.
 
