@@ -1,6 +1,6 @@
 {
   "name": "@punt-labs/biff-opencode",
-  "version": "1.33.1",
+  "version": "1.34.0",
   "license": "MIT",
   "type": "module",
   "exports": {
