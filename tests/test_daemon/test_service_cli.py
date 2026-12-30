@@ -27,7 +27,6 @@ from biff.wire.supervision.holder import Holder
 from biff.wire.supervision.port import PortProbe
 from tests._unused import unused
 from tests.test_supervision.fake_backend import (
-    FailingUninstall,
     FakeBackend,
     LoadedBackend,
     PiddedBackend,
@@ -513,7 +512,7 @@ class TestBiffInstall:
 
     @pytest.mark.parametrize("failure", ["plugin", "doctor"])
     @pytest.mark.parametrize("existing", [True, False])
-    def test_rollback_only_new_registration(
+    def test_failure_keeps_the_registration(
         self,
         backend: FakeBackend,
         monkeypatch: pytest.MonkeyPatch,
@@ -535,11 +534,11 @@ class TestBiffInstall:
             monkeypatch.setattr(AdminCommands, "diagnose", fail)
         result = runner.invoke(app, ["install"])
         assert result.exit_code == 1 and f"{failure} failed" in result.output
-        assert backend.config_path().exists() == existing
-        assert backend.calls == (["install"] if existing else ["install", "uninstall"])
+        assert backend.config_path().exists()
+        assert "uninstall" not in backend.calls
 
     @pytest.mark.parametrize("state", ["active", "loaded", "replaced"])
-    def test_rollback_leaves_external_service(
+    def test_failure_leaves_external_service(
         self, home: Path, monkeypatch: pytest.MonkeyPatch, state: str
     ) -> None:
         path = home / "biffd.service"
@@ -573,21 +572,6 @@ class TestBiffInstall:
         assert result.exit_code == 1 and "retry biff uninstall" in result.output
         assert backend.calls == ["install"]
         assert backend.config_path().exists()
-
-    def test_rollback_failure_reports_both_errors(
-        self, home: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        host_has(monkeypatch, FailingUninstall(home / "biffd.service"))
-
-        def fail(_self: HarnessInstall) -> None:
-            raise RuntimeError("plugin failure")
-
-        monkeypatch.setattr(HarnessInstall, "install", fail)
-        result = runner.invoke(app, ["install"])
-        assert result.exit_code == 1
-        assert "plugin failure" in result.output
-        assert "systemctl refused" in result.output
-        assert "retry biff daemon uninstall" in result.output
 
     def test_symlinked_registration_is_not_replaced(
         self, backend: FakeBackend, home: Path

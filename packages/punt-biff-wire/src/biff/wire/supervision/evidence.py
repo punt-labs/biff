@@ -25,8 +25,8 @@ class SupervisorEvidence:
 
     The wait is not the process's run time: biffd may have exited early and been
     restarted.  So the supervisor's present state is reported as present, and its
-    own report supplies the exit status.  Read it before a rollback removes the
-    service, or there is nothing to ask.
+    own report supplies the exit status.  Read it before the service is removed,
+    or there is nothing to ask.
     """
 
     __slots__ = ("_backend", "_log", "_started")

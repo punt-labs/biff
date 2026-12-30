@@ -327,12 +327,12 @@ def test_disabled_devin_fails_checks(native: Path, command: str) -> None:
     assert (native / "devin").read_text() == row
 
 
-def test_inactive_devin_after_install_rolls_back(native: Path) -> None:
+def test_inactive_devin_after_install_keeps_what_was_installed(native: Path) -> None:
     (native / "inactive").touch()
     assert "inactive" in cli("install", "--plugins", "devin", code=1).lower()
-    assert not (native / "devin").exists()
-    assert not (native / ".punt-labs/biff/plugins/devin.json").exists()
-    assert not (native / ".punt-labs/mcp-proxy/devin.toml").exists()
+    assert (native / "devin").exists()
+    assert (native / ".punt-labs/biff/plugins/devin.json").exists()
+    assert (native / ".punt-labs/mcp-proxy/devin.toml").exists()
 
 
 @pytest.mark.parametrize("command", ["doctor", "uninstall"])
@@ -372,7 +372,7 @@ def test_misrouted_second_session_prevents_commit(native: Path) -> None:
     )
     assert "attribution" in cli("install", "--plugins", "claude", code=1)
     assert not (native / "claude").exists()
-    assert not (native / ".punt-labs/mcp-proxy/biff.toml").exists()
+    assert (native / ".punt-labs/mcp-proxy/biff.toml").exists()
 
 
 def test_automatic_install_preserves_devin_checkout(native: Path) -> None:
@@ -513,29 +513,6 @@ def test_machine_doctor_does_not_probe_an_untrusted_checkout(
     assert "All required checks passed" in cli("install", "--plugins", "none")
     assert not (native / "contacted-manager").exists()
     assert not (repo / ".punt-labs").exists()
-
-
-@pytest.mark.parametrize("failure", ["fail", "bad-doctor"])
-@pytest.mark.parametrize("prior", [True, False])
-def test_rollback(native: Path, failure: str, *, prior: bool) -> None:
-    profile = native / ".punt-labs/mcp-proxy/biff.toml"
-    backup = profile.with_suffix(".previous")
-    old = b"# Managed by biff proxy-profile\n# old\n"
-    if prior:
-        profile.parent.mkdir(parents=True, mode=0o700)
-        profile.parent.parent.chmod(0o700)
-        profile.write_bytes(old)
-        backup.write_bytes(old + b"# older\n")
-    (native / failure).touch()
-    output = cli("install", "--plugins", "claude,pi,opencode", code=1)
-    assert "rollback" in output.lower()
-    assert not any((native / n).exists() for n in VERSIONS)
-    assert not (native / "market").exists()
-    assert not (native / ".punt-labs/biff/excluded-plugins").exists()
-    assert profile.exists() == backup.exists() == prior
-    if prior:
-        assert profile.read_bytes() == old
-        assert backup.read_bytes() == old + b"# older\n"
 
 
 def test_selective_removal(native: Path) -> None:

@@ -366,7 +366,6 @@ prefixes = [
     "cli.pump_task",
     "cli.install",
     "cli.install_output",
-    "cli.install_recovery",
     "cli.install_updates",
     "cli.native_package",
     "cli.native_upgrade",

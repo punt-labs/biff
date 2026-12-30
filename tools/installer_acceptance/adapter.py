@@ -26,13 +26,12 @@ if __name__ == "__main__":
 from tools.installer_acceptance.native import ROOT
 from tools.installer_acceptance.observe import (
     Report,
+    after_fault,
     allowed,
     names,
     preview,
     reason,
-    recovery,
     skipped,
-    snapshot,
     transport,
 )
 from tools.installer_acceptance.sandbox import Case, Sandbox
@@ -61,7 +60,6 @@ def measure(
     repeat: bool = False,
 ) -> Report:
     reset_logs(box.root)
-    before = snapshot(box.home)
     permitted = allowed(box.case, argv, env)
     proc = box.install(argv, env)
     output = proc.stdout
@@ -69,7 +67,7 @@ def measure(
     writes = box.audit.measure(box.root, trace, permitted)
     report: Report = {"exit": proc.returncode}
     if box.case.fault:
-        report.update(recovery(box, output, trace, before, permitted))
+        report.update(after_fault(box, output, trace, permitted))
         return report
     inventory = box.catalog.inventory()
     if repeat or proc.returncode or "--dry-run" in argv or "--help" in argv:

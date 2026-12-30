@@ -60,7 +60,7 @@ class HarnessReceipt:
         return sha256(json.dumps(paths).encode()).hexdigest()
 
     def check_scope(self) -> None:
-        """Refuse to operate on a different configuration during rollback."""
+        """Refuse to operate on a different configuration than the one recorded."""
         if self._configuration() != self._scope:
             raise RuntimeError(f"{self._name}: configuration changed; restore it first")
 

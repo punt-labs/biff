@@ -96,7 +96,7 @@ class ServiceManager:
                 raise ServiceStillStartingError(
                     self._still_starting("install", wait, kept=True)
                 )
-            # What the supervisor knows must be read before the rollback removes it.
+            # What the supervisor knows must be read before anything removes it.
             seen = evidence.describe()
             detail = (
                 f"registered, but it does not answer /health on port {port} within "

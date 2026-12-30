@@ -117,16 +117,7 @@ class ClaudeRegistration:
         if not self.marketplace():
             raise PermissionError("Claude: missing punt-labs marketplace")
 
-    def ensure_market(self, undo: list[Callable[[], None]]) -> None:
-        """Record removal before adding the marketplace for the first time."""
+    def ensure_market(self) -> None:
+        """Add the marketplace when it is not registered."""
         if not self.marketplace():
-            undo.append(self._undo_market)
             self.run("plugin", "marketplace", "add", MARKET)
-
-    def _undo_market(self) -> None:
-        """Remove the marketplace only when no plugin still uses it."""
-        if self.marketplace() and not any(
-            str(row.get("id")).endswith("@punt-labs")
-            for row in self._list("plugin", "list", "--json")
-        ):
-            self.run("plugin", "marketplace", "remove", "punt-labs")

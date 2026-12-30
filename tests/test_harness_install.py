@@ -193,7 +193,7 @@ def test_local_and_pinned(hosts: Hosts) -> None:
     assert f"opencode plugin add {OC}" in hosts.mutations
 
 
-def test_bundled_pi_install_upgrade_and_rollback(
+def test_bundled_pi_install_and_upgrade(
     hosts: Hosts, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     package = tmp_path / "pi-source"
@@ -217,16 +217,13 @@ def test_bundled_pi_install_upgrade_and_rollback(
     target.rename(tmp_path / "missing")
     HarnessInstall(("pi",), version="1.2.4", claude_version="4.5.6").install()
     assert (target / "index.ts").read_text() == "1.2.4"
-    selection.rollback()
-    old = Path(hosts.installed["pi"])
-    assert (old / "index.ts").read_text() == "1.2.3"
-    (old / "index.ts").write_text("edited")
+    (target / "index.ts").write_text("edited")
     with pytest.raises(RuntimeError, match="integrity"):
         selection.remove()
-    assert hosts.installed["pi"] == str(old)
+    assert hosts.installed["pi"] == str(target)
 
 
-def test_pi_preserves_npm_when_rollback_would_require_network(
+def test_pi_preserves_an_npm_installation(
     hosts: Hosts, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     installer("pi").install()
@@ -268,7 +265,7 @@ def test_devin_header_does_not_hide_explicit_local_source(hosts: Hosts) -> None:
     assert not hosts.mutations
 
 
-def test_devin_rollback_keeps_original_failure(
+def test_devin_install_failure_is_reported_as_it_happened(
     hosts: Hosts, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     def fail(_argv: tuple[str, ...]) -> str:
@@ -278,12 +275,11 @@ def test_devin_rollback_keeps_original_failure(
     monkeypatch.setattr(hosts, "mutate", fail)
     with pytest.raises(RuntimeError) as error:
         installer("devin").install()
-    assert "native write failed" in str(error.value)
-    assert "Rollback incomplete" in str(error.value)
-    assert "devin update" in str(error.value)
+    assert str(error.value) == "native write failed"
+    assert hosts.installed["devin"] == "Installed plugins\n\n  • biff v1.29.1"
 
 
-def test_devin_rollback_after_local_registration(
+def test_devin_failure_after_local_registration_keeps_it(
     hosts: Hosts, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     original = hosts.mutate
@@ -301,8 +297,8 @@ def test_devin_rollback_after_local_registration(
     monkeypatch.setattr(hosts, "mutate", fail_after_write)
     with pytest.raises(RuntimeError, match="failed after registration"):
         installer("devin").install()
-    assert hosts.mutations[-1] == "devin plugins remove biff --local"
-    assert not hosts.installed
+    assert not any("plugins remove" in m for m in hosts.mutations)
+    assert "devin" in hosts.installed
 
 
 @pytest.mark.parametrize(
@@ -315,12 +311,16 @@ def test_devin_rollback_after_local_registration(
         "plugin add",
     ],
 )
-def test_failure_after_mutation(hosts: Hosts, step: str) -> None:
+def test_failure_after_mutation_stops_there_and_a_rerun_completes(
+    hosts: Hosts, step: str
+) -> None:
     hosts.fail = step
     with pytest.raises(RuntimeError, match="offline"):
         installer(*HOSTS).install()
-    assert not hosts.installed
-    assert not hosts.market
+    assert not any("remove" in m or "uninstall" in m for m in hosts.mutations)
+    hosts.fail = ""
+    installer(*HOSTS).install()
+    assert set(hosts.installed) == set(HOSTS)
 
 
 def test_auth_message_even_on_success(hosts: Hosts) -> None:
@@ -338,14 +338,11 @@ def test_do_not_adopt_user_package(hosts: Hosts) -> None:
     assert not hosts.mutations
 
 
-def test_repair_and_rollback(hosts: Hosts) -> None:
+def test_repair(hosts: Hosts) -> None:
     installer("pi", "opencode").install()
     del hosts.installed["pi"]
-    change = installer("pi", "opencode")
-    change.install()
+    installer("pi", "opencode").install()
     assert hosts.installed == {"pi": PI, "opencode": OC}
-    change.rollback()
-    assert hosts.installed == {"opencode": OC}
 
 
 def test_managed(hosts: Hosts) -> None:
@@ -419,28 +416,6 @@ def test_unknown_selection(hosts: Hosts) -> None:
     assert not hosts.mutations
 
 
-def test_rollback_keeps_user_replacement(hosts: Hosts, tmp_path: Path) -> None:
-    link = tmp_path / ".pi/agent/extensions/biff.ts"
-    link.parent.mkdir(parents=True)
-    link.symlink_to(tmp_path / "pi-tools/extensions/biff.ts")
-    change = installer("pi")
-    change.install()
-    link.write_text("user")
-    with pytest.raises(RuntimeError, match="Rollback incomplete"):
-        change.rollback()
-    assert link.read_text() == "user"
-    assert not hosts.installed
-
-
-def test_change_after_install(hosts: Hosts) -> None:
-    change = installer("claude")
-    change.install()
-    hosts.installed["claude"] = "5.0.0"
-    with pytest.raises(RuntimeError, match="Rollback incomplete"):
-        change.rollback()
-    assert hosts.installed["claude"] == "5.0.0"
-
-
 def test_unverified_devin_scope(hosts: Hosts) -> None:
     hosts.installed["devin"] = "biff (unknown)"
     with pytest.raises(RuntimeError, match="local"):
@@ -452,20 +427,17 @@ def test_wrong_marketplace_release(hosts: Hosts) -> None:
     selection = HarnessInstall(("claude",), version="1.2.3", claude_version="4.5.7")
     with pytest.raises(RuntimeError, match=r"expected 4\.5\.7"):
         selection.install()
-    assert not hosts.installed
-    assert not hosts.market
+    assert hosts.installed == {"claude": "4.5.6"}
 
 
-def test_pinned_upgrade_and_undo(hosts: Hosts) -> None:
+def test_pinned_upgrade(hosts: Hosts) -> None:
     installer("pi", "opencode").install()
     upgrade = HarnessInstall(
         ("pi", "opencode"), version="1.2.4", claude_version="4.5.6"
     )
     upgrade.install()
     assert all(v.endswith("@1.2.4") for v in hosts.installed.values())
-    upgrade.rollback()
-    assert hosts.installed == {"pi": PI, "opencode": OC}
-    installer("pi", "opencode").remove()
+    HarnessInstall(("pi", "opencode"), version="1.2.4", claude_version="4.5.6").remove()
     assert not hosts.installed
 
 
@@ -492,34 +464,42 @@ def test_native_signed_out(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> N
         "plugin add",
     ],
 )
-def test_interrupt_after_mutation(hosts: Hosts, step: str) -> None:
+def test_interrupt_after_mutation_stops_there_and_a_rerun_completes(
+    hosts: Hosts, step: str
+) -> None:
     hosts.interrupt = step
     with pytest.raises(KeyboardInterrupt):
         installer(*HOSTS).install()
-    assert not hosts.installed
-    assert not hosts.market
-
-
-def test_failed_remove_restores_receipts(hosts: Hosts) -> None:
+    assert not any("remove" in m or "uninstall" in m for m in hosts.mutations)
+    hosts.interrupt = ""
     installer(*HOSTS).install()
-    original = hosts.installed.copy()
+    assert set(hosts.installed) == set(HOSTS)
+
+
+def test_failed_remove_keeps_earlier_removals_and_a_rerun_finishes(
+    hosts: Hosts,
+) -> None:
+    installer(*HOSTS).install()
     hosts.fail = "pi remove"
     with pytest.raises(RuntimeError, match="offline"):
         installer("devin", "pi").remove()
-    assert hosts.installed == original
+    assert "devin" not in hosts.installed
+    assert HarnessReceipt("pi").owned() == PI
     hosts.fail = ""
     installer(*HOSTS).remove()
     assert not hosts.installed
 
 
-def test_removal_rollback_restores_pi_receipt_despite_new_bridge(hosts: Hosts) -> None:
+def test_failed_removal_keeps_the_pi_removal_despite_a_new_bridge(
+    hosts: Hosts,
+) -> None:
     installer("pi", "opencode").install()
     hosts.pi_extra = "\n  git:github.com/punt-labs/pi-tools"
     hosts.fail = "opencode plugin remove"
-    with pytest.raises(RuntimeError, match="offline") as failure:
+    with pytest.raises(RuntimeError, match="offline"):
         installer("pi", "opencode").remove()
-    assert "Rollback incomplete" not in str(failure.value)
-    assert hosts.installed["pi"] == HarnessReceipt("pi").owned() == PI
+    assert "pi" not in hosts.installed
+    assert not HarnessReceipt("pi").owned()
     hosts.fail = ""
     installer("pi", "opencode").remove()
     assert not hosts.installed
@@ -827,15 +807,6 @@ def test_devin_account_changed_at_start(
     assert not hosts.mutations
 
 
-def test_no_external_updates_inside_rollback_window(hosts: Hosts) -> None:
-    plan = installer("claude")
-    plan.install()
-    with pytest.raises(RuntimeError, match="rollback"):
-        plan.upgrade(dry_run=False)
-    plan.rollback()
-    assert "claude" not in hosts.installed
-
-
 def test_update_records_actual_marketplace_release(hosts: Hosts) -> None:
     hosts.market = True
     hosts.installed["claude"] = "4.5.2"
@@ -863,7 +834,6 @@ def test_native_claude_upgrade(
     assert "would" in plan.upgrade(dry_run=True)
     assert not hosts.mutations and not capsys.readouterr().out
     assert not plan.upgrade(dry_run=False)
-    plan.rollback()
     plan.verify(managed=True)
     assert not plan.upgrade(dry_run=False)
     assert capsys.readouterr().out.count("Updating: ") == 1
@@ -908,9 +878,9 @@ def test_claude_upgrade_is_rejected_before_any_mutation(hosts: Hosts) -> None:
     hosts.mutations.clear()
     hosts.claude_version = "4.5.7"
     change = HarnessInstall(("pi", "claude"), version="1.2.4", claude_version="4.5.7")
-    with pytest.raises(RuntimeError, match="rollback"):
+    with pytest.raises(RuntimeError, match="not the pinned release"):
         change.preflight()
-    with pytest.raises(RuntimeError, match="rollback"):
+    with pytest.raises(RuntimeError, match="not the pinned release"):
         change.install()
     assert hosts.installed == {"claude": "4.5.6"}
     assert not hosts.mutations
@@ -943,8 +913,6 @@ def test_receipt_scope(
     upgrade = HarnessInstall((host,), version="1.2.4", claude_version="4.5.7")
     with pytest.raises(RuntimeError, match="configuration"):
         upgrade.install()
-    with pytest.raises(RuntimeError, match="configuration"):
-        selection.rollback()
     assert not hosts.mutations
     assert receipt.read_bytes() == original
     monkeypatch.delenv(variable)
@@ -1001,21 +969,26 @@ def test_configured_opencode_spec_conflicts_with_inventory(
     assert not hosts.mutations
 
 
-def test_rollback_after_opencode_writes_config_but_fails_to_load(
+def test_opencode_config_written_before_a_failed_load_stays_and_a_rerun_adds_again(
     hosts: Hosts, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    original = hosts.mutate
+
     def mutate(argv: tuple[str, ...]) -> str:
+        assert "remove" not in argv
         if "add" in argv:
             hosts.configured = [argv[-1]]
             raise RuntimeError("package offline")
-        assert "remove" in argv and hosts.configured == [argv[-1]]
-        hosts.configured.clear()
-        return ""
+        return original(argv)
 
     monkeypatch.setattr(hosts, "mutate", mutate)
     with pytest.raises(RuntimeError, match="package offline"):
         installer("opencode").install()
-    assert not hosts.configured
+    assert hosts.configured == [OC]
+    monkeypatch.setattr(hosts, "mutate", original)
+    hosts.configured = []
+    installer("opencode").install()
+    assert hosts.installed == {"opencode": OC}
 
 
 def test_configured_opencode_not_yet_loaded(hosts: Hosts) -> None:

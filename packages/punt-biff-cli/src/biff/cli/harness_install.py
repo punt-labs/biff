@@ -4,9 +4,8 @@ from __future__ import annotations
 
 import re
 import subprocess
-from collections.abc import Callable, Mapping
+from collections.abc import Mapping
 from dataclasses import dataclass
-from functools import partial
 from pathlib import Path
 from typing import Self, final
 
@@ -51,13 +50,15 @@ class _Package:
         return self.name == "pi" and not PiInstallation().available(self.target)
 
     def check_upgrade(self, current: str) -> None:
-        """Avoid replacing registrations that cannot be restored locally."""
+        """Avoid replacing registrations that cannot be pinned locally."""
         if self.bundle and current.startswith("npm:"):
             raise _HostUnavailableError(
                 "Pi: kept npm installation; inspect pi list before switching sources"
             )
         if self.name == "claude" and current not in ("", self.target):
-            raise _HostUnavailableError(f"Claude: kept {current} (no pinned rollback)")
+            raise _HostUnavailableError(
+                f"Claude: kept {current} (not the pinned release)"
+            )
 
     def pin(self, text: str) -> str:
         """Check for manual packages before matching the manager pin."""
@@ -127,7 +128,7 @@ class _Native:
             ) from exc
 
     def upgrade(self, request: NativeUpgrade, release: str) -> str:
-        """Refresh an official plugin before starting the rollback journal."""
+        """Refresh an official plugin before installing."""
         if self._package.name == "devin":
             return DevinUpgrade(self.run, request, release).apply(
                 self._package.target, self._receipt.owned()
@@ -146,7 +147,7 @@ class _Native:
         except PermissionError as exc:
             raise _HostUnavailableError(str(exc)) from exc
 
-    def current(self, *, preflight: bool = False, rollback: bool = False) -> str:
+    def current(self, *, preflight: bool = False) -> str:
         """Read the host inventory; match whole package names and exact pins."""
         if self._package.name == "claude":
             return ClaudeRegistration(self.run).current()
@@ -154,7 +155,7 @@ class _Native:
             return self._devin(preflight=preflight)
         if self._package.name == "pi":
             return self._pi(preflight=preflight)
-        return self._inventory(preflight=preflight, rollback=rollback)
+        return self._inventory(preflight=preflight)
 
     def _pi(self, *, preflight: bool) -> str:
         text = self.run("list", "--no-approve").split("Project packages:")[0]
@@ -162,7 +163,7 @@ class _Native:
         text = PiInstallation().sources(text, local, preflight=preflight)
         return self._package.pin(text) or local
 
-    def _inventory(self, *, preflight: bool, rollback: bool) -> str:
+    def _inventory(self, *, preflight: bool) -> str:
         raw = self.run("debug", "config", "--standalone")
         configured = self._package.pin(
             NativePackage.configured(raw, preflight=preflight)
@@ -175,14 +176,12 @@ class _Native:
                     "OpenCode: preserve user installation of Biff"
                 )
             return self._package.asset.current(
-                inventory, self._receipt.owned(), rollback=rollback
+                inventory, self._receipt.owned(), verify=True
             )
-        return NativePackage.opencode_pin(
-            configured, listed, self._package.target, rollback=rollback
-        )
+        return NativePackage.opencode_pin(configured, listed, self._package.target)
 
     def check(self, expected: str, *, preflight: bool = False) -> None:
-        """Confirm registration without applying upgrade policy during rollback."""
+        """Confirm the registration matches *expected*."""
         actual = self.current(preflight=preflight)
         if actual != expected:
             raise RuntimeError(
@@ -210,8 +209,8 @@ class _Native:
             "pi": ("install", target, "--no-approve"),
             "opencode": ("plugin", "add", target),
         }
-        # A native command can register the plugin and then return an error.
-        # Rollback still requires the exact source and uses only --local.
+        # A native command can register the plugin and then return an error;
+        # the next run's current() reads that registration back.
         self._receipt.check_scope()
         self._local_added = (
             self._package.name == "devin" and target == DevinRegistration.SOURCE
@@ -232,35 +231,6 @@ class _Native:
             "opencode": ("plugin", "remove", target),
         }
         self.run(*commands[self._package.name])
-
-    def _cleanup_target(self, *, rollback: bool = False) -> str:
-        if self._package.name == "devin":
-            registration = DevinRegistration(self._package.target, self._local_added)
-            return self._package.target if registration.inventory(self.run) else ""
-        return self.current(rollback=rollback)
-
-    def restore(self, before: str, owned: str) -> None:
-        """Undo a command even when it failed after changing host state."""
-        now = self._cleanup_target(rollback=True)
-        if now != before:
-            self._check_restore_target(now, before)
-            self._restore_registration(now, before)
-            self.check(before)
-        self._receipt.record(owned)
-
-    def _check_restore_target(self, now: str, before: str) -> None:
-        if not now:
-            return
-        if now != self._package.target or (before and self._package.name == "claude"):
-            raise RuntimeError(
-                f"{self._package.name}: unexpected {now}; restore {before or 'absence'}"
-            )
-
-    def _restore_registration(self, now: str, before: str) -> None:
-        if now and (not before or self._package.bundle):
-            self.discard(now)
-        if before:
-            self.add(before)
 
     def preflight(self, *, dry_run: bool) -> None:
         """Do not adopt an installation made outside this installer."""
@@ -283,31 +253,31 @@ class _Native:
             raise RuntimeError(f"pi: missing or stale {self._package.target}")
         return self._package.target
 
-    def install(self, undo: list[Callable[[], None]]) -> None:
-        """Register each inverse before starting a native command."""
+    def install(self) -> None:
+        """Register the package unless the host already holds this release."""
         owned = self._receipt.owned()
         before = self.current()
         if before != self._package.target or self._package.missing():
-            self._install(undo, before, owned)
+            self._install(before, owned)
+        elif owned not in ("", self._package.target):
+            # An upgrade registered the new release and stopped before recording it.
+            self._receipt.record(self._package.target)
         if self._package.name == "pi" and self._receipt.owned() == self._package.target:
-            PiInstallation().migrate(undo, restore=False)
+            PiInstallation().migrate(restore=False)
 
-    def _install(self, undo: list[Callable[[], None]], before: str, owned: str) -> None:
+    def _install(self, before: str, owned: str) -> None:
         self._package.check_upgrade(before)
         self._require_owned(before, owned)
         if self._package.name == "claude":
-            ClaudeRegistration(self.run).ensure_market(undo)
-        undo.append(partial(self.restore, before, owned))
+            ClaudeRegistration(self.run).ensure_market()
         self._retire_pi(before)
+        if not owned:
+            # Claim the package before registering it: a command that registers
+            # and then fails leaves something a rerun or uninstall recognizes.
+            self._receipt.record(self._package.target)
         self.add(self._package.target)
-        if self._package.name == "claude" and not before:
-            installed = _Native(
-                self._package.name, self.current(), self._package.executable
-            )
-            installed._receipt = self._receipt
-            undo[-1] = partial(installed.restore, before, owned)
-        self.verify()
         self._receipt.record(self._package.target)
+        self.verify()
 
     def _require_owned(self, before: str, owned: str) -> None:
         if before not in ("", owned):
@@ -329,29 +299,27 @@ class _Native:
         self._require_owned(before, owned)
         return before, owned
 
-    def remove(self, undo: list[Callable[[], None]]) -> None:
+    def remove(self) -> None:
         """Remove only the exact package recorded in this host's receipt."""
         before, owned = self.removal_state()
         if not owned:
             return
-        undo.append(partial(self.restore, before, owned))
         if before:
             self.discard(before)
         self.check("")
         if self._package.name == "pi":
-            PiInstallation().migrate(undo, restore=True)
+            PiInstallation().migrate(restore=True)
         self._receipt.record("")
 
 
 @final
 class HarnessInstall:
-    """Apply a validated selection and retain undo actions for the caller's doctor."""
+    """Apply a validated selection to each selected host in turn."""
 
-    __slots__ = ("_hosts", "_release", "_undo")
+    __slots__ = ("_hosts", "_release")
 
     _hosts: tuple[_Native, ...]
     _release: str
-    _undo: list[Callable[[], None]]
 
     def __new__(
         cls,
@@ -380,7 +348,6 @@ class HarnessInstall:
             for n in selected
         )
         self._release = version
-        self._undo = []
         return self
 
     @staticmethod
@@ -398,8 +365,6 @@ class HarnessInstall:
 
     def upgrade(self, *, dry_run: bool) -> str:
         """Return the skip reason, or an empty string to continue to preflight."""
-        if self._undo:
-            raise RuntimeError("Cannot upgrade with pending rollback actions")
         (host,) = self._hosts
         try:
             return host.upgrade(NativeUpgrade(dry_run), self._release)
@@ -434,42 +399,14 @@ class HarnessInstall:
         return DevinRegistration.select("cloud") in targets
 
     def install(self) -> None:
-        """Install or repair selected plugins and roll back on failure."""
-        self._undo.clear()
+        """Install or repair selected plugins; a failure stops at that host."""
         self.preflight()
-        self._apply(remove=False)
+        for host in self._hosts:
+            host.install()
 
     def remove(self) -> None:
         """Remove only selected installations with matching ownership records."""
-        self._undo.clear()
         for host in self._hosts:
             host.removal_state()
-        self._apply(remove=True)
-
-    def _apply(self, *, remove: bool) -> None:
-        try:
-            for host in self._hosts:
-                if remove:
-                    host.remove(self._undo)
-                else:
-                    host.install(self._undo)
-        except (RuntimeError, OSError, ValueError, KeyError, KeyboardInterrupt) as exc:
-            try:
-                self.rollback()
-            except RuntimeError as rollback:
-                raise RuntimeError(f"{exc}\n{rollback}") from exc
-            if isinstance(exc, KeyboardInterrupt):
-                raise
-            raise RuntimeError(str(exc)) from exc
-
-    def rollback(self) -> None:
-        """Reverse the last operation and identify any incomplete restores."""
-        failures: list[str] = []
-        while self._undo:
-            undo = self._undo.pop()
-            try:
-                undo()
-            except (RuntimeError, OSError, ValueError) as exc:
-                failures.append(str(exc))
-        if failures:
-            raise RuntimeError("Rollback incomplete: " + "; ".join(failures))
+        for host in self._hosts:
+            host.remove()

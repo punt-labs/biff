@@ -191,22 +191,29 @@ class RepoEnablement:
         )
         if local and artifacts.holds_file(enabled_marker_path(self._root)):
             return self._inherit_project(artifacts)
-        if not local and not self._deployments.hooks_dir_resolved(self._root):
-            return EnablementChange(
-                ci_workflow_changed=False,
-                git_hooks_changed=(),
-                git_hooks_resolved=False,
-            )
-        if not local:
-            self._deployments.check_workflow_destination(
-                self._root, replace=replace_workflow
-            )
+        if unresolved := self._unresolved_hooks(replace_workflow=replace_workflow):
+            return unresolved
         artifacts.guide.validate(refresh=refresh)
         if local:
             self._verify_personal(artifacts, enable=True)
         return self._activate(
             artifacts, refresh=refresh, clear=opt_out if clear_opt_out else None
         )
+
+    def _unresolved_hooks(self, *, replace_workflow: bool) -> EnablementChange | None:
+        """Return the no-op change for a clone whose hooks directory is unknown."""
+        if self._scope == Scope.LOCAL:
+            return None
+        if not self._deployments.hooks_dir_resolved(self._root):
+            return EnablementChange(
+                ci_workflow_changed=False,
+                git_hooks_changed=(),
+                git_hooks_resolved=False,
+            )
+        self._deployments.check_workflow_destination(
+            self._root, replace=replace_workflow
+        )
+        return None
 
     def _activate(
         self, artifacts: CheckoutArtifactStore, *, refresh: bool, clear: Path | None
@@ -331,6 +338,12 @@ class RepoEnablement:
             claude / ".settings.local.json.punt-import.lock",
         )
 
+    def _remove_shared_files(self) -> tuple[tuple[str, ...], bool]:
+        if self._scope == Scope.LOCAL:
+            return (), False
+        hooks = self._deployments.remove_hooks(self._root)
+        return hooks, self._deployments.remove_workflow(self._root)
+
     def disable(self, *, opt_out: bool = False) -> EnablementChange:
         """Deactivate this clone: remove the marker, git hooks, and CI workflow.
 
@@ -359,8 +372,7 @@ class RepoEnablement:
         )
         marker_changed = artifacts.remove_marker()
         permissions = self._plugins.revoke()
-        hooks_changed = () if local else self._deployments.remove_hooks(self._root)
-        ci_changed = not local and self._deployments.remove_workflow(self._root)
+        hooks_changed, ci_changed = self._remove_shared_files()
         import_changed = self._plugins.unregister_guides()
         artifacts.report(
             "disable",

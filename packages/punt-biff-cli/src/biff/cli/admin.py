@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import subprocess
-from contextlib import ExitStack, chdir
+from contextlib import chdir
 from dataclasses import dataclass, replace
 from importlib.metadata import version as pkg_version
 from pathlib import Path
@@ -156,23 +156,17 @@ class _BiffInstall:
 
     def _install(self, native: HarnessInstall, bridges: BridgePlan) -> None:
         claude = "claude" in self.plan.executables()
-        with ExitStack() as undo:
-            failed = MachineScope.provision(undo)
-            record = MachineScope.prepare(self.plan, undo, bridges=bridges.bridges)
-            undo.callback(native.rollback)
-            undo.callback(
-                typer.echo, "Installation failed; starting rollback.", err=True
-            )
-            self._verify_routing(bridges)
-            native.install()
-            self._verify(native)
-            # Install checks the machine. Running doctor in the caller's checkout
-            # would write a relay probe there, even without repository activation.
-            with chdir(Path.home().anchor), self.plan.output().diagnostics():
-                AdminCommands.diagnose(None, claude=claude)
-            self._finish(failed=failed)
-            record.commit()
-            undo.pop_all()
+        failed = MachineScope.provision()
+        MachineScope.install_profiles(bridges.bridges)
+        self._verify_routing(bridges)
+        native.install()
+        self._verify(native)
+        # Install checks the machine. Running doctor in the caller's checkout
+        # would write a relay probe there, even without repository activation.
+        with chdir(Path.home().anchor), self.plan.output().diagnostics():
+            AdminCommands.diagnose(None, claude=claude)
+        self._finish(failed=failed)
+        MachineScope.save_preferences(self.plan)
         self.plan.output().complete()
 
     @staticmethod
@@ -203,13 +197,10 @@ class _BiffInstall:
             return
         preferences = self.plan.after_removal(self.saved)
         native = self._native(recorded=True)
-        with ExitStack() as undo:
-            undo.callback(native.rollback)
-            native.remove()
-            if selective:
-                self.saved.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-                MachineScope.write(self.saved, preferences)
-            undo.pop_all()
+        native.remove()
+        if selective:
+            self.saved.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            MachineScope.write(self.saved, preferences)
 
 
 @final
@@ -293,17 +284,6 @@ class AdminCommands:
         EnablementReport.disable(repo_root, scope, opt_out=opt_out)
 
     @staticmethod
-    def recover_install() -> None:
-        """Restore interrupted writes without selecting or provisioning hosts."""
-        try:
-            if Path.home().exists():
-                with MachineScope.transaction():
-                    return
-        except (OSError, RuntimeError) as exc:
-            typer.echo(f"Biff install: {exc}", err=True)
-            raise typer.Exit(code=1) from exc
-
-    @staticmethod
     def install_plugin(
         plugins: str | None,
         *,
@@ -315,7 +295,7 @@ class AdminCommands:
             if dry_run:
                 _BiffInstall.select(plugins, devin_scope).apply(dry_run=True)
                 return
-            with MachineScope.transaction():
+            with MachineScope.exclusive():
                 _BiffInstall.select(plugins, devin_scope).apply(dry_run=False)
         except ValueError as exc:
             raise typer.BadParameter(str(exc)) from exc
@@ -327,7 +307,7 @@ class AdminCommands:
     def uninstall_plugin(plugins: str | None) -> None:
         """Remove selected plugins or all resources, including legacy installs."""
         try:
-            with MachineScope.transaction():
+            with MachineScope.exclusive():
                 AdminCommands._uninstall(plugins)
         except ValueError as exc:
             raise typer.BadParameter(str(exc)) from exc

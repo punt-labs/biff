@@ -63,7 +63,6 @@
   "biff.cli.harness_receipt": "cli_entry",
   "biff.cli.install": "cli_entry",
   "biff.cli.install_output": "cli_entry",
-  "biff.cli.install_recovery": "cli_entry",
   "biff.cli.install_updates": "cli_entry",
   "biff.cli.key": "cli_entry",
   "biff.cli.link": "cli_entry",

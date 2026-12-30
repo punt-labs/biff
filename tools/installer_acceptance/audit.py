@@ -1,4 +1,4 @@
-"""Trace successful filesystem mutations across exec, rollback and recovery."""
+"""Trace successful filesystem mutations across exec and a failed install."""
 
 from __future__ import annotations
 
