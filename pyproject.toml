@@ -225,6 +225,8 @@ ignore_names = [
     "is_timer_armed",
     "is_registered",
     "show_timestamps",
+    # Waits for the first session-restore pass; tests await it before they assert.
+    "restored",
     # The daemon's stop budget; tests hold every supervisor timeout above it.
     "STOP_SECONDS",
     # Repo-scoped cleanup the real-server suites run against a shared NATS.

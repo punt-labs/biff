@@ -136,8 +136,7 @@ class SessionRestore:
             async with asyncio.timeout(self._core.attach_timeout):
                 attachment = await self._open(hello)
         except ResolveError:
-            if not Path(hello.cwd).is_dir():
-                self._drop(kept, "its repository is gone")
+            if self._repository_gone(kept):
                 return True
             logger.exception(
                 "could not restore session %s: the configuration under %s is "
@@ -156,14 +155,25 @@ class SessionRestore:
         except Exception:
             logger.exception("could not restore session %s", hello.session_id)
             return False
+        self._rest(kept, attachment)
+        return True
+
+    def _repository_gone(self, kept: KeptSession) -> bool:
+        """Drop the record, and say ``True``, if the session's repository is gone."""
+        if Path(kept.hello.cwd).is_dir():
+            return False
+        self._drop(kept, "its repository is gone")
+        return True
+
+    def _rest(self, kept: KeptSession, attachment: Attachment | None) -> None:
+        """Leave the opened session dormant, or drop the record if its row is gone."""
         if attachment is None:
             self._drop(kept, "its relay row is gone: it ended, or aged out while down")
-            return True
+            return
         since = kept.dormant_since or datetime.now(UTC)
         attachment.detach()
         attachment.session.life.rest_for((datetime.now(UTC) - since).total_seconds())
-        self._records.mark(SessionKey(hello.session_id, CLAUDE_CODE_ROLE), since)
-        return True
+        self._records.mark(SessionKey(kept.hello.session_id, CLAUDE_CODE_ROLE), since)
 
     def _keep_dormant(self, kept: KeptSession, why: str) -> bool:
         """Leave the record unopened and say why, until its relay row is gone anyway.
