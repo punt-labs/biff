@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Upgrade the quality-gate dev dependency to `punt-oo-ratchet==0.19.0`. The OO
+  baseline is rewritten once, with no source change: `max_params`, the longest
+  signature, replaces the average, and `complexity_excess` is counted for each
+  100 code lines.
+
 ## [1.34.0] - 2026-12-30
 
 ### Added
