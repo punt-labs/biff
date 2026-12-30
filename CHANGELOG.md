@@ -14,6 +14,14 @@
   signature, replaces the average, and `complexity_excess` is counted for each
   100 code lines.
 
+### Fixed
+
+- biffd answers `/health` before it restores the sessions it kept. It used to
+  open each kept session one by one before it listened, so a machine with many
+  kept sessions outlasted the installer's 30 second health wait and
+  `biff install` failed. The restore now runs in the background and a hello
+  that arrives during it still wins over the kept record.
+
 ## [1.34.0] - 2026-12-30
 
 ### Added

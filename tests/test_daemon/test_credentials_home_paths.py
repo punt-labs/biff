@@ -73,6 +73,7 @@ async def _start(harness: Harness, *, elsewhere: bool) -> BiffDaemon:
         ),
     )
     await daemon.start()
+    await daemon.restored()
     return daemon
 
 

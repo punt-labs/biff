@@ -78,6 +78,7 @@ async def _start(harness: Harness, *, seeded: bool) -> BiffDaemon:
         ),
     )
     await daemon.start()
+    await daemon.restored()
     return daemon
 
 
@@ -211,6 +212,7 @@ async def _restart_on_another_relay_with_the_same_names(
         ),
     )
     await daemon.start()
+    await daemon.restored()
     return daemon
 
 
@@ -333,6 +335,7 @@ async def _start_with(harness: Harness, seed: RelaySeed, where: str) -> BiffDaem
         ),
     )
     await daemon.start()
+    await daemon.restored()
     return daemon
 
 

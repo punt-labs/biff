@@ -41,7 +41,7 @@ class SessionRestore:
     it.  Its retention clock resumes from when its last connection left.
     """
 
-    __slots__ = ("_core", "_records", "_retry")
+    __slots__ = ("_core", "_pass", "_records", "_retry")
 
     RETRY_DELAYS: ClassVar[tuple[float, ...]] = (5.0, 15.0, 45.0)
     """Seconds to wait before each further try while the daemon runs."""
@@ -50,6 +50,7 @@ class SessionRestore:
 
     _core: DaemonCore
     _records: HarnessRecordStore
+    _pass: asyncio.Task[None] | None
     _retry: asyncio.Task[None] | None
 
     def __new__(cls, records: HarnessRecordStore, core: DaemonCore) -> Self:
@@ -57,10 +58,19 @@ class SessionRestore:
         self = super().__new__(cls)
         self._records = records
         self._core = core
+        self._pass = None
         self._retry = None
         return self
 
-    async def run(self) -> None:
+    def begin(self) -> None:
+        """Restore the kept sessions in the background, so the caller need not wait.
+
+        The listener can already be answering: a hello that arrives first wins
+        over the kept record of its session, and :meth:`stop` ends the restore.
+        """
+        self._pass = spawn_supervised(self._run(), "session restore pass")
+
+    async def _run(self) -> None:
         """Restore every kept session, then keep trying those that failed.
 
         A record that cannot be restored never stops the start: it is counted, and
@@ -80,12 +90,22 @@ class SessionRestore:
         if failed:
             self._retry = spawn_supervised(self._retry_later(failed), "session restore")
 
+    async def finished(self) -> None:
+        """Wait until the first pass over the kept sessions has ended.
+
+        A session it could not open is then in the retry, not unrestored.
+        """
+        if self._pass is not None:
+            await asyncio.wait({self._pass})
+
     async def stop(self) -> None:
-        """Stop trying the sessions that have not come back."""
-        retry, self._retry = self._retry, None
-        if retry is not None:
-            retry.cancel()
-            await asyncio.gather(retry, return_exceptions=True)
+        """Stop restoring, and trying again, the sessions that have not come back."""
+        # The pass goes first: it is what spawns the retry.
+        for task in (self._pass, self._retry):
+            if task is not None:
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
+        self._pass = self._retry = None
 
     async def _retry_later(self, failed: list[KeptSession]) -> None:
         for delay in self.RETRY_DELAYS:

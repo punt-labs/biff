@@ -203,14 +203,18 @@ class BiffDaemon:
             await self._listen(extensions)
         except BaseException:
             # A start that fails leaves nothing running: stop() is not called.
+            await self._restore.stop()
             refiling, self._spill_task = self._spill_task, None
             refiling.cancel()
             await asyncio.gather(refiling, return_exceptions=True)
             raise
 
     async def _listen(self, extensions: Extensions | None) -> None:
-        """Restore the sessions, bind the listener and record its port."""
-        await self._restore.run()
+        """Bind the listener and record its port, then restore the kept sessions.
+
+        Restoring opens each kept session in turn and can take longer than the
+        installer waits for ``/health``, so the listener answers first.
+        """
         listener = Listener(self._core, self._run_dir.ensure_token(), extensions)
         self._seed_note = self._wiring.note_seed(self._run_dir.path / "relay-seed")
         if self._seed_note:
@@ -219,8 +223,13 @@ class BiffDaemon:
         self._server = listener
         self._started = time.monotonic()
         self._run_dir.write_port(self._port)
+        self._restore.begin()
         self._sweeper.start()
         logger.info("biffd listening on %s:%d", _LOOPBACK, self._port)
+
+    async def restored(self) -> None:
+        """Wait until the kept sessions have been restored, or have failed to be."""
+        await self._restore.finished()
 
     async def stop(self) -> None:
         """Stop listening, close the relays and remove this daemon's port file.

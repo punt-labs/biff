@@ -1483,13 +1483,11 @@ async def test_the_stop_says_which_sessions_it_could_not_spill(
 async def test_a_start_that_fails_leaves_no_retry_task_behind(
     harness: Harness, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    async def failing(_self: object) -> None:
+    async def failing(_self: object, _port: int, _health: object) -> int:
         msg = "cannot restore"
         raise RuntimeError(msg)
 
-    monkeypatch.setattr(
-        "biff.daemon.operations.session_restore.SessionRestore.run", failing
-    )
+    monkeypatch.setattr("biff.daemon.rest.listener.Listener.start", failing)
     factory = CountingFactory()
     daemon = BiffDaemon(
         run_dir=RunDir(tmp_path / "run-fail"),

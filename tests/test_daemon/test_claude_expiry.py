@@ -243,6 +243,7 @@ async def test_a_daemon_restart_keeps_the_mail_a_read_held(
         timings=BiffDaemon.Timings(heartbeat_interval=0.05, poll_interval=0.02),
     )
     await revived.start()
+    await revived.restored()
     try:
         # The session is restored from its record: dormant, before any hello.
         restored = {x.session_id: x.attached for x in revived.status().sessions}
