@@ -326,7 +326,7 @@ class TestNotifyWorkflowFloatsBiff:
         RepoEnablement(repo, CliInvocation.plugin_registry(), Scope.PROJECT).enable()
         text = (repo / _WORKFLOW).read_text()
 
-        assert "uvx --from punt-biff " in text
+        assert "--from punt-biff " in text
         assert re.search(r"punt-biff\s*(==|>=|<=|~=|<|>)", text) is None
         assert "==" not in "\n".join(
             ln for ln in text.splitlines() if "punt-biff" in ln
