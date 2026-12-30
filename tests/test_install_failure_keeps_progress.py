@@ -1,0 +1,35 @@
+"""A failed install step stops, names itself, keeps earlier work, and reruns clean."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from tests import test_native_cli as host
+
+# Re-binding the fixture makes pytest collect it from this module.
+native = host.native
+
+
+@pytest.mark.parametrize("failure", ["fail", "bad-doctor"])
+def test_failed_step_keeps_completed_steps_and_rerun_repairs(
+    native: Path, failure: str
+) -> None:
+    (native / failure).touch()
+    output = host.cli("install", "--plugins", "claude,pi,opencode", code=1)
+    assert "rollback" not in output.lower()
+    assert (native / "pi").exists()
+    assert (native / "market").exists()
+    assert (native / ".punt-labs/mcp-proxy/biff.toml").exists()
+    (native / failure).unlink()
+    repaired = host.cli("install", "--plugins", "claude,pi,opencode")
+    assert "All required checks passed" in repaired
+    assert all((native / name).exists() for name in ("claude", "pi", "opencode"))
+
+
+def test_failed_step_is_named_with_its_reason(native: Path) -> None:
+    (native / "fail").touch()
+    output = host.cli("install", "--plugins", "claude,pi,opencode", code=1)
+    assert "opencode" in output
+    assert "Biff install:" in output
