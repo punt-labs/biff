@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [1.34.0] - 2026-12-30
+
 ### Added
 
 - `biff session new --no-default` leaves the CLI default alone. Registered
