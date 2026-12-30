@@ -1,6 +1,6 @@
 {
   "name": "@punt-labs/biff-pi",
-  "version": "1.33.1",
+  "version": "1.34.0",
   "description": "Biff mail, presence, Talk and optional inbox wake for Pi",
   "license": "MIT",
   "type": "module",
