@@ -243,16 +243,7 @@ Before creating a PR, verify:
 
 Use ethos missions for structured delegation. Every non-trivial change goes through a typed mission contract with file-level write-set boundaries, bounded rounds, and an append-only audit trail.
 
-**Mission archetypes** — declare `type:` on the contract:
-
-| Archetype | Purpose | Budget | Write-set constraints |
-|-----------|---------|--------|-----------------------|
-| `implement` | Code change with specific outcome | 3 rounds | Any path |
-| `design` | Produce a design document | 2 rounds | `*.md`, `docs/**` |
-| `test` | Add or improve tests | 2 rounds | `*_test.*`, `tests/**`, `docs/**` |
-| `review` | Read and report findings | 1 round | `*.md`, `*.yaml`, `.tmp/**` |
-| `report` | Gather info and summarize (read-only) | 1 round | Empty allowed |
-| `task` | Execute a specific instruction | 3 rounds | Any path |
+**Mission archetypes** — declare `type:` on the contract (`dispatch` defaults to `implement`). The 6.0.0 types are `decide`, `demo`, `git`, `implement`, `inbox`, `investigate`, `prototype`, `review`, `task`, `tracker` and `write`. Pipeline stages pick their own type: `implement` for code, `write` for documents, `review` for a read-and-report critique, `decide` for a ruling by a person, `demo` for running the change through its real entry point, `git` for branch, PR and merge, `tracker` for issues. Use `task` for a one-off instruction and `investigate` for research. A mission whose type is not in this list is refused.
 
 **Pipeline selection** — match the pipeline to the situation, not just the size. `ethos pipeline list` prints each template's stages, `when` line and ending; `ethos pipeline show <name>` prints one in full:
 
@@ -273,17 +264,23 @@ Use ethos missions for structured delegation. Every non-trivial change goes thro
 
 A typo or a one-line fix needs no pipeline: commit it.
 
-**Start a pipeline:**
+**Start a pipeline.** Use the `pipeline` MCP tool: `method: instantiate`, with `dry_run: true` first. The command-line fallback is `ethos pipeline start`.
 
 ```bash
 ethos pipeline start build \
   --leader claude --worker rmh --evaluator djb \
+  --stage-worker open=claude --stage-worker demo=claude \
+  --stage-worker pr=claude --stage-worker land=claude \
+  --stage-worker review=djb --stage-evaluator review=rmh \
   --ticket PL-1234 \
-  --var feature=zero-config --var target=src/biff/config.py \
+  --var feature=zero-config \
+  --var target="src/biff/config.py tests/test_config.py CHANGELOG.md" \
   --dry-run
 ```
 
-Drop `--dry-run` to create the missions. `--dry-run` runs every stage check and prints the contracts without saving. Use `--stage-worker stage=handle` and `--stage-evaluator stage=handle` to override one stage; a stage's worker and evaluator must differ. The `pipeline` MCP tool does the same (list, show, start).
+`--worker` applies to every stage, so without the `--stage-worker` overrides one worker would branch, review its own code, open the PR and merge. In `build`, `open`, `pr` and `land` belong to the leader, `review` belongs to a different engineer than the one who implemented, and the reviewer's evaluator is the implementer. Set `demo` to whoever runs demos in biff (here the leader). `build` has no document stage, so `target` names the tests, `CHANGELOG.md` and any docs the change touches as well as the code. In `design` and `conceive`, give `decide`, `land` and `tracker` to the leader and `critique` to someone other than the author.
+
+`--dry-run` checks every stage (contract validation, evaluator resolution, write-set overlap with open missions) and lists them, creating nothing; it does not print the contracts. Read a contract with `ethos mission show <id>` (the `mission` MCP tool, method `show`) after the real start. A stage's worker and evaluator must differ.
 
 This creates one mission per stage, wired with `depends_on` edges. The worker picks up stage 1, submits a result, the leader reflects and advances.
 
