@@ -39,7 +39,6 @@ touch them.
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
-from functools import partial
 from typing import TYPE_CHECKING, Self, final
 
 from biff.commands.enablement_plugins import CheckoutPlugins
@@ -47,7 +46,6 @@ from biff.harness.incomplete_restores import IncompleteRestores
 from biff.wire.marker_paths import Scope, enabled_marker_path, scope_dir
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
     from pathlib import Path
 
     from biff.harness.activation_journal import ActivationJournal
@@ -198,7 +196,7 @@ class RepoEnablement:
             replace_workflow=replace_workflow,
         )
         if local and artifacts.holds_file(enabled_marker_path(self._root)):
-            return self._journaled(artifacts, partial(self._inherit_project, artifacts))
+            return self._inherit_project(artifacts)
         if not local and not self._deployments.hooks_dir_resolved(self._root):
             return EnablementChange(
                 ci_workflow_changed=False,
@@ -212,26 +210,19 @@ class RepoEnablement:
         artifacts.guide.validate(refresh=refresh)
         if local:
             self._verify_personal(artifacts, enable=True)
-        return self._journaled(
-            artifacts,
-            partial(
-                self._apply_activation,
-                artifacts,
-                refresh=refresh,
-                clear=opt_out if clear_opt_out else None,
-            ),
+        return self._activate(
+            artifacts, refresh=refresh, clear=opt_out if clear_opt_out else None
         )
 
-    def _journaled(
-        self,
-        artifacts: CheckoutArtifactStore,
-        step: Callable[[ActivationJournal], EnablementChange],
+    def _activate(
+        self, artifacts: CheckoutArtifactStore, *, refresh: bool, clear: Path | None
     ) -> EnablementChange:
-        """Run *step*, restoring what it journaled unless it succeeds."""
         writes = self._deployments.activation_journal()
         try:
             with writes.recording():
-                result = step(writes)
+                result = self._apply_activation(
+                    artifacts, writes, refresh=refresh, clear=clear
+                )
                 if not result.failed:
                     writes.pop_all()
         except BaseException as exc:
@@ -344,35 +335,37 @@ class RepoEnablement:
             )
             raise ValueError(msg)
 
-    def _inherit_project(
-        self, artifacts: CheckoutArtifactStore, writes: ActivationJournal
-    ) -> EnablementChange:
+    def _inherit_project(self, artifacts: CheckoutArtifactStore) -> EnablementChange:
         """Turn this checkout on under the project's enable, granting nothing.
 
         The personal settings can still hold retired rules, which would prompt
-        here whatever the project grants, so they are removed.
+        here whatever the project grants, so they are removed. Biff is already
+        on by then: a file that refuses the edit is reported, not a failure.
         """
-        claude = self._root / ".claude"
-        settings = claude / "settings.local.json"
         disabled = artifacts.disabled
-        is_disabled = artifacts.present(disabled)
-        self._deployments.verify_personal_targets(
-            self._root,
-            settings,
-            claude / ".settings.local.json.punt-import.lock",
-            *((disabled,) if is_disabled else ()),
+        if artifacts.present(disabled):
+            self._deployments.verify_personal_targets(self._root, disabled)
+            disabled.unlink()
+        reports = self._plugins.retire(self._verify_personal_settings)
+        kept = (
+            f" Old approval rules may remain: {r.error}." for r in reports if r.error
         )
-        permissions = writes.apply_locked(self._plugins.retire, settings)
-        result = EnablementChange(
+        return EnablementChange(
             ci_workflow_changed=False,
             git_hooks_changed=(),
             git_hooks_resolved=True,
-            permissions=permissions,
-            closing="biff enabled by the project.",
+            permissions=tuple(r for r in reports if not r.error),
+            closing="".join(("biff enabled by the project.", *kept)),
         )
-        if not result.failed and is_disabled:
-            disabled.unlink()
-        return result
+
+    def _verify_personal_settings(self) -> None:
+        """Check the personal settings file and its lock may be written."""
+        claude = self._root / ".claude"
+        self._deployments.verify_personal_targets(
+            self._root,
+            claude / "settings.local.json",
+            claude / ".settings.local.json.punt-import.lock",
+        )
 
     def disable(self, *, opt_out: bool = False) -> EnablementChange:
         """Deactivate this clone: remove the marker, git hooks, and CI workflow.

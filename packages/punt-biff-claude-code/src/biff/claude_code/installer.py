@@ -13,7 +13,7 @@ from biff.claude_code.permission_change import PermissionChange
 from biff.claude_code.statusline import SETTINGS_PATH
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Callable, Iterable
     from pathlib import Path
 
     from biff.harness.contract import CheckResult, PermissionReport
@@ -51,9 +51,11 @@ class ClaudeCodeInstaller:
         """Remove all of biff's rules from the settings file of the scope."""
         return ProjectPermissions(root, local=local).revoke()
 
-    def retire(self, root: Path, *, local: bool = False) -> PermissionChange:
-        """Remove the rules biff no longer grants from that file."""
-        return ProjectPermissions(root, local=local).retire()
+    def retire(
+        self, root: Path, prepare: Callable[[], None], *, local: bool = False
+    ) -> PermissionChange:
+        """Remove the rules biff no longer grants, after *prepare*."""
+        return ProjectPermissions(root, local=local).retire(prepare)
 
     def rollback(
         self, root: Path, granted: PermissionReport, *, local: bool = False

@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
     from biff.harness.contract import Installer, PermissionReport, PluginRegistry
@@ -45,10 +46,11 @@ class CheckoutPlugins:
         for installer, granted in grants:
             installer.rollback(self.root, granted, local=self.local)
 
-    def retire(self) -> tuple[PermissionReport, ...]:
-        """Remove every adapter's retired rules."""
+    def retire(self, prepare: Callable[[], None]) -> tuple[PermissionReport, ...]:
+        """Remove every adapter's retired rules, after *prepare* if it has any."""
         return tuple(
-            i.retire(self.root, local=self.local) for i in self.registry.installers()
+            i.retire(self.root, prepare, local=self.local)
+            for i in self.registry.installers()
         )
 
     def revoke(self) -> tuple[PermissionReport, ...]:

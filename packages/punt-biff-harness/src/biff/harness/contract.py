@@ -19,7 +19,7 @@ from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Protocol, Self, final
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Callable, Iterable
     from pathlib import Path
 
     from biff.harness.deployments_port import CheckoutDeployments
@@ -88,8 +88,13 @@ class Installer(Protocol):
         """Remove every rule biff owns from that file."""
         ...
 
-    def retire(self, root: Path, *, local: bool = False) -> PermissionReport:
-        """Remove only the rules biff no longer grants."""
+    def retire(
+        self, root: Path, prepare: Callable[[], None], *, local: bool = False
+    ) -> PermissionReport:
+        """Remove only the rules biff no longer grants.
+
+        *prepare* runs before the write, and only when there is such a rule.
+        """
         ...
 
     def rollback(

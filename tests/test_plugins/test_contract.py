@@ -67,8 +67,10 @@ class _Tool:
         self.log.append(f"{self.name}:revoke")
         return _Report()
 
-    def retire(self, root: Path, *, local: bool = False) -> _Report:
-        unused(root, local)
+    def retire(
+        self, root: Path, prepare: Callable[[], None], *, local: bool = False
+    ) -> _Report:
+        unused(root, prepare, local)
         self.log.append(f"{self.name}:retire")
         return _Report()
 

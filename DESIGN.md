@@ -13060,7 +13060,9 @@ A settings file can still hold the four `enable` and `disable` rules, so they
 are listed as retired (`RETIRED_RULES`). `enable` and `disable` remove them by
 exact value from the settings file of their own scope. A personal `enable` in
 a repository enabled for everyone grants nothing and still removes them from
-`.claude/settings.local.json`; it never edits the shared `settings.json`.
+`.claude/settings.local.json`; it never edits the shared `settings.json`. That
+clean-up never blocks turning biff on: a personal file that is tracked or does
+not parse is left alone and the reason is printed.
 
 **Mechanism.** One edit (`ProjectPermissions._update`) takes the rules to add
 and the rules to drop. Grant, revoke, retire and undo are calls of it. A

@@ -30,7 +30,7 @@ from biff.claude_code.settings_rules import SettingsRules
 from biff.harness.rollback import ActivationWrites
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Generator, Mapping
+    from collections.abc import Callable, Collection, Generator, Mapping
 
 __all__ = ["BIFF_RULES", "RETIRED_RULES", "ProjectPermissions"]
 
@@ -107,9 +107,32 @@ class ProjectPermissions:
         gone = self._update({}, frozenset(r for rs in _OWNED.values() for r in rs))
         return replace(gone, changed=gone.retired, retired=())
 
-    def retire(self) -> PermissionChange:
-        """Remove the retired rules, granting nothing."""
-        return self._update({}, _RETIRED)
+    def retire(self, prepare: Callable[[], None]) -> PermissionChange:
+        """Remove the retired rules, granting nothing.
+
+        *prepare* runs only when the file holds a retired rule, before anything
+        is written. Its ``ValueError`` or ``OSError`` is reported as a refusal.
+        """
+
+        def edit() -> PermissionChange:
+            if not self._holds(_RETIRED):
+                return PermissionChange()
+            prepare()
+            return self._update({}, _RETIRED)
+
+        return self._reported(edit)
+
+    def _holds(self, rules: Collection[str]) -> bool:
+        """Return whether the settings file has any of *rules*."""
+        with self._claude_dir(create=False) as dir_fd:
+            if dir_fd is None or not self._exists(dir_fd, self._settings):
+                return False
+            settings = self._read(dir_fd, self._settings)[0]
+            return any(
+                rule in SettingsRules.rule_list(settings, tier, create=False)
+                for tier in _OWNED
+                for rule in rules
+            )
 
     def undo(
         self, added: Collection[str], removed: Collection[str]
@@ -146,7 +169,8 @@ class ProjectPermissions:
         creating = any(add.values())
         if not creating and not drop:
             return PermissionChange()
-        try:
+
+        def edit() -> PermissionChange:
             with self._claude_dir(create=creating) as dir_fd:
                 if dir_fd is None:
                     return PermissionChange()
@@ -154,6 +178,13 @@ class ProjectPermissions:
                 return PermissionChange(
                     changed=added, retired=removed, settings=self._settings
                 )
+
+        return self._reported(edit)
+
+    def _reported(self, edit: Callable[[], PermissionChange]) -> PermissionChange:
+        """Run *edit*, reporting any refusal instead of raising it."""
+        try:
+            return edit()
         except ValueError as exc:
             return PermissionChange.refused(
                 str(exc).replace(SETTINGS_FILE, self._settings), self._settings

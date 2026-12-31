@@ -766,23 +766,59 @@ class TestRetiredAskRules:
             "biff enabled by the project.",
         ]
 
-    def test_personal_enable_under_a_project_enable_reports_a_refusal(
+    @pytest.mark.parametrize("asks", [(), _RETIRED])
+    def test_a_tracked_personal_file_never_blocks_turning_biff_on(
+        self, tmp_path: Path, asks: tuple[str, ...]
+    ) -> None:
+        _make_repo(tmp_path)
+        _enablement(tmp_path, Scope.PROJECT).enable()
+        personal = tmp_path / ".claude" / _PERSONAL
+        personal.write_text(json.dumps({"permissions": {"ask": list(asks)}}))
+        subprocess.run(  # noqa: S603
+            ["git", "-C", str(tmp_path), "add", "-f", str(personal)],  # noqa: S607
+            check=True,
+            capture_output=True,
+        )
+        before = personal.read_bytes()
+        change = _enablement(tmp_path, Scope.LOCAL).enable()
+        assert not change.failed
+        assert personal.read_bytes() == before
+        report = "\n".join(change.enable_report())
+        assert report.startswith("biff enabled by the project.")
+        assert ("tracked" in report) == bool(asks)
+
+    def test_an_unreadable_personal_file_never_blocks_turning_biff_on(
         self, tmp_path: Path
     ) -> None:
         _make_repo(tmp_path)
         _enablement(tmp_path, Scope.PROJECT).enable()
+        _enablement(tmp_path, Scope.LOCAL).disable()
         (tmp_path / ".claude" / _PERSONAL).write_text("{not json")
         change = _enablement(tmp_path, Scope.LOCAL).enable()
-        assert change.failed
+        assert not change.failed
+        assert effective_marker(tmp_path) is not None
+        assert not (tmp_path / ".punt-labs/local/biff/disabled").exists()
+        assert "settings.local.json" in "\n".join(change.enable_report())
 
-    def test_failed_personal_enable_under_a_project_enable_restores_them(
+    def test_nothing_to_remove_leaves_the_checkout_alone(self, tmp_path: Path) -> None:
+        _make_repo(tmp_path)
+        _enablement(tmp_path, Scope.PROJECT).enable()
+        personal = tmp_path / ".claude" / _PERSONAL
+        personal.write_text(json.dumps({"permissions": {"ask": [_UNRELATED]}}))
+        exclude = tmp_path / ".git" / "info" / "exclude"
+        before = (personal.read_bytes(), exclude.read_bytes())
+        _enablement(tmp_path, Scope.LOCAL).enable()
+        assert (personal.read_bytes(), exclude.read_bytes()) == before
+        assert not (personal.parent / f".{_PERSONAL}.punt-import.lock").exists()
+
+    def test_a_failed_personal_enable_leaves_the_old_rules(
         self, tmp_path: Path
     ) -> None:
         _make_repo(tmp_path)
         _enablement(tmp_path, Scope.PROJECT).enable()
         personal = _seed_old_rules(tmp_path, _PERSONAL)
         before = personal.read_bytes()
-        # A directory where the flag belongs makes the unlink that follows fail.
+        # A directory where the flag belongs makes its removal fail.
         (tmp_path / ".punt-labs" / "local" / "biff" / "disabled").mkdir(parents=True)
         with pytest.raises(OSError, match="disabled"):
             _enablement(tmp_path, Scope.LOCAL).enable()
