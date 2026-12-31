@@ -1,0 +1,18 @@
+results:
+    - mission: m-2026-12-23-024
+      round: 1
+      created_at: "2026-12-24T01:01:48Z"
+      author: opencode
+      verdict: pass
+      confidence: 0.97
+      files_changed:
+        - path: devin-plugin/scripts/biff-wake.ts
+          added: 75
+          removed: 65
+        - path: tests/fixtures/devin_wake.mjs
+          added: 124
+          removed: 90
+      evidence:
+        - name: Strict tsc, ESLint and real package checks on the integrated adapter worktree; 105 OpenCode tests, six Pi tests and six standalone and quality tests passed.
+          status: pass
+      prose: Integration evidence recorded by OpenCode from the tested implementation and the worker reports. No product release.

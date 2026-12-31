@@ -1,0 +1,14 @@
+mission: m-2026-12-23-023
+first_commit: a91e4902
+scope: OpenCode runtime and OpenTUI types
+assessment: OpenCode recorded integration results. No separate djb verdict was recorded.
+timing: The first runtime change landed within six minutes. Integration and closure exceeded the 60-minute budget.
+results_sha256: a4fbdb855d97fc68f7ff057b07d9ea3ad9d69b29217f66a316bda74c601587f9
+merged_as: f540342c64c910e0b07521db5efb1e4d16c59b12
+commit: a04b9129a7b2e9be6c1b50e5053d2f586653b0f6
+command: make check-plugin-opencode
+job: https://github.com/punt-labs/biff/actions/runs/51489479087/job/159121480225
+result: >-
+  The compiler and SDK checks passed. Conformance checked 14 runtime files.
+  The renderer test verified measured width and ignored clicks on destroyed nodes.
+  Statement coverage was 89.14 percent.

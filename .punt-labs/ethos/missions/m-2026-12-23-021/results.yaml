@@ -1,0 +1,51 @@
+results:
+    - mission: m-2026-12-23-021
+      round: 1
+      created_at: "2026-12-24T01:01:58Z"
+      author: opencode
+      verdict: pass
+      confidence: 0.97
+      files_changed:
+        - path: plugins/opencode/test/actions.test.ts
+          added: 52
+          removed: 15
+        - path: plugins/opencode/test/daemon.test.ts
+          added: 153
+          removed: 62
+        - path: plugins/opencode/test/devin-launcher.ts
+          added: 20
+          removed: 10
+        - path: plugins/opencode/test/devin.test.ts
+          added: 2
+          removed: 1
+        - path: plugins/opencode/test/entries.test.ts
+          added: 137
+          removed: 0
+        - path: plugins/opencode/test/footer.test.ts
+          added: 231
+          removed: 100
+        - path: plugins/opencode/test/mail.test.ts
+          added: 281
+          removed: 121
+        - path: plugins/opencode/test/mcp.test.ts
+          added: 89
+          removed: 24
+        - path: plugins/opencode/test/notice.test.ts
+          added: 131
+          removed: 50
+        - path: plugins/opencode/test/panel.test.ts
+          added: 69
+          removed: 27
+        - path: plugins/opencode/test/required.ts
+          added: 6
+          removed: 0
+        - path: plugins/opencode/test/results.test.ts
+          added: 65
+          removed: 24
+        - path: plugins/opencode/test/tui.test.ts
+          added: 137
+          removed: 63
+      evidence:
+        - name: Strict tsc, ESLint and real package checks on the integrated adapter worktree; 105 OpenCode tests, six Pi tests and six standalone and quality tests passed.
+          status: pass
+      prose: Integration evidence recorded by OpenCode from the tested implementation and the worker reports. No product release.
