@@ -2,11 +2,13 @@
 
 ``biff enable`` is the operator's explicit opt-in, so it -- not plugin startup
 -- grants Claude Code permission to call biff's MCP tools and slash commands
-without a prompt. The rules land in the enabled repo's
-``<repo>/.claude/settings.json`` only, never the user-global
-``~/.claude/settings.json``, and ``biff disable`` removes exactly the same set
-(punt-kit ``permissions.md`` §6). The ``biff-dev`` plugin's rules are never
-granted: maintainers add them by hand.
+without a prompt. Turning biff on or off never asks: there is no ``ask`` rule
+for ``enable`` or ``disable``. The rules land in the settings file of the scope,
+``<repo>/.claude/settings.json`` or ``settings.local.json``, never the
+user-global ``~/.claude/settings.json``. ``biff disable`` removes exactly the
+granted set, and both verbs remove :data:`RETIRED_RULES` (punt-kit
+``permissions.md`` PERM-14). The ``biff-dev`` plugin's rules are never granted:
+maintainers add them by hand.
 """
 
 from __future__ import annotations
@@ -18,6 +20,7 @@ import json
 import os
 import secrets
 import stat
+from dataclasses import replace
 from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Final, Self, final
@@ -27,36 +30,43 @@ from biff.claude_code.settings_rules import SettingsRules
 from biff.harness.rollback import ActivationWrites
 
 if TYPE_CHECKING:
-    from collections.abc import Generator, Iterable
+    from collections.abc import Callable, Collection, Generator, Mapping
 
-__all__ = ["BIFF_RULES", "ProjectPermissions"]
+__all__ = ["BIFF_RULES", "RETIRED_RULES", "ProjectPermissions"]
 
-# Broad allow per surface with exact ask carve-outs (permissions.md §6): ask
-# beats allow, so the machine- and repo-mutating verbs keep prompting while new
-# safe commands, MCP tools and skills work without a rule update.
-# Each mutating verb gets two rules, ``biff V`` and ``biff V:*``, covering the
-# bare verb and the verb with arguments. There is deliberately no rule for a
-# global option before the verb: a mid-pattern ``*`` matches any text, so no
-# glob can tell ``biff --quiet uninstall`` from ``biff --quiet wall enable``,
-# whose message merely names a verb. Read-only ``biff --version`` and
-# ``biff --help`` therefore fall through to the allow rule. Enable adds every
-# missing member; disable removes these exact values.
-_ASK_VERBS: Final = (
-    "install",
-    "uninstall",
-    "install-statusline",
-    "uninstall-statusline",
-    "enable",
-    "disable",
-    "mcp",
-    "hook",
-)
+
+def _verb_rules(*verbs: str) -> tuple[str, ...]:
+    """Return ``Bash(biff V)`` and ``Bash(biff V:*)``: bare and with arguments."""
+    return tuple(f"Bash(biff {v}{suffix})" for v in verbs for suffix in ("", ":*"))
+
+
+# Broad allow per surface with exact ask carve-outs (permissions.md PERM-14): ask
+# beats allow, so the verbs that change the machine keep prompting while new safe
+# commands, MCP tools and skills work without a rule update. There is
+# deliberately no rule for a global option before the verb: a mid-pattern ``*``
+# matches any text, so no glob can tell ``biff --quiet uninstall`` from
+# ``biff --quiet wall install``, whose message merely names a verb. Read-only
+# ``biff --version`` and ``biff --help`` therefore fall through to the allow rule.
 BIFF_RULES: Final[dict[str, tuple[str, ...]]] = {
     "allow": ("Bash(biff:*)", "mcp__plugin_biff_tty__*", "Skill(biff:*)"),
-    "ask": tuple(
-        f"Bash(biff {verb}{suffix})" for verb in _ASK_VERBS for suffix in ("", ":*")
+    "ask": _verb_rules(
+        "install",
+        "uninstall",
+        "install-statusline",
+        "uninstall-statusline",
+        "mcp",
+        "hook",
     ),
 }
+# Rules biff owns but never grants. A settings file can still hold them, and any
+# one of them makes turning biff on or off prompt.
+RETIRED_RULES: Final[dict[str, tuple[str, ...]]] = {
+    "ask": _verb_rules("enable", "disable"),
+}
+_OWNED: Final[dict[str, tuple[str, ...]]] = {
+    tier: (*rules, *RETIRED_RULES.get(tier, ())) for tier, rules in BIFF_RULES.items()
+}
+_RETIRED: Final = frozenset(r for rules in RETIRED_RULES.values() for r in rules)
 
 _NEW_FILE_MODE: Final = 0o644
 _NOFOLLOW: Final = os.O_NOFOLLOW | os.O_CLOEXEC
@@ -64,16 +74,16 @@ _NOFOLLOW: Final = os.O_NOFOLLOW | os.O_CLOEXEC
 
 @final
 class ProjectPermissions:
-    """Add or remove :data:`BIFF_RULES` in one repo's ``.claude/settings.json``.
+    """Add or remove biff's rules in one of a repo's ``.claude`` settings files.
 
     Every filesystem step runs relative to a ``.claude`` directory descriptor
     opened with ``O_NOFOLLOW``, so a symlinked ``.claude/``, ``settings.json``
     or lock file -- or one swapped in mid-run -- cannot redirect the write out
     of the repo. The read-modify-write holds the tool-agnostic
     ``.settings.json.punt-import.lock`` (other punt tools edit the same file;
-    it is opened without truncation), appends in rule order without reordering
-    existing entries, and does not write when nothing changes. Every other key
-    and rule in the file is preserved.
+    it is opened without truncation), inserts in sorted position without
+    reordering existing entries, and does not write when nothing changes. Every
+    other key and rule in the file is preserved.
     """
 
     __slots__ = ("_root", "_settings")
@@ -89,67 +99,92 @@ class ProjectPermissions:
         return self
 
     def grant(self) -> PermissionChange:
-        """Append each missing biff rule; return the added."""
-        return self._update(self._root, BIFF_RULES, add=True)
+        """Append each missing biff rule and remove the retired ones."""
+        return self._update(BIFF_RULES, _RETIRED)
+
+    def revoke(self) -> PermissionChange:
+        """Remove every rule biff owns; return them."""
+        gone = self._update({}, frozenset(r for rs in _OWNED.values() for r in rs))
+        return replace(gone, changed=gone.retired, retired=())
+
+    def retire(self, prepare: Callable[[], None]) -> PermissionChange:
+        """Remove the retired rules, granting nothing.
+
+        *prepare* runs only when the file holds a retired rule, before anything
+        is written. Its ``ValueError`` or ``OSError`` is reported as a refusal.
+        """
+
+        def edit() -> PermissionChange:
+            if not self._holds(_RETIRED):
+                return PermissionChange()
+            prepare()
+            return self._update({}, _RETIRED)
+
+        return self._reported(edit)
+
+    def _holds(self, rules: Collection[str]) -> bool:
+        """Return whether the settings file has any of *rules*."""
+        with self._claude_dir(create=False) as dir_fd:
+            if dir_fd is None or not self._exists(dir_fd, self._settings):
+                return False
+            settings = self._read(dir_fd, self._settings)[0]
+            return any(
+                rule in SettingsRules.rule_list(settings, tier, create=False)
+                for tier in _OWNED
+                for rule in rules
+            )
+
+    def undo(
+        self, added: Collection[str], removed: Collection[str]
+    ) -> PermissionChange:
+        """Take *added* rules back out and put *removed* ones back."""
+        restore = {
+            tier: tuple(r for r in owned if r in removed)
+            for tier, owned in _OWNED.items()
+        }
+        return self._update(restore, added)
 
     def _undo(self, added: tuple[str, ...], removed: tuple[str, ...]) -> None:
-        """Take *added* rules back out and put *removed* ones back, by rule.
+        """Run :meth:`undo` for the activation journal.
 
         Raises:
-            ValueError: A settings file refuses the edit.
+            ValueError: the settings file refuses the edit.
         """
-        failures: list[PermissionChange] = []
-        if added:
-            failures.append(self.revoke(added))
-        if removed:
-            tiers = {
-                tier: tuple(r for r in removed if r in owned)
-                for tier, owned in BIFF_RULES.items()
-            }
-            failures.append(self._update(self._root, tiers, add=True))
-        errors = list(dict.fromkeys(f.error for f in failures if f.error))
-        if errors:
-            raise ValueError("; ".join(errors))
-
-    def revoke(self, rules: Iterable[str] | None = None) -> PermissionChange:
-        """Remove *rules* (default: every biff rule); return them."""
-        if rules is None:
-            return self._update(
-                self._root,
-                BIFF_RULES,
-                add=False,
-            )
-        selected = set(rules)
-        return self._update(
-            self._root,
-            {
-                tier: tuple(r for r in owned if r in selected)
-                for tier, owned in BIFF_RULES.items()
-            },
-            add=False,
-        )
+        if error := self.undo(added, removed).error:
+            raise ValueError(error)
 
     def _update(
-        self,
-        root: Path,
-        rules: dict[str, tuple[str, ...]],
-        *,
-        add: bool,
+        self, add: Mapping[str, tuple[str, ...]], drop: Collection[str]
     ) -> PermissionChange:
-        """Apply the grant or revoke under the lock, reporting any refusal."""
-        if root.resolve() == Path.home().resolve():
+        """Remove *drop* and add *add* in one edit, reporting any refusal.
+
+        The change lists what was added as ``changed`` and what was removed as
+        ``retired``.
+        """
+        if self._root.resolve() == Path.home().resolve():
             return PermissionChange.refused(
                 "the repo is the home directory, whose .claude/settings is user-global",
                 self._settings,
             )
-        if not any(rules.values()):
+        creating = any(add.values())
+        if not creating and not drop:
             return PermissionChange()
-        try:
-            with self._claude_dir(create=add) as dir_fd:
+
+        def edit() -> PermissionChange:
+            with self._claude_dir(create=creating) as dir_fd:
                 if dir_fd is None:
                     return PermissionChange()
-                changed = self._locked_apply(dir_fd, rules, add=add)
-                return PermissionChange(changed=changed, settings=self._settings)
+                added, removed = self._locked_apply(dir_fd, add, drop)
+                return PermissionChange(
+                    changed=added, retired=removed, settings=self._settings
+                )
+
+        return self._reported(edit)
+
+    def _reported(self, edit: Callable[[], PermissionChange]) -> PermissionChange:
+        """Run *edit*, reporting any refusal instead of raising it."""
+        try:
+            return edit()
         except ValueError as exc:
             return PermissionChange.refused(
                 str(exc).replace(SETTINGS_FILE, self._settings), self._settings
@@ -206,17 +241,16 @@ class ProjectPermissions:
     def _locked_apply(
         self,
         dir_fd: int,
-        rules: dict[str, tuple[str, ...]],
-        *,
-        add: bool,
-    ) -> tuple[str, ...]:
+        add: Mapping[str, tuple[str, ...]],
+        drop: Collection[str],
+    ) -> tuple[tuple[str, ...], tuple[str, ...]]:
         """Run :func:`_apply` holding the shared lock in ``.claude``."""
-        if not add and not self._exists(dir_fd, self._settings):
-            return ()
+        if not any(add.values()) and not self._exists(dir_fd, self._settings):
+            return (), ()
         # Refuse a bad file before creating the lock, so a refusal leaves nothing
         # behind; the locked pass below re-validates.
         settings = self._read(dir_fd, self._settings)[0]
-        for tier in rules:
+        for tier in _OWNED:
             SettingsRules.rule_list(settings, tier, create=False)
         lock_name = f".{self._settings}.punt-import.lock"
         claude = self._root / ".claude"
@@ -232,11 +266,9 @@ class ProjectPermissions:
                 raise ValueError(msg)
             fcntl.flock(lock, fcntl.LOCK_EX)
             with ActivationWrites.capture_locked(claude / self._settings) as capture:
-                changed = self._apply(dir_fd, rules, add=add)
-                capture.on_edit(
-                    partial(self._undo, changed if add else (), () if add else changed)
-                )
-                return changed
+                added, removed = self._apply(dir_fd, add, drop)
+                capture.on_edit(partial(self._undo, added, removed))
+                return added, removed
         finally:
             os.close(lock)
 
@@ -251,22 +283,25 @@ class ProjectPermissions:
     def _apply(
         self,
         dir_fd: int,
-        rules: dict[str, tuple[str, ...]],
-        *,
-        add: bool,
-    ) -> tuple[str, ...]:
+        add: Mapping[str, tuple[str, ...]],
+        drop: Collection[str],
+    ) -> tuple[tuple[str, ...], tuple[str, ...]]:
         """Edit each tier's list in place and write it back if it changed.
 
-        Return the rules added or removed as asked.
+        Return the rules added and the rules removed.
         """
         settings, mode = self._read(dir_fd, self._settings)
-        changed: tuple[str, ...] = ()
-        for tier, owned in rules.items():
-            have = SettingsRules.rule_list(settings, tier, create=add)
-            changed += SettingsRules.edit(have, owned, add=add)
-        if changed:
+        added: tuple[str, ...] = ()
+        removed: tuple[str, ...] = ()
+        for tier, owned in _OWNED.items():
+            wanted = add.get(tier, ())
+            have = SettingsRules.rule_list(settings, tier, create=bool(wanted))
+            unwanted = tuple(r for r in owned if r in drop)
+            removed += SettingsRules.edit(have, unwanted, add=False)
+            added += SettingsRules.edit(have, wanted, add=True)
+        if added or removed:
             self._write(dir_fd, json.dumps(settings, indent=2) + "\n", mode)
-        return changed
+        return added, removed
 
     @staticmethod
     def _read(dir_fd: int, name: str = SETTINGS_FILE) -> tuple[dict[str, object], int]:

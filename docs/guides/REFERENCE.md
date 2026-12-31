@@ -483,7 +483,7 @@ with `BIFF_RELAY_*` overrides.
 - **`biff enable --scope project`** (once per repo, same as `/biff enable project`):
   - writes `.punt-labs/biff/enabled` (the on switch), `.punt-labs/biff/CLAUDE.md` (a guide for agents) and `.github/workflows/biff-notify.yml` (a CI workflow); commit these
   - adds an `@.punt-labs/biff/CLAUDE.md` import line to the repo's `CLAUDE.md`
-  - adds biff's permission rules to the repo's `.claude/settings.json`; biff commands that change settings still ask for your approval
+  - adds biff's permission rules to the repo's `.claude/settings.json`; `biff install`, `uninstall`, `install-statusline`, `uninstall-statusline`, `mcp` and `hook` still ask for your approval
   - installs git hooks in this clone's `.git/hooks/` that suggest a plan after each commit and a /wall after a push to the default branch; the hooks are not committed, so each clone that wants the hooks runs `biff enable --scope project` once
 
   `biff disable --scope project` removes the shared activation, leaving the deposited guide dormant.
@@ -493,6 +493,10 @@ with `BIFF_RELAY_*` overrides.
   adds the import to `CLAUDE.local.md` and grants to `.claude/settings.local.json`.
   It installs no Git hooks or CI workflow and changes no tracked files.
   If necessary Biff adds the ignore rules to Git's local `info/exclude`.
+
+Turning biff on or off never asks for approval. `enable` and `disable` also remove
+any `ask` rule for `biff enable` or `biff disable` from the settings file of
+their scope.
 
 Bare `biff enable` and `biff disable` default to **local**. Use `--scope project`
 for team activation and in shared rollout scripts. Local disable leaves the

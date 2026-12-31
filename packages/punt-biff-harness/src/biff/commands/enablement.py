@@ -18,8 +18,8 @@ model), writing five artifacts:
   ``core.hooksPath`` are honored, and they gate on the marker at runtime, so
   deploying them in a not-yet-enabled clone is a safe no-op until the marker
   lands (§2.11).
-- ``.claude/settings.json`` allow rules for biff's MCP tools and commands --
-  the operator's opt-in, repo-level only
+- ``.claude/settings.json`` permission rules for biff's MCP tools and commands
+  -- the operator's opt-in, repo-level only
   (:mod:`biff.claude_code.claude_permissions`).
 - ``.punt-labs/biff/CLAUDE.md`` plus the ``@.punt-labs/biff/CLAUDE.md`` import
   in the repo ``CLAUDE.md`` -- the agent guide.  ``enable`` is the sole path that
@@ -336,21 +336,42 @@ class RepoEnablement:
             raise ValueError(msg)
 
     def _inherit_project(self, artifacts: CheckoutArtifactStore) -> EnablementChange:
+        """Turn this checkout on under the project's enable, granting nothing.
+
+        The personal settings can still hold retired rules, which would prompt
+        here whatever the project grants, so they are removed. Biff is already
+        on by then: a file that refuses the edit is reported, not a failure.
+        """
         disabled = artifacts.disabled
         if artifacts.present(disabled):
             self._deployments.verify_personal_targets(self._root, disabled)
             disabled.unlink()
+        reports = self._plugins.retire(self._verify_personal_settings)
+        kept = (
+            f" Old approval rules may remain: {r.error}." for r in reports if r.error
+        )
         return EnablementChange(
             ci_workflow_changed=False,
             git_hooks_changed=(),
             git_hooks_resolved=True,
-            closing="biff enabled by the project.",
+            permissions=tuple(r for r in reports if not r.error),
+            closing="".join(("biff enabled by the project.", *kept)),
+        )
+
+    def _verify_personal_settings(self) -> None:
+        """Check the personal settings file and its lock may be written."""
+        claude = self._root / ".claude"
+        self._deployments.verify_personal_targets(
+            self._root,
+            claude / "settings.local.json",
+            claude / ".settings.local.json.punt-import.lock",
         )
 
     def disable(self, *, opt_out: bool = False) -> EnablementChange:
         """Deactivate this clone: remove the marker, git hooks, and CI workflow.
 
-        Removes exactly what :meth:`enable` added, permission rules included.
+        Removes exactly what :meth:`enable` added, permission rules included, and
+        any retired rule in the same settings file.
         The marker is removed
         first, so the repo reads OFF immediately even if a later step fails, and
         the allow rules are revoked next -- before any step that can raise -- so

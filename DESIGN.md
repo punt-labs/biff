@@ -13044,3 +13044,30 @@ not opt in keep exit 1 for both cases.
 **Rollout.** The plugin requires matching CLI and daemon support. Keep the
 old bridge disabled when loading the native plugin: two providers would
 register the same tools and could consume mail in different sessions.
+
+## DES-161: Turning biff on or off never asks for permission
+
+**Date:** 2026-12-30
+**Status:** SETTLED
+**Topic:** Which `ask` rules `biff enable` writes, and how rules it no longer
+writes leave a settings file.
+
+**Decision.** `biff enable` writes no `ask` rule for `enable` or `disable`,
+for a person or an agent. One opt-in is full consent. `install`, `uninstall`,
+the two status line verbs, `mcp` and `hook` keep their rules.
+
+A settings file can still hold the four `enable` and `disable` rules, so they
+are listed as retired (`RETIRED_RULES`). `enable` and `disable` remove them by
+exact value from the settings file of their own scope. A personal `enable` in
+a repository enabled for everyone grants nothing and still removes them from
+`.claude/settings.local.json`; it never edits the shared `settings.json`. That
+clean-up never blocks turning biff on: a personal file that is tracked or does
+not parse is left alone and the reason is printed.
+
+**Mechanism.** One edit (`ProjectPermissions._update`) takes the rules to add
+and the rules to drop. Grant, revoke, retire and undo are calls of it. A
+change reports what it added and what it removed, so a failed run puts the
+removed rules back, from the activation journal or rule by rule.
+
+**Rejected.** Leaving the old rules for the user to delete: every `enable` or
+`disable` would keep prompting in each repository enabled earlier.

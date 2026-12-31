@@ -36,3 +36,15 @@ def test_a_run_that_changed_a_rule_is_touched() -> None:
 
 def test_a_run_that_changed_nothing_is_not_touched() -> None:
     assert not PermissionChange().touched
+
+
+def test_retired_rules_are_reported_as_removed() -> None:
+    change = PermissionChange(changed=("A",), retired=("B",))
+    assert change.lines("added to") == [
+        "Permission removed from .claude/settings.json: B",
+        "Permission added to .claude/settings.json: A",
+    ]
+
+
+def test_a_run_that_only_removed_is_touched() -> None:
+    assert PermissionChange(retired=("B",)).touched

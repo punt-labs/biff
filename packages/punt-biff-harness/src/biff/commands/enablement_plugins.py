@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
     from biff.harness.contract import Installer, PermissionReport, PluginRegistry
@@ -41,9 +42,16 @@ class CheckoutPlugins:
         return grants, ()
 
     def rollback(self, grants: Grants) -> None:
-        """Revoke the rules added by this operation, whatever the adapter."""
+        """Reverse what this operation's grants did, whatever the adapter."""
         for installer, granted in grants:
-            installer.revoke(self.root, granted.changed, local=self.local)
+            installer.rollback(self.root, granted, local=self.local)
+
+    def retire(self, prepare: Callable[[], None]) -> tuple[PermissionReport, ...]:
+        """Remove every adapter's retired rules, after *prepare* if it has any."""
+        return tuple(
+            i.retire(self.root, prepare, local=self.local)
+            for i in self.registry.installers()
+        )
 
     def revoke(self) -> tuple[PermissionReport, ...]:
         """Revoke the rules from every adapter."""
