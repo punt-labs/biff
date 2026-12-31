@@ -16,7 +16,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterable
     from pathlib import Path
 
-    from biff.harness.contract import CheckResult
+    from biff.harness.contract import CheckResult, PermissionReport
 
 __all__ = ["ClaudeCodeInstaller"]
 
@@ -47,11 +47,20 @@ class ClaudeCodeInstaller:
         """Add biff's rules to the settings file of the scope."""
         return ProjectPermissions(root, local=local).grant()
 
-    def revoke(
-        self, root: Path, rules: Iterable[str] | None = None, *, local: bool = False
+    def revoke(self, root: Path, *, local: bool = False) -> PermissionChange:
+        """Remove all of biff's rules from the settings file of the scope."""
+        return ProjectPermissions(root, local=local).revoke()
+
+    def retire(self, root: Path, *, local: bool = False) -> PermissionChange:
+        """Remove the rules biff no longer grants from that file."""
+        return ProjectPermissions(root, local=local).retire()
+
+    def rollback(
+        self, root: Path, granted: PermissionReport, *, local: bool = False
     ) -> PermissionChange:
-        """Remove *rules* (default: all of biff's) from ``.claude/settings.json``."""
-        return ProjectPermissions(root, local=local).revoke(rules)
+        """Reverse what :meth:`grant` reported in *granted*."""
+        permissions = ProjectPermissions(root, local=local)
+        return permissions.undo(granted.changed, granted.retired)
 
     def register_guide(self, root: Path, *, local: bool = False) -> bool:
         """Append the ``@`` import of biff's guide to the repo's ``CLAUDE.md``."""

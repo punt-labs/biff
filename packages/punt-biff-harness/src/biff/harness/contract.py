@@ -36,8 +36,13 @@ class PermissionReport(Protocol):
         ...
 
     @property
+    def retired(self) -> tuple[str, ...]:
+        """The rules a grant or retire removed."""
+        ...
+
+    @property
     def touched(self) -> bool:
-        """Whether the run added, removed or stripped any rule."""
+        """Whether the run added or removed any rule."""
         ...
 
     @property
@@ -51,7 +56,7 @@ class PermissionReport(Protocol):
         ...
 
     def lines(self, verb: str) -> list[str]:
-        """Return one report line per changed rule, the refusal, or none."""
+        """Return one report line per added or removed rule, the refusal, or none."""
         ...
 
 
@@ -73,13 +78,24 @@ class Installer(Protocol):
         ...
 
     def grant(self, root: Path, *, local: bool = False) -> PermissionReport:
-        """Allow biff's tools and commands in the tool's permission file."""
+        """Allow biff's tools and commands in the tool's permission file.
+
+        Also removes the rules biff no longer grants.
+        """
         ...
 
-    def revoke(
-        self, root: Path, rules: Iterable[str] | None = None, *, local: bool = False
+    def revoke(self, root: Path, *, local: bool = False) -> PermissionReport:
+        """Remove every rule biff owns from that file."""
+        ...
+
+    def retire(self, root: Path, *, local: bool = False) -> PermissionReport:
+        """Remove only the rules biff no longer grants."""
+        ...
+
+    def rollback(
+        self, root: Path, granted: PermissionReport, *, local: bool = False
     ) -> PermissionReport:
-        """Remove *rules* (default: every rule biff owns) from that file."""
+        """Reverse what :meth:`grant` reported in *granted*."""
         ...
 
     def register_guide(self, root: Path, *, local: bool = False) -> bool:

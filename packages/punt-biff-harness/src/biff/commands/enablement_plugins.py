@@ -41,9 +41,15 @@ class CheckoutPlugins:
         return grants, ()
 
     def rollback(self, grants: Grants) -> None:
-        """Revoke the rules added by this operation, whatever the adapter."""
+        """Reverse what this operation's grants did, whatever the adapter."""
         for installer, granted in grants:
-            installer.revoke(self.root, granted.changed, local=self.local)
+            installer.rollback(self.root, granted, local=self.local)
+
+    def retire(self) -> tuple[PermissionReport, ...]:
+        """Remove every adapter's retired rules."""
+        return tuple(
+            i.retire(self.root, local=self.local) for i in self.registry.installers()
+        )
 
     def revoke(self) -> tuple[PermissionReport, ...]:
         """Revoke the rules from every adapter."""

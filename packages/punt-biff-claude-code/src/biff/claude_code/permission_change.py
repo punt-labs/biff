@@ -14,8 +14,9 @@ SETTINGS_FILE: Final = "settings.json"
 class PermissionChange:
     """What a grant or revoke did to the project's ``.claude/settings.json``.
 
-    ``changed`` lists the rules added (grant) or removed (revoke). An empty
-    ``changed`` with no ``error`` means the file already matched. ``error``
+    ``changed`` lists the rules added (grant) or removed (revoke). ``retired``
+    lists the rules removed although the run was not a revoke. Both empty with
+    no ``error`` means the file already matched. ``error``
     explains why the file was left untouched, and ``fix`` says what the
     operator does about it.
     """
@@ -24,18 +25,21 @@ class PermissionChange:
     error: str = ""
     fix: str = ""
     settings: str = SETTINGS_FILE
+    retired: tuple[str, ...] = ()
 
     @property
     def touched(self) -> bool:
         """Whether the run added or removed any rule."""
-        return bool(self.changed)
+        return bool(self.changed or self.retired)
 
     def lines(self, verb: str) -> list[str]:
-        """Return one report line per changed rule, the refusal, or none."""
+        """Return one report line per added or removed rule, the refusal, or none."""
         if self.error:
             return [f"Permissions not changed: {self.error}"]
+        where = f".claude/{self.settings}"
         return [
-            *(f"Permission {verb} .claude/{self.settings}: {r}" for r in self.changed),
+            *(f"Permission removed from {where}: {r}" for r in self.retired),
+            *(f"Permission {verb} {where}: {r}" for r in self.changed),
         ]
 
     @classmethod

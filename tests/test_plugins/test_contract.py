@@ -20,6 +20,8 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
     from pathlib import Path
 
+    from biff.harness.contract import PermissionReport
+
 
 @dataclass(frozen=True, slots=True)
 class _Report:
@@ -28,6 +30,7 @@ class _Report:
     changed: tuple[str, ...] = ()
     error: str = ""
     fix: str = ""
+    retired: tuple[str, ...] = ()
 
     @property
     def touched(self) -> bool:
@@ -59,12 +62,22 @@ class _Tool:
             return _Report(error="refused", fix=f"Fix {self.name}")
         return _Report(changed=(f"{self.name}-rule",))
 
-    def revoke(
-        self, root: Path, rules: Iterable[str] | None = None, *, local: bool = False
+    def revoke(self, root: Path, *, local: bool = False) -> _Report:
+        unused(root, local)
+        self.log.append(f"{self.name}:revoke")
+        return _Report()
+
+    def retire(self, root: Path, *, local: bool = False) -> _Report:
+        unused(root, local)
+        self.log.append(f"{self.name}:retire")
+        return _Report()
+
+    def rollback(
+        self, root: Path, granted: PermissionReport, *, local: bool = False
     ) -> _Report:
         unused(root, local)
-        self.log.append(f"{self.name}:revoke:{sorted(rules) if rules else rules}")
-        return _Report(changed=tuple(rules or ()))
+        self.log.append(f"{self.name}:rollback:{sorted(granted.changed)}")
+        return _Report()
 
     def register_guide(self, root: Path, *, local: bool = False) -> bool:
         unused(root, local)
@@ -162,7 +175,7 @@ class TestEnableThroughRegistry:
         tools = _registry(_Tool("a", log), _Tool("b", log, refuses=True))
         result = RepoEnablement(repo, tools, Scope.PROJECT).enable()
         assert result.failed
-        assert "a:revoke:['a-rule']" in log
+        assert "a:rollback:['a-rule']" in log
         assert not (repo / ".punt-labs" / "biff" / "enabled").exists()
 
     def test_refusal_report_names_the_tools_fix(self, tmp_path: Path) -> None:
@@ -186,7 +199,7 @@ class TestDisableThroughRegistry:
         RepoEnablement(
             repo, _registry(_Tool("a", log), _Tool("b", log)), Scope.PROJECT
         ).disable()
-        assert log == ["a:revoke:None", "b:revoke:None", "a:unregister", "b:unregister"]
+        assert log == ["a:revoke", "b:revoke", "a:unregister", "b:unregister"]
 
 
 _BIFF_CHECKS = (

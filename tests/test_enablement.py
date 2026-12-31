@@ -702,3 +702,111 @@ class TestRepoGuide:
 
         assert not (tmp_path / ".punt-labs" / "biff" / "CLAUDE.md").exists()
         assert not (tmp_path / "CLAUDE.md").exists()
+
+
+_RETIRED = (
+    "Bash(biff enable)",
+    "Bash(biff enable:*)",
+    "Bash(biff disable)",
+    "Bash(biff disable:*)",
+)
+_UNRELATED = "Bash(ls:*)"
+_SHARED = "settings.json"
+_PERSONAL = "settings.local.json"
+
+
+def _seed_old_rules(root: Path, name: str) -> Path:
+    path = root / ".claude" / name
+    path.parent.mkdir(exist_ok=True)
+    path.write_text(json.dumps({"permissions": {"ask": [_UNRELATED, *_RETIRED]}}))
+    return path
+
+
+def _asks_in(path: Path) -> set[str]:
+    return set(json.loads(path.read_text())["permissions"]["ask"])
+
+
+def _enablement(root: Path, scope: Scope) -> RepoEnablement:
+    return RepoEnablement(root, CliInvocation.plugin_registry(), scope)
+
+
+class TestRetiredAskRules:
+    @pytest.mark.parametrize(
+        ("scope", "own", "other"),
+        [(Scope.PROJECT, _SHARED, _PERSONAL), (Scope.LOCAL, _PERSONAL, _SHARED)],
+    )
+    @pytest.mark.parametrize("verb", ["enable", "disable"])
+    def test_removed_from_its_own_scope_only(
+        self, tmp_path: Path, scope: Scope, own: str, other: str, verb: str
+    ) -> None:
+        _make_repo(tmp_path)
+        mine = _seed_old_rules(tmp_path, own)
+        theirs = _seed_old_rules(tmp_path, other)
+        before = theirs.read_bytes()
+        enablement = _enablement(tmp_path, scope)
+        enablement.enable() if verb == "enable" else enablement.disable()
+        assert not _asks_in(mine) & set(_RETIRED)
+        assert _UNRELATED in _asks_in(mine)
+        assert theirs.read_bytes() == before
+
+    def test_personal_enable_under_a_project_enable(self, tmp_path: Path) -> None:
+        _make_repo(tmp_path)
+        _enablement(tmp_path, Scope.PROJECT).enable()
+        shared = _seed_old_rules(tmp_path, _SHARED)
+        personal = _seed_old_rules(tmp_path, _PERSONAL)
+        before = shared.read_bytes()
+        change = _enablement(tmp_path, Scope.LOCAL).enable()
+        assert _asks_in(personal) == {_UNRELATED}
+        assert shared.read_bytes() == before
+        assert change.enable_report() == [
+            *(
+                f"Permission removed from .claude/settings.local.json: {r}"
+                for r in _RETIRED
+            ),
+            "biff enabled by the project.",
+        ]
+
+    def test_personal_enable_under_a_project_enable_reports_a_refusal(
+        self, tmp_path: Path
+    ) -> None:
+        _make_repo(tmp_path)
+        _enablement(tmp_path, Scope.PROJECT).enable()
+        (tmp_path / ".claude" / _PERSONAL).write_text("{not json")
+        change = _enablement(tmp_path, Scope.LOCAL).enable()
+        assert change.failed
+
+    def test_failed_personal_enable_under_a_project_enable_restores_them(
+        self, tmp_path: Path
+    ) -> None:
+        _make_repo(tmp_path)
+        _enablement(tmp_path, Scope.PROJECT).enable()
+        personal = _seed_old_rules(tmp_path, _PERSONAL)
+        before = personal.read_bytes()
+        # A directory where the flag belongs makes the unlink that follows fail.
+        (tmp_path / ".punt-labs" / "local" / "biff" / "disabled").mkdir(parents=True)
+        with pytest.raises(OSError, match="disabled"):
+            _enablement(tmp_path, Scope.LOCAL).enable()
+        assert personal.read_bytes() == before
+
+    @pytest.mark.parametrize("edit", [False, True])
+    def test_failed_enable_restores_them(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, edit: bool
+    ) -> None:
+        _make_repo(tmp_path)
+        shared = _seed_old_rules(tmp_path, _SHARED)
+
+        def boom(*_args: object) -> bool:
+            if edit:  # an edit since the grant forces the rule-by-rule restore
+                data = json.loads(shared.read_text())
+                data["user"] = "edit"
+                shared.write_text(json.dumps(data))
+            msg = "boom"
+            raise RuntimeError(msg)
+
+        monkeypatch.setattr(
+            checkout_deployments.GitCheckoutDeployments, "deploy_workflow", boom
+        )
+        with pytest.raises(RuntimeError, match="boom"):
+            _enablement(tmp_path, Scope.PROJECT).enable()
+        assert _asks_in(shared) == {_UNRELATED, *_RETIRED}
+        assert "Bash(biff:*)" not in shared.read_text()

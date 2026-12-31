@@ -278,7 +278,7 @@ class TestAnUnexpectedErrorInARestore:
 
 
 class TestUndoReportsEachRefusalOnce:
-    def test_the_same_refusal_from_both_edits_is_one_error(
+    def test_a_refused_restore_is_one_error(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         refusal = PermissionChange.refused("settings.json is a symlink")
@@ -286,7 +286,6 @@ class TestUndoReportsEachRefusalOnce:
         def refuse(*_args: object, **_kwargs: object) -> PermissionChange:
             return refusal
 
-        monkeypatch.setattr(ProjectPermissions, "revoke", refuse)
         monkeypatch.setattr(ProjectPermissions, "_update", refuse)
         with pytest.raises(ValueError, match="symlink") as caught:
             ProjectPermissions(tmp_path)._undo(("a",), ("b",))  # pyright: ignore[reportPrivateUsage]

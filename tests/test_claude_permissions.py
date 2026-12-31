@@ -41,10 +41,14 @@ _VERBS = (
     "uninstall",
     "install-statusline",
     "uninstall-statusline",
-    "enable",
-    "disable",
     "mcp",
     "hook",
+)
+_RETIRED = (
+    "Bash(biff enable)",
+    "Bash(biff enable:*)",
+    "Bash(biff disable)",
+    "Bash(biff disable:*)",
 )
 
 
@@ -159,7 +163,7 @@ class TestGrant:
         assert _ALLOW == ("Bash(biff:*)", "mcp__plugin_biff_tty__*", "Skill(biff:*)")
 
     def test_mutating_verbs_are_ask_carve_outs(self) -> None:
-        for verb in ("install", "uninstall", "install-statusline", "enable", "disable"):
+        for verb in ("install", "uninstall", "install-statusline"):
             assert f"Bash(biff {verb}:*)" in _ASK
         assert "Bash(biff who:*)" not in _ASK
         assert all(rule.startswith("Bash(biff ") for rule in _ASK)
@@ -181,7 +185,7 @@ class TestGrant:
         assert not [r for r in _ASK if "*" in r.removesuffix(":*)")]
 
     def test_flagged_message_naming_a_verb_does_not_ask(self) -> None:
-        assert not _asks("biff --quiet wall enable")
+        assert not _asks("biff --quiet wall install")
 
     @pytest.mark.parametrize(
         "command",
@@ -198,10 +202,10 @@ class TestGrant:
     @pytest.mark.parametrize(
         "command",
         [
-            "biff wall enable",
+            "biff wall install",
             "biff plan hook",
-            "biff write user:tty disable",
-            'biff wall "please enable it"',
+            "biff write user:tty uninstall",
+            'biff wall "please install it"',
         ],
     )
     def test_message_text_naming_a_verb_does_not_ask(self, command: str) -> None:
@@ -209,6 +213,46 @@ class TestGrant:
 
     def test_no_catch_all_flag_rule(self) -> None:
         assert "Bash(biff -*)" not in _ASK
+
+    @pytest.mark.parametrize("verb", ["enable", "disable"])
+    @pytest.mark.parametrize(
+        "form", ["biff {v}", "biff {v} --scope project", "biff {v} x"]
+    )
+    def test_turning_biff_on_or_off_does_not_ask(self, verb: str, form: str) -> None:
+        assert not _asks(form.format(v=verb))
+
+
+class TestRetired:
+    def _seed(self, root: Path) -> None:
+        _write(root, {"permissions": {"ask": ["Bash(ls:*)", *_RETIRED]}})
+
+    def test_grant_removes_the_retired_rules(self, tmp_path: Path) -> None:
+        self._seed(tmp_path)
+        change = ProjectPermissions(tmp_path).grant()
+        assert _tier(tmp_path, "ask") == sorted(["Bash(ls:*)", *_ASK])
+        assert change.lines("added to")[: len(_RETIRED)] == [
+            f"Permission removed from .claude/settings.json: {r}" for r in _RETIRED
+        ]
+
+    def test_grant_that_only_removes_is_a_change(self, tmp_path: Path) -> None:
+        ProjectPermissions(tmp_path).grant()
+        _write(
+            tmp_path,
+            {"permissions": {"allow": list(_ALLOW), "ask": [*_ASK, *_RETIRED]}},
+        )
+        assert ProjectPermissions(tmp_path).grant().touched
+
+    def test_revoke_removes_the_retired_rules(self, tmp_path: Path) -> None:
+        self._seed(tmp_path)
+        assert ProjectPermissions(tmp_path).revoke().changed == _RETIRED
+        assert _tier(tmp_path, "ask") == ["Bash(ls:*)"]
+
+    def test_look_alike_rules_stay(self, tmp_path: Path) -> None:
+        kept = ["Bash(biff enable --scope project)", "Bash(vox enable:*)"]
+        _write(tmp_path, {"permissions": {"ask": kept}})
+        before = _settings(tmp_path).read_text()
+        assert not ProjectPermissions(tmp_path).revoke().touched
+        assert _settings(tmp_path).read_text() == before
 
 
 class TestRevoke:
@@ -240,21 +284,18 @@ class TestRevoke:
     def test_lines_empty_when_unchanged(self, tmp_path: Path) -> None:
         assert ProjectPermissions(tmp_path).revoke().lines("removed from") == []
 
-    def test_revoke_subset_leaves_other_rules(self, tmp_path: Path) -> None:
-        _write(tmp_path, {"permissions": {"allow": list(_ALLOW), "ask": list(_ASK)}})
-        change = ProjectPermissions(tmp_path).revoke((_ALLOW[0], _ASK[0]))
-        assert change.changed == (_ALLOW[0], _ASK[0])
-        assert _allow(tmp_path) == list(_ALLOW[1:])
-        assert _tier(tmp_path, "ask") == list(_ASK[1:])
+    def test_undo_takes_out_the_added_and_restores_the_removed(
+        self, tmp_path: Path
+    ) -> None:
+        _write(tmp_path, {"permissions": {"ask": ["Bash(ls:*)", *_RETIRED]}})
+        permissions = ProjectPermissions(tmp_path)
+        granted = permissions.grant()
+        permissions.undo(granted.changed, granted.retired)
+        assert _tier(tmp_path, "ask") == sorted(["Bash(ls:*)", *_RETIRED])
+        assert _allow(tmp_path) == []
 
-    def test_revoke_accepts_an_iterator(self, tmp_path: Path) -> None:
-        _write(tmp_path, {"permissions": {"allow": list(_ALLOW)}})
-        change = ProjectPermissions(tmp_path).revoke(iter(_ALLOW[:2]))
-        assert change.changed == _ALLOW[:2]
-        assert _allow(tmp_path) == list(_ALLOW[2:])
-
-    def test_revoke_nothing_writes_nothing(self, tmp_path: Path) -> None:
-        assert ProjectPermissions(tmp_path).revoke(()) == PermissionChange()
+    def test_undo_of_nothing_writes_nothing(self, tmp_path: Path) -> None:
+        assert ProjectPermissions(tmp_path).undo((), ()) == PermissionChange()
         assert not (tmp_path / ".claude").exists()
 
 

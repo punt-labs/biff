@@ -4,6 +4,11 @@
 
 ### Changed
 
+- Turning biff on or off no longer asks for your approval in Claude Code, for
+  agents too. `biff enable` and `biff disable` remove the old approval rules for
+  these two commands from the settings file they change. A personal
+  `biff enable` also removes them when the repository is already enabled for
+  everyone.
 - Upgrade the quality-gate dev dependency to `punt-oo-ratchet==0.19.0`. The OO
   baseline is rewritten once, with no source change: `max_params`, the longest
   signature, replaces the average, and `complexity_excess` is counted for each

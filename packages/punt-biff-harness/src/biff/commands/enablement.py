@@ -18,8 +18,8 @@ model), writing five artifacts:
   ``core.hooksPath`` are honored, and they gate on the marker at runtime, so
   deploying them in a not-yet-enabled clone is a safe no-op until the marker
   lands (§2.11).
-- ``.claude/settings.json`` allow rules for biff's MCP tools and commands --
-  the operator's opt-in, repo-level only
+- ``.claude/settings.json`` permission rules for biff's MCP tools and commands
+  -- the operator's opt-in, repo-level only
   (:mod:`biff.claude_code.claude_permissions`).
 - ``.punt-labs/biff/CLAUDE.md`` plus the ``@.punt-labs/biff/CLAUDE.md`` import
   in the repo ``CLAUDE.md`` -- the agent guide.  ``enable`` is the sole path that
@@ -39,6 +39,7 @@ touch them.
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
+from functools import partial
 from typing import TYPE_CHECKING, Self, final
 
 from biff.commands.enablement_plugins import CheckoutPlugins
@@ -46,6 +47,7 @@ from biff.harness.incomplete_restores import IncompleteRestores
 from biff.wire.marker_paths import Scope, enabled_marker_path, scope_dir
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
     from biff.harness.activation_journal import ActivationJournal
@@ -196,7 +198,7 @@ class RepoEnablement:
             replace_workflow=replace_workflow,
         )
         if local and artifacts.holds_file(enabled_marker_path(self._root)):
-            return self._inherit_project(artifacts)
+            return self._journaled(artifacts, partial(self._inherit_project, artifacts))
         if not local and not self._deployments.hooks_dir_resolved(self._root):
             return EnablementChange(
                 ci_workflow_changed=False,
@@ -210,19 +212,26 @@ class RepoEnablement:
         artifacts.guide.validate(refresh=refresh)
         if local:
             self._verify_personal(artifacts, enable=True)
-        return self._activate(
-            artifacts, refresh=refresh, clear=opt_out if clear_opt_out else None
+        return self._journaled(
+            artifacts,
+            partial(
+                self._apply_activation,
+                artifacts,
+                refresh=refresh,
+                clear=opt_out if clear_opt_out else None,
+            ),
         )
 
-    def _activate(
-        self, artifacts: CheckoutArtifactStore, *, refresh: bool, clear: Path | None
+    def _journaled(
+        self,
+        artifacts: CheckoutArtifactStore,
+        step: Callable[[ActivationJournal], EnablementChange],
     ) -> EnablementChange:
+        """Run *step*, restoring what it journaled unless it succeeds."""
         writes = self._deployments.activation_journal()
         try:
             with writes.recording():
-                result = self._apply_activation(
-                    artifacts, writes, refresh=refresh, clear=clear
-                )
+                result = step(writes)
                 if not result.failed:
                     writes.pop_all()
         except BaseException as exc:
@@ -335,22 +344,41 @@ class RepoEnablement:
             )
             raise ValueError(msg)
 
-    def _inherit_project(self, artifacts: CheckoutArtifactStore) -> EnablementChange:
+    def _inherit_project(
+        self, artifacts: CheckoutArtifactStore, writes: ActivationJournal
+    ) -> EnablementChange:
+        """Turn this checkout on under the project's enable, granting nothing.
+
+        The personal settings can still hold retired rules, which would prompt
+        here whatever the project grants, so they are removed.
+        """
+        claude = self._root / ".claude"
+        settings = claude / "settings.local.json"
         disabled = artifacts.disabled
-        if artifacts.present(disabled):
-            self._deployments.verify_personal_targets(self._root, disabled)
-            disabled.unlink()
-        return EnablementChange(
+        is_disabled = artifacts.present(disabled)
+        self._deployments.verify_personal_targets(
+            self._root,
+            settings,
+            claude / ".settings.local.json.punt-import.lock",
+            *((disabled,) if is_disabled else ()),
+        )
+        permissions = writes.apply_locked(self._plugins.retire, settings)
+        result = EnablementChange(
             ci_workflow_changed=False,
             git_hooks_changed=(),
             git_hooks_resolved=True,
+            permissions=permissions,
             closing="biff enabled by the project.",
         )
+        if not result.failed and is_disabled:
+            disabled.unlink()
+        return result
 
     def disable(self, *, opt_out: bool = False) -> EnablementChange:
         """Deactivate this clone: remove the marker, git hooks, and CI workflow.
 
-        Removes exactly what :meth:`enable` added, permission rules included.
+        Removes exactly what :meth:`enable` added, permission rules included, and
+        any retired rule in the same settings file.
         The marker is removed
         first, so the repo reads OFF immediately even if a later step fails, and
         the allow rules are revoked next -- before any step that can raise -- so
