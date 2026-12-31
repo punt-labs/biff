@@ -400,47 +400,61 @@ class SessionTable:
         Raises:
             RefusalError: The session id belongs to another user or relay.
         """
+        async with self.guard(SessionKey.of(hello)):
+            return await self.open_guarded(
+                hello, resolved, relays, restoring=restoring, registration=registration
+            )
+
+    async def open_guarded(
+        self,
+        hello: Hello,
+        resolved: ResolvedSession,
+        relays: RelayPool,
+        *,
+        restoring: bool = False,
+        registration: str | None = None,
+    ) -> Attachment:
+        """Do :meth:`open` for a caller that already holds the guard of the key."""
         key = SessionKey.of(hello)
-        async with self.guard(key):
-            session = self._sessions.get(key)
-            reopened = session is not None
-            if session is None:
-                check_new(hello, resolved.config.user, key, registration)
-                relay = relays.acquire(resolved)  # refuses before anything is kept
-                with self._records.kept_while_opening(
-                    hello, keep=key.role != CLI_ROLE and not restoring
-                ):
-                    try:
-                        session = await self._registrar.register(
-                            hello,
-                            resolved,
-                            relay,
-                            self._records.activity_stamp(hello.session_id),
-                        )
-                    except Exception as exc:
-                        # A closed pool refuses here as relay_closed.
-                        relays.acquire_after(
-                            partial(relays.acquire, resolved), exc, hello.session_id
-                        )
-                        raise
-                    # The relays may have closed while register awaited one: a
-                    # closed pool refuses this as relay_closed too.  A presence
-                    # row it wrote stays on the relay until its liveness lapses.
-                    relays.acquire(resolved)
-                self._sessions[key] = session
-                if self._sink is not None:
-                    session.outbox.seal(partial(self._sink, session))
-            else:
-                self._check_held(session, hello, registration)
-                session.check_same(resolved, named=bool(hello.user))
-                if session.is_dormant:
-                    await session.revive()
-            if hello.client == "cli" and not hello.passive:
-                await session.touch()
-            attachment = session.attach(hello.main_agent_id)
-            if reopened and key.role != CLI_ROLE:
-                self._records.attached(key, session.run)
-            return attachment
+        session = self._sessions.get(key)
+        reopened = session is not None
+        if session is None:
+            check_new(hello, resolved.config.user, key, registration)
+            relay = relays.acquire(resolved)  # refuses before anything is kept
+            with self._records.kept_while_opening(
+                hello, keep=key.role != CLI_ROLE and not restoring
+            ):
+                try:
+                    session = await self._registrar.register(
+                        hello,
+                        resolved,
+                        relay,
+                        self._records.activity_stamp(hello.session_id),
+                    )
+                except Exception as exc:
+                    # A closed pool refuses here as relay_closed.
+                    relays.acquire_after(
+                        partial(relays.acquire, resolved), exc, hello.session_id
+                    )
+                    raise
+                # The relays may have closed while register awaited one: a
+                # closed pool refuses this as relay_closed too.  A presence
+                # row it wrote stays on the relay until its liveness lapses.
+                relays.acquire(resolved)
+            self._sessions[key] = session
+            if self._sink is not None:
+                session.outbox.seal(partial(self._sink, session))
+        else:
+            self._check_held(session, hello, registration)
+            session.check_same(resolved, named=bool(hello.user))
+            if session.is_dormant:
+                await session.revive()
+        if hello.client == "cli" and not hello.passive:
+            await session.touch()
+        attachment = session.attach(hello.main_agent_id)
+        if reopened and key.role != CLI_ROLE:
+            self._records.attached(key, session.run)
+        return attachment
 
     @staticmethod
     def _check_held(session: Session, hello: Hello, registration: str | None) -> None:
@@ -518,6 +532,19 @@ class SessionTable:
     def snapshot(self) -> dict[SessionKey, Session]:
         """Return a copy of every session held, safe to iterate while awaiting."""
         return dict(self._sessions)
+
+    @asynccontextmanager
+    async def restoring(self, key: SessionKey) -> AsyncGenerator[bool]:
+        """Hold *key* while a restart builds its session again.
+
+        Yields ``False`` when the table already holds the key: a client came
+        first, its session is newer than the kept record, and the restore leaves
+        both alone.  Every hello and end for the key waits here until the restore
+        of it is over, so none can be refused for want of a session the restore
+        is about to bring back, and none is undone by it.
+        """
+        async with self.guard(key):
+            yield key not in self._sessions
 
     @asynccontextmanager
     async def guard(self, key: SessionKey) -> AsyncGenerator[None]:

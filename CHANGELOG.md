@@ -19,8 +19,10 @@
 - biffd answers `/health` before it restores the sessions it kept. It used to
   open each kept session one by one before it listened, so a machine with many
   kept sessions outlasted the installer's 30 second health wait and
-  `biff install` failed. The restore now runs in the background and a hello
-  that arrives during it still wins over the kept record.
+  `biff install` failed. The restore now runs in the background. A restore holds
+  the session it is opening, so a hello, an end or a prompt hook for that session
+  waits for it and then finds it; none is refused or undone. The first refile of
+  mail the last stop could not file also follows the listener.
 
 ## [1.34.0] - 2026-12-30
 

@@ -195,19 +195,20 @@ class BiffDaemon:
 
     async def start(self, extensions: Extensions | None = None) -> None:
         """Create the token, bind the loopback listener and record its port."""
-        await self._spill.resume(self._core)  # mail the last stop could not file
-        self._spill_task = spawn_supervised(
-            self._spill.keep_filing(self._core), "spill retry"
-        )
         try:
             await self._listen(extensions)
         except BaseException:
             # A start that fails leaves nothing running: stop() is not called.
             await self._restore.stop()
-            refiling, self._spill_task = self._spill_task, None
-            refiling.cancel()
-            await asyncio.gather(refiling, return_exceptions=True)
             raise
+        # Filing mail the last stop could not file waits on relays, so it follows
+        # the listener: the installer's /health wait never depends on it.
+        self._spill_task = spawn_supervised(self._refile_spill(), "spill retry")
+
+    async def _refile_spill(self) -> None:
+        """File the spill back, then keep trying for as long as the daemon runs."""
+        await self._spill.resume(self._core)
+        await self._spill.keep_filing(self._core)
 
     async def _listen(self, extensions: Extensions | None) -> None:
         """Bind the listener and record its port, then restore the kept sessions.

@@ -6,16 +6,20 @@ import asyncio
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+import pytest
+
 from biff.client.connection import DaemonClient
 from biff.client.identity import ClientIdentity
+from biff.daemon.stores.harness_records import HarnessRecords
 from biff.daemon.stores.server import BiffDaemon
 from biff.wire.supervision.health import HealthProbe
 from tests.test_daemon.claude_seats import until
 from tests.test_daemon.conftest import FakeResolver
 
 if TYPE_CHECKING:
+    from biff.daemon.operations.harness_record_port import KeptSession
     from biff.daemon.operations.relays import ResolvedSession
-    from biff.wire.frame_client import Hello
+    from biff.wire.frame_client import ClientType, Hello
     from tests.test_daemon.conftest import Harness
 
 START_DEADLINE = 3.0
@@ -54,7 +58,9 @@ async def _keep(harness: Harness, session_id: str, cwd: str) -> None:
     await client.close()
 
 
-async def _start(harness: Harness, resolver: GatedResolver) -> BiffDaemon:
+async def _start(
+    harness: Harness, resolver: GatedResolver | FirstGatedResolver
+) -> BiffDaemon:
     daemon = BiffDaemon(
         run_dir=harness.run_dir,
         port=0,
@@ -118,3 +124,182 @@ async def test_stop_cancels_a_restore_that_is_still_running(
         await restarted.stop()
 
     assert _restore_tasks() == []
+
+
+class FirstGatedResolver:
+    """Holds only the first resolve of the repository named *slow*, as a restore's."""
+
+    def __init__(self, base: Path, slow: str) -> None:
+        self._inner = FakeResolver(base)
+        self._slow = slow
+        self.gate = asyncio.Event()
+        self.reached = asyncio.Event()
+        self._held = False
+
+    async def resolve(self, hello: Hello) -> ResolvedSession:
+        if Path(hello.cwd).name == self._slow and not self._held:
+            self._held = True
+            self.reached.set()
+            await self.gate.wait()
+        return await self._inner.resolve(hello)
+
+
+async def _kept_then_restarting(
+    harness: Harness, run: str = "a1"
+) -> tuple[BiffDaemon, FirstGatedResolver]:
+    """Keep s-slow, restart the daemon, and hold its restore at the first resolve."""
+    client = await DaemonClient.connect(
+        run_dir=harness.run_dir,
+        port=harness.daemon.port,
+        identity=ClientIdentity(
+            client="mcp",
+            session_id="s-slow",
+            main_agent_id=run,
+            cwd="/work/slow",
+            user="kai",
+        ),
+    )
+    await client.close()
+    await until(lambda: all(x.attached == 0 for x in harness.daemon.status().sessions))
+    await harness.daemon.stop()
+    resolver = FirstGatedResolver(harness.relays_dir, slow="slow")
+    restarted = await _start(harness, resolver)
+    await asyncio.wait_for(resolver.reached.wait(), START_DEADLINE)
+    return restarted, resolver
+
+
+async def _hello(
+    harness: Harness, daemon: BiffDaemon, run: str, *, client: ClientType = "mcp"
+) -> DaemonClient:
+    return await DaemonClient.connect(
+        run_dir=harness.run_dir,
+        port=daemon.port,
+        identity=ClientIdentity(
+            client=client,
+            session_id="s-slow",
+            main_agent_id=run,
+            cwd="/work/slow",
+            user="kai",
+        ),
+    )
+
+
+async def test_a_hello_with_a_new_run_during_the_restore_keeps_its_connection(
+    harness: Harness,
+) -> None:
+    restarted, resolver = await _kept_then_restarting(harness)
+    try:
+        arriving = asyncio.create_task(_hello(harness, restarted, "a2"))
+        await asyncio.sleep(0.2)  # the hello is at the daemon, behind the restore
+        resolver.gate.set()
+        live = await asyncio.wait_for(arriving, START_DEADLINE)
+        harness.clients.append(live)
+        await restarted.restored()
+
+        reply = await live.request("status")  # a refused connection raises here
+        (held,) = restarted.status().sessions
+        assert (reply is not None, held.run, held.attached) == (True, "a2", 1)
+    finally:
+        resolver.gate.set()
+        await restarted.stop()
+
+
+async def test_a_hello_with_the_same_run_during_the_restore_stays_attached(
+    harness: Harness,
+) -> None:
+    restarted, resolver = await _kept_then_restarting(harness)
+    try:
+        arriving = asyncio.create_task(_hello(harness, restarted, "a1"))
+        await asyncio.sleep(0.2)
+        resolver.gate.set()
+        live = await asyncio.wait_for(arriving, START_DEADLINE)
+        harness.clients.append(live)
+        await restarted.restored()
+
+        (held,) = restarted.status().sessions
+        assert (held.run, held.attached) == ("a1", 1)  # not rested by the restore
+    finally:
+        resolver.gate.set()
+        await restarted.stop()
+
+
+async def test_an_end_during_the_restore_ends_the_session_it_restores(
+    harness: Harness,
+) -> None:
+    restarted, resolver = await _kept_then_restarting(harness)
+    try:
+        ending = asyncio.create_task(_hello_ending(harness, restarted))
+        await asyncio.sleep(0.2)
+        resolver.gate.set()
+        ender = await asyncio.wait_for(ending, START_DEADLINE)
+        harness.clients.append(ender)
+        await ender.request("end")
+        await restarted.restored()
+
+        assert restarted.status().sessions == ()
+    finally:
+        resolver.gate.set()
+        await restarted.stop()
+
+
+async def _hello_ending(harness: Harness, daemon: BiffDaemon) -> DaemonClient:
+    return await DaemonClient.connect(
+        run_dir=harness.run_dir,
+        port=daemon.port,
+        identity=ClientIdentity(
+            client="mcp",
+            session_id="s-slow",
+            main_agent_id="a1",
+            cwd="/work/slow",
+            user="kai",
+            ends=True,
+        ),
+    )
+
+
+async def _hello_current_run(harness: Harness, daemon: BiffDaemon) -> DaemonClient:
+    return await DaemonClient.connect(
+        run_dir=harness.run_dir,
+        port=daemon.port,
+        identity=ClientIdentity(
+            client="hook",
+            session_id="s-slow",
+            main_agent_id="a1",
+            cwd="/work/slow",
+            user="kai",
+            current_run_only=True,
+        ),
+    )
+
+
+async def test_a_prompt_hello_during_the_restore_finds_its_session(
+    harness: Harness,
+) -> None:
+    restarted, resolver = await _kept_then_restarting(harness)
+    try:
+        arriving = asyncio.create_task(_hello_current_run(harness, restarted))
+        await asyncio.sleep(0.2)
+        resolver.gate.set()
+        prompt = await asyncio.wait_for(arriving, START_DEADLINE)
+        harness.clients.append(prompt)
+        await restarted.restored()
+
+        assert [x.session_id for x in restarted.status().sessions] == ["s-slow"]
+    finally:
+        resolver.gate.set()
+        await restarted.stop()
+
+
+async def test_an_unreadable_record_store_fails_the_start(
+    harness: Harness, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await harness.daemon.stop()
+
+    def unreadable(_self: HarnessRecords) -> tuple[KeptSession, ...]:
+        msg = "the record store is unreadable"
+        raise OSError(msg)
+
+    monkeypatch.setattr(HarnessRecords, "load", unreadable)
+
+    with pytest.raises(OSError, match="unreadable"):
+        await _start(harness, GatedResolver(harness.relays_dir, slow="slow"))

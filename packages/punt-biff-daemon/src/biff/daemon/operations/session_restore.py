@@ -65,12 +65,15 @@ class SessionRestore:
     def begin(self) -> None:
         """Restore the kept sessions in the background, so the caller need not wait.
 
-        The listener can already be answering: a hello that arrives first wins
-        over the kept record of its session, and :meth:`stop` ends the restore.
+        The listener can already be answering.  A session is restored with its key
+        held, so a hello or an end for it waits for that one session and then finds
+        it; one that arrives before its restore starts wins over the kept record.
+        :meth:`stop` ends the restore.
         """
-        self._pass = spawn_supervised(self._run(), "session restore pass")
+        kept = self._records.load()  # an unreadable store fails the start, loudly
+        self._pass = spawn_supervised(self._run(kept), "session restore pass")
 
-    async def _run(self) -> None:
+    async def _run(self, kept: tuple[KeptSession, ...]) -> None:
         """Restore every kept session, then keep trying those that failed.
 
         A record that cannot be restored never stops the start: it is counted, and
@@ -78,7 +81,6 @@ class SessionRestore:
         until :attr:`MAX_FAILED_STARTS` starts in a row have failed.  A record
         whose repository is gone is dropped at once.
         """
-        kept = self._records.load()
         failed = [k for k in kept if not await self._restore(k)]
         logger.info(
             "restored %d of %d kept sessions, %d failed",
@@ -100,12 +102,17 @@ class SessionRestore:
 
     async def stop(self) -> None:
         """Stop restoring, and trying again, the sessions that have not come back."""
-        # The pass goes first: it is what spawns the retry.
-        for task in (self._pass, self._retry):
-            if task is not None:
-                task.cancel()
-                await asyncio.gather(task, return_exceptions=True)
+        # The pass goes first: it is what spawns the retry, so the retry is read
+        # only after the pass has ended.
+        await self._cancel(self._pass)
+        await self._cancel(self._retry)
         self._pass = self._retry = None
+
+    @staticmethod
+    async def _cancel(task: asyncio.Task[None] | None) -> None:
+        if task is not None:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
 
     async def _retry_later(self, failed: list[KeptSession]) -> None:
         for delay in self.RETRY_DELAYS:
@@ -122,9 +129,13 @@ class SessionRestore:
 
     async def _restore(self, kept: KeptSession) -> bool:
         """Open the session dormant; ``False``: try again, ``True``: done or dropped."""
+        key = SessionKey.of(kept.hello)
+        async with self._core.sessions.restoring(key) as free:
+            return await self._restore_free(kept) if free else True
+
+    async def _restore_free(self, kept: KeptSession) -> bool:
+        """Restore a session the table does not hold, with its key held."""
         hello = kept.hello
-        if SessionKey.of(hello) in self._core.sessions.snapshot():
-            return True  # a hello came first: its record is newer than this one
         if kept.relay_seed != self._core.relay_seed.identity():
             return self._keep_dormant(
                 kept,
@@ -213,7 +224,9 @@ class SessionRestore:
         relay = core.pool.acquire(resolved)
         if await relay.get_session(routing.session_key(resolved.config.user)) is None:
             return None
-        return await core.sessions.open(hello, resolved, core.pool, restoring=True)
+        return await core.sessions.open_guarded(
+            hello, resolved, core.pool, restoring=True
+        )
 
     def _count_failure(self, kept: KeptSession) -> bool:
         """Count a failed start; drop the record, and say so, once too many failed."""

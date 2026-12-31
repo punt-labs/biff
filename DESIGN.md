@@ -10107,9 +10107,12 @@ code retries at 5, 15 and 45 s while it runs and at the next start).
 (`dRepoGone`, at once), the relay lists no row (`dRowGone`: the session ended
 and its record outlived the end, or the row aged out while down), or five
 starts in a row failed (`dFailedStarts`; the model bounds the count at 2).
-`HelloFirst` is a hello that arrives while a failed restore is being retried, and wins:
-`BiffDaemon.start` restores every record before it serves, so no hello can come first
-at the first attempt. `RestoreFail` does not depend on the row: the relay lookup
+`HelloFirst` is a hello that arrives before a record's restore starts, or while a failed
+restore is waiting for its retry, and wins. `BiffDaemon.start` binds the listener
+before it restores, so a hello can come first at the first attempt; the restore of one
+record holds that session's table key, so a hello that arrives during it waits and then
+attaches to the restored session, and `RestoreRecord` never replaces or rests a session
+the table already holds. `RestoreFail` does not depend on the row: the relay lookup
 itself can fail. The tty name ages out independently of the record, so under a
 stopped record it may already be gone. A restored session keeps its row's tty name and claims
 none (`PresenceRow.ensure` claims only for a missing row, and a missing row is a
