@@ -2,3 +2,4 @@ agent: claude
 team: engineering
 checks: biff
 resolution: repo-only
+tracker: "Linear: team Punt Labs (PL), label repo:biff"
