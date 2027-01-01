@@ -599,14 +599,16 @@ outcomes: done, failed, or no service manager.
   answered `/health` only after the last one was open and could outlast the
   wait. biffd now binds the listener, writes the port file and answers
   `/health` first, then restores the kept sessions as a supervised background
-  task that `stop` cancels. The first refile of mail the last stop could not file
-  runs after the listener too. Each kept session is restored while its table key
-  is held, the same key every hello and end takes: a client for that session waits
-  for its restore, bounded by the attach timeout, then finds the session. A hello
-  for a session whose restore has not started wins over the kept record. Without
+  task that `stop` cancels, up to 8 at a time. The first refile of mail the last
+  stop could not file runs after the listener too. The records are loaded, and the
+  table key of every kept session is taken, before the listener binds. A restore
+  runs while its key is held, the same key every hello, end and prompt hook takes:
+  a client for that session waits for its restore, bounded by the attach timeout,
+  then finds the session, whether its restore is running or still queued. Without
   the hold a live client was evicted by the restore of an older run, its record
   was deleted or rested under it, and an end was refused before the restore
-  brought the session back. A session that fails to restore keeps its retry
+  brought the session back. A session that fails to restore, for any reason, does
+  not stop the others; it keeps its retry
   delays and its drop after repeated failed starts, and an unreadable record
   store still fails the start. The time to `/health` depends on import time and
   CPU contention, which is what the wait was sized for.

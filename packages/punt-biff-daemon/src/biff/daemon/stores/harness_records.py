@@ -195,11 +195,16 @@ class HarnessRecords:
         UnreadFiles(session_id).remove()
 
     def load(self) -> tuple[KeptSession, ...]:
-        """Return every kept session; an unreadable record is skipped and logged."""
+        """Return every kept session; an unreadable record is skipped and logged.
+
+        Raises:
+            OSError: The directory that holds the records cannot be listed.
+        """
         if not self._root.is_dir():
             return ()
         kept: list[KeptSession] = []
-        for path in sorted(self._root.glob(f"*{_SUFFIX}")):
+        # iterdir raises on an unreadable directory; glob would list nothing.
+        for path in sorted(p for p in self._root.iterdir() if p.name.endswith(_SUFFIX)):
             try:
                 kept.append(self._parse(path))
             except (OSError, ValueError, ValidationError):

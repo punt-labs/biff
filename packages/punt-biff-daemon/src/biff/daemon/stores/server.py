@@ -199,7 +199,7 @@ class BiffDaemon:
             await self._listen(extensions)
         except BaseException:
             # A start that fails leaves nothing running: stop() is not called.
-            await self._restore.stop()
+            await self._abort_listen()
             raise
         # Filing mail the last stop could not file waits on relays, so it follows
         # the listener: the installer's /health wait never depends on it.
@@ -210,12 +210,22 @@ class BiffDaemon:
         await self._spill.resume(self._core)
         await self._spill.keep_filing(self._core)
 
+    async def _abort_listen(self) -> None:
+        """Undo a failed start: stop the restore, close the listener, drop the port."""
+        await self._restore.stop()
+        server, self._server = self._server, None
+        if server is not None:
+            server.close()
+            await self._wait_closed(server)
+        self._run_dir.remove_port(owned_by=self._port)
+
     async def _listen(self, extensions: Extensions | None) -> None:
         """Bind the listener and record its port, then restore the kept sessions.
 
-        Restoring opens each kept session in turn and can take longer than the
-        installer waits for ``/health``, so the listener answers first.
+        Restoring opens every kept session, several at a time, and can take longer
+        than the installer waits for ``/health``, so the listener answers first.
         """
+        await self._restore.claim()
         listener = Listener(self._core, self._run_dir.ensure_token(), extensions)
         self._seed_note = self._wiring.note_seed(self._run_dir.path / "relay-seed")
         if self._seed_note:
