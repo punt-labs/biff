@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import json
 import os
 import signal
 import subprocess
 import sys
+from importlib.metadata import version as pkg_version
 from pathlib import Path
 
 import pytest
@@ -15,7 +17,7 @@ from biff.__main__ import app
 from biff.cli import proxy_install
 from biff.cli.admin import AdminCommands
 from biff.wire.process_run import ProcessRun
-from tests.test_harness_install import stub_current_claude
+from tests.test_harness_install import URL, stub_current_claude
 
 HEADER = b"# Managed by biff proxy-profile\n"
 OLD = HEADER + b"# previous installation\n"
@@ -28,6 +30,26 @@ CLAUDE = (
     '#!/bin/sh\ncase "$1" in\n--version) echo "2.1.353 (Claude Code)";;\n'
     'plugin) echo "[]";;\nesac\n'
 )
+
+
+def installed_claude() -> str:
+    """A claude whose plugin inventory already holds the current Biff plugin."""
+    market = json.dumps([{"name": "punt-labs", "url": URL}])
+    row = json.dumps(
+        [
+            {
+                "id": "biff@punt-labs",
+                "scope": "user",
+                "version": pkg_version("punt-biff-claude-code"),
+                "enabled": True,
+            }
+        ]
+    )
+    return (
+        '#!/bin/sh\ncase "$1" in\n--version) echo "2.1.353 (Claude Code)";;\n'
+        f"plugin) case \"$2\" in marketplace) echo '{market}';; "
+        f"list) echo '{row}';; esac;;\nesac\n"
+    )
 
 
 def install(home: Path, *args: str) -> subprocess.CompletedProcess[str]:
@@ -84,11 +106,24 @@ def test_a_killed_install_leaves_its_profile_and_a_rerun_completes(
     published = profile.read_bytes()
     assert published.startswith(HEADER)
     assert not (tmp_path / SAVED).exists()
-    proxy_stub(tmp_path, 'test "$5" = --check-config || exit 2\n')
+    script(tmp_path / "claude", installed_claude())
+    registry = tmp_path / ".claude/plugins/installed_plugins.json"
+    registry.parent.mkdir(parents=True)
+    current = pkg_version("punt-biff-claude-code")
+    registry.write_text(
+        json.dumps({"plugins": {"biff@punt-labs": [{"version": current}]}})
+    )
+    proxy_stub(
+        tmp_path,
+        'case "$5" in\n--check-config) exit 0;;\n'
+        '--hook) printf \'{"hookSpecificOutput":{"updatedInput":{"_caller":'
+        '{"session_id":"%s","agent_id":"%s"}}}}\' '
+        '"$CLAUDE_CODE_SESSION_ID" "$CLAUDE_PID";;\n*) exit 2;;\nesac\n',
+    )
     rerun = install(tmp_path, "--plugins", "claude")
-    assert rerun.returncode == 0, rerun.stderr
+    assert rerun.returncode == 0, rerun.stdout + rerun.stderr
     assert profile.read_bytes() == published
-    assert (tmp_path / SAVED).read_bytes() == b"none"
+    assert (tmp_path / SAVED).read_bytes() == b"devin,pi,opencode"
 
 
 def test_a_repeat_install_changes_no_file(
