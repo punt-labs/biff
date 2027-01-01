@@ -13,9 +13,7 @@
   step keeps the unit or plist. An `mcp-proxy` install or upgrade whose PATH
   check fails keeps the new binary and says so.
 - Upgrade to `punt-observe==0.2.0`. `biff.log` now records one line naming
-  the role and process ID each time a biff process sets up logging. Logging is
-  refused when a symlink below your home directory leads to the log file, such as
-  a symlinked `~/.punt-labs`.
+  the role and process ID each time a biff process sets up logging.
 - Turning biff on or off no longer asks for your approval in Claude Code, for
   agents too. `biff enable` and `biff disable` remove the old approval rules for
   these two commands from the settings file they change. A personal
