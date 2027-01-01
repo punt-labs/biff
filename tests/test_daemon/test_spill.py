@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING, ClassVar
 import pytest
 
 from biff.daemon.domain.outbox import Outbox
+from biff.daemon.domain.session_key import SessionKey
 from biff.daemon.operations.handback import Handback
 from biff.daemon.operations.relay_identity import RelayIdentity
 from biff.daemon.operations.spill import Spill
@@ -1523,3 +1524,28 @@ def test_a_status_call_does_not_set_a_corrupt_shelf_aside(tmp_path: Path) -> Non
     ).undeliverable()
 
     assert (shelf.exists(), list(tmp_path.glob("spill.unreadable-*"))) == (True, [])
+
+
+async def test_spill_replay_of_a_harness_session_waits_for_its_end_to_finish(
+    harness: Harness, tmp_path: Path
+) -> None:
+    await _session(harness)
+    core = harness.daemon._core  # pyright: ignore[reportPrivateUsage]
+    agent = Spilled(
+        session_id="s-ending",
+        agent=True,
+        cwd="/work/repo",
+        user="kai",
+        session_key="kai:no-row-for-this",  # the relay lists no such session
+        held=(Held(message=_message_to("kai:ghost", "late")),),
+    )
+    _seed(tmp_path, agent)
+    spill = _spill(tmp_path)
+
+    async with core.sessions.guard(SessionKey.for_agent("s-ending")):  # an end holds it
+        replay = asyncio.create_task(spill.refile(core))
+        await asyncio.sleep(0.3)
+        waited = not replay.done()
+    await asyncio.wait_for(replay, 5.0)
+
+    assert (waited, await _mailbox(harness)) == (True, ["late"])

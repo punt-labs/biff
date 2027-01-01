@@ -5,10 +5,12 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
+from contextlib import nullcontext
 from datetime import timedelta
 from typing import TYPE_CHECKING, ClassVar, Protocol, Self, cast, final
 
 from biff.daemon.domain.relay_errors import RELAY_ERRORS
+from biff.daemon.domain.session_key import SessionKey
 from biff.daemon.operations.mail_transfer import MailTransfer
 from biff.daemon.operations.relay_identity import NO_IDENTITY, RelayIdentity
 from biff.daemon.operations.spill_entry import Held, Spilled, SpillKey, Tries
@@ -17,6 +19,7 @@ from biff.wire.relay_seed import RelayConflictError
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
+    from contextlib import AbstractAsyncContextManager
     from pathlib import Path
 
     from biff.daemon.domain.relay_port import Relay
@@ -450,7 +453,16 @@ class Spill:
                         why,
                     )
                 else:
-                    await self._deliver(core.pool.acquire(resolved), item, tries)
+                    # A harness session's end drains its inbox and deletes its row
+                    # under this key: replay either finishes before that drain or
+                    # finds the row gone and forwards to the owner.
+                    held: AbstractAsyncContextManager[None] = (
+                        core.sessions.guard(SessionKey.for_agent(item.session_id))
+                        if item.agent
+                        else nullcontext()
+                    )
+                    async with held:
+                        await self._deliver(core.pool.acquire(resolved), item, tries)
         except RelayConflictError as exc:
             logger.warning(
                 "the spilled mail of %s stays unfiled: %s", item.session_id, exc
