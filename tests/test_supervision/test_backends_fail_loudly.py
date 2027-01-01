@@ -31,7 +31,6 @@ from biff.wire.supervision.runner import Supervisor
 from biff.wire.supervision.systemd import SystemdBackend
 from tests._unused import unused
 from tests.test_supervision.fake_backend import (
-    FailingUninstall,
     FakeBackend,
     port_probe,
 )
@@ -116,23 +115,23 @@ class TestSystemdUninstall:
 class TestSystemdInstall:
     @pytest.mark.parametrize("step", ["daemon-reload", "enable", "restart"])
     @pytest.mark.usefixtures("home")
-    def test_a_failed_step_removes_the_unit_and_says_why(
+    def test_a_failed_step_keeps_the_unit_and_says_why(
         self, script: ScriptedSupervisor, step: str
     ) -> None:
         script.answer("systemctl", "--user", step, rc=1, err="step went wrong")
         backend = SystemdBackend(BIFFD_SPEC)
         with pytest.raises(ServiceActionFailedError, match="step went wrong"):
             backend.install()
-        assert not backend.config_path().exists()
+        assert backend.config_path().exists()
 
     @pytest.mark.usefixtures("home")
-    def test_a_failed_enable_is_undone_with_disable(
+    def test_a_failed_step_runs_no_undo_command(
         self, script: ScriptedSupervisor
     ) -> None:
         script.answer("systemctl", "--user", "restart", rc=1, err="nope")
         with pytest.raises(ServiceActionFailedError):
             SystemdBackend(BIFFD_SPEC).install()
-        assert script.ran("systemctl", "--user", "disable", "--now", UNIT)
+        assert not script.ran("systemctl", "--user", "disable", "--now", UNIT)
 
     @pytest.mark.parametrize("verb", ["start", "stop", "restart"])
     @pytest.mark.usefixtures("home")
@@ -416,7 +415,7 @@ class TestLaunchd:
             LaunchdBackend(BIFFD_SPEC).uninstall()
         assert plist.exists()
 
-    def test_a_failed_bootstrap_removes_the_new_plist_and_says_why(
+    def test_a_failed_bootstrap_keeps_the_new_plist_and_says_why(
         self, script: ScriptedSupervisor, plist: Path
     ) -> None:
         script.answer("launchctl", "print", rc=113)
@@ -424,7 +423,7 @@ class TestLaunchd:
         backend = LaunchdBackend(BIFFD_SPEC)
         with pytest.raises(ServiceActionFailedError, match="Input/output error"):
             backend.install()
-        assert not plist.exists()
+        assert plist.read_bytes() == backend.plist_bytes()
 
     @pytest.mark.usefixtures("plist")
     def test_restart_stops_gracefully_waits_then_bootstraps(
@@ -488,7 +487,7 @@ class TestManagerInstallProof:
     ) -> None:
         backend = FakeBackend(tmp_path / "biffd.service")
         manager = ServiceManager(BIFFD_SPEC, backend, port_probe("free", answers=False))
-        with pytest.raises(ServiceActionFailedError, match="does not answer"):
+        with pytest.raises(ServiceActionFailedError, match="still waiting for biffd"):
             manager.install()
 
     @pytest.mark.usefixtures("home")
@@ -502,24 +501,17 @@ class TestManagerInstallProof:
             manager.install()
 
     @pytest.mark.usefixtures("home")
-    def test_a_failed_health_check_removes_the_registration(
-        self, tmp_path: Path
-    ) -> None:
+    def test_a_failed_health_check_removes_nothing(self, tmp_path: Path) -> None:
         backend = FakeBackend(tmp_path / "biffd.service")
         manager = ServiceManager(BIFFD_SPEC, backend, port_probe("free", answers=False))
-        with pytest.raises(ServiceActionFailedError, match="It was removed"):
+        port = BIFFD_SPEC.health_port
+        with pytest.raises(
+            ServiceActionFailedError,
+            match=rf"still waiting for biffd to answer /health on port {port} "
+            r"\(giving up after 30 seconds\)",
+        ):
             manager.install()
-        assert (backend.calls, backend.config_path().exists()) == (
-            ["install", "uninstall"],
-            False,
-        )
-
-    @pytest.mark.usefixtures("home")
-    def test_a_removal_that_fails_too_is_reported(self, tmp_path: Path) -> None:
-        backend = FailingUninstall(tmp_path / "biffd.service")
-        manager = ServiceManager(BIFFD_SPEC, backend, port_probe("free", answers=False))
-        with pytest.raises(ServiceActionFailedError, match="Removing it failed too"):
-            manager.install()
+        assert (backend.calls, backend.config_path().exists()) == (["install"], True)
 
     @pytest.mark.usefixtures("home")
     def test_an_unresponsive_port_does_not_block_install(self, tmp_path: Path) -> None:

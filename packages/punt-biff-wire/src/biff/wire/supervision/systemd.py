@@ -5,7 +5,6 @@ from __future__ import annotations
 import os
 import subprocess
 import textwrap
-from contextlib import suppress
 from pathlib import Path
 from typing import TYPE_CHECKING, Self, final
 
@@ -93,8 +92,8 @@ class SystemdBackend:
     def install(self) -> bool:
         """Write the unit, reload systemd, then enable and restart the service.
 
-        A step that fails leaves nothing behind: the unit is disabled and removed,
-        so a later check never finds half an install.
+        A step that fails stops the install and reverses nothing: the unit and
+        every step that completed stay, and a rerun repairs it.
 
         Returns:
             False: installing always restarts, so it is never a no-op.
@@ -105,18 +104,14 @@ class SystemdBackend:
         """
         self._unit_path.parent.mkdir(parents=True, exist_ok=True)
         self._write_atomically(self.unit_text())
-        try:
-            self._require("install", "daemon-reload")
-            self._require("install", "enable", "--now", self._unit)
-            self._require(
-                "install",
-                "restart",
-                self._unit,
-                timeout=Supervisor.STOP_TIMEOUT_SECONDS,
-            )
-        except (ServiceActionFailedError, OSError, subprocess.TimeoutExpired):
-            self._roll_back()
-            raise
+        self._require("install", "daemon-reload")
+        self._require("install", "enable", "--now", self._unit)
+        self._require(
+            "install",
+            "restart",
+            self._unit,
+            timeout=Supervisor.STOP_TIMEOUT_SECONDS,
+        )
         return False
 
     def uninstall(self) -> None:
@@ -237,21 +232,6 @@ class SystemdBackend:
         Supervisor.require(
             self._spec, action, "systemctl", "--user", *args, timeout=timeout
         )
-
-    def _roll_back(self) -> None:
-        """Undo a partial install; each step is best effort and the unit always goes."""
-        with suppress(OSError, subprocess.TimeoutExpired):
-            Supervisor.run(
-                "systemctl",
-                "--user",
-                "disable",
-                "--now",
-                self._unit,
-                timeout=Supervisor.STOP_TIMEOUT_SECONDS,
-            )
-        self._unit_path.unlink(missing_ok=True)
-        with suppress(OSError, subprocess.TimeoutExpired):
-            Supervisor.run("systemctl", "--user", "daemon-reload")
 
     def _write_atomically(self, text: str) -> None:
         """Replace the unit file whole, so systemd never reads half of it."""

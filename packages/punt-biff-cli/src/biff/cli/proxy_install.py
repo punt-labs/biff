@@ -8,7 +8,6 @@ import platform
 import re
 import shutil
 import stat
-import subprocess
 from collections.abc import Generator
 from contextlib import contextmanager
 from hashlib import file_digest
@@ -174,18 +173,13 @@ class ProxyInstaller:
     @classmethod
     def _publish(cls, staged: Path, target: Path) -> None:
         target.hardlink_to(staged)
-        try:
-            cls.check_path(target)
-        except (OSError, ValueError, subprocess.TimeoutExpired):
-            if os.path.samestat(target.lstat(), staged.stat()):
-                target.unlink()
-            raise
+        cls.check_path(target)
 
     @staticmethod
     def check_path(target: Path) -> None:
         """Re-probe through PATH after publishing a local executable."""
         if shutil.which("mcp-proxy") != str(target):
-            msg = f"PATH does not select {target}; rolled back installation"
+            msg = f"PATH does not select {target}; fix PATH and rerun the install"
             raise ValueError(msg)
         ProxyInstaller.require_proxy()
 

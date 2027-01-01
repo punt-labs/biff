@@ -830,18 +830,13 @@ class TestRetiredAskRules:
             _enablement(tmp_path, Scope.LOCAL).enable()
         assert personal.read_bytes() == before
 
-    @pytest.mark.parametrize("edit", [False, True])
-    def test_failed_enable_restores_them(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, edit: bool
+    def test_failed_enable_keeps_the_completed_grant(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         _make_repo(tmp_path)
         shared = _seed_old_rules(tmp_path, _SHARED)
 
         def boom(*_args: object) -> bool:
-            if edit:  # an edit since the grant forces the rule-by-rule restore
-                data = json.loads(shared.read_text())
-                data["user"] = "edit"
-                shared.write_text(json.dumps(data))
             msg = "boom"
             raise RuntimeError(msg)
 
@@ -850,5 +845,9 @@ class TestRetiredAskRules:
         )
         with pytest.raises(RuntimeError, match="boom"):
             _enablement(tmp_path, Scope.PROJECT).enable()
-        assert _asks_in(shared) == {_UNRELATED, *_RETIRED}
-        assert "Bash(biff:*)" not in shared.read_text()
+        asks = _asks_in(shared)
+        assert (
+            _UNRELATED in asks,
+            asks.isdisjoint(_RETIRED),
+            "Bash(biff:*)" in shared.read_text(),
+        ) == (True, True, True)

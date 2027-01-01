@@ -159,7 +159,7 @@ def test_keep_conflicting_target(release: Path) -> None:
     assert release.is_symlink()
 
 
-def test_rollback_after_publication(
+def test_failed_check_after_publication_keeps_the_binary(
     release: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     binary = (
@@ -172,7 +172,7 @@ def test_rollback_after_publication(
     )
     with pytest.raises(typer.Exit):
         MachineScope.ensure_proxy()
-    assert not list(release.parent.iterdir())
+    assert release.read_bytes() == binary
 
 
 def test_concurrent_install_wins(
@@ -228,8 +228,8 @@ def test_upgrade_local_even_with_brew(old: Path, tmp_path: Path) -> None:
     assert MachineScope.proxy_check(Host("claude")) == ""
 
 
-@pytest.mark.parametrize("failure", ["digest", "probe", "path"])
-def test_upgrade_rollback(
+@pytest.mark.parametrize("failure", ["digest", "probe"])
+def test_upgrade_refused_before_publication_changes_nothing(
     old: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: str
 ) -> None:
     profile = tmp_path / ".punt-labs/mcp-proxy/biff.toml"
@@ -237,8 +237,6 @@ def test_upgrade_rollback(
     profile.write_text("user settings")
     before = old.stat()
     binary = b"#!/bin/sh\necho mcp-proxy 0.6.0\n"
-    if failure == "path":
-        binary = _BINARY + b'[ "$0" != "$HOME/.local/bin/mcp-proxy" ]\n'
     (tmp_path / "asset").write_bytes(binary)
     if failure != "digest":
         monkeypatch.setitem(
@@ -251,6 +249,22 @@ def test_upgrade_rollback(
     assert "0.6.0" in old.read_text()
     assert list(old.parent.iterdir()) == [old]
     assert profile.read_text() == "user settings"
+
+
+def test_upgrade_failing_its_path_check_keeps_the_new_binary(
+    old: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    before = old.stat()
+    binary = _BINARY + b'[ "$0" != "$HOME/.local/bin/mcp-proxy" ]\n'
+    (tmp_path / "asset").write_bytes(binary)
+    monkeypatch.setitem(
+        proxy_install._LINUX_SHA256, "amd64", sha256(binary).hexdigest()
+    )
+    with pytest.raises(RuntimeError, match="cannot upgrade mcp-proxy"):
+        ProxyUpgrade.prepare(dry_run=False)
+    assert old.stat().st_ino != before.st_ino
+    assert old.read_bytes() == binary
+    assert list(old.parent.iterdir()) == [old]
 
 
 @pytest.mark.parametrize(

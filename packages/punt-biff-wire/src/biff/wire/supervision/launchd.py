@@ -141,8 +141,8 @@ class LaunchdBackend:
     def install(self) -> bool:
         """Write the plist and load it; the load starts the service.
 
-        A failure leaves no plist behind, so a later check never finds half an
-        install.
+        A failure stops the install and reverses nothing: the plist stays, and a
+        rerun repairs it.
 
         Returns:
             True when the installed plist already matched and the service runs.
@@ -161,12 +161,8 @@ class LaunchdBackend:
         temp = self._plist_path.with_name(f"{self._plist_path.name}.{os.getpid()}.tmp")
         temp.write_bytes(content)
         temp.replace(self._plist_path)
-        try:
-            self._unload(self._spec, self._target)
-            self._require("install", "bootstrap", self._domain(), str(self._plist_path))
-        except (ServiceActionFailedError, OSError, subprocess.TimeoutExpired):
-            self._plist_path.unlink(missing_ok=True)
-            raise
+        self._unload(self._spec, self._target)
+        self._require("install", "bootstrap", self._domain(), str(self._plist_path))
         return False
 
     def uninstall(self) -> None:
