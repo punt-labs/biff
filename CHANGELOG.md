@@ -4,6 +4,14 @@
 
 ### Changed
 
+- `biff install`, `biff remove` and `biff enable` no longer undo anything when a
+  step fails. The command stops, names the step and the reason, and keeps every
+  step that completed; running it again repairs the rest. This includes biffd's
+  service: a daemon that does not answer `/health` in time (`still waiting for
+  biffd to answer /health on port N (giving up after S seconds)`) stays
+  installed instead of being removed, and a failed `systemctl` or `launchctl`
+  step keeps the unit or plist. An `mcp-proxy` install or upgrade whose PATH
+  check fails keeps the new binary and says so.
 - Turning biff on or off no longer asks for your approval in Claude Code, for
   agents too. `biff enable` and `biff disable` remove the old approval rules for
   these two commands from the settings file they change. A personal
@@ -13,6 +21,12 @@
   baseline is rewritten once, with no source change: `max_params`, the longest
   signature, replaces the average, and `complexity_excess` is counted for each
   100 code lines.
+
+### Removed
+
+- The install activity journal and the automatic rollback that used it, and the
+  `biff install --recover` command, which restored files from that journal.
+  `biff proxy-profile rollback`, which you run yourself, stays.
 
 ### Fixed
 
