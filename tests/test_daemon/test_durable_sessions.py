@@ -126,6 +126,7 @@ async def _start(
         ),
     )
     await daemon.start()
+    await daemon.restored()
     return daemon
 
 
@@ -144,8 +145,9 @@ async def _kill(daemon: BiffDaemon) -> None:
     await daemon._core.pool.close()  # pyright: ignore[reportPrivateUsage]
     # Every task of a killed process stops with it, the sweep and the retry too.
     sweep = daemon._sweeper._loop._task  # pyright: ignore[reportPrivateUsage]
+    restoring = daemon._restore._pass  # pyright: ignore[reportPrivateUsage]
     retry = daemon._restore._retry  # pyright: ignore[reportPrivateUsage]
-    for task in (sweep, retry):
+    for task in (sweep, restoring, retry):
         if task is not None:
             task.cancel()
             await asyncio.gather(task, return_exceptions=True)

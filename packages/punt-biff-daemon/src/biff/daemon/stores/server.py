@@ -195,22 +195,37 @@ class BiffDaemon:
 
     async def start(self, extensions: Extensions | None = None) -> None:
         """Create the token, bind the loopback listener and record its port."""
-        await self._spill.resume(self._core)  # mail the last stop could not file
-        self._spill_task = spawn_supervised(
-            self._spill.keep_filing(self._core), "spill retry"
-        )
         try:
             await self._listen(extensions)
         except BaseException:
             # A start that fails leaves nothing running: stop() is not called.
-            refiling, self._spill_task = self._spill_task, None
-            refiling.cancel()
-            await asyncio.gather(refiling, return_exceptions=True)
+            await self._abort_listen()
             raise
+        # Filing mail the last stop could not file waits on relays, so it follows
+        # the listener: the installer's /health wait never depends on it.
+        self._spill_task = spawn_supervised(self._refile_spill(), "spill retry")
+
+    async def _refile_spill(self) -> None:
+        """File the spill back, then keep trying for as long as the daemon runs."""
+        await self._spill.resume(self._core)
+        await self._spill.keep_filing(self._core)
+
+    async def _abort_listen(self) -> None:
+        """Undo a failed start: stop the restore, close the listener, drop the port."""
+        await self._restore.stop()
+        server, self._server = self._server, None
+        if server is not None:
+            server.close()
+            await self._wait_closed(server)
+        self._run_dir.remove_port(owned_by=self._port)
 
     async def _listen(self, extensions: Extensions | None) -> None:
-        """Restore the sessions, bind the listener and record its port."""
-        await self._restore.run()
+        """Bind the listener and record its port, then restore the kept sessions.
+
+        Restoring opens every kept session, several at a time, and can take longer
+        than the installer waits for ``/health``, so the listener answers first.
+        """
+        await self._restore.claim()
         listener = Listener(self._core, self._run_dir.ensure_token(), extensions)
         self._seed_note = self._wiring.note_seed(self._run_dir.path / "relay-seed")
         if self._seed_note:
@@ -219,8 +234,13 @@ class BiffDaemon:
         self._server = listener
         self._started = time.monotonic()
         self._run_dir.write_port(self._port)
+        self._restore.begin()
         self._sweeper.start()
         logger.info("biffd listening on %s:%d", _LOOPBACK, self._port)
+
+    async def restored(self) -> None:
+        """Wait until the kept sessions have been restored, or have failed to be."""
+        await self._restore.finished()
 
     async def stop(self) -> None:
         """Stop listening, close the relays and remove this daemon's port file.

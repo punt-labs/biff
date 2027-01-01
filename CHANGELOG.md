@@ -14,6 +14,19 @@
   signature, replaces the average, and `complexity_excess` is counted for each
   100 code lines.
 
+### Fixed
+
+- biffd answers `/health` before it restores the sessions it kept. It used to
+  open each kept session one by one before it listened, so a machine with many
+  kept sessions outlasted the installer's 30 second health wait and
+  `biff install` failed. The restore now runs in the background, several
+  sessions at a time. biffd holds every kept session's key before it listens, so
+  a hello, an end or a prompt hook for a kept session waits for its restore and
+  then finds it; none is refused or undone, whether its restore is running or
+  still queued. One kept session that cannot be restored no longer stops the
+  rest. The first refile of mail the last stop could not file also follows the
+  listener.
+
 ## [1.34.0] - 2026-12-30
 
 ### Added

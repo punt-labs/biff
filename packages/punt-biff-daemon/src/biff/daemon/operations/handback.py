@@ -40,8 +40,8 @@ class Handback:
     is written to the spill file as soon as the outboxes are sealed, before any
     of it is filed, so a process killed at any point after that has the mail on
     disk; what is filed is removed from the file as it goes.  What is fetched
-    after the seal is spilled too, and the next start files it back before it
-    serves.
+    after the seal is spilled too, and the next start files it back once it is
+    listening.
     """
 
     CLOSE_SECONDS: ClassVar[float] = 5.0

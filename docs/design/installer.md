@@ -593,6 +593,25 @@ outcomes: done, failed, or no service manager.
   The nudge keeps 5 seconds: it blocks a client's own call, the longest measured
   start under load (2.34 s) fits, and its error names the commands that find out
   why. A client that must wait longer starts biffd with `biff daemon start`.
+- **The measurement no longer includes restore or the first spill refile.** The 30 second figure was sized from spawn to first answer with no
+  kept sessions. biffd used to restore every kept harness session, one at a
+  time, before it bound its listener, so a machine with many kept sessions
+  answered `/health` only after the last one was open and could outlast the
+  wait. biffd now binds the listener, writes the port file and answers
+  `/health` first, then restores the kept sessions as a supervised background
+  task that `stop` cancels, up to 8 at a time. The first refile of mail the last
+  stop could not file runs after the listener too. The records are loaded, and the
+  table key of every kept session is taken, before the listener binds. A restore
+  runs while its key is held, the same key every hello, end and prompt hook takes:
+  a client for that session waits for its restore, bounded by the attach timeout,
+  then finds the session, whether its restore is running or still queued. Without
+  the hold a live client was evicted by the restore of an older run, its record
+  was deleted or rested under it, and an end was refused before the restore
+  brought the session back. A session that fails to restore, for any reason, does
+  not stop the others; it keeps its retry
+  delays and its drop after repeated failed starts, and an unreadable record
+  store still fails the start. The time to `/health` depends on import time and
+  CPU contention, which is what the wait was sized for.
 - **A timeout says what the supervisor knew.** The error reports how long the
   wait was (not how long biffd ran: it may have exited early and been
   restarted), whether the supervisor shows biffd running now (slow to start, or

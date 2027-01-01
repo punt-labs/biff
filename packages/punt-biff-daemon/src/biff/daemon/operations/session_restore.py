@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from contextlib import AsyncExitStack, asynccontextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar, Self, final
@@ -18,6 +19,8 @@ from biff.wire.session_id import CLAUDE_CODE_ROLE
 from biff.wire.session_routing import SessionRouting
 
 if TYPE_CHECKING:
+    from collections.abc import AsyncGenerator
+
     from biff.daemon.operations.attachment import Attachment
     from biff.daemon.operations.core import DaemonCore
     from biff.daemon.operations.harness_record_port import (
@@ -41,26 +44,61 @@ class SessionRestore:
     it.  Its retention clock resumes from when its last connection left.
     """
 
-    __slots__ = ("_core", "_records", "_retry")
+    __slots__ = ("_claims", "_core", "_kept", "_pass", "_records", "_retry")
 
     RETRY_DELAYS: ClassVar[tuple[float, ...]] = (5.0, 15.0, 45.0)
     """Seconds to wait before each further try while the daemon runs."""
     MAX_FAILED_STARTS: ClassVar[int] = 5
     """Starts in a row that may fail to build a session before its record is dropped."""
+    CONCURRENCY: ClassVar[int] = 8
+    """Kept sessions opened at once, so one slow relay does not hold up the rest."""
 
     _core: DaemonCore
     _records: HarnessRecordStore
+    _pass: asyncio.Task[None] | None
     _retry: asyncio.Task[None] | None
+    _kept: tuple[KeptSession, ...]
+    _claims: dict[SessionKey, tuple[AsyncExitStack, bool]]
 
     def __new__(cls, records: HarnessRecordStore, core: DaemonCore) -> Self:
         """Restore the sessions *records* keeps into *core*'s table."""
         self = super().__new__(cls)
         self._records = records
         self._core = core
+        self._pass = None
         self._retry = None
+        self._kept = ()
+        self._claims = {}
         return self
 
-    async def run(self) -> None:
+    async def claim(self) -> None:
+        """Load the kept sessions and hold the key of each, before any client can ask.
+
+        A hello, an end or a prompt hook for a kept session then waits for its
+        restore instead of finding nothing.  An unreadable store fails here, so
+        the start fails with it.  Call it before the listener binds.
+        """
+        self._kept = self._records.load()
+        for kept in self._kept:
+            key = SessionKey.of(kept.hello)
+            if key in self._claims:
+                continue
+            stack = AsyncExitStack()
+            self._claims[key] = (
+                stack,
+                await stack.enter_async_context(self._core.sessions.restoring(key)),
+            )
+
+    def begin(self) -> None:
+        """Restore the claimed sessions in the background, so the caller need not wait.
+
+        The listener can already be answering.  A client that arrives for a kept
+        session waits for that one session and then finds it.  :meth:`stop` ends
+        the restore and lets go of the keys it still holds.
+        """
+        self._pass = spawn_supervised(self._run(self._kept), "session restore pass")
+
+    async def _run(self, kept: tuple[KeptSession, ...]) -> None:
         """Restore every kept session, then keep trying those that failed.
 
         A record that cannot be restored never stops the start: it is counted, and
@@ -68,24 +106,49 @@ class SessionRestore:
         until :attr:`MAX_FAILED_STARTS` starts in a row have failed.  A record
         whose repository is gone is dropped at once.
         """
-        kept = self._records.load()
-        failed = [k for k in kept if not await self._restore(k)]
+        gate = asyncio.Semaphore(self.CONCURRENCY)
+
+        async def restore(one: KeptSession) -> bool:
+            async with gate:
+                return await self._restore(one)
+
+        done = await asyncio.gather(*(restore(k) for k in kept))
+        failed = [k for k, ok in zip(kept, done, strict=True) if not ok]
         logger.info(
             "restored %d of %d kept sessions, %d failed",
             len(kept) - len(failed),
             len(kept),
             len(failed),
         )
-        failed = [k for k in failed if not self._count_failure(k)]
+        dropped = [await self._count_failure(k) for k in failed]
+        failed = [k for k, gone in zip(failed, dropped, strict=True) if not gone]
         if failed:
             self._retry = spawn_supervised(self._retry_later(failed), "session restore")
 
+    async def finished(self) -> None:
+        """Wait until the first pass over the kept sessions has ended.
+
+        A session it could not open is then in the retry, not unrestored.
+        """
+        if self._pass is not None:
+            await asyncio.wait({self._pass})
+
     async def stop(self) -> None:
-        """Stop trying the sessions that have not come back."""
-        retry, self._retry = self._retry, None
-        if retry is not None:
-            retry.cancel()
-            await asyncio.gather(retry, return_exceptions=True)
+        """Stop restoring, and trying again, the sessions that have not come back."""
+        # The pass goes first: it is what spawns the retry, so the retry is read
+        # only after the pass has ended.
+        await self._cancel(self._pass)
+        await self._cancel(self._retry)
+        self._pass = self._retry = None
+        claims, self._claims = self._claims, {}
+        for stack, _ in claims.values():
+            await stack.aclose()
+
+    @staticmethod
+    async def _cancel(task: asyncio.Task[None] | None) -> None:
+        if task is not None:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
 
     async def _retry_later(self, failed: list[KeptSession]) -> None:
         for delay in self.RETRY_DELAYS:
@@ -101,10 +164,36 @@ class SessionRestore:
             )
 
     async def _restore(self, kept: KeptSession) -> bool:
-        """Open the session dormant; ``False``: try again, ``True``: done or dropped."""
+        """Open the session dormant; ``False``: try again, ``True``: done or dropped.
+
+        Whatever goes wrong with this one session is its own failure: the others
+        are still restored.
+        """
+        key = SessionKey.of(kept.hello)
+        try:
+            async with self._held(key) as free:
+                return await self._restore_free(kept) if free else True
+        except Exception:
+            logger.exception("could not restore session %s", kept.hello.session_id)
+            return False
+
+    @asynccontextmanager
+    async def _held(self, key: SessionKey) -> AsyncGenerator[bool]:
+        """Hold *key*: the claim taken before the listener, else take it now."""
+        claim = self._claims.pop(key, None)
+        if claim is None:
+            async with self._core.sessions.restoring(key) as free:
+                yield free
+            return
+        stack, free = claim
+        try:
+            yield free
+        finally:
+            await stack.aclose()
+
+    async def _restore_free(self, kept: KeptSession) -> bool:
+        """Restore a session the table does not hold, with its key held."""
         hello = kept.hello
-        if SessionKey.of(hello) in self._core.sessions.snapshot():
-            return True  # a hello came first: its record is newer than this one
         if kept.relay_seed != self._core.relay_seed.identity():
             return self._keep_dormant(
                 kept,
@@ -116,8 +205,7 @@ class SessionRestore:
             async with asyncio.timeout(self._core.attach_timeout):
                 attachment = await self._open(hello)
         except ResolveError:
-            if not Path(hello.cwd).is_dir():
-                self._drop(kept, "its repository is gone")
+            if self._repository_gone(kept):
                 return True
             logger.exception(
                 "could not restore session %s: the configuration under %s is "
@@ -136,14 +224,28 @@ class SessionRestore:
         except Exception:
             logger.exception("could not restore session %s", hello.session_id)
             return False
+        self._rest(kept, attachment)
+        return True
+
+    def _repository_gone(self, kept: KeptSession) -> bool:
+        """Drop the record, and say ``True``, if the session's repository is gone."""
+        try:
+            if Path(kept.hello.cwd).is_dir():
+                return False
+        except OSError:
+            return False  # not known to be gone, so the record stays
+        self._drop(kept, "its repository is gone")
+        return True
+
+    def _rest(self, kept: KeptSession, attachment: Attachment | None) -> None:
+        """Leave the opened session dormant, or drop the record if its row is gone."""
         if attachment is None:
             self._drop(kept, "its relay row is gone: it ended, or aged out while down")
-            return True
+            return
         since = kept.dormant_since or datetime.now(UTC)
         attachment.detach()
         attachment.session.life.rest_for((datetime.now(UTC) - since).total_seconds())
-        self._records.mark(SessionKey(hello.session_id, CLAUDE_CODE_ROLE), since)
-        return True
+        self._records.mark(SessionKey(kept.hello.session_id, CLAUDE_CODE_ROLE), since)
 
     def _keep_dormant(self, kept: KeptSession, why: str) -> bool:
         """Leave the record unopened and say why, until its relay row is gone anyway.
@@ -183,17 +285,24 @@ class SessionRestore:
         relay = core.pool.acquire(resolved)
         if await relay.get_session(routing.session_key(resolved.config.user)) is None:
             return None
-        return await core.sessions.open(hello, resolved, core.pool, restoring=True)
-
-    def _count_failure(self, kept: KeptSession) -> bool:
-        """Count a failed start; drop the record, and say so, once too many failed."""
-        key = SessionKey(kept.hello.session_id, CLAUDE_CODE_ROLE)
-        if self._records.failed(key) < self.MAX_FAILED_STARTS:
-            return False
-        self._drop(
-            kept, f"{self.MAX_FAILED_STARTS} starts in a row failed to restore it"
+        return await core.sessions.open_guarded(
+            hello, resolved, core.pool, restoring=True
         )
-        return True
+
+    async def _count_failure(self, kept: KeptSession) -> bool:
+        """Count a failed start; drop the record, and say so, once too many failed.
+
+        Counted with the key held and only while the table does not hold the
+        session: a client that opened it meanwhile owns its record.
+        """
+        key = SessionKey(kept.hello.session_id, CLAUDE_CODE_ROLE)
+        async with self._core.sessions.restoring(key) as free:
+            if not free or self._records.failed(key) < self.MAX_FAILED_STARTS:
+                return False
+            self._drop(
+                kept, f"{self.MAX_FAILED_STARTS} starts in a row failed to restore it"
+            )
+            return True
 
     def _drop(self, kept: KeptSession, why: str) -> None:
         """Forget the record.
