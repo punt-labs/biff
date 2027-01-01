@@ -34,7 +34,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
         with:
           repository: punt-labs/punt-kit
-          ref: 41dc0bffad0bedf6ec375734494a164f7b6f4496 # Installer rediscovery contract
+          ref: b7e223a0375dcf9b57950d24e2819ab77d9f95d2 # Installer fault cases keep a failed install
           path: .tmp/punt-kit
           persist-credentials: false
           sparse-checkout: |
