@@ -476,10 +476,10 @@ class _ProxyProfile:
         self._replace(old, new)
 
     def _replace(self, old: bytes | None, new: bytes) -> None:
-        MachineScope.write(self._path, new)
-        ProxyInstaller.validate(self._path.stem)
         if old is not None:
             MachineScope.write(self._backup, old)
+        MachineScope.write(self._path, new)
+        ProxyInstaller.validate(self._path.stem)
 
     @staticmethod
     def _owned(path: Path) -> bytes | None:

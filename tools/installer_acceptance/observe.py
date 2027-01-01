@@ -183,15 +183,12 @@ def after_fault(
     repaired = None
     if (root / "killed").exists():
         repaired = (
-            box.run(["biff", "install"]).returncode == 0
+            box.run(["biff", "install", *box.case.argv]).returncode == 0
             and box.run(["biff", "proxy-profile", "check"]).returncode == 0
         )
         box.audit.measure(root, (root / "trace").read_text(), permitted)
-    result: Report = {
+    return {
         "prior_mutation": "profile-replaced" if (root / "replaced").exists() else None,
         "fault_reached": reached,
         "repaired": repaired,
     }
-    if box.case.fault == "edit-profile-before-doctor-failure":
-        result["names_edited_profile"] = "biff.toml" in output
-    return result

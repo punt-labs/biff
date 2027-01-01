@@ -159,7 +159,7 @@ def test_a_failed_diagnosis_keeps_the_profile_and_skips_the_preferences(
 
 
 @pytest.mark.parametrize("edit", [False, True])
-def test_a_rejected_profile_stays_in_place_and_keeps_the_backup(
+def test_a_rejected_profile_stays_in_place_and_the_replaced_one_is_kept(
     home: Path, *, edit: bool
 ) -> None:
     script(home / "claude", CLAUDE)
@@ -169,7 +169,7 @@ def test_a_rejected_profile_stays_in_place_and_keeps_the_backup(
     assert result.exit_code == 1, result.output
     published = (home / PROFILE).read_bytes()
     assert published == b"edited\n" if edit else published.startswith(HEADER)
-    assert (home / PROFILE).with_suffix(".previous").read_bytes() == BACKUP
+    assert (home / PROFILE).with_suffix(".previous").read_bytes() == OLD
 
 
 def test_an_unmanaged_profile_is_refused_and_left_alone(home: Path) -> None:

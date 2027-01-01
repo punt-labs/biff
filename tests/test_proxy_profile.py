@@ -131,7 +131,7 @@ def test_rejected_upgrade_leaves_the_new_profile_for_a_rerun(
     )
     assert runner.invoke(app, install).exit_code == 1
     assert profile.read_bytes() != previous
-    assert not profile.with_suffix(".previous").exists()
+    assert profile.with_suffix(".previous").read_bytes() == previous
 
 
 def test_uninstall_attempts_profile_cleanup_after_service_failure(
