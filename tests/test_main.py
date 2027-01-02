@@ -33,6 +33,7 @@ from biff.wire.logging_config import configure_logging
 from biff.wire.models import BiffConfig
 from biff.wire.session_record import CliSessionEndedError
 from biff.wire.unreadable_reply import UnreadableReplyError
+from tests._durable_log import records_after_startup
 from tests._state import create_state
 from tests._stdio import stdio_app
 from tests.test_harness_install import stub_current_claude
@@ -819,7 +820,7 @@ class TestNatsErrorStaysOffTerminal:
         assert "TimeoutError" in file_text
         assert "Traceback" not in file_text
         assert "Operation timed out" not in file_text
-        assert len(file_text.splitlines()) == 1
+        assert len(records_after_startup(log_file)) == 1
 
 
 class TestInstallProvisionsHome:

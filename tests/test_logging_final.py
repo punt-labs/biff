@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import subprocess
 from collections.abc import Iterator
 from pathlib import Path
@@ -20,6 +21,7 @@ from biff.mcp.entrypoints import McpServerOptions
 from biff.nats_relay import NatsRelay
 from biff.wire.logging_config import configure_logging
 from biff.wire.marker_paths import Scope
+from tests._durable_log import STARTUP_MARK, records_after_startup
 from tests._stdio import stdio_app
 
 
@@ -49,7 +51,7 @@ def test_git_hook_fault_is_durable(
     assert result.exit_code != 0
     assert result.exception is error
     assert result.stdout == ""
-    records = durable_log.read_text().splitlines()
+    records = records_after_startup(durable_log)
     assert len(records) == 1
     assert (
         "[ERROR] biff.claude_code._hook_cli: "
@@ -69,7 +71,14 @@ def test_git_hook_disabled_is_silent(
     monkeypatch.chdir(private_repo)
     result = CliRunner().invoke(app, ["hook", "git", "post-commit"])
     assert result.exit_code == 0
-    assert durable_log.read_text() == ""
+    assert records_after_startup(durable_log) == []
+
+
+def test_startup_names_the_role_and_process(durable_log: Path) -> None:
+    """Each configured process records which role it is in the durable log."""
+    startup = durable_log.read_text().splitlines()
+    assert len(startup) == 1
+    assert f"{STARTUP_MARK}mcp diagnostics (pid={os.getpid()})" in startup[0]
 
 
 @pytest.fixture
