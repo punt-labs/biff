@@ -22,6 +22,7 @@ from mcp.types import TextContent
 
 from biff.testing.caller import DEFAULT_CALLER, StampedClient
 from tests._biffd_guard import with_token
+from tests._durable_log import records_after_startup
 from tests._stdio import STDIO_SCRIPT
 
 if TYPE_CHECKING:
@@ -75,7 +76,7 @@ for index in range(int(sys.argv[2])):
         assert size <= rotation_bytes
         if path.name != "biff.log":
             assert size > rotation_bytes - max_record_bytes
-        for line in path.read_text().splitlines():
+        for line in records_after_startup(path):
             header, record = line.split(" biff.rotation: ")
             assert header.endswith("[INFO]")
             key, body = record.split(" ", 1)
