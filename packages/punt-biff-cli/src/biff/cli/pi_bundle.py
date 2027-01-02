@@ -6,9 +6,7 @@ import logging
 import os
 import re
 import stat
-from collections.abc import Callable
 from dataclasses import dataclass
-from functools import partial
 from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -23,7 +21,7 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True, slots=True)
 class PiBundle:
-    """Keep each installed version available for native rollback."""
+    """Keep each installed version available to the native manager."""
 
     SOURCE: ClassVar[Path] = Path(__file__).with_name("pi")
     FILES: ClassVar[tuple[str, ...]] = ("LICENSE", "index.ts", "package.json")
@@ -213,7 +211,7 @@ class PiInstallation:
             # A dangling utility link says nothing about the other entries.
             return False
 
-    def migrate(self, undo: list[Callable[[], None]], *, restore: bool) -> None:
+    def migrate(self, *, restore: bool) -> None:
         """Move only pi-tools Biff symlinks, keeping relative links intact."""
         for name in ("biff.ts", "biff.js", "biff", "biff-bridge.ts"):
             active = self._root / "extensions" / name
@@ -222,7 +220,6 @@ class PiInstallation:
             if not src.is_symlink() or "pi-tools" not in src.resolve().parts:
                 continue
             self._move(src, dst)
-            undo.append(partial(self._move, dst, src))
 
     @staticmethod
     def _move(src: Path, dst: Path) -> None:

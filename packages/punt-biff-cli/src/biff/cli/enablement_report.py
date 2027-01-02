@@ -97,7 +97,7 @@ class EnablementReport:
         self._echo_changes()
         if self._enabling:
             typer.echo(LocalRelayCheck.enable_note(self._root), nl=False)
-        self._echo_incomplete()
+        self._echo_notes()
         if self._change.failed:
             raise typer.Exit(code=1)
 
@@ -118,9 +118,9 @@ class EnablementReport:
         for line in lines:
             typer.echo(line)
 
-    def _echo_incomplete(self) -> None:
-        """Say on stderr what a failed run's rollback could not restore."""
-        if self._change.incomplete:
-            # The run already failed; a closed stderr must not replace that.
+    def _echo_notes(self) -> None:
+        """Say on stderr what the run left for the user."""
+        for note in self._change.notes:
+            # A closed stderr must not replace the run's own outcome.
             with contextlib.suppress(OSError, ValueError):
-                typer.echo(self._change.incomplete.summary(), err=True)
+                typer.echo(note, err=True)

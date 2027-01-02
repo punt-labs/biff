@@ -34,7 +34,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
         with:
           repository: punt-labs/punt-kit
-          ref: 41dc0bffad0bedf6ec375734494a164f7b6f4496 # Installer rediscovery contract
+          ref: b7e223a0375dcf9b57950d24e2819ab77d9f95d2 # Installer fault cases keep a failed install
           path: .tmp/punt-kit
           persist-credentials: false
           sparse-checkout: |
@@ -55,5 +55,5 @@ jobs:
           uv export --quiet --frozen --no-emit-workspace --no-dev --all-packages --format requirements-txt --output-file .tmp/seed-requirements.txt
           uv pip install --python .tmp/cache-seed/bin/python --require-hashes --only-binary :all: --no-binary nkeys -r .tmp/seed-requirements.txt
           uv pip install --no-deps --no-build --python .tmp/cache-seed/bin/python ./dist/*.whl
-      - name: Verify fresh bootstrap, host selection and rollback
+      - name: Verify fresh bootstrap, host selection and failed installs
         run: make test-installer-core test-installer-acceptance PUNT_KIT="$GITHUB_WORKSPACE/.tmp/punt-kit"

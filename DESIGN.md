@@ -13069,8 +13069,9 @@ not parse is left alone and the reason is printed.
 
 **Mechanism.** One edit (`ProjectPermissions._update`) takes the rules to add
 and the rules to drop. Grant, revoke, retire and undo are calls of it. A
-change reports what it added and what it removed, so a failed run puts the
-removed rules back, from the activation journal or rule by rule.
+change reports what it added and what it removed. A failed run keeps the
+changes it completed and names the step that failed; nothing is put back, and
+a rerun finishes the work.
 
 **Rejected.** Leaving the old rules for the user to delete: every `enable` or
 `disable` would keep prompting in each repository enabled earlier.

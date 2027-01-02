@@ -412,7 +412,7 @@ def _proxy_profile(
         MachineScope.profile(action, worktree)
         return
     try:
-        with MachineScope.transaction():
+        with MachineScope.exclusive():
             MachineScope.profile(action, worktree)
     except (OSError, RuntimeError) as exc:
         typer.echo(f"Biff proxy profile: {exc}", err=True)
@@ -425,9 +425,6 @@ _NonInteractive = Annotated[
         "--non-interactive",
         help="Disable Git prompts.",
     ),
-]
-_Recover = Annotated[
-    bool, typer.Option("--recover", help="Restore interrupted install files and exit.")
 ]
 _DevinScope = Annotated[
     str, typer.Option(help="Devin scope: local or explicitly permitted cloud.")
@@ -446,16 +443,11 @@ def install_cmd(
     devin_scope: _DevinScope = "local",
     plugins: _Plugins = None,
     dry_run: _Preview = False,
-    recover: _Recover = False,
     no_plugin: _NoPlugin = False,
     **options: bool,
 ) -> None:
     """Install Biff for all detected hosts. Use --plugins to limit this run."""
     choices = (["none"] if no_plugin else []) + (plugins or [])
-    if recover:
-        _check_recovery(choices, dry_run=dry_run)
-        AdminCommands.recover_install()
-        return
     _install_selected(choices, devin_scope, dry_run=dry_run, **options)
 
 
@@ -496,11 +488,6 @@ install_cmd.__dict__["__signature__"] = _install_args.replace(
         ),
     ]
 )
-
-
-def _check_recovery(choices: list[str], *, dry_run: bool) -> None:
-    if dry_run or choices:
-        raise typer.BadParameter("Use --recover without --dry-run or plugin options.")
 
 
 def _plugin_list(choices: list[str], fallback: str | None = None) -> str | None:

@@ -576,13 +576,14 @@ outcomes: done, failed, or no service manager.
   `/health` and fails if biffd does not answer, so `Type=simple` "active" is
   never taken for "working". `daemon start` and `restart` wait the same way but
   leave the unit installed when biffd does not answer. A step that fails, or a
-  daemon that never answers, removes the unit and disables it again;
+  daemon that never answers, stops the install, names the step and the reason,
+  and removes nothing; running `install` again repairs it;
   `uninstall` deletes the unit only after systemd reports the service stopped,
   and a supervisor failure is an error, never ignored.
 - **The health wait is 30 seconds and `BIFF_DAEMON_HEALTH_WAIT` sets it.** The
   first value, 5 seconds, failed on a macOS laptop at a load average of 150 to
-  229: launchd had spawned biffd, never saw it exit, and the install's own
-  rollback removed it 5.25 seconds later. Spawn to first `/health` answer was
+  229: launchd had spawned biffd and never saw it exit, yet the wait gave up
+  after 5.25 seconds. Spawn to first `/health` answer was
   measured on a 24-core Linux machine with `biffd --port N`: 0.75 s warm, 1.77 s
   with the bytecode cache deleted; with 24 busy loops (load average 79 on that
   shared machine) 0.99 to 2.34 s warm and 1.38 s cold. biffd imports its relay
@@ -620,8 +621,9 @@ outcomes: done, failed, or no service manager.
   last exit code from the job's own block of `launchctl print
   gui/<uid>/<label>` on macOS (its nested `coalition` and `endpoints` blocks
   repeat `state` and `active count` and are skipped); the first eight lines
-  of `systemctl --user status` on Linux. All of it is read before the rollback,
-  which still removes the unit.
+  of `systemctl --user status` on Linux. The message reads `still waiting for
+  biffd to answer /health on port N (giving up after S seconds)`, says the unit
+  stays installed, and names the commands to repair or remove it.
 - **A slow start under load is not a failure.** When the wait lapses and the
   supervisor shows biffd running as a pid whose own `biffd starting` line is in
   `biff.log` (read from the log's last megabyte), the command says `still
@@ -630,10 +632,9 @@ outcomes: done, failed, or no service manager.
   bootstrap answers 3 by telling the user to start a foreground biffd, which
   would compete for the port with the one the service is starting. `install.sh`
   treats 4 as a note. `install`
-  keeps the service in that case and says so; it removes it only for the
-  failures it always did. A supervisor that does not show biffd running, no
-  startup line for that pid, or a pid the supervisor cannot name keeps the
-  failure text and the rollback. This case was measured: on a Mac at load 175
+  keeps the service in that case and says so. A supervisor that does not show
+  biffd running, no startup line for that pid, or a pid the supervisor cannot
+  name gets the failure text, and the service stays installed. This case was measured: on a Mac at load 175
   the new process logged `biffd starting` 37 s before it listened, longer than
   the 30 s wait.
 - **A refusal names its holder and leaves a trace.** When another program holds
@@ -715,7 +716,7 @@ spec, protocol, manager, nudge, CLI and doctor stay.
 The CLI wheel supplies `biff.toml`. Both installers register it before
 Claude Code loads the plugin. The proxy validates the profile offline.
 The file names the private run directory and credential files. It contains
-no token. Both the profile and its rollback copy require mode `0600`.
+no token. Both the profile and its previous-version copy require mode `0600`.
 
 The plugin uses one profile across repositories. Provisioning it during
 `enable` would let one checkout change another's settings. Development
@@ -725,7 +726,7 @@ CLI-only installation skips the proxy because direct clients use biffd.
 Embedding Biff defaults in the shared binary would require a proxy release
 for a product routing change. Instead, missing profiles stop the launcher.
 Reinstall repairs a managed file and preserves the previous version for
-rollback. Uninstall leaves foreign files and the shared executable alone.
+`biff proxy-profile rollback`, a command the user runs. Uninstall leaves foreign files and the shared executable alone.
 
 ## INS-014: Select integrations independently of repository activation
 
@@ -748,27 +749,29 @@ whose policy or sign-in prevents installation.
 
 Only an integration requiring the bridge provisions MCP Proxy. Partial
 uninstall leaves the service, credentials and shared executable intact.
-Rollback reverses recorded native operations and checks for intervening
-changes. A process crash can require manual recovery. Repository activation
-and permission grants remain explicit `biff enable` operations.
+A failed step stops the install, names the step and the reason, and reverses
+nothing. Completed steps stay, and running the same command again repairs the
+rest. Repository activation and permission grants remain explicit
+`biff enable` operations.
 
-## INS-015: Recover machine files across process termination
+## INS-015: A failed step reverses nothing
 
-We rejected a backup-only scheme because a backup cannot distinguish an
-interrupted replacement from a later user edit. An in-memory rollback cannot
-run after SIGKILL. Before replacing a profile,
-its backup or saved exclusions, Biff records prior and intended file states
-in a private journal. Install, uninstall and `biff install --recover` take
-the same lock. Recovery preserves conflicting user edits for inspection.
-Native package and service changes still require inspection after a crash.
+We rejected automatic rollback. A rollback runs after the failure, often on
+the same broken machine, and it can itself fail or remove what the user had
+before. It cannot run after SIGKILL at all, so it never gave a guarantee. The
+rule for `biff install`, `biff remove` and `biff enable` is the same: a failed
+step stops the command and names the step and the reason. Every step that
+completed stays. Each step checks what is already done, so a rerun repeats
+only what is missing. Native package and service changes are inspected with
+the host's own tools.
 
 The packaged policy permits local Devin installs and blocks cloud scope.
 Checking only the proxy version cannot detect swapped callers. For Claude
 and Devin, Biff validates each selected profile and probes two simultaneous
 callers before native registration. OpenCode uses a direct connection.
 The CLI wheel and standalone Devin plugin supply identical `devin.toml`
-files. Biff journals permission repairs and new files alongside the Claude
-profile, without assuming ownership of different content. Selective removal
+files. Biff does not assume ownership of different content beside the Claude
+profile. Selective removal
 retains the profile because an independent Devin install can still use it.
 The probe checks routing. It cannot attest to an agent's mailbox permissions.
 
@@ -778,7 +781,8 @@ The release workflow packages the OpenCode source and locked production
 dependencies with lifecycle scripts disabled. It embeds the archive and
 file tree hashes in the CLI wheel. The installer checks the archive before
 extraction and the files before activating a new or cached version. A
-versioned directory and an owned link allow rollback and selective removal.
+versioned directory and an owned link allow selective removal and keep the
+previous version on disk.
 INS-026 covers the link's name and an interrupted upgrade.
 
 Public npm publication is deferred. OpenCode 2.6.4 rejected a release URL
@@ -795,8 +799,8 @@ GitHub release phase recognizes the release created by CI.
 The public npm registry has no Biff Pi package. The CLI release wheel
 includes the Pi manifest, extension and license. Biff stages them in a
 versioned directory, checks the content digest and calls `pi install` on
-that directory. Pi owns its settings. A verified prior directory supports
-rollback. Automatic discovery leaves manual Devin checkouts alone.
+that directory. Pi owns its settings. A verified prior directory stays on
+disk. Automatic discovery leaves manual Devin checkouts alone.
 
 Universal Agent Plugins 0.1.123 can deliver shared skills and MCP servers.
 Its OpenCode adapter cannot deliver Biff's terminal and RPC components.
@@ -807,7 +811,7 @@ manager and keeps the verified OpenCode archive.
 
 Use the same project version for Devin, Claude and the native packages.
 Validate the tracked Devin manifest before editing any package. Include it
-in the release commit and rollback, but not the Claude-only name restore.
+in the release commit, but not the Claude-only name restore.
 Inferring a missing version from the tag hides an unversioned installation.
 Compare the actual archive and its manifest with the project version.
 A version does not identify a moving Git source or certify delivery.
@@ -816,10 +820,9 @@ A version does not identify a moving Git source or certify delivery.
 
 Devin 3000.14.30821 prints an `Installed plugins` list with names and
 versions alone. Installing first and checking afterward leaves no reliable
-way to tell a local registration from a personal one during rollback.
-Automatic discovery skips this inventory before any native change. Explicit
-requests stop with an update hint. A rollback failure keeps the original
-error visible. Doctor checks the configuration and target in each receipt
+way to tell a local registration from a personal one afterward. Automatic
+discovery skips this inventory before any native change. Explicit requests
+stop with an update hint. Doctor checks the configuration and target in each receipt
 before labeling a plugin as managed.
 
 ## INS-020: Summarize doctor results without dropping failures
@@ -875,9 +878,9 @@ request must succeed in full.
 
 Use Homebrew for a linked formula from the Punt Labs tap. For the standard
 user binary, verify the release digest and version before replacing it.
-Retain the old executable until the PATH check passes. Leave foreign paths,
-unknown binaries and other package managers alone. Successful external
-updates are independent of the rollback journal for Biff-owned files.
+A failed PATH check after the replacement stops the upgrade, names the
+executable and keeps the new file; running the install again repairs it.
+Leave foreign paths, unknown binaries and other package managers alone.
 
 Superseded by INS-027: the installer applies these updates without asking.
 
@@ -904,8 +907,8 @@ and restores it with the native manager if the replacement fails.
 A running OpenCode 2.6.7 unloads a local plugin when its link changes target
 and does not load it again. It loads a link with a new name at once. Each
 release after 1.32.0 therefore has its own link, `punt-biff-<version>-<digest>`.
-Releases up to 1.32.0 find only `punt-biff`, so a rollback to one of them
-restores that name.
+Releases up to 1.32.0 find only `punt-biff`, so a user who installs one of
+them gets that name.
 
 The installer creates the new link before it removes the old one. An
 interruption can leave two links, but never none. The link whose target the

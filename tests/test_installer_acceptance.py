@@ -84,7 +84,7 @@ def test_reject_invalid_v1_profile(tmp_path: Path, replacement: str) -> None:
         validate(profile)
 
 
-def test_concurrent_edit_rewritten_then_restored(tmp_path: Path) -> None:
+def test_concurrent_edit_is_protected(tmp_path: Path) -> None:
     target = tmp_path / "home" / PROFILE
     target.parent.mkdir(parents=True)
     target.write_text("external")

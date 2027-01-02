@@ -8,7 +8,7 @@ import shutil
 import stat
 import subprocess
 from collections.abc import Generator
-from contextlib import ExitStack, contextmanager
+from contextlib import contextmanager
 from dataclasses import dataclass
 from functools import partial
 from hashlib import sha256
@@ -18,8 +18,8 @@ from typing import Self, final
 
 import typer
 
+from biff.cli import proxy_install
 from biff.cli.install_output import InstallOutput
-from biff.cli.install_recovery import InstallRecovery
 from biff.cli.proxy_install import ProxyInstaller
 from biff.wire.lifecycle import BiffdService, Outcome
 from biff.wire.process_run import ProcessRun
@@ -153,7 +153,7 @@ class InstallPlan:
         if any(p.is_symlink() for p in (saved.parent.parent, saved.parent, saved)):
             msg = f"unsafe symlinked plugin preferences: {saved}"
             raise OSError(msg)
-        InstallRecovery.owned_file(saved, "plugin preferences")
+        proxy_install.owned_file(saved, "plugin preferences")
 
     def executables(self) -> dict[str, str]:
         """Return verified host paths in stable order."""
@@ -221,7 +221,7 @@ class MachineScope:
     def check_profile(name: str) -> None:
         """Reject conflicting profiles before upgrading a shared executable."""
         if name == "devin":
-            InstallRecovery.check_devin(required=False)
+            proxy_install.check_devin(required=False)
         else:
             _ProxyProfile().snapshot()
 
@@ -232,21 +232,40 @@ class MachineScope:
 
     @staticmethod
     @contextmanager
-    def transaction() -> Generator[None]:
-        """Recover under the same lock held through install or uninstall."""
-        with InstallRecovery.locked():
-            if InstallRecovery.recover():
-                typer.echo("Recovered interrupted Biff installation files.")
+    def exclusive() -> Generator[None]:
+        """Hold the install lock through install or uninstall."""
+        with proxy_install.exclusive():
             yield
 
     @staticmethod
-    def prepare(
-        plan: InstallPlan, undo: ExitStack, *, bridges: tuple[str, ...]
-    ) -> InstallRecovery:
-        """Journal the managed files before installing the proxy profile."""
-        if bridges:
-            _ProxyProfile().directory("install")
-        return InstallRecovery.install(plan.preferences(), undo, bridges)
+    def install_profiles(bridges: tuple[str, ...]) -> None:
+        """Publish the proxy profiles the selected bridges need.
+
+        Each step leaves its file in place if a later one fails; running the
+        install again republishes whatever is still missing.
+        """
+        if not bridges:
+            return
+        _ProxyProfile().directory("install")
+        try:
+            ProxyInstaller.require_proxy()
+            if set(bridges) - {"devin"}:
+                _ProxyProfile().install()
+            if "devin" in bridges:
+                proxy_install.create_devin()
+                ProxyInstaller.validate("devin")
+        except ValueError as exc:
+            raise RuntimeError(str(exc)) from exc
+
+    @staticmethod
+    def save_preferences(plan: InstallPlan) -> None:
+        """Record the plugin selection once every step has succeeded."""
+        path = MachineScope.preferences()
+        preferences = plan.preferences()
+        if preferences is not None and (
+            not path.exists() or path.read_bytes() != preferences
+        ):
+            MachineScope.write(path, preferences)
 
     @staticmethod
     def ensure_proxy() -> None:
@@ -262,14 +281,14 @@ class MachineScope:
     def profile(action: str, worktree: Path | None = None) -> None:
         """Manage this user's proxy configuration without enabling a checkout."""
         if action == "check-devin":
-            InstallRecovery.check_devin(required=True)
+            proxy_install.check_devin(required=True)
             ProxyInstaller.require_proxy()
             ProxyInstaller.validate("devin")
             return
         _ProxyProfile(worktree).apply(action)
 
     @staticmethod
-    def provision(undo: ExitStack) -> bool:
+    def provision() -> bool:
         """Create biff's home tree and install biffd's service.
 
         Returns whether the service install failed.  A host with no service
@@ -282,11 +301,11 @@ class MachineScope:
             typer.Exit: The home tree could not be created.
         """
         try:
-            InstallRecovery.provision()
+            proxy_install.provision_home()
         except (OSError, RuntimeError) as exc:
             typer.echo(f"Could not create biff's home directory: {exc}", err=True)
             raise typer.Exit(code=1) from exc
-        outcome = _ServiceInstall.register(undo)
+        outcome = _ServiceInstall.register()
         MachineScope._report_service(outcome)
         return outcome.status == "failed"
 
@@ -317,13 +336,13 @@ class MachineScope:
 
 @dataclass(frozen=True, slots=True)
 class _ServiceInstall:
-    """Keep rollback attached to the exact manager and registration we created."""
+    """Register biffd's service with the manager this host runs."""
 
     manager: ServiceManager
     service: BiffdService
 
     @classmethod
-    def register(cls, undo: ExitStack) -> Outcome:
+    def register(cls) -> Outcome:
         """Classify the registration before writing the unit or plist."""
         host = ServiceHost.detect(BIFFD_SPEC)
         if host.backend is None:
@@ -331,23 +350,17 @@ class _ServiceInstall:
         port = PortProbe(BIFFD_SPEC.health_port, partial(typer.echo, err=True))
         manager = ServiceManager(BIFFD_SPEC, host.backend, port)
         try:
-            return cls(manager, BiffdService(manager, host))._install(undo)
+            return cls(manager, BiffdService(manager, host))._install()
         except (OSError, subprocess.TimeoutExpired) as exc:
             return Outcome("failed", f"Cannot inspect biffd registration: {exc}")
 
-    def _install(self, undo: ExitStack) -> Outcome:
+    def _install(self) -> Outcome:
         path = self.manager.backend.config_path()
-        if InstallRecovery.owned_file(path, "biffd registration") is None:
-            return self._fresh(path, undo)
-        return self.service.install()
-
-    def _fresh(self, path: Path, undo: ExitStack) -> Outcome:
-        if self._external():
+        if proxy_install.owned_file(path, "biffd registration") is None and (
+            self._external()
+        ):
             return Outcome("done", "Leaving externally managed biffd unchanged.")
-        result = self.service.install()
-        if result.status in ("done", "starting"):
-            undo.callback(self._rollback, path, self._identity(path))
-        return result
+        return self.service.install()
 
     def _external(self) -> bool:
         backend = self.manager.backend
@@ -355,34 +368,10 @@ class _ServiceInstall:
             isinstance(backend, LoadReporting) and backend.is_loaded()
         )
 
-    @staticmethod
-    def _identity(path: Path) -> tuple[int, int, int]:
-        info = InstallRecovery.owned_file(path, "biffd registration")
-        if info is None:
-            raise FileNotFoundError(str(path))
-        return info.st_dev, info.st_ino, info.st_ctime_ns
-
-    def _rollback(self, path: Path, installed: tuple[int, int, int]) -> None:
-        try:
-            current = self._identity(path)
-        except OSError as exc:
-            typer.echo(f"Cannot confirm service ownership: {exc}", err=True)
-            return
-        if current != installed:
-            typer.echo(f"Kept changed biffd registration; inspect {path}", err=True)
-            return
-        self._remove()
-
-    def _remove(self) -> None:
-        outcome = self.service.uninstall()
-        typer.echo(outcome.message, err=outcome.status != "done")
-        if outcome.status != "done":
-            typer.echo("Rollback incomplete; retry biff daemon uninstall", err=True)
-
 
 @final
 class _ProxyProfile:
-    """Publish a private, validated profile and retain one rollback copy."""
+    """Publish a private, validated profile and keep the one it replaced."""
 
     __slots__ = ("_backup", "_path")
 
@@ -405,6 +394,10 @@ class _ProxyProfile:
         if self._path.parent.exists():
             self.directory("check")
         return self._owned(self._path), self._owned(self._backup)
+
+    def install(self) -> None:
+        """Publish the shipped profile, keeping the one it replaces."""
+        self._manage("install")
 
     def apply(self, action: str) -> None:
         """Run a machine operation and report failures without exposing secrets."""
@@ -483,24 +476,14 @@ class _ProxyProfile:
         self._replace(old, new)
 
     def _replace(self, old: bytes | None, new: bytes) -> None:
+        if old is not None:
+            MachineScope.write(self._backup, old)
         MachineScope.write(self._path, new)
-        try:
-            ProxyInstaller.validate(self._path.stem)
-            if old is not None:
-                MachineScope.write(self._backup, old)
-        except (OSError, ValueError, subprocess.TimeoutExpired):
-            self._restore(old)
-            raise
-
-    def _restore(self, old: bytes | None) -> None:
-        if old is None:
-            self._path.unlink()
-        else:
-            MachineScope.write(self._path, old)
+        ProxyInstaller.validate(self._path.stem)
 
     @staticmethod
     def _owned(path: Path) -> bytes | None:
-        if InstallRecovery.owned_file(path, "profile") is None:
+        if proxy_install.owned_file(path, "profile") is None:
             return None
         return _ProxyProfile._managed_content(path)
 

@@ -231,7 +231,9 @@ class Sandbox:
             devin = profile.with_name("devin.toml")
             shutil.copyfile(self.root / "private/biff/cli/devin.toml", devin)
             devin.chmod(0o644)
-            (self.root / "devin-before").write_text(str(devin.stat().st_ino))
+            (self.root / "devin-before").write_text(
+                str(stat.S_IMODE(devin.stat().st_mode))
+            )
         (self.root / "fault").write_text(self.case.fault)
 
     def run(

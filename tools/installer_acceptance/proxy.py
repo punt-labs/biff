@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import signal
+import stat
 import sys
 import time
 import tomllib
@@ -143,7 +144,8 @@ def proxy(root: Path, args: list[str], version: str) -> str:
             prior.read_bytes() != profile.read_bytes()
             if args[1] == "biff"
             else (root / "devin-before").exists()
-            and (root / "devin-before").read_text() != str(profile.stat().st_ino)
+            and (root / "devin-before").read_text()
+            != str(stat.S_IMODE(profile.stat().st_mode))
         )
     ):
         (root / "replaced").touch()

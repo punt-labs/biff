@@ -272,7 +272,6 @@ Setup and maintenance commands:
 | Command | What it does |
 |---------|--------------|
 | `biff install` | Install biffd's user service and selected plugins. Preview with `--dry-run`; use `--non-interactive` to disable Git prompts. Use `--plugins devin --devin-scope local` for Devin. Changes nothing in any repo. |
-| `biff install --recover` | Restore interrupted proxy and preference writes without starting a new installation. |
 | `biff enable` | Turn biff on for this checkout (see [Setup](#setup)) |
 | `biff disable` | Turn biff off for this checkout without changing shared activation |
 | `biff doctor` | Summarize health and advisories. Use `biff doctor --verbose` for all checks and individual channel results. |
@@ -479,7 +478,7 @@ with `BIFF_RELAY_*` overrides.
   - Choose a comma-separated subset of `claude,devin,pi,opencode` with `--plugins`, or use `--plugins none` (legacy alias: `--no-plugin`). Omitting a harness leaves its plugin installed. A later plain install detects all eligible harnesses again, including those removed with a selective uninstall.
   - An unavailable explicit request stops installation before service or plugin changes. Automatic discovery skips unavailable binaries, signed-out Devin and disabled or managed integrations. A conflicting installation requires manual reconciliation.
   - Devin uses `--devin-scope local` by default. The shipped policy blocks `--devin-scope cloud`.
-  - After an interruption, run `biff install --recover`. Inspect native packages and the user service separately. See [recovery instructions](INSTALLING.md).
+  - A failed step stops the command, names the step and the reason, and reverses nothing. Re-run `biff install` to repair. See [installation](INSTALLING.md).
 - **`biff enable --scope project`** (once per repo, same as `/biff enable project`):
   - writes `.punt-labs/biff/enabled` (the on switch), `.punt-labs/biff/CLAUDE.md` (a guide for agents) and `.github/workflows/biff-notify.yml` (a CI workflow); commit these
   - adds an `@.punt-labs/biff/CLAUDE.md` import line to the repo's `CLAUDE.md`

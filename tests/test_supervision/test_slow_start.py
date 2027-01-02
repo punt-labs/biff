@@ -113,13 +113,10 @@ class TestWhatInstallDoes:
         assert (backend.calls, backend.config_path().exists()) == (["install"], True)
 
     @pytest.mark.usefixtures("home")
-    def test_a_failed_install_still_rolls_back(self, tmp_path: Path) -> None:
+    def test_a_failed_install_keeps_the_service(self, tmp_path: Path) -> None:
         backend = PiddedBackend(tmp_path / "u", pid=PID, alive=False)
         install_with(backend)
-        assert (backend.calls, backend.config_path().exists()) == (
-            ["install", "uninstall"],
-            False,
-        )
+        assert (backend.calls, backend.config_path().exists()) == (["install"], True)
 
     def test_the_message_names_the_wait_the_load_and_that_it_is_alive(
         self, home: Path, tmp_path: Path

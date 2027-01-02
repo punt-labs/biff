@@ -62,7 +62,6 @@ biff.cli.install_updates,cli,entry,punt-biff-cli,cli,,yes,"coordinate confirmati
 biff.cli.native_upgrade,cli,entry,punt-biff-cli,cli,,yes,"compare plugin versions and request upgrade consent"
 biff.cli.proxy_upgrade,cli,entry,punt-biff-cli,cli,,yes,"check executable ownership and verify proxy updates"
 biff.cli.harness_install,cli,entry,punt-biff-cli,cli,,yes,"install and verify selected plugins through native host commands"
-biff.cli.install_recovery,cli,entry,punt-biff-cli,cli,,yes,"journal managed profile and preference changes"
 biff.cli.install_output,cli,entry,punt-biff-cli,cli,,yes,"render the installation preview and verification results"
 biff.cli.pi_bundle,cli,entry,punt-biff-cli,cli,,yes,"stage and verify local Pi extension packages"
 biff.cli.harness_receipt,cli,entry,punt-biff-cli,cli,,yes,"store native host ownership receipts"
@@ -345,13 +344,9 @@ biff.daemon.stores.spill_wiring,daemon,adapters,punt-biff-daemon,stores,,yes,bui
 biff.daemon.stores.unread_files,daemon,adapters,punt-biff-daemon,stores,,yes,writes per-session files through the stdlib helpers
 biff.daemon.stores.wtmp_reader,daemon,adapters,punt-biff-daemon,stores,,no,
 biff.harness,setup,domain,punt-biff-harness,harness,,yes,"The contract every harness distribution implements: the hook, the installer and the deployments each harness reports through it"
-biff.harness.activation_journal,setup,domain,punt-biff-harness,harness,,yes,"The contract every harness distribution implements: the hook, the installer and the deployments each harness reports through it"
 biff.harness.artifacts_port,setup,domain,punt-biff-harness,harness,,yes,"The contract every harness distribution implements: the hook, the installer and the deployments each harness reports through it"
 biff.harness.contract,setup,domain,punt-biff-harness,harness,,yes,"The contract every harness distribution implements: the hook, the installer and the deployments each harness reports through it"
 biff.harness.deployments_port,setup,domain,punt-biff-harness,harness,,yes,"The contract every harness distribution implements: the hook, the installer and the deployments each harness reports through it"
-biff.harness.incomplete_restores,setup,domain,punt-biff-harness,harness,,yes,"undo of a harness's configuration edits, shared by every harness and the command line"
-biff.harness.rollback,setup,adapters,punt-biff-harness,harness,,yes,"undo of a harness's configuration edits, shared by every harness and the command line"
-biff.harness.rollback.undo,setup,adapters,punt-biff-harness,harness,,yes,"undo of a harness's configuration edits, shared by every harness and the command line"
 biff.mcp,mcp,entry,punt-biff-daemon,mcp,,yes,MCP tool implementation and protocol fixtures belong to the daemon
 biff.mcp.app,mcp,application,punt-biff-daemon,mcp,,yes,MCP tool implementation and protocol fixtures belong to the daemon
 biff.mcp.arrivals_snapshot,mcp,application,punt-biff-daemon,mcp,,yes,MCP tool implementation and protocol fixtures belong to the daemon

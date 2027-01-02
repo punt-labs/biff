@@ -118,7 +118,9 @@ def test_reject_incompatible_proxy(profile: Path, tmp_path: Path) -> None:
     assert not profile.exists()
 
 
-def test_rejected_upgrade_restores_profile(profile: Path, tmp_path: Path) -> None:
+def test_rejected_upgrade_leaves_the_new_profile_for_a_rerun(
+    profile: Path, tmp_path: Path
+) -> None:
     runner = CliRunner()
     install = ["proxy-profile", "install"]
     assert runner.invoke(app, install).exit_code == 0
@@ -128,7 +130,8 @@ def test_rejected_upgrade_restores_profile(profile: Path, tmp_path: Path) -> Non
         '#!/bin/sh\ntest "$1" = --version || exit 1\necho mcp-proxy 0.7.0\n'
     )
     assert runner.invoke(app, install).exit_code == 1
-    assert profile.read_bytes() == previous
+    assert profile.read_bytes() != previous
+    assert profile.with_suffix(".previous").read_bytes() == previous
 
 
 def test_uninstall_attempts_profile_cleanup_after_service_failure(

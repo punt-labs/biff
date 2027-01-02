@@ -99,7 +99,7 @@ class TestTheWaitReachesTheService:
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setenv(VARIABLE, "45")
-        assert "within 45 seconds" in _install_that_times_out(
+        assert "giving up after 45 seconds" in _install_that_times_out(
             FakeBackend(tmp_path / "u")
         )
 
@@ -182,19 +182,19 @@ class TestTheTimeoutSaysWhatTheSupervisorKnows:
         message = _install_that_times_out(DiagnosableBackend(tmp_path / "u", report))
         assert "Its report: state = running; last exit status = 0." in message
 
-    def test_the_report_is_read_before_the_rollback_removes_the_unit(
-        self, tmp_path: Path
-    ) -> None:
-        backend = DiagnosableBackend(tmp_path / "u", "state")
-        _install_that_times_out(backend)
-        assert backend.unit_present_when_asked == [True]
-
-    def test_the_rollback_still_removes_the_unit(self, tmp_path: Path) -> None:
+    def test_the_timeout_removes_nothing(self, tmp_path: Path) -> None:
         backend = DiagnosableBackend(tmp_path / "u", "state")
         message = _install_that_times_out(backend)
-        assert ("It was removed." in message, backend.config_path().exists()) == (
-            True,
+        assert ("was removed" in message, backend.config_path().exists()) == (
             False,
+            True,
+        )
+
+    def test_the_timeout_names_the_step_and_the_reason(self, tmp_path: Path) -> None:
+        message = _install_that_times_out(DiagnosableBackend(tmp_path / "u", "state"))
+        assert message.startswith(
+            "biffd install failed: still waiting for biffd to answer /health on "
+            f"port {BIFFD_SPEC.health_port} (giving up after 30 seconds)."
         )
 
     def test_a_backend_with_no_report_still_says_how_long_it_waited(

@@ -1,4 +1,4 @@
-"""The one definition of the lock ignore rule, shared by activation and rollback."""
+"""The one definition of the lock ignore rule, used by activation."""
 
 from __future__ import annotations
 

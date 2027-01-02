@@ -1,21 +1,31 @@
-"""Check and install the shared mcp-proxy executable for Biff bridges."""
+"""Check and install the shared mcp-proxy executable and the machine files beside it."""
 
 from __future__ import annotations
 
+import fcntl
 import os
 import platform
 import re
 import shutil
 import stat
-import subprocess
+from collections.abc import Generator
+from contextlib import contextmanager
 from hashlib import file_digest
 from pathlib import Path
-from tempfile import TemporaryDirectory
+from tempfile import NamedTemporaryFile, TemporaryDirectory
 from typing import final
 
+from biff.wire import _stdlib
 from biff.wire.process_run import ProcessRun
 
-__all__ = ["ProxyInstaller"]
+__all__ = [
+    "ProxyInstaller",
+    "check_devin",
+    "create_devin",
+    "exclusive",
+    "owned_file",
+    "provision_home",
+]
 
 # https://github.com/punt-labs/mcp-proxy/releases/download/v0.7.0/checksums.txt
 # Pin the checksums locally so verification precedes execution.
@@ -163,18 +173,13 @@ class ProxyInstaller:
     @classmethod
     def _publish(cls, staged: Path, target: Path) -> None:
         target.hardlink_to(staged)
-        try:
-            cls.check_path(target)
-        except (OSError, ValueError, subprocess.TimeoutExpired):
-            if os.path.samestat(target.lstat(), staged.stat()):
-                target.unlink()
-            raise
+        cls.check_path(target)
 
     @staticmethod
     def check_path(target: Path) -> None:
         """Re-probe through PATH after publishing a local executable."""
         if shutil.which("mcp-proxy") != str(target):
-            msg = f"PATH does not select {target}; rolled back installation"
+            msg = f"PATH does not select {target}; fix PATH and rerun the install"
             raise ValueError(msg)
         ProxyInstaller.require_proxy()
 
@@ -240,19 +245,6 @@ class ProxyInstaller:
         )
 
     @staticmethod
-    def verify_devin_stage(staged: Path, original: os.stat_result) -> None:
-        """Check that the interrupted write still contains the shipped profile."""
-        expected = Path(__file__).with_name("devin.toml").read_bytes()
-        fd = os.open(staged, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-        with os.fdopen(fd, "rb") as stream:
-            info = os.fstat(fd)
-            private = stat.S_IMODE(info.st_mode) == 0o600
-            if not all((os.path.samestat(info, original), private)):
-                raise OSError("unexpected Devin staging file")
-            if stream.read(len(expected) + 1) != expected:
-                raise OSError("unexpected Devin staging content")
-
-    @staticmethod
     def validate(name: str) -> None:
         """Check the selected profile with the installed executable."""
         argv = (
@@ -271,3 +263,106 @@ class ProxyInstaller:
             )
             msg = f"mcp-proxy rejected the profile; run biff {repair}"
             raise ValueError(msg)
+
+
+_DEVIN = Path(".punt-labs/mcp-proxy/devin.toml")
+
+
+def check_devin(*, required: bool) -> bytes:
+    """Accept only the exact profile the standalone plugin will use."""
+    template = _devin_template()
+    path = Path.home() / _DEVIN
+    current = _read_devin(path)
+    if current is not None and current[0] != template:
+        msg = "unexpected devin.toml; preserve it and check the Devin plugin version"
+        raise ValueError(msg)
+    if required and (current is None or current[1] != 0o600):
+        msg = "missing or unsafe devin.toml; run biff install --plugins devin"
+        raise ValueError(msg)
+    return template
+
+
+def create_devin() -> None:
+    """Create the Devin profile unless it exists, never replacing another file.
+
+    A missing file is linked into place from a staged copy, so a concurrent
+    creator or a crash never leaves a half-written ``devin.toml``.
+    """
+    template = check_devin(required=False)
+    path = Path.home() / _DEVIN
+    if (current := _read_devin(path)) is not None:
+        if current[1] != 0o600:
+            path.chmod(0o600)
+        return
+    with NamedTemporaryFile(dir=path.parent, prefix="tmp") as staged:
+        staged.write(template)
+        staged.flush()
+        os.fchmod(staged.fileno(), 0o600)
+        os.fsync(staged.fileno())
+        os.link(staged.name, path, follow_symlinks=False)
+
+
+def owned_file(path: Path, kind: str) -> os.stat_result | None:
+    """Accept absent paths or regular files owned solely by this user."""
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return None
+    if not _owned(info):
+        msg = f"unsafe {kind}: {path}"
+        raise OSError(msg)
+    return info
+
+
+def provision_home() -> None:
+    """Create and validate biff's home tree before service registration."""
+    root = Path.home() / ".punt-labs"
+    root.mkdir(mode=0o700, exist_ok=True)
+    info = root.lstat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid():
+        msg = f"unsafe or symlinked installation directory: {root}"
+        raise OSError(msg)
+    _stdlib.provision_home()
+    ProxyInstaller.verify_directory(root / "biff")
+
+
+@contextmanager
+def exclusive() -> Generator[None]:
+    """Serialize writers without creating files before preflight."""
+    Path.home().mkdir(mode=0o700, parents=True, exist_ok=True)
+    fd = os.open(Path.home(), os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            msg = "Wait for another Biff installation to finish, then retry."
+            raise RuntimeError(msg) from exc
+        yield
+    finally:
+        os.close(fd)
+
+
+def _devin_template() -> bytes:
+    return Path(__file__).with_name("devin.toml").read_bytes()
+
+
+def _owned(info: os.stat_result) -> bool:
+    return all(
+        (stat.S_ISREG(info.st_mode), info.st_uid == os.getuid(), info.st_nlink == 1)
+    )
+
+
+def _read_devin(path: Path) -> tuple[bytes, int] | None:
+    """Return the content and mode of the owned profile, or None when absent."""
+    try:
+        ProxyInstaller.verify_directory(path.parent.parent)
+        ProxyInstaller.verify_directory(path.parent)
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except FileNotFoundError:
+        return None
+    with os.fdopen(fd, "rb") as stream:
+        info = os.fstat(fd)
+        if not _owned(info):
+            msg = f"unsafe install file: {path}"
+            raise OSError(msg)
+        return stream.read(), stat.S_IMODE(info.st_mode)

@@ -1,4 +1,4 @@
-"""Apply and roll back activation changes across installed tool adapters."""
+"""Apply activation changes across installed tool adapters."""
 
 from __future__ import annotations
 
@@ -9,9 +9,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-    from biff.harness.contract import Installer, PermissionReport, PluginRegistry
-
-    type Grants = list[tuple[Installer, PermissionReport]]
+    from biff.harness.contract import PermissionReport, PluginRegistry
 
 
 @dataclass(frozen=True, slots=True)
@@ -22,8 +20,11 @@ class CheckoutPlugins:
     registry: PluginRegistry
     local: bool
 
-    def grant(self) -> tuple[Grants, tuple[PermissionReport, ...]]:
-        """Preflight all adapters, then grant all or roll back on refusal."""
+    def grant(self) -> tuple[PermissionReport, ...]:
+        """Preflight all adapters, then grant each; a refusal stops the rest.
+
+        The reports of the grants that completed come first, then the refusal.
+        """
         installers = self.registry.installers()
         refusals = tuple(
             result
@@ -31,20 +32,13 @@ class CheckoutPlugins:
             if result.error
         )
         if refusals:
-            return [], refusals
-        grants: Grants = []
+            return refusals
+        reports: list[PermissionReport] = []
         for installer in installers:
-            granted = installer.grant(self.root, local=self.local)
-            if granted.error:
-                self.rollback(grants)
-                return [], (granted,)
-            grants.append((installer, granted))
-        return grants, ()
-
-    def rollback(self, grants: Grants) -> None:
-        """Reverse what this operation's grants did, whatever the adapter."""
-        for installer, granted in grants:
-            installer.rollback(self.root, granted, local=self.local)
+            reports.append(installer.grant(self.root, local=self.local))
+            if reports[-1].error:
+                break
+        return tuple(reports)
 
     def retire(self, prepare: Callable[[], None]) -> tuple[PermissionReport, ...]:
         """Remove every adapter's retired rules, after *prepare* if it has any."""

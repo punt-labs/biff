@@ -86,7 +86,7 @@ def candidate(root: Path, version: str) -> HarnessInstall:
     return HarnessInstall(("opencode",), version=version, claude_version=version)
 
 
-def test_activate_repeat_upgrade_rollback_remove(profile: Path, tmp_path: Path) -> None:
+def test_activate_repeat_upgrade_remove(profile: Path, tmp_path: Path) -> None:
     first = candidate(tmp_path, "2.0.3")
     first.install()
     first.verify()
@@ -97,9 +97,7 @@ def test_activate_repeat_upgrade_rollback_remove(profile: Path, tmp_path: Path) 
     second.install()
     second.verify()
     assert active(profile) != old
-    second.rollback()
-    assert active(profile) == old
-    first.remove()
+    second.remove()
     assert not links(profile)
     assert "// keep" in (profile.parents[1] / "opencode.jsonc").read_text()
 
@@ -113,24 +111,16 @@ def test_upgrade_uses_a_new_link_name(profile: Path, tmp_path: Path) -> None:
     (new,) = links(profile)
     assert new.name != old.name
     assert new.readlink().name.startswith("github-2.0.4-")
-    second.rollback()
-    (restored,) = links(profile)
-    assert restored == old
 
 
-def test_failed_upgrade_restores_the_legacy_link(profile: Path, tmp_path: Path) -> None:
+def test_upgrade_replaces_the_legacy_link(profile: Path, tmp_path: Path) -> None:
     """Biff 1.32.0 and earlier find only the fixed name."""
     candidate(tmp_path, "1.32.0").install()
     assert links(profile) == [profile]
-    old = profile.readlink()
     second = candidate(tmp_path, "2.0.4")
     second.install()
     second.verify()
     assert profile not in links(profile)
-    second.rollback()
-    assert links(profile) == [profile]
-    assert profile.readlink() == old
-    second.install()
     second.remove()
     assert not links(profile)
 

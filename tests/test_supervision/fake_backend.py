@@ -4,8 +4,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Self, final
 
-from biff.wire.supervision.errors import ServiceActionFailedError
-
 if TYPE_CHECKING:
     from pathlib import Path
 
@@ -170,44 +168,27 @@ class FakeBackend:
         return ""
 
 
-class FailingUninstall(FakeBackend):
-    """A backend whose uninstall is refused by its supervisor."""
-
-    __slots__ = ()
-
-    def uninstall(self) -> None:
-        raise ServiceActionFailedError("systemctl refused to disable the unit")
-
-
 class DiagnosableBackend(FakeBackend):
     """A backend that also reports what its supervisor shows, as launchd's does."""
 
-    __slots__ = ("_alive", "_report", "_seen")
+    __slots__ = ("_alive", "_report")
 
     _report: str
     _alive: bool
-    _seen: list[bool]
 
     def __new__(cls, config_path: Path, report: str, *, alive: bool = True) -> Self:
         """Report *report*; show the service running unless ``alive`` is false."""
         self = super().__new__(cls, config_path)
         self._report = report
         self._alive = alive
-        self._seen = []
         return self
 
     def is_active(self) -> bool:
         """Return the scripted state, whatever was installed."""
         return self._alive
 
-    @property
-    def unit_present_when_asked(self) -> list[bool]:
-        """Whether the unit still existed at each call to ``diagnosis``."""
-        return self._seen
-
     def diagnosis(self) -> str:
-        """Return the scripted report, noting whether the unit still exists."""
-        self._seen.append(self.config_path().exists())
+        """Return the scripted report."""
         return self._report
 
 

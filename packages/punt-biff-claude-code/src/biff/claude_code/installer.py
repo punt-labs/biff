@@ -16,7 +16,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
     from pathlib import Path
 
-    from biff.harness.contract import CheckResult, PermissionReport
+    from biff.harness.contract import CheckResult
 
 __all__ = ["ClaudeCodeInstaller"]
 
@@ -56,13 +56,6 @@ class ClaudeCodeInstaller:
     ) -> PermissionChange:
         """Remove the rules biff no longer grants, after *prepare*."""
         return ProjectPermissions(root, local=local).retire(prepare)
-
-    def rollback(
-        self, root: Path, granted: PermissionReport, *, local: bool = False
-    ) -> PermissionChange:
-        """Reverse what :meth:`grant` reported in *granted*."""
-        permissions = ProjectPermissions(root, local=local)
-        return permissions.undo(granted.changed, granted.retired)
 
     def register_guide(self, root: Path, *, local: bool = False) -> bool:
         """Append the ``@`` import of biff's guide to the repo's ``CLAUDE.md``."""

@@ -55,15 +55,6 @@ class TestGrantAndRevoke:
         installer.grant(tmp_path)
         assert installer.revoke(tmp_path).changed == _ALL_RULES
 
-    def test_rollback_of_a_grant_leaves_earlier_rules(self, tmp_path: Path) -> None:
-        installer = ClaudeCodeInstaller()
-        path = tmp_path / ".claude" / "settings.json"
-        path.parent.mkdir()
-        before = {"permissions": {"allow": ["Read"], "ask": ["Bash(biff enable:*)"]}}
-        path.write_text(json.dumps(before))
-        installer.rollback(tmp_path, installer.grant(tmp_path))
-        assert json.loads(path.read_text()) == before
-
 
 class TestGuideImport:
     def test_register_appends_the_import_once(self, tmp_path: Path) -> None:

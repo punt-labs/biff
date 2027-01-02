@@ -366,7 +366,6 @@ prefixes = [
     "cli.pump_task",
     "cli.install",
     "cli.install_output",
-    "cli.install_recovery",
     "cli.install_updates",
     "cli.native_package",
     "cli.native_upgrade",
@@ -907,8 +906,6 @@ imports = [
 [tool.oo-ratchet.layers.setup_adapters]
 prefixes = [
     "commands.enablement_artifacts",
-    "harness.rollback",
-    "harness.rollback.undo",
     "commands.vendored_guide",
     "client.caller_stamp",
     "commands.checkout_deployments",
@@ -958,13 +955,11 @@ imports = [
 
 [tool.oo-ratchet.layers.setup_domain]
 prefixes = [
-    "harness.incomplete_restores",
     "commands.key_custody",
     "commands.key_directory",
     "commands.key_errors",
     "commands.key_store_errors",
     "harness",
-    "harness.activation_journal",
     "harness.artifacts_port",
     "harness.contract",
     "harness.deployments_port",

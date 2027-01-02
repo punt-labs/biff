@@ -126,22 +126,21 @@ For an unverified probe, check `/biff/status`, checkout activation and
 permission for `snapshot` and `status`.
 
 Remove disabled Devin registrations through Devin itself. Biff refuses to
-remove them because a rollback could reactivate the plugin.
+remove them because removing one is the host's decision, not Biff's.
 
-Re-run the same selection to repair an installation. A failed native step
-or final verification triggers rollback of the changes recorded in that run.
-After an interruption, run `biff install --recover` to restore the managed
-proxy profile, its backup and saved exclusions. Install and uninstall also
-attempt recovery automatically. If Biff detects a concurrent edit, compare
-the named file against your intended configuration before retrying. Keep
-`~/.punt-labs/biff/install-recovery.json` until recovery succeeds.
+A failed step stops the command. It names the step and the reason and
+reverses nothing: every step that completed stays in place. Re-run the same
+selection to repair the installation; each step checks what is already done
+and repeats only what is missing. The same holds for `biff remove` and
+`biff enable`.
 
-Recovery does not reverse native package or service changes after a crash.
-Inspect the host inventory
-and `~/.punt-labs/biff/plugins/` before retrying. If a host is missing,
-restore it before retrying removal. Changes to the native configuration
-directory require restoring the original path. A Claude version change
-without a recoverable previous package requires a manual marketplace upgrade.
+After a failure or an interruption, inspect the host inventory and
+`~/.punt-labs/biff/plugins/` before retrying. If a host is missing, install
+it again before retrying removal. A Claude version change without a
+recoverable previous package requires a manual marketplace upgrade.
+
+`biff proxy-profile rollback` is a separate command you run yourself. It
+restores the previous managed proxy profile.
 
 The status bar is opt-in: run `biff install-statusline` to wrap your existing
 status line (`biff uninstall-statusline` restores it). Neither `biff install`

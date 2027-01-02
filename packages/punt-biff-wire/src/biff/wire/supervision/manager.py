@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import logging
 import os
-import subprocess
 from pathlib import Path
 from typing import TYPE_CHECKING, NoReturn, Protocol, Self, final
 
@@ -81,7 +80,7 @@ class ServiceManager:
             PortConflictError: A program other than biffd holds the port.
             BinaryNotFoundError: The executable is not installed.
             ServiceActionFailedError: The supervisor refused, or the service was
-                registered and does not answer ``/health`` within the health wait
+                registered and still does not answer ``/health`` after the health wait
                 (``BIFF_DAEMON_HEALTH_WAIT``, 30 seconds by default), or that
                 variable is not a number of seconds.
         """
@@ -96,13 +95,14 @@ class ServiceManager:
                 raise ServiceStillStartingError(
                     self._still_starting("install", wait, kept=True)
                 )
-            # What the supervisor knows must be read before the rollback removes it.
-            seen = evidence.describe()
             detail = (
-                f"registered, but it does not answer /health on port {port} within "
-                f"{wait:g} seconds. {seen} {self._remove_after_failure()} "
-                f"To see why, run it in the foreground: {self._spec.cli_name} "
-                f"{self._spec.cli_verb} serve"
+                f"still waiting for {self._spec.display_name} to answer /health on "
+                f"port {port} (giving up after {wait:g} seconds). "
+                f"{evidence.describe()} It stays installed; rerun "
+                f"{self._spec.cli_name} {self._spec.cli_verb} install to repair "
+                f"it or {self._spec.cli_name} {self._spec.cli_verb} uninstall to "
+                f"remove it. To see why, run it in the foreground: "
+                f"{self._spec.cli_name} {self._spec.cli_verb} serve"
             )
             raise ServiceActionFailedError(
                 self._spec.failure_message("install", detail)
@@ -179,21 +179,6 @@ class ServiceManager:
             msg,
         )
         raise PortConflictError(msg)
-
-    def _remove_after_failure(self) -> str:
-        """Undo the registration of a service that does not answer; say how it went.
-
-        A service that is registered and dead would be started again at every
-        login, so a failed install leaves nothing behind.
-        """
-        try:
-            self._backend.uninstall()
-        except (ServiceActionFailedError, OSError, subprocess.TimeoutExpired) as exc:
-            return (
-                f"Removing it failed too ({exc}); run: {self._spec.cli_name} "
-                f"{self._spec.cli_verb} uninstall."
-            )
-        return "It was removed."
 
     def uninstall(self) -> str:
         """Remove the service, whether or not it was installed."""

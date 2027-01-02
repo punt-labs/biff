@@ -21,7 +21,6 @@ from biff.commands.git_hooks import (
 from biff.commands.personal_targets import PersonalTargets
 from biff.commands.relay_check import LocalRelayCheck
 from biff.commands.relay_reach import RelayReach
-from biff.harness.rollback import ActivationWrites
 from biff.wire._stdlib import effective_marker, enablement_status
 from biff.wire.config import resolve_relay_config
 
@@ -59,11 +58,6 @@ class GitCheckoutDeployments:
     def checkout_artifacts(root: Path, scope: Scope) -> CheckoutArtifacts:
         """Return the flags, markers and guide of *scope* in *root*."""
         return CheckoutArtifacts(root, scope)
-
-    @staticmethod
-    def activation_journal() -> ActivationWrites:
-        """Return an empty journal for one activation's writes."""
-        return ActivationWrites()
 
     @staticmethod
     def resolve_relay_config(

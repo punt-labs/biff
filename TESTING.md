@@ -219,14 +219,6 @@ Both reported 1.31.0. Check that the Devin startup hook identifies the
 incompatible client without invoking the proxy, even for cleanup.
 
 `make test-devin-install` checks the inventory and installer without login.
-On Linux, `make test-devin-rollback` needs `strace` and the offline wheel
-cache. It uses an isolated home, simulated Devin manager and proxy, wheel
-CLI and private daemon. The simulated manager fails after registering.
-Biff removes the partial installation; the simulated operator restores
-the old link. The test repeats install, edits the profile, removes only
-Devin, restores the link and checks daemon health. It does not switch a
-live installation, verify the signed-in manager or test service restart.
-
 For an approved signed-in test, keep the prior folder and installer
 artifacts. Record the previous source privately; never copy credentials.
 Check other connected clients before scheduling a shared service change.

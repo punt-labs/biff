@@ -171,34 +171,24 @@ def injected(root: Path, output: str, trace: str) -> str | None:
     return None
 
 
-def recovery(
+def after_fault(
     box: Sandbox,
     output: str,
     trace: str,
-    before: dict[str, tuple[int, bytes]],
     permitted: set[str],
 ) -> Report:
+    """Report what a failed install left behind and whether a rerun repairs it."""
     root = box.root
     reached = injected(root, output, trace)
-    recovered = True
+    repaired = None
     if (root / "killed").exists():
-        recovered = box.run(["biff", "install", "--recover"]).returncode == 0
+        repaired = (
+            box.run(["biff", "install", *box.case.argv]).returncode == 0
+            and box.run(["biff", "proxy-profile", "check"]).returncode == 0
+        )
         box.audit.measure(root, (root / "trace").read_text(), permitted)
-    restored = (
-        recovered
-        and before == snapshot(box.home)
-        and box.run(["biff", "proxy-profile", "check"]).returncode == 0
-        and box.run(["biff", "doctor"]).returncode == 0
-    )
-    result: Report = {
+    return {
         "prior_mutation": "profile-replaced" if (root / "replaced").exists() else None,
         "fault_reached": reached,
-        "restored": restored,
+        "repaired": repaired,
     }
-    if box.case.fault == "edit-profile-before-doctor-failure":
-        result["recovery"] = "biff.toml" in output and bool(
-            re.search(
-                r"inspect|compare|restore manually|biff install --recover", output, re.I
-            )
-        )
-    return result

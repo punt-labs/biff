@@ -86,24 +86,8 @@ class ProxyUpgrade:
             staged = ProxyInstaller.stage_release(Path(folder))
             staged.chmod(stat.S_IMODE(self.original.st_mode) & 0o777)
             self._unchanged()
-            backup = staged.with_name("original")
-            os.link(path, backup, follow_symlinks=False)
-            if not os.path.samestat(backup.lstat(), self.original):
-                msg = f"executable changed during upgrade: {path}"
-                raise ValueError(msg)
-            self._replace(staged, path, backup)
-
-    @staticmethod
-    def _replace(staged: Path, path: Path, backup: Path) -> None:
-        installed = staged.stat()
-        staged.replace(path)
-        verified = False
-        try:
-            ProxyInstaller.check_path(path)
-            verified = True
-        finally:
-            if not verified and os.path.samestat(path.lstat(), installed):
-                backup.replace(path)
+            staged.replace(path)
+        ProxyInstaller.check_path(path)
 
     @classmethod
     def _manager(cls, path: Path, info: os.stat_result) -> str:
